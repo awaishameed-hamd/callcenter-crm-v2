@@ -1,6 +1,6 @@
 'use client'
 
-import { Fragment, useState, useRef, useCallback, useEffect, useLayoutEffect } from 'react'
+import { useState, useRef, useCallback, useEffect, useLayoutEffect } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { Role } from '@crm/shared'
@@ -153,6 +153,12 @@ const GROUPS = [
   { id: 'invoicing', label: 'Invoicing & Payments', icon: 'invoicing', keys: ['ledgers', 'invoicesDue', 'invDetails'], badge: 'invoicesDue' },
 ]
 const groupOf = (key: string) => GROUPS.find(g => g.keys.includes(key))
+
+// Icons for the Accounting flyout, borrowed from the nav set
+const ACC_ICON: Record<string, string> = {
+  home: 'dashboard', customers: 'team', vendors: 'clients', transactions: 'invDetails', coa: 'ledgers',
+  classifications: 'crm', gl: 'accounting', tb: 'approvals', reports: 'reports', dimensions: 'workingDays',
+}
 
 function Badge({ n, active }: { n: number; active?: boolean }) {
   if (n <= 0) return null
@@ -315,6 +321,7 @@ export default function Sidebar({ collapsed, onToggle, compact = false }: Sideba
     }
     entries.push(item)
   }
+  const accHref = navItems.find(i => i.key === 'accounting')?.href
   const flyoutItems = openGroup ? groupItems(openGroup) : []
   const flyoutGroup = GROUPS.find(g => g.id === openGroup)
 
@@ -438,33 +445,18 @@ export default function Sidebar({ collapsed, onToggle, compact = false }: Sideba
           }
           const active = exactActive(entry)
           const accounting = entry.key === 'accounting'
+          // Accounting opens its sections in a flyout, like the groups (they were a tab bar over the page)
           return (
-            <Fragment key={entry.href}>
-              <Link href={entry.href} onClick={() => { if (accounting) goAccounting('home'); if (compact && !collapsed && !accounting) onToggle() }} style={rowStyle(active)}
+            <div key={entry.href} ref={accounting ? el => { triggerRefs.current.accounting = el } : undefined}
+              onMouseEnter={accounting ? () => openMenu('accounting') : undefined} onMouseLeave={accounting ? scheduleClose : undefined}>
+              <Link href={entry.href} onClick={() => { if (accounting) goAccounting('home'); if (compact && !collapsed) onToggle() }} style={rowStyle(active || openGroup === entry.key)}
                 onMouseEnter={e => { if (!active) { e.currentTarget.style.background = C.tealDim; e.currentTarget.style.color = C.navy } }}
                 onMouseLeave={e => { if (!active) { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = C.slate } }}>
                 <Icon d={ICONS[entry.icon] ?? ICONS.dashboard} active={active} />
                 <span style={oneLine(entry.label)}>{entry.label}</span>
                 <Badge n={itemBadge(entry.key)} active={active} />
               </Link>
-              {/* Inside Accounting its sections open under it (they were a tab bar over the page) */}
-              {accounting && active && (
-                <div style={{ margin: '2px 0 8px 20px', borderLeft: `2px solid ${C.border}` }}>
-                  {ACCOUNTING_SECTIONS.map(s => {
-                    const on = accNav.tab === s.key
-                    return (
-                      <button key={s.key} onClick={() => { goAccounting(s.key); if (compact && !collapsed) onToggle() }}
-                        style={{ display: 'block', width: 'calc(100% + 2px)', textAlign: 'left', margin: '0 0 1px -2px', padding: '4px 12px', border: 0, borderLeft: `2px solid ${on ? C.teal : 'transparent'}`, borderRadius: '0 8px 8px 0', cursor: 'pointer', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
-                          fontSize: 14.5, fontFamily: "'Rajdhani', sans-serif", fontWeight: on ? 700 : 600, letterSpacing: '0.02em', background: on ? C.tealDim : 'transparent', color: on ? C.teal : C.slate, transition: 'background .15s, color .15s' }}
-                        onMouseEnter={e => { if (!on) e.currentTarget.style.color = C.navy }}
-                        onMouseLeave={e => { if (!on) e.currentTarget.style.color = C.slate }}>
-                        {s.label}
-                      </button>
-                    )
-                  })}
-                </div>
-              )}
-            </Fragment>
+            </div>
           )
         })}
       </nav>
@@ -485,6 +477,26 @@ export default function Sidebar({ collapsed, onToggle, compact = false }: Sideba
                 <span style={{ flex: 1, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{item.label}</span>
                 <Badge n={itemBadge(item.key)} active={active} />
               </Link>
+            )
+          })}
+        </div>
+      )}
+
+      {/* Accounting flyout: its sections */}
+      {openGroup === 'accounting' && accHref && (
+        <div ref={panelRef} onMouseEnter={cancelClose} onMouseLeave={scheduleClose}
+          style={{ position: 'fixed', top: menuPos.top, left: menuPos.left, zIndex: 400, width: 220, background: '#fff', border: `1px solid ${C.border}`, borderRadius: 10, boxShadow: '0 8px 24px rgba(0,0,0,0.14)', maxHeight: 'calc(100vh - 16px)', overflowY: 'auto', overflowX: 'hidden' }}>
+          <div style={{ padding: '8px 14px 6px', fontSize: 11, fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', color: C.gray, fontFamily: "'Aptos', sans-serif" }}>Accounting</div>
+          {ACCOUNTING_SECTIONS.map(s => {
+            const on = isActive(accHref) && accNav.tab === s.key
+            return (
+              <button key={s.key} onClick={() => { goAccounting(s.key); setOpenGroup(null); if (!isActive(accHref)) router.push(accHref); if (compact && !collapsed) onToggle() }}
+                style={{ display: 'flex', alignItems: 'center', gap: 10, width: '100%', padding: '8px 14px', border: 0, cursor: 'pointer', textAlign: 'left', fontSize: 14, fontFamily: "'Rajdhani', sans-serif", fontWeight: 600, letterSpacing: '0.02em', background: on ? C.bgActive : 'transparent', color: on ? C.navy : C.slate }}
+                onMouseEnter={e => { if (!on) { e.currentTarget.style.background = C.tealDim; e.currentTarget.style.color = C.navy } }}
+                onMouseLeave={e => { if (!on) { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = C.slate } }}>
+                <Icon d={ICONS[ACC_ICON[s.key]] ?? ICONS.accounting} active={on} size={16} />
+                <span style={{ flex: 1, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{s.label}</span>
+              </button>
             )
           })}
         </div>
