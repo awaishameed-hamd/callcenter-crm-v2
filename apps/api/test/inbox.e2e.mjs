@@ -230,9 +230,11 @@ check('rules can be deleted', ((await call('DELETE', `/inbox/rules/${allRules[0]
 function payeeKeyOf(s) { return core.payeeKey(s) }
 
 // ── Settings and the WhatsApp link ──
-const st = await call('PUT', '/inbox/settings', dir, { geminiKey: 'AIzaTESTKEY1234', groqKey: '', replies: false })
+check('only the Admin opens Settings', (await call('GET', '/inbox/settings', dir)).status === 403 && (await call('PUT', '/inbox/settings', acct, { replies: false })).status === 403)
+check('only the Admin connects WhatsApp or links chats', (await call('POST', '/inbox/whatsapp/connect', dir)).status === 403 && (await call('POST', '/inbox/whatsapp/logout', acct)).status === 403)
+const st = await call('PUT', '/inbox/settings', admin, { geminiKey: 'AIzaTESTKEY1234', groqKey: '', replies: false })
 check('keys are saved and shown masked', st.data?.geminiKey === '••••1234' && st.data?.groqKey === null && st.data?.replies === false, J(st.data))
-await call('PUT', '/inbox/settings', dir, { geminiKey: '', replies: true })
+await call('PUT', '/inbox/settings', admin, { geminiKey: '', replies: true })
 const chat = await db.waChat.create({ data: { jid: `9230${RUN}@s.whatsapp.net`, name: 'Yasin' } })
 let wa = (await call('PATCH', `/inbox/whatsapp/chats/${chat.id}`, admin, { linked: true })).data
 check('link a chat', wa?.chats?.find(c => c.id === chat.id)?.linked === true && !!wa.chats.find(c => c.id === chat.id).linkedAt)
@@ -241,6 +243,9 @@ check('allow it to ask questions', wa?.chats?.find(c => c.id === chat.id)?.answe
 wa = (await call('PATCH', `/inbox/whatsapp/chats/${chat.id}`, admin, { linked: false })).data
 check('unlinking switches questions off too', wa?.chats?.find(c => c.id === chat.id)?.answers === false)
 check('worker status reported', typeof (await call('GET', '/inbox/whatsapp', admin)).data?.running === 'boolean')
+await db.appSetting.upsert({ where: { key: 'wa.qr' }, update: { value: 'data:image/png;base64,TEST' }, create: { key: 'wa.qr', value: 'data:image/png;base64,TEST' } })
+const waDir = (await call('GET', '/inbox/whatsapp', dir)).data
+check('others see if it runs, never the QR or unlinked chats', typeof waDir?.running === 'boolean' && waDir.qr === null && waDir.phone === null && !waDir.chats.some(c => c.id === chat.id) && (await call('GET', '/inbox/whatsapp', admin)).data?.qr?.startsWith('data:'), J(waDir))
 const counts = (await call('GET', '/inbox/counts', admin)).data
 check('counts', counts?.posted >= 4 && typeof counts?.review === 'number', J(counts))
 

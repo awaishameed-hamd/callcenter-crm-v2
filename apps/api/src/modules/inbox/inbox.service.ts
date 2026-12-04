@@ -353,15 +353,16 @@ export class InboxService {
     return this.settings()
   }
 
-  async whatsapp() {
+  /** The link state. Only the Admin gets the QR, the phone and the full chat list; others see if it runs. */
+  async whatsapp(admin = true) {
     const keys = ['wa.status', 'wa.qr', 'wa.phone', 'wa.error', 'wa.heartbeat', 'wa.wanted']
     const rows = await this.prisma.appSetting.findMany({ where: { key: { in: keys } } })
     const get = (k: string) => rows.find(r => r.key === k)?.value ?? ''
     const beat = Date.parse(get('wa.heartbeat'))
-    const chats = await this.prisma.waChat.findMany({ orderBy: [{ linked: 'desc' }, { isGroup: 'desc' }, { name: 'asc' }] })
+    const chats = await this.prisma.waChat.findMany({ where: admin ? {} : { linked: true }, orderBy: [{ linked: 'desc' }, { isGroup: 'desc' }, { name: 'asc' }] })
     return {
       running: !!beat && Date.now() - beat < 30_000,   // the worker writes a heartbeat every 3 s
-      status: get('wa.status') || 'off', qr: get('wa.qr') || null, phone: get('wa.phone') || null,
+      status: get('wa.status') || 'off', qr: admin ? get('wa.qr') || null : null, phone: admin ? get('wa.phone') || null : null,
       error: get('wa.error') || null, wanted: get('wa.wanted') === 'on',
       chats: chats.map(c => ({ id: c.id, name: c.name, isGroup: c.isGroup, linked: c.linked, linkedAt: c.linkedAt, answers: c.answers })),
     }

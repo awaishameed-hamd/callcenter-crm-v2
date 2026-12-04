@@ -3,6 +3,8 @@ import { Role, ManagerType } from '@crm/shared'
 import { InboxService } from './inbox.service'
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard'
 import { CurrentUser } from '../../common/decorators/current-user.decorator'
+import { RolesGuard } from '../../common/guards/roles.guard'
+import { Roles } from '../../common/decorators/roles.decorator'
 
 /** The WhatsApp Inbox is for Admins, Directors and Accountants (user, 2026-12-03). */
 @Injectable()
@@ -15,7 +17,7 @@ export class InboxGuard implements CanActivate {
   }
 }
 
-@UseGuards(JwtAuthGuard, InboxGuard)
+@UseGuards(JwtAuthGuard, InboxGuard, RolesGuard)
 @Controller('inbox')
 export class InboxController {
   constructor(private inbox: InboxService) {}
@@ -32,14 +34,15 @@ export class InboxController {
   @Put('rules/:id')                     updateRule(@CurrentUser() u: any, @Param('id') id: string, @Body() b: Record<string, any>) { return this.inbox.saveRule(id, b, u.id) }
   @Delete('rules/:id')                  deleteRule(@Param('id') id: string) { return this.inbox.deleteRule(id) }
 
-  @Get('settings')  settings() { return this.inbox.settings() }
-  @Put('settings')  saveSettings(@Body() b: Record<string, any>) { return this.inbox.saveSettings(b) }
+  // Settings and the WhatsApp link are for the Admin only (user, 2026-12-04)
+  @Roles(Role.ADMIN) @Get('settings')  settings() { return this.inbox.settings() }
+  @Roles(Role.ADMIN) @Put('settings')  saveSettings(@Body() b: Record<string, any>) { return this.inbox.saveSettings(b) }
 
-  @Get('whatsapp')               whatsapp() { return this.inbox.whatsapp() }
-  @Post('whatsapp/connect')      connect() { return this.inbox.connect() }
-  @Post('whatsapp/pause')        pause() { return this.inbox.pause() }
-  @Post('whatsapp/logout')       logout() { return this.inbox.logout() }
-  @Patch('whatsapp/chats/:id')   linkChat(@Param('id') id: string, @Body() b: Record<string, any>) { return this.inbox.linkChat(id, b) }
+  @Get('whatsapp')               whatsapp(@CurrentUser() u: any) { return this.inbox.whatsapp(u?.role === Role.ADMIN) }
+  @Roles(Role.ADMIN) @Post('whatsapp/connect')      connect() { return this.inbox.connect() }
+  @Roles(Role.ADMIN) @Post('whatsapp/pause')        pause() { return this.inbox.pause() }
+  @Roles(Role.ADMIN) @Post('whatsapp/logout')       logout() { return this.inbox.logout() }
+  @Roles(Role.ADMIN) @Patch('whatsapp/chats/:id')   linkChat(@Param('id') id: string, @Body() b: Record<string, any>) { return this.inbox.linkChat(id, b) }
 
   @Patch(':id')        update(@Param('id') id: string, @Body() b: Record<string, any>) { return this.inbox.update(id, b) }
   @Post(':id/add')     add(@CurrentUser() u: any, @Param('id') id: string) { return this.inbox.add(id, u.id) }

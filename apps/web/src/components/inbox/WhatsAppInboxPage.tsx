@@ -8,6 +8,8 @@ import Toast from '@/components/ui/Toast'
 import DataTable, { type Column } from '@/components/ui/DataTable'
 import { PageShell, PageHeader, FilterBar, FilterPills, FilterSearch, FilterCount, SecondaryButton, Pager } from '@/components/ui/PageChrome'
 import { useAutoRefresh } from '@/hooks/useAutoRefresh'
+import { useAuth } from '@/contexts/AuthContext'
+import { Role } from '@crm/shared'
 import type { Page } from '@/types'
 import InboxReview from './InboxReview'
 import InboxSettings from './InboxSettings'
@@ -32,6 +34,8 @@ export default function WhatsAppInboxPage() {
   const [counts, setCounts] = useState<Counts | null>(null)
   const [opts, setOpts] = useState<InboxOptions | null>(null)
   const [wa, setWa] = useState<WaState | null>(null)
+  const { user } = useAuth()
+  const isAdmin = user?.role === Role.ADMIN
   const [settings, setSettings] = useState<Settings | null>(null)
   const [loading, setLoading] = useState(true)
   const [sel, setSel] = useState<Set<string>>(new Set())
@@ -50,14 +54,14 @@ export default function WhatsAppInboxPage() {
         apiGet<Page<InboxItem>>('/inbox', { status: tab, search, page }),
         apiGet<Counts>('/inbox/counts'),
         apiGet<WaState>('/inbox/whatsapp'),
-        apiGet<Settings>('/inbox/settings'),
+        isAdmin ? apiGet<Settings>('/inbox/settings') : Promise.resolve(null),   // Settings are the Admin's only
         apiGet<RuleSuggestion[]>('/inbox/rules/suggestions'),
       ])
       setData(list); setCounts(c); setWa(w); setSettings(s); setSuggest(sg)
     } catch {
       if (!silent) notify('Could not load the inbox.', 'error')
     } finally { if (!silent) setLoading(false) }
-  }, [tab, search, page])
+  }, [tab, search, page, isAdmin])
 
   useEffect(() => { fetchAll() }, [fetchAll])
   useEffect(() => { apiGet<InboxOptions>('/inbox/options').then(setOpts).catch(() => {}) }, [])
@@ -129,15 +133,15 @@ export default function WhatsAppInboxPage() {
   const noKey = settings && !settings.geminiKey && !settings.groqKey
   const banner = !wa ? null
     : !wa.running ? { bg: '#FEE2E2', fg: '#991B1B', text: 'The WhatsApp service is not running on the server. Nothing new can come in until it runs.' }
-    : wa.status !== 'connected' ? { bg: '#FEF3C7', fg: '#92400E', text: 'WhatsApp is not connected. Open Settings to link the spare WhatsApp.' }
-    : wa.chats.every(c => !c.linked) ? { bg: '#FEF3C7', fg: '#92400E', text: 'WhatsApp is connected, but no chat is linked yet. Open Settings and link a group or chat.' }
+    : wa.status !== 'connected' ? { bg: '#FEF3C7', fg: '#92400E', text: isAdmin ? 'WhatsApp is not connected. Open Settings to link the spare WhatsApp.' : 'WhatsApp is not connected. Ask the Admin to link it.' }
+    : wa.chats.every(c => !c.linked) ? { bg: '#FEF3C7', fg: '#92400E', text: isAdmin ? 'WhatsApp is connected, but no chat is linked yet. Open Settings and link a group or chat.' : 'WhatsApp is connected, but no chat is linked yet. Ask the Admin to link one.' }
     : null
 
   return (
     <>
       {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
       {open && opts && <InboxReview item={open} options={opts} onClose={() => setOpen(null)} onChanged={m => { notify(m); setOpen(null); fetchAll(true) }} />}
-      {showSettings && <InboxSettings onClose={() => { setShowSettings(false); fetchAll(true) }} notify={notify} />}
+      {isAdmin && showSettings && <InboxSettings onClose={() => { setShowSettings(false); fetchAll(true) }} notify={notify} />}
       {rulesOpen && opts && <InboxRules options={opts} start={rulesOpen.start} notify={notify} onClose={() => { setRulesOpen(null); fetchAll(true) }} />}
 
       <PageShell>
@@ -146,7 +150,7 @@ export default function WhatsAppInboxPage() {
             {wa.status === 'connected' ? `WhatsApp connected, ${wa.chats.filter(c => c.linked).length} linked` : 'WhatsApp not connected'}
           </span>}
           <SecondaryButton onClick={() => setRulesOpen({ start: null })}>Rules</SecondaryButton>
-          <SecondaryButton onClick={() => setShowSettings(true)}>Settings</SecondaryButton>
+          {isAdmin && <SecondaryButton onClick={() => setShowSettings(true)}>Settings</SecondaryButton>}
         </>} />
 
         {banner && <div style={{ background: banner.bg, color: banner.fg, borderRadius: 10, padding: '9px 14px', fontSize: 13, marginBottom: 8, fontFamily: F }}>{banner.text}</div>}
