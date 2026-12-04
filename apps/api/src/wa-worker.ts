@@ -21,6 +21,8 @@ import { firstWord, askAi, applyProposal, RetryLater, MAX_FILE_BYTES } from './m
 import { answer, HELP } from './modules/inbox/inbox-ask'
 import { InboxService } from './modules/inbox/inbox.service'
 import { AccountingService } from './modules/accounting/accounting.service'
+import { applyEncryption } from './common/crypto/prisma-encryption'
+import { writeEncryptedFile, readDecryptedFile, assertEncryptionKey } from './common/crypto/crypto'
 
 if (fs.existsSync('.env')) process.loadEnvFile('.env')
 // Low CPU priority: when the CRM and this worker both want the processor, the CRM goes first
@@ -30,7 +32,8 @@ const UPLOAD_ROOT = path.resolve(process.env.UPLOAD_DIR ?? 'uploads')
 const SESSION_DIR = path.resolve(process.env.WA_SESSION_DIR ?? 'wa-session')
 const GEMINI_GAP_MS = 6_500   // about 9 readings a minute, inside Gemini's free limits
 
-const prisma = new PrismaClient()
+assertEncryptionKey()
+const prisma = applyEncryption(new PrismaClient())   // the same field encryption as the API
 // The same code the CRM uses to add a Draft, for rules set to add by themselves
 const inbox = new InboxService(prisma as any, new AccountingService(prisma as any))
 const get = async (key: string) => (await prisma.appSetting.findUnique({ where: { key } }))?.value ?? null
@@ -172,7 +175,7 @@ async function onMessage(m: any) {
     const ext = mime.includes('pdf') ? '.pdf' : mime.includes('png') ? '.png' : mime.includes('webp') ? '.webp' : '.jpg'
     const fileKey = `accounting-inbox/${crypto.randomUUID()}${ext}`
     fs.mkdirSync(path.join(UPLOAD_ROOT, 'accounting-inbox'), { recursive: true })
-    fs.writeFileSync(path.join(UPLOAD_ROOT, fileKey), data)
+    writeEncryptedFile(path.join(UPLOAD_ROOT, fileKey), data)   // AES-256-GCM at rest
     await create(m, {
       ...base, kind: mime.includes('pdf') ? 'pdf' : 'image', text: rest || null,
       fileKey, fileName: c.documentMessage?.fileName ?? null, mimeType: mime, fileSize: data.length,
@@ -215,7 +218,7 @@ async function readNext() {
   if (Date.now() - lastRead < GEMINI_GAP_MS) return
   lastRead = Date.now()
   try {
-    const file = item.fileKey ? { data: fs.readFileSync(path.join(UPLOAD_ROOT, item.fileKey)), mimeType: item.mimeType ?? 'image/jpeg' } : null
+    const file = item.fileKey ? { data: readDecryptedFile(path.join(UPLOAD_ROOT, item.fileKey)), mimeType: item.mimeType ?? 'image/jpeg' } : null
     const ai = await askAi(keys, file, item.text, item.receivedAt, prisma)
     if (item.kind === 'text' && (ai.kind === 'question' || ai.question)) {
       // A question about the books: answered from posted vouchers, only in chats allowed to ask

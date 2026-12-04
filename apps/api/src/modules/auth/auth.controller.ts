@@ -1,4 +1,5 @@
-import { Controller, Post, Get, Put, Delete, Body, UseGuards } from '@nestjs/common'
+import { Controller, Post, Get, Put, Delete, Body, UseGuards, Req } from '@nestjs/common'
+import type { Request } from 'express'
 import { AuthService }  from './auth.service'
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard'
 import { CurrentUser }  from '../../common/decorators/current-user.decorator'
@@ -8,8 +9,9 @@ export class AuthController {
   constructor(private auth: AuthService) {}
 
   @Post('login')
-  login(@Body('identifier') identifier: string, @Body('password') password: string) {
-    return this.auth.login(identifier, password)
+  login(@Req() req: Request, @Body('identifier') identifier: string, @Body('password') password: string) {
+    // nginx sets X-Real-IP; the API port is closed to the outside, so the header cannot be forged
+    return this.auth.login(identifier, password, String(req.headers['x-real-ip'] ?? req.ip ?? ''))
   }
 
   @Post('refresh')

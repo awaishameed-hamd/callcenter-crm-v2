@@ -35,7 +35,7 @@ export class InboxService {
     const where: Prisma.InboxItemWhereInput = status === 'review' ? { status: { in: ['review', 'reading'] } } : { status }
     if (q.search) {
       const s = { contains: q.search, mode: 'insensitive' as const }
-      where.OR = [{ payee: s }, { memo: s }, { text: s }, { chatName: s }, { senderName: s }, { reference: s }]
+      where.OR = [{ payee: s }, { memo: s }, { chatName: s }, { senderName: s }, { reference: s }]   // text is encrypted
     }
     const { skip, take, page } = pageArgs(q.page, 50)
     const [rows, total, payAccs] = await Promise.all([

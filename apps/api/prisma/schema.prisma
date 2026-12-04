@@ -109,6 +109,11 @@ model User {
   resetOtpHash  String?
   resetOtpExp   DateTime?
   resetOtpTries Int       @default(0)
+  /// Login limits (NIST SP 800-63B): failed attempts in a row, and the lockout they caused
+  failedLogins  Int       @default(0)
+  lockedUntil   DateTime?
+  /// Keyed HMAC-SHA-256 search tokens for the encrypted name, phone and CNIC (crypto.searchFilter)
+  searchIdx     String[]  @default([])
   resetToken    String?   @unique
   resetTokenExp DateTime?
 
@@ -145,6 +150,7 @@ model User {
 
   @@index([role])
   @@index([isActive])
+  @@index([searchIdx], type: Gin)
   @@map("users")
 }
 
@@ -505,12 +511,16 @@ model Customer {
 
   invoiceItems InvoiceItem[]
 
+  /// Keyed HMAC-SHA-256 search tokens for the encrypted name, phone and CNIC (crypto.searchFilter)
+  searchIdx String[] @default([])
+
   @@index([status])
   @@index([createdAt])
   @@index([agentId, status])
   @@index([status, createdAt])
   @@index([clientId, createdAt])
   @@index([finalApprovedAt])
+  @@index([searchIdx], type: Gin)
   @@map("customers")
 }
 
@@ -919,8 +929,12 @@ model Candidate {
 
   interviews Interview[]
 
+  /// Keyed HMAC-SHA-256 search tokens for the encrypted name, phone and CNIC (crypto.searchFilter)
+  searchIdx String[] @default([])
+
   @@index([phone])
   @@index([email])
+  @@index([searchIdx], type: Gin)
   @@map("candidates")
 }
 

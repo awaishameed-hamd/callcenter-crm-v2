@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException, ForbiddenException } from '@nestjs/common'
 import { Prisma, Role } from '@prisma/client'
-import * as bcrypt from 'bcryptjs'
+import { hashSecret } from '../../common/crypto/password'
 import { ManagerType, MANAGER_TYPES, AGENT_TYPES, DEPARTMENTS, findBank, bankCodeOf } from '@crm/shared'
 import { PrismaService } from '../prisma/prisma.service'
 import { V, fail, defined, pageArgs, toPage, csvRow } from '../../common/utils/validate'
@@ -75,10 +75,7 @@ export class UsersService {
     const status = q.status ?? 'active'
     if (status === 'active')   where.isActive = true
     if (status === 'inactive') where.isActive = false
-    if (q.search) {
-      const s = { contains: q.search, mode: 'insensitive' as const }
-      where.OR = [{ userCode: s }, { displayName: s }, { firstName: s }, { lastName: s }, { email: s }, { phone: s }]
-    }
+    // The search box is applied after reading (findAll): names and phones are encrypted
     return where
   }
 
@@ -88,7 +85,9 @@ export class UsersService {
 
   async findAll(actor: Actor, q: Record<string, string | undefined>) {
     const where = this.listWhere(actor, q)
-    const rows = this.sortByHierarchy(await this.prisma.user.findMany({ where, select: USER_SELECT }))
+    const term = q.search?.trim().toLowerCase()
+    const all = await this.prisma.user.findMany({ where, select: USER_SELECT })
+    const rows = this.sortByHierarchy(term ? all.filter(u => [u.userCode, u.displayName, u.firstName, u.lastName, u.email, u.phone].some(v => v?.toLowerCase().includes(term))) : all)
     if (q.format === 'csv') return this.exportCsv(rows)
     if (q.perPage === 'all') return rows
     const { skip, take, page } = pageArgs(q.page, 20)
@@ -176,7 +175,7 @@ export class UsersService {
         ...(data as Prisma.UserCreateInput),
         userCode,
         role,
-        password: await bcrypt.hash(password, 12),
+        password: await hashSecret(password),
         createdBy: { connect: { id: actor.id } },
         attendanceApplicable: attendanceApplies(role, data.managerType as string | undefined),
       },
@@ -229,7 +228,7 @@ export class UsersService {
         ...(data as Prisma.UserUpdateInput),
         ...(userCode ? { userCode } : {}),
         ...(role ? { role } : {}),
-        ...(password ? { password: await bcrypt.hash(password, 12) } : {}),
+        ...(password ? { password: await hashSecret(password) } : {}),
         ...(role || data.managerType !== undefined ? { attendanceApplicable: attendanceApplies(nextRole, nextManagerType) } : {}),
       },
       select: USER_SELECT,

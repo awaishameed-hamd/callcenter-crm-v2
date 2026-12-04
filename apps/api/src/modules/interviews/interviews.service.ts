@@ -11,6 +11,8 @@ import { properCase, isValidEmailFormat, PROFILE_RULE_MESSAGES } from '@crm/shar
 /** Candidate names auto-corrected to "Awais Ali" case, as staff names are */
 const cap = (v: string | null | undefined) => (v ? properCase(v) : v)
 import { PKT_TZ, todayIn, isYmd, parseYmd, zonedToUtc, dayRangeUtc, monthStart, addDays, dateOnly } from '../../common/utils/time'
+import { byDisplayName } from '../../common/crypto/prisma-encryption'
+import { searchFilter } from '../../common/crypto/crypto'
 
 export const KINDS    = ['SCHEDULED', 'WALK_IN'] as const
 export const STATUSES = ['SCHEDULED', 'ARRIVED', 'COMPLETED', 'NO_SHOW', 'CANCELLED'] as const
@@ -160,7 +162,8 @@ export class InterviewsService {
     }
     if (q.search) {
       const s = { contains: String(q.search).trim(), mode: 'insensitive' as const }
-      where.AND = [...((where.AND as any[]) ?? []), { OR: [{ position: s }, { candidate: { fullName: s } }, { candidate: { phone: s } }, { candidate: { email: s } }, { candidate: { cnic: s } }] }]
+      const byToken = searchFilter(String(q.search))   // name, phone and CNIC are encrypted: whole words or numbers
+      where.AND = [...((where.AND as any[]) ?? []), { OR: [{ position: s }, { candidate: { email: s } }, ...(byToken ? [{ candidate: { searchIdx: byToken } }] : [])] }]
     }
     const soonFirst = view === 'upcoming' || view === 'today'
     const { skip, take, page } = pageArgs(q.page, 25)
@@ -196,9 +199,9 @@ export class InterviewsService {
     assertHrDesk(actor)
     const [forms, interviewers] = await Promise.all([
       this.prisma.interviewForm.findMany({ where: { isActive: true }, orderBy: [{ kind: 'desc' }, { sortOrder: 'asc' }], select: { id: true, name: true, kind: true, description: true } }),
-      this.prisma.user.findMany({ where: { isActive: true, role: { in: ['ADMIN', 'DIRECTOR', 'MANAGER'] } }, orderBy: { displayName: 'asc' }, select: { id: true, displayName: true, role: true, managerType: true } }),
+      this.prisma.user.findMany({ where: { isActive: true, role: { in: ['ADMIN', 'DIRECTOR', 'MANAGER'] } }, select: { id: true, displayName: true, role: true, managerType: true } }),
     ])
-    return { forms, interviewers, modes: MODES }
+    return { forms, interviewers: interviewers.sort(byDisplayName), modes: MODES }
   }
 
   async get(actor: Actor, id: string) {

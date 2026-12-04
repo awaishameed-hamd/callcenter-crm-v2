@@ -1,8 +1,9 @@
-import { Injectable, UnauthorizedException, ForbiddenException, Logger } from '@nestjs/common'
+import { Injectable, UnauthorizedException, ForbiddenException, Logger, HttpException, HttpStatus } from '@nestjs/common'
 import { JwtService }    from '@nestjs/jwt'
 import { ConfigService } from '@nestjs/config'
 import { Prisma } from '@prisma/client'
-import * as bcrypt       from 'bcryptjs'
+import { hashSecret, verifySecret, burnTime, newToken, tokenDigest } from '../../common/crypto/password'
+import { writeEncryptedFile } from '../../common/crypto/crypto'
 import * as crypto       from 'crypto'
 import * as fs           from 'fs'
 import * as path         from 'path'
@@ -28,6 +29,26 @@ const OTP_TTL_MIN   = 10
 const RESET_TTL_MIN = 15   // time to type the new password once the code is accepted
 const MAX_OTP_TRIES = 5
 
+// Login limits (NIST SP 800-63B): an account locks for a while after failed attempts in a row, and
+// one address cannot keep guessing across accounts. The office shares one address, so its limit is high.
+const MAX_FAILED   = 10
+const LOCK_MIN     = 15
+const IP_MAX       = 100
+const IP_WINDOW_MS = 15 * 60_000
+const ipFails = new Map<string, { n: number; first: number }>()
+function ipBlocked(ip: string) {
+  const r = ipFails.get(ip)
+  if (r && Date.now() - r.first > IP_WINDOW_MS) ipFails.delete(ip)
+  return (ipFails.get(ip)?.n ?? 0) >= IP_MAX
+}
+function ipFailed(ip: string) {
+  if (ipFails.size > 10_000) ipFails.clear()   // shortcut: per process memory, fine for one API process
+  const r = ipFails.get(ip)
+  if (!r || Date.now() - r.first > IP_WINDOW_MS) ipFails.set(ip, { n: 1, first: Date.now() })
+  else r.n++
+}
+const tooMany = (min: number) => new HttpException(`Too many failed attempts. Try again in ${min} minute${min === 1 ? '' : 's'}.`, HttpStatus.TOO_MANY_REQUESTS)
+
 @Injectable()
 export class AuthService {
   private logger = new Logger(AuthService.name)
@@ -40,14 +61,28 @@ export class AuthService {
     private email:      EmailService,
   ) {}
 
-  async login(identifier: string, password: string) {
+  async login(identifier: string, password: string, ip = '') {
     const id = String(identifier ?? '').trim()
     if (!id || !password) throw new UnauthorizedException('Invalid credentials.')
+    if (ipBlocked(ip)) throw tooMany(LOCK_MIN)
     const user = await this.prisma.user.findUnique({
       where: id.includes('@') ? { email: id.toLowerCase() } : { userCode: id.toUpperCase() },
     })
-    if (!user || !(await bcrypt.compare(password, user.password))) throw new UnauthorizedException('Invalid credentials.')
+    if (user?.lockedUntil && user.lockedUntil > new Date()) throw tooMany(Math.ceil((user.lockedUntil.getTime() - Date.now()) / 60_000))
+    const check = user ? await verifySecret(password, user.password) : (await burnTime(password), { ok: false, rehash: false })
+    if (!user || !check.ok) {
+      ipFailed(ip)
+      if (user) {
+        const n = user.failedLogins + 1
+        await this.prisma.user.update({ where: { id: user.id }, data: n >= MAX_FAILED ? { failedLogins: 0, lockedUntil: new Date(Date.now() + LOCK_MIN * 60_000) } : { failedLogins: n } })
+      }
+      throw new UnauthorizedException('Invalid credentials.')
+    }
     if (!user.isActive) throw new ForbiddenException('Account is inactive.')
+    // A good login clears the count; an old bcrypt hash is replaced by Argon2id now that we have the password
+    if (user.failedLogins || user.lockedUntil || check.rehash) {
+      await this.prisma.user.update({ where: { id: user.id }, data: { failedLogins: 0, lockedUntil: null, ...(check.rehash ? { password: await hashSecret(password) } : {}) } })
+    }
 
     const tokens = await this.generateTokens(user.id, user.email ?? '', user.role)
     await this.saveRefreshToken(user.id, tokens.refreshToken)
@@ -68,7 +103,7 @@ export class AuthService {
   }
 
   async refresh(refreshToken: string) {
-    const stored = await this.prisma.refreshToken.findUnique({ where: { token: refreshToken ?? '' }, include: { user: true } })
+    const stored = await this.prisma.refreshToken.findUnique({ where: { token: tokenDigest(refreshToken ?? '') }, include: { user: true } })
     if (!stored || stored.expiresAt < new Date()) throw new UnauthorizedException('Invalid or expired refresh token')
     if (!stored.user.isActive) throw new UnauthorizedException('Account is inactive')
     await this.prisma.refreshToken.delete({ where: { id: stored.id } })
@@ -79,7 +114,7 @@ export class AuthService {
   }
 
   async logout(refreshToken: string) {
-    if (refreshToken) await this.prisma.refreshToken.deleteMany({ where: { token: refreshToken } })
+    if (refreshToken) await this.prisma.refreshToken.deleteMany({ where: { token: tokenDigest(refreshToken) } })
     return { message: 'Logged out successfully.' }
   }
 
@@ -130,8 +165,8 @@ export class AuthService {
     if (next !== b.newPasswordConfirmation) fail('The new password confirmation does not match.')
     const user = await this.prisma.user.findUnique({ where: { id: userId } })
     if (!user) throw new UnauthorizedException()
-    if (!(await bcrypt.compare(current, user.password))) fail('Current password is incorrect.')
-    await this.prisma.user.update({ where: { id: userId }, data: { password: await bcrypt.hash(next, 12) } })
+    if (!(await verifySecret(current, user.password)).ok) fail('Current password is incorrect.')
+    await this.prisma.user.update({ where: { id: userId }, data: { password: await hashSecret(next) } })
     return { message: 'Password updated successfully.' }
   }
 
@@ -146,7 +181,7 @@ export class AuthService {
     const dir = path.join(uploadRoot(), 'avatars')
     fs.mkdirSync(dir, { recursive: true })
     const name = `${uuidv4()}.${m![1] === 'jpeg' ? 'jpg' : m![1]}`
-    fs.writeFileSync(path.join(dir, name), bytes)
+    writeEncryptedFile(path.join(dir, name), bytes)   // AES-256-GCM at rest
     const before = await this.prisma.user.findUnique({ where: { id: userId }, select: { avatar: true } })
     await this.prisma.user.update({ where: { id: userId }, data: { avatar: name } })
     this.dropAvatarFile(before?.avatar)
@@ -206,7 +241,7 @@ export class AuthService {
     await this.prisma.user.update({
       where: { id: user.id },
       data: {
-        resetOtpHash: await bcrypt.hash(otp, 10), resetOtpExp: new Date(Date.now() + OTP_TTL_MIN * 60_000), resetOtpTries: 0,
+        resetOtpHash: await hashSecret(otp), resetOtpExp: new Date(Date.now() + OTP_TTL_MIN * 60_000), resetOtpTries: 0,
         resetToken: null, resetTokenExp: null,   // a fresh request voids any ticket already issued
       },
     })
@@ -226,14 +261,14 @@ export class AuthService {
     if (!user || !user.resetOtpHash || !user.resetOtpExp) fail('That code is not valid. Please check it and try again.')
     if (user!.resetOtpExp! < new Date()) fail('That code has expired. Please request a new one.')
     if (user!.resetOtpTries >= MAX_OTP_TRIES) fail('Too many incorrect attempts. Please request a new code.')
-    if (!(await bcrypt.compare(otp, user!.resetOtpHash!))) {
+    if (!(await verifySecret(otp, user!.resetOtpHash!)).ok) {
       await this.prisma.user.update({ where: { id: user!.id }, data: { resetOtpTries: { increment: 1 } } })
       fail('That code is not valid. Please check it and try again.')
     }
-    const resetToken = uuidv4() + uuidv4()
+    const resetToken = newToken()
     await this.prisma.user.update({
       where: { id: user!.id },
-      data: { resetToken, resetTokenExp: new Date(Date.now() + RESET_TTL_MIN * 60_000), resetOtpHash: null, resetOtpExp: null, resetOtpTries: 0 },
+      data: { resetToken: tokenDigest(resetToken), resetTokenExp: new Date(Date.now() + RESET_TTL_MIN * 60_000), resetOtpHash: null, resetOtpExp: null, resetOtpTries: 0 },
     })
     return { resetToken }
   }
@@ -242,12 +277,12 @@ export class AuthService {
   async resetPassword(resetTokenIn: unknown, passwordIn: unknown) {
     const resetToken = V.str(resetTokenIn, 'Reset ticket', { required: true })!
     const password   = V.str(passwordIn, 'Password', { required: true, min: 8 })!
-    const user = await this.prisma.user.findUnique({ where: { resetToken } })
+    const user = await this.prisma.user.findUnique({ where: { resetToken: tokenDigest(resetToken) } })
     if (!user || !user.resetTokenExp || user.resetTokenExp < new Date()) fail('This reset has expired. Please start again.')
     await this.prisma.$transaction([
       this.prisma.user.update({
         where: { id: user!.id },
-        data: { password: await bcrypt.hash(password, 12), resetToken: null, resetTokenExp: null, resetOtpHash: null, resetOtpExp: null, resetOtpTries: 0 },
+        data: { password: await hashSecret(password), resetToken: null, resetTokenExp: null, resetOtpHash: null, resetOtpExp: null, resetOtpTries: 0 },
       }),
       this.prisma.refreshToken.deleteMany({ where: { userId: user!.id } }),
     ])
@@ -259,11 +294,11 @@ export class AuthService {
       secret:    this.config.get('jwt.accessSecret'),
       expiresIn: this.config.get('jwt.accessExpiresIn'),
     })
-    return { accessToken, refreshToken: uuidv4() + uuidv4() }
+    return { accessToken, refreshToken: newToken() }
   }
 
   private async saveRefreshToken(userId: string, token: string, createdAt?: Date) {
     const days = parseInt((this.config.get<string>('jwt.refreshExpiresIn') ?? '7d').replace('d', ''), 10)
-    await this.prisma.refreshToken.create({ data: { userId, token, expiresAt: new Date(Date.now() + days * 86_400_000), ...(createdAt ? { createdAt } : {}) } })
+    await this.prisma.refreshToken.create({ data: { userId, token: tokenDigest(token), expiresAt: new Date(Date.now() + days * 86_400_000), ...(createdAt ? { createdAt } : {}) } })
   }
 }

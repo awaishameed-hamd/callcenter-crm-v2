@@ -5,6 +5,7 @@ import { PrismaService } from '../prisma/prisma.service'
 import { clientSelect } from '../customers/customers.service'
 import { V, pageArgs, toPage, csvRow } from '../../common/utils/validate'
 import { BUSINESS_TZ, dayRangeUtc, fmtDateOnly, todayIn } from '../../common/utils/time'
+import { searchFilter } from '../../common/crypto/crypto'
 
 type Actor = { id: string; role: Role }
 
@@ -29,20 +30,11 @@ export class ReportsService {
     if (q.clientId) where.clientId = q.clientId
     if (q.companyName && FINAL_ROLES.includes(actor.role)) where.client = { companyName: q.companyName }
     if (q.verticalType) where.verticalType = q.verticalType
-    // The search box: customer name (any part) or phone, as typed or as digits only
+    // The search box: customer name words or the full phone number
     const search = q.search?.trim().slice(0, 80)
     if (search) {
-      const s = { contains: search, mode: 'insensitive' as const }
-      const digits = search.replace(/\D/g, '')
-      const words = search.split(/\s+/).filter(Boolean)
-      where.AND = [{
-        OR: [
-          { firstName: s }, { midName: s }, { lastName: s }, { phone: s },
-          ...(digits.length >= 3 && digits !== search ? [{ phone: { contains: digits } }] : []),
-          // "john smith": every word in some part of the name
-          ...(words.length > 1 ? [{ AND: words.map(w => ({ OR: [{ firstName: { contains: w, mode: 'insensitive' as const } }, { midName: { contains: w, mode: 'insensitive' as const } }, { lastName: { contains: w, mode: 'insensitive' as const } }] })) }] : []),
-        ],
-      }]
+      // Names and phones are encrypted: whole name words or the full phone number (keyed search tokens)
+      where.AND = [{ searchIdx: searchFilter(search) ?? { has: 'none' } }]
     }
     return where
   }

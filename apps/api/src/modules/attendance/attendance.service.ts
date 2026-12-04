@@ -4,6 +4,7 @@ import { AttendanceStatus, DayType, Role } from '@prisma/client'
 import { ManagerType } from '@crm/shared'
 import { UpdateAttendanceDto } from './dto/update-attendance.dto'
 import { Actor, attendanceRoles as policyAttendanceRoles, leaveRoles as policyLeaveRoles, assertCanManage } from '../../common/utils/staff-policy'
+import { byDisplayName } from '../../common/crypto/prisma-encryption'
 
 const attendanceRoles = (a: Actor) => policyAttendanceRoles(a) as Role[]
 const leaveRoles      = (a: Actor) => policyLeaveRoles(a) as Role[]
@@ -88,8 +89,11 @@ export class AttendanceService {
     const users = await this.prisma.user.findMany({
       where: { role: { in: INTERNAL_STAFF_ROLES }, isActive: true },
       select: { id: true, displayName: true, userCode: true, role: true, managerType: true, agentType: true, attendanceApplicable: true },
-      orderBy: [{ role: 'asc' }, { displayName: 'asc' }],
+      orderBy: [{ role: 'asc' }],
     })
+    const rank = new Map<string, number>()   // the role order the database gave
+    for (const u of users) if (!rank.has(u.role)) rank.set(u.role, rank.size)
+    users.sort((a, b) => rank.get(a.role)! - rank.get(b.role)! || byDisplayName(a, b))
     const grouped: Record<string, { id: string; displayName: string; userCode: string; role: string; managerType: string | null; agentType: string | null; attendanceApplicable: boolean }[]> = {}
     for (const u of users) {
       if (!grouped[u.role]) grouped[u.role] = []
@@ -427,8 +431,9 @@ export class AttendanceService {
       include: {
         user: { select: { id: true, displayName: true, role: true, managerType: true, agentType: true, isActive: true, dateOfJoining: true } },
       },
-      orderBy: [{ date: 'asc' }, { user: { displayName: 'asc' } }],
+      orderBy: [{ date: 'asc' }],
     })
+    records.sort((a, b) => a.date.getTime() - b.date.getTime() || byDisplayName(a.user, b.user))
 
     return records.map(r => ({
       id:          r.id,
@@ -472,8 +477,8 @@ export class AttendanceService {
     const users = await this.prisma.user.findMany({
       where:   { ...this.scopeUsers(actor), isActive: true },
       select:  { id: true, displayName: true, role: true, managerType: true, agentType: true },
-      orderBy: { displayName: 'asc' },
     })
+    users.sort(byDisplayName)
 
     const records = await this.prisma.attendance.findMany({
       where: { date: { gte: day, lt: nextDay } },

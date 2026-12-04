@@ -3,6 +3,7 @@ import { Role } from '@prisma/client'
 import { fullName } from '@crm/shared'
 import { PrismaService } from '../prisma/prisma.service'
 import { PresenceService } from './presence.service'
+import { byDisplayName } from '../../common/crypto/prisma-encryption'
 
 const CONTACT_SELECT = { id: true, displayName: true, role: true, managerType: true, agentType: true, avatar: true, lastSeenAt: true }
 
@@ -54,9 +55,8 @@ export class ChatService {
     const contacts = await this.prisma.user.findMany({
       where:   { id: { not: userId }, isActive: true, ...(role === Role.AGENT ? { role: { in: AGENT_REACH } } : {}) },
       select:  CONTACT_SELECT,
-      orderBy: { displayName: 'asc' },
     })
-    return contacts.map(c => this.withPresence(c))
+    return contacts.sort(byDisplayName).map(c => this.withPresence(c))
   }
 
   async getOrCreateDirectConversation(userIdA: string, userIdB: string) {

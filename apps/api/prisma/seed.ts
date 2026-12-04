@@ -1,7 +1,8 @@
 import { PrismaClient, Prisma } from '@prisma/client'
-import * as bcrypt from 'bcryptjs'
+import { hashSecret } from '../src/common/crypto/password'
+import { applyEncryption } from '../src/common/crypto/prisma-encryption'
 
-const prisma = new PrismaClient()
+const prisma = applyEncryption(new PrismaClient())   // names and other personal fields are stored encrypted
 
 type Field = {
   fieldKey: string; label: string; section: string; fieldType: string; placeholder?: string | null
@@ -174,7 +175,7 @@ async function main() {
     where:  { userCode: 'ADMIN' },
     update: {},
     create: {
-      userCode: 'ADMIN', password: await bcrypt.hash(adminPassword, 12), role: 'ADMIN',
+      userCode: 'ADMIN', password: await hashSecret(adminPassword), role: 'ADMIN',
       displayName: 'System Admin', firstName: 'System', lastName: 'Admin', isActive: true,
     },
   })

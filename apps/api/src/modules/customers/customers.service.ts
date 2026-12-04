@@ -6,6 +6,7 @@ import { V, fail, defined, pageArgs, toPage, FieldErrors } from '../../common/ut
 import { dateOnly, fmtStamp, PKT_TZ, US_TZ } from '../../common/utils/time'
 import { assertSaleReviewer } from '../../common/utils/staff-policy'
 import { VerticalsService } from '../verticals/verticals.service'
+import { searchFilter } from '../../common/crypto/crypto'
 
 type Actor = { id: string; role: Role; managerType?: string | null }
 
@@ -47,8 +48,8 @@ export class CustomersService {
     // Both open queues at once: waiting on a manager or waiting on final approval
     else if (status === 'AWAITING') where.status = { in: [CustomerStatus.PENDING, CustomerStatus.APPROVED] }
     if (q.search) {
-      const s = { contains: q.search, mode: 'insensitive' as const }
-      where.OR = [{ firstName: s }, { lastName: s }, { phone: s }]
+      // Names and phones are encrypted: whole name words or the full phone number (keyed search tokens)
+      where.searchIdx = searchFilter(q.search) ?? { has: 'none' }
     }
     const { skip, take, page } = pageArgs(q.page, 20)
     const [rows, total] = await Promise.all([

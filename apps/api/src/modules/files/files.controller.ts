@@ -3,11 +3,12 @@ import { FileInterceptor } from '@nestjs/platform-express'
 import { ConfigService } from '@nestjs/config'
 import { JwtService } from '@nestjs/jwt'
 import type { Request, Response } from 'express'
-import { diskStorage } from 'multer'
+import { memoryStorage } from 'multer'
 import { v4 as uuidv4 } from 'uuid'
 import * as fs from 'fs'
 import * as path from 'path'
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard'
+import { writeEncryptedFile, readDecryptedFile } from '../../common/crypto/crypto'
 
 const FOLDERS = ['chat', 'misc', 'cv', 'payment-proofs'] as const   // cv: candidate CVs for HR > Interviews; payment-proofs: Receive Payment
 const MAX_BYTES = 25 * 1024 * 1024
@@ -31,6 +32,24 @@ function extensionFor(originalName: string, mime: string) {
   return ''
 }
 
+/**
+ * Files are stored encrypted (AES-256-GCM) and decrypted only while being sent. Byte ranges are
+ * answered from the decrypted bytes, so audio and video can still seek (Safari needs this).
+ */
+function sendDecrypted(req: Request, res: Response, file: string) {
+  const data = readDecryptedFile(file)
+  res.type(path.extname(file) || 'application/octet-stream')
+  res.setHeader('Accept-Ranges', 'bytes')
+  const m = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range ?? ''))
+  if (!m || (!m[1] && !m[2])) return res.send(data)
+  const size = data.length
+  const start = m[1] ? Number(m[1]) : Math.max(0, size - Number(m[2]))
+  const end = Math.min(m[1] && m[2] ? Number(m[2]) : size - 1, size - 1)
+  if (start >= size || end < start) { res.status(416).setHeader('Content-Range', `bytes */${size}`); return res.end() }
+  res.status(206).setHeader('Content-Range', `bytes ${start}-${end}/${size}`)
+  return res.send(data.subarray(start, end + 1))
+}
+
 @Controller('files')
 export class FilesController {
   constructor(private jwt: JwtService, private config: ConfigService) {}
@@ -39,31 +58,26 @@ export class FilesController {
   @Post('upload')
   @UseInterceptors(FileInterceptor('file', {
     limits: { fileSize: MAX_BYTES },
-    storage: diskStorage({
-      destination: (req: Request, _file, cb) => {
-        const folder = FOLDERS.includes((req.body?.folder ?? '') as any) ? req.body.folder : 'misc'
-        const dir = path.join(uploadRoot(), folder)
-        fs.mkdirSync(dir, { recursive: true })
-        cb(null, dir)
-      },
-      filename: (_req, file, cb) => cb(null, `${uuidv4()}${extensionFor(file.originalname, file.mimetype)}`),
-    }),
+    storage: memoryStorage(),   // encrypted before it touches the disk
   }))
   upload(@UploadedFile() file: Express.Multer.File, @Body('folder') folder?: string) {
     if (!file) throw new BadRequestException('No file uploaded.')
-    const dir = FOLDERS.includes((folder ?? '') as any) ? folder : 'misc'
-    return { key: `${dir}/${file.filename}`, fileName: file.originalname, mimeType: file.mimetype, size: file.size }
+    const dir = FOLDERS.includes((folder ?? '') as any) ? folder! : 'misc'
+    fs.mkdirSync(path.join(uploadRoot(), dir), { recursive: true })
+    const filename = `${uuidv4()}${extensionFor(file.originalname, file.mimetype)}`
+    writeEncryptedFile(path.join(uploadRoot(), dir, filename), file.buffer)
+    return { key: `${dir}/${filename}`, fileName: file.originalname, mimeType: file.mimetype, size: file.size }
   }
 
   // Profile photos are shown everywhere (sidebar, chat), so they are served without a token. Each
   // upload gets a new random name, which also lets browsers cache it for good.
   @Get('avatar/:name')
-  avatar(@Param('name') name: string, @Res() res: Response) {
+  avatar(@Req() req: Request, @Param('name') name: string, @Res() res: Response) {
     if (!AVATAR_RE.test(name ?? '')) throw new BadRequestException('Invalid photo.')
     const file = path.join(uploadRoot(), 'avatars', name)
     if (!fs.existsSync(file)) throw new NotFoundException('Photo not found.')
     res.setHeader('Cache-Control', 'public, max-age=31536000, immutable')
-    return res.sendFile(file)
+    return sendDecrypted(req, res, file)
   }
 
   // <img>, <audio> and <a> cannot send an Authorization header, so the token may ride in ?t=.
@@ -92,6 +106,6 @@ export class FilesController {
     res.setHeader('Cache-Control', 'private, max-age=3600')
     const safeName = (name ?? path.basename(file)).replace(/["\r\n]/g, '')
     res.setHeader('Content-Disposition', `${download === 'true' ? 'attachment' : 'inline'}; filename="${safeName}"`)
-    return res.sendFile(file)
+    return sendDecrypted(req, res, file)
   }
 }
