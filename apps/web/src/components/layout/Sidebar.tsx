@@ -436,7 +436,9 @@ export default function Sidebar({ collapsed, onToggle, compact = false }: Sideba
             const g = GROUPS.find(x => x.id === entry.group)!
             const active = groupItems(g.id).some(exactActive) || openGroup === g.id
             return (
-              <div key={`group-${g.id}`} ref={el => { triggerRefs.current[g.id] = el }} onMouseEnter={() => openMenu(g.id)} onMouseLeave={scheduleClose} onClick={() => openMenu(g.id)} style={rowStyle(active)}>
+              <div key={`group-${g.id}`} ref={el => { triggerRefs.current[g.id] = el }} onMouseEnter={() => openMenu(g.id)} onMouseLeave={scheduleClose}
+                // Hover shows the flyout; a click opens its first item (user, 2026-12-04). Phones have no hover, so a tap opens the flyout there.
+                onClick={() => { const first = groupItems(g.id)[0]; if (!compact && first) { setOpenGroup(null); router.push(first.href) } else openMenu(g.id) }} style={rowStyle(active)}>
                 <Icon d={ICONS[g.icon] ?? ICONS.dashboard} active={active} />
                 <span style={oneLine(g.label)}>{g.label}</span>
                 <Badge n={itemBadge(g.badge)} active={false} />
