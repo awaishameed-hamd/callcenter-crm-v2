@@ -72,6 +72,9 @@ const p1 = await core.applyProposal(db, i1.id, pay(NET, 12500))
 check('Gemini answer becomes a proposal', p1.status === 'review' && p1.lines[0].accountId === acc[NET].id && p1.paymentAccountId === acc[BANK].id && p1.partyId === partyId && p1.source === 'ai', J(p1))
 const row1 = (await call('GET', '/inbox', dir)).data?.data?.find(x => x.id === i1.id)
 check('listed for review as a bank payment', row1?.voucherType === 'BPV' && row1?.amount === 12500, J(row1))
+const i0 = await mkItem({ receivedAt: new Date('2026-11-25T20:00:00Z') })   // 26 Nov in Pakistan
+check('no date on the receipt: the day the message came in', (await core.applyProposal(db, i0.id, pay(NET, 10, { date: null }))).date.toISOString().slice(0, 10) === '2026-11-26')
+await call('POST', `/inbox/${i0.id}/exclude`, admin)
 
 // ── Edit, split, Add as a draft ──
 await call('PATCH', `/inbox/${i1.id}`, dir, { lines: [{ accountId: acc[VOIP].id, amount: 10000 }, { accountId: acc[NET].id, amount: 2000 }] })

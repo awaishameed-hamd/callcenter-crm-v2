@@ -24,7 +24,8 @@ export default function InboxReview({ item, options, onClose, onChanged }: {
 }) {
   const editable = item.status === 'review' || item.status === 'draft'   // a draft is edited by replacing it (Save changes)
   const [f, setF] = useState({
-    direction: item.direction ?? 'payment', date: item.date ?? '', amount: item.amount === null ? '' : String(item.amount),
+    // no date read from the receipt: the day the message came in (Pakistan time)
+    direction: item.direction ?? 'payment', date: item.date ?? new Date(item.receivedAt).toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' }), amount: item.amount === null ? '' : String(item.amount),
     currency: item.currency, exchangeRate: String(item.exchangeRate ?? 1), payee: item.payee ?? '', partyId: item.partyId ?? '',
     paymentAccountId: item.paymentAccountId ?? '', reference: item.reference ?? '', memo: item.memo ?? '',
   })
