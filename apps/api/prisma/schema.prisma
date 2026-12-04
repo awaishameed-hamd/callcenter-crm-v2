@@ -715,6 +715,10 @@ model AccountingParty {
   phone     String?
   address   String?  @db.Text
   taxNumber String?
+  /// QuickBooks style: a customer or vendor deals in one currency, and its invoices, bills and payments use it
+  currency  String   @default("PKR")
+  /// Payment terms in days (0 = due on receipt): an invoice or bill is due this many days after its date
+  termsDays Int      @default(0)
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -750,40 +754,68 @@ model VoucherSequence {
 }
 
 model Voucher {
-  id                 String           @id @default(cuid())
-  voucherNumber      String           @unique
-  voucherType        String // BPV CPV BRV CRV JV SR INV BILL CHQ
-  date               DateTime         @db.Date
+  id                 String               @id @default(cuid())
+  voucherNumber      String               @unique
+  voucherType        String // BPV CPV BRV CRV JV SR INV BILL CHQ, RP (payment received), BP (bill payment), DEP (bank deposit)
+  date               DateTime             @db.Date
+  /// Invoices and bills: when they fall due (open balance = total - applications from posted payments)
+  dueDate            DateTime?            @db.Date
+  /// Invoices, bills, payments and deposits: the total in the voucher's own currency
+  total              Decimal              @default(0) @db.Decimal(18, 2)
+  /// A payment held in Undeposited Funds: the bank deposit that took it to the bank
+  depositId          String?
+  deposit            Voucher?             @relation("VoucherDeposit", fields: [depositId], references: [id], onDelete: SetNull)
+  deposited          Voucher[]            @relation("VoucherDeposit")
+  applications       VoucherApplication[] @relation("ApplicationPayment")
+  appliedFrom        VoucherApplication[] @relation("ApplicationTarget")
   partyId            String?
-  party              AccountingParty? @relation(fields: [partyId], references: [id], onDelete: SetNull)
+  party              AccountingParty?     @relation(fields: [partyId], references: [id], onDelete: SetNull)
   paymentAccountId   String?
-  paymentAccount     Account?         @relation("VoucherPaymentAccount", fields: [paymentAccountId], references: [id], onDelete: SetNull)
+  paymentAccount     Account?             @relation("VoucherPaymentAccount", fields: [paymentAccountId], references: [id], onDelete: SetNull)
   paymentMethod      String?
   referenceNumber    String?
-  currency           String           @default("PKR")
-  exchangeRate       Decimal          @default(1) @db.Decimal(15, 6)
-  memo               String?          @db.Text
-  status             String           @default("draft") // draft | posted | reversed
+  currency           String               @default("PKR")
+  exchangeRate       Decimal              @default(1) @db.Decimal(15, 6)
+  memo               String?              @db.Text
+  status             String               @default("draft") // draft | posted | reversed
   linkedVoucherId    String?
-  linkedVoucher      Voucher?         @relation("VoucherLink", fields: [linkedVoucherId], references: [id], onDelete: SetNull)
-  linkedFrom         Voucher[]        @relation("VoucherLink")
+  linkedVoucher      Voucher?             @relation("VoucherLink", fields: [linkedVoucherId], references: [id], onDelete: SetNull)
+  linkedFrom         Voucher[]            @relation("VoucherLink")
   reversalOfId       String?
-  reversalOf         Voucher?         @relation("VoucherReversal", fields: [reversalOfId], references: [id], onDelete: SetNull)
-  reversals          Voucher[]        @relation("VoucherReversal")
-  isAdjusting        Boolean          @default(false)
-  isRecurring        Boolean          @default(false)
+  reversalOf         Voucher?             @relation("VoucherReversal", fields: [reversalOfId], references: [id], onDelete: SetNull)
+  reversals          Voucher[]            @relation("VoucherReversal")
+  isAdjusting        Boolean              @default(false)
+  isRecurring        Boolean              @default(false)
   recurringFrequency String?
-  recurringEndDate   DateTime?        @db.Date
+  recurringEndDate   DateTime?            @db.Date
   createdById        String?
-  createdBy          User?            @relation("VoucherCreator", fields: [createdById], references: [id], onDelete: SetNull)
-  createdAt          DateTime         @default(now())
-  updatedAt          DateTime         @updatedAt
+  createdBy          User?                @relation("VoucherCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt          DateTime             @default(now())
+  updatedAt          DateTime             @updatedAt
 
   lines VoucherLine[]
 
   @@index([voucherType, date, status])
   @@index([date])
+  @@index([partyId, voucherType])
+  @@index([depositId])
   @@map("vouchers")
+}
+
+/// How much of a payment (RP or BP) settles an invoice or bill, in the documents' currency.
+/// Only applications from posted payments count, so reversing a payment reopens what it paid.
+model VoucherApplication {
+  id        String   @id @default(cuid())
+  paymentId String
+  payment   Voucher  @relation("ApplicationPayment", fields: [paymentId], references: [id], onDelete: Cascade)
+  targetId  String
+  target    Voucher  @relation("ApplicationTarget", fields: [targetId], references: [id], onDelete: Cascade)
+  amount    Decimal  @db.Decimal(18, 2)
+  createdAt DateTime @default(now())
+
+  @@unique([paymentId, targetId])
+  @@index([targetId])
+  @@map("voucher_applications")
 }
 
 model VoucherLine {

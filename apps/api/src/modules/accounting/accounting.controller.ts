@@ -1,6 +1,10 @@
 import { Controller, Get, Post, Put, Patch, Delete, Body, Param, Query, UseGuards, CanActivate, ExecutionContext, ForbiddenException, Injectable } from '@nestjs/common'
 import { Role, ManagerType } from '@crm/shared'
 import { AccountingService } from './accounting.service'
+import { ArApService } from './ar-ap.service'
+import type { Side } from './ar-ap.service'
+
+const side = (s: string): Side => (s === 'vendors' ? 'vendor' : 'customer')
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard'
 import { CurrentUser }  from '../../common/decorators/current-user.decorator'
 
@@ -17,7 +21,20 @@ export class AccountantGuard implements CanActivate {
 @UseGuards(JwtAuthGuard, AccountantGuard)
 @Controller('accounting')
 export class AccountingController {
-  constructor(private acc: AccountingService) {}
+  constructor(private acc: AccountingService, private arap: ArApService) {}
+
+  // Customers and vendors, QuickBooks style (ar-ap.service)
+  @Get('dashboard')                          dashboard() { return this.arap.dashboard() }
+  @Get('centre/:side(customers|vendors)')    centre(@Param('side') s: string, @Query() q: Record<string, string>) { return this.arap.centre(side(s), q) }
+  @Get('centre/:side(customers|vendors)/:id') partyDetail(@Param('side') s: string, @Param('id') id: string) { return this.arap.partyDetail(id, side(s)) }
+  @Get('open-items/:side(customers|vendors)/:id') openItems(@Param('side') s: string, @Param('id') id: string) { return this.arap.openItems(id, side(s)) }
+  @Get('open-documents/:side(customers|vendors)') openDocuments(@Param('side') s: string) { return this.arap.openDocuments(side(s)) }
+  @Get('undeposited')                        undeposited() { return this.arap.undeposited() }
+  @Post('receive-payment')                   receivePayment(@CurrentUser() u: any, @Body() b: Record<string, any>) { return this.arap.receivePayment(u.id, b) }
+  @Post('pay-bills')                         payBills(@CurrentUser() u: any, @Body() b: Record<string, any>) { return this.arap.payBills(u.id, b) }
+  @Post('payments/:id/apply')                applyPayment(@CurrentUser() u: any, @Param('id') id: string, @Body() b: Record<string, any>) { return this.arap.applyPayment(u.id, id, b) }
+  @Delete('applications/:id')                unapply(@CurrentUser() u: any, @Param('id') id: string) { return this.arap.unapply(u.id, id) }
+  @Post('deposits')                          deposit(@CurrentUser() u: any, @Body() b: Record<string, any>) { return this.arap.deposit(u.id, b) }
 
   // Chart of accounts
   @Get('accounts')                coaIndex(@Query() q: Record<string, string>) { return this.acc.coaIndex(q) }
@@ -56,7 +73,8 @@ export class AccountingController {
   // Reports
   @Get('reports/pnl')               pnl(@Query() q: Record<string, string>) { return this.acc.profitAndLoss(q) }
   @Get('reports/balance-sheet')     balanceSheet(@Query() q: Record<string, string>) { return this.acc.balanceSheet(q) }
-  @Get('reports/ar-ageing')         arAgeing(@Query() q: Record<string, string>) { return this.acc.arAgeing(q) }
+  @Get('reports/ar-ageing')         arAgeing(@Query() q: Record<string, string>) { return this.arap.ageing('customer', q) }
+  @Get('reports/ap-ageing')         apAgeing(@Query() q: Record<string, string>) { return this.arap.ageing('vendor', q) }
   @Get('reports/cash-flow')         cashFlow(@Query() q: Record<string, string>) { return this.acc.cashFlow(q) }
   @Get('reports/budget-vs-actuals') budgetVsActuals(@Query() q: Record<string, string>) { return this.acc.budgetVsActuals(q) }
   @Post('budgets')                  budgetStore(@Body() b: Record<string, any>) { return this.acc.budgetStore(b) }

@@ -127,8 +127,8 @@ export class InboxService {
 
   /**
    * Add: the item becomes a Draft voucher (CPV, BPV, CRV, BRV by its cash or bank account; JV for a journal or when the other side is another account),
-   * with the receipt attached. Amounts in another currency go in at the item's exchange rate, since
-   * vouchers are kept in PKR (as the voucher form does).
+   * with the receipt attached. Amounts in another currency go in at the item's exchange rate; the
+   * voucher converts them to PKR (as the voucher form does).
    */
   async add(id: string, userId: string) {
     const item = await this.item(id)
@@ -137,7 +137,8 @@ export class InboxService {
     if (item.lines.some(l => !l.accountId)) fail('Every line needs an account.')
     if (!item.lines.length) fail('Add at least one line.')
     const rate = item.currency === 'PKR' ? 1 : num(item.exchangeRate) || 1
-    const pkr = (v: number) => r2(v * rate)
+    // Amounts stay in the item's currency: vouchersStore turns them into rupees at the rate (once)
+    const amt = (v: number) => r2(v)
     const memo = [item.memo, item.currency !== 'PKR' ? `${item.currency} ${num(item.amount).toLocaleString('en-US')} at ${rate}` : null, `From WhatsApp: ${item.chatName}${item.senderName ? `, ${item.senderName}` : ''}`].filter(Boolean).join('\n')
     const common = { date: fmtDateOnly(item.date), currency: item.currency, exchangeRate: rate, memo, referenceNumber: item.reference, partyId: item.partyId }
     let body: Record<string, any>
@@ -148,8 +149,8 @@ export class InboxService {
       const cbIds = new Set((await this.prisma.account.findMany({ where: { id: { in: item.lines.map(l => l.accountId!) } }, select: { id: true, level3: true } })).filter(isCashOrBank).map(a => a.id))
       const asCash = journalAsCash(item.lines.map(l => ({ ...l, debit: num(l.debit), credit: num(l.credit) })), id => cbIds.has(id))
       body = asCash
-        ? { ...common, formType: asCash.direction === 'receipt' ? 'sales_receipt' : 'expense', paymentAccountId: asCash.paymentAccountId, lines: asCash.lines.map(l => ({ accountId: l.accountId, amount: pkr(l.amount), description: l.description, partyId: item.partyId })) }
-        : { ...common, formType: 'journal', lines: item.lines.map(l => ({ accountId: l.accountId, debit: pkr(num(l.debit)), credit: pkr(num(l.credit)), description: l.description, partyId: item.partyId })) }
+        ? { ...common, formType: asCash.direction === 'receipt' ? 'sales_receipt' : 'expense', paymentAccountId: asCash.paymentAccountId, lines: asCash.lines.map(l => ({ accountId: l.accountId, amount: amt(l.amount), description: l.description, partyId: item.partyId })) }
+        : { ...common, formType: 'journal', lines: item.lines.map(l => ({ accountId: l.accountId, debit: amt(num(l.debit)), credit: amt(num(l.credit)), description: l.description, partyId: item.partyId })) }
     } else {
       const receipt = item.direction === 'receipt'
       if (!item.paymentAccountId) fail(receipt ? 'Choose the Debit account the money went into.' : 'Choose the Credit account it was paid from.')
@@ -161,11 +162,11 @@ export class InboxService {
       if (isCashOrBank(other!)) {
         body = {
           ...common, formType: receipt ? 'sales_receipt' : 'expense', paymentAccountId: item.paymentAccountId,
-          lines: item.lines.map(l => ({ accountId: l.accountId, amount: pkr(num(l.amount)), description: l.description, partyId: item.partyId })),
+          lines: item.lines.map(l => ({ accountId: l.accountId, amount: amt(num(l.amount)), description: l.description, partyId: item.partyId })),
         }
       } else {
         // Paid by (or into) a person's or another account, not cash or bank: a JV with the same two sides
-        const side = (l: { amount: Prisma.Decimal }) => (receipt ? { debit: 0, credit: pkr(num(l.amount)) } : { debit: pkr(num(l.amount)), credit: 0 })
+        const side = (l: { amount: Prisma.Decimal }) => (receipt ? { debit: 0, credit: amt(num(l.amount)) } : { debit: amt(num(l.amount)), credit: 0 })
         const lines = item.lines.map(l => ({ accountId: l.accountId, ...side(l), description: l.description, partyId: item.partyId }))
         const otherAmt = lines.reduce((s, l) => s + l.debit + l.credit, 0)
         lines[receipt ? 'unshift' : 'push']({ accountId: item.paymentAccountId, debit: receipt ? r2(otherAmt) : 0, credit: receipt ? 0 : r2(otherAmt), description: item.payee, partyId: item.partyId })

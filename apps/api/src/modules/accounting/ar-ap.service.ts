@@ -1,0 +1,516 @@
+import { Injectable, NotFoundException } from '@nestjs/common'
+import { Prisma } from '@prisma/client'
+import { PrismaService } from '../prisma/prisma.service'
+import { AccountingService, toPkr } from './accounting.service'
+import { V, fail } from '../../common/utils/validate'
+import { PKT_TZ, todayIn, dateOnly, fmtDateOnly, diffDays, parseYmd, addDays, monthStart } from '../../common/utils/time'
+
+/**
+ * Receivables and payables the QuickBooks Online way, on top of the vouchers (so the ledger, trial
+ * balance and reports need nothing extra):
+ *   Invoice (INV)          Dr Accounts Receivable   Cr income        (accounting.service, form "invoice")
+ *   Receive payment (RP)   Dr Undeposited Funds or a bank   Cr Accounts Receivable, applied to invoices
+ *   Bank deposit (DEP)     Dr bank   Cr Undeposited Funds (the payments it takes) and any other lines
+ *   Bill (BILL)            Dr expense   Cr Accounts Payable              (accounting.service, form "bill")
+ *   Bill payment (BP)      Dr Accounts Payable   Cr bank or cash, applied to bills
+ * An invoice's open balance is its total less what posted payments apply to it. Foreign-currency
+ * documents settle at their own rate; the gap to the payment's rate is booked as an exchange gain or
+ * loss (a journal linked to the payment).
+ */
+
+type Tx = Prisma.TransactionClient
+export type Side = 'customer' | 'vendor'
+type App = { targetId: string; amount: number }
+type PaymentLike = { id: string; voucherNumber: string; voucherType: string; partyId: string | null; currency: string; exchangeRate: Prisma.Decimal | number; total: Prisma.Decimal | number; date: Date }
+
+const n = (v: unknown) => Number(v ?? 0)
+const r2 = (v: number) => Math.round(v * 100) / 100
+const EPS = 0.005
+const CURRENCIES = ['PKR', 'USD', 'GBP', 'EUR']
+
+const SIDES = {
+  customer: { doc: 'INV',  pay: 'RP', control: 'ar', partyTypes: ['customer', 'both'], docName: 'invoice', partyName: 'Customer' },
+  vendor:   { doc: 'BILL', pay: 'BP', control: 'ap', partyTypes: ['supplier', 'both'], docName: 'bill',    partyName: 'Vendor' },
+} as const
+const sideOf = (type: string): Side => (type === 'INV' || type === 'RP' ? 'customer' : 'vendor')
+
+const DOC_INCLUDE = {
+  party:          { select: { id: true, name: true, currency: true } },
+  paymentAccount: { select: { id: true, accountName: true } },
+  deposit:        { select: { id: true, voucherNumber: true, status: true } },
+  appliedFrom:    { include: { payment: { select: { id: true, voucherNumber: true, date: true, status: true } } } },
+  applications:   { include: { target:  { select: { id: true, voucherNumber: true, date: true, status: true } } } },
+} satisfies Prisma.VoucherInclude
+type Doc = Prisma.VoucherGetPayload<{ include: typeof DOC_INCLUDE }>
+export type DocRow = ReturnType<typeof shape>
+
+/** One document as the centres show it, with its open balance and QuickBooks status. */
+function shape(v: Doc, today: string, ufId: string | null) {
+  const total = n(v.total)
+  const paidBy = v.appliedFrom.filter(a => a.payment.status === 'posted')
+  const applied = r2(paidBy.reduce((s, a) => s + n(a.amount), 0))
+  const used = r2(v.applications.reduce((s, a) => s + n(a.amount), 0))
+  const isDoc = v.voucherType === 'INV' || v.voucherType === 'BILL'
+  const isPay = v.voucherType === 'RP' || v.voucherType === 'BP'
+  const live = v.status === 'posted'
+  const open = isDoc && live ? r2(total - applied) : 0
+  const due = fmtDateOnly(v.dueDate)
+  const overdue = isDoc && open > EPS && !!due && due < today
+  const undeposited = !!ufId && v.paymentAccountId === ufId && !(v.deposit && v.deposit.status === 'posted')
+  const status =
+    v.status === 'reversed' ? 'Voided' :
+    isDoc ? (open <= EPS ? 'Paid' : overdue ? 'Overdue' : applied > EPS ? 'Partially paid' : 'Open') :
+    v.voucherType === 'RP' ? (undeposited ? 'Undeposited' : 'Deposited') :
+    v.voucherType === 'BP' ? 'Paid' :
+    v.voucherType === 'DEP' ? 'Deposited' : 'Posted'
+  return {
+    id: v.id, number: v.voucherNumber, type: v.voucherType, date: fmtDateOnly(v.date)!, dueDate: due,
+    party: v.party, currency: v.currency, exchangeRate: n(v.exchangeRate), total, open, applied, status,
+    unapplied: isPay && live ? r2(total - used) : 0,
+    daysOverdue: overdue ? diffDays(due!, today) : 0,
+    memo: v.memo, reference: v.referenceNumber, method: v.paymentMethod,
+    account: v.paymentAccount?.accountName ?? null,
+    deposit: v.deposit?.status === 'posted' ? { id: v.deposit.id, number: v.deposit.voucherNumber } : null,
+    // An invoice lists the payments on it; a payment lists the invoices it pays
+    links: isDoc
+      ? paidBy.map(a => ({ applicationId: a.id, id: a.payment.id, number: a.payment.voucherNumber, date: fmtDateOnly(a.payment.date), amount: n(a.amount) }))
+      : v.applications.map(a => ({ applicationId: a.id, id: a.target.id, number: a.target.voucherNumber, date: fmtDateOnly(a.target.date), amount: n(a.amount) })),
+  }
+}
+
+const sum = <T>(list: T[], f: (x: T) => number) => r2(list.reduce((s, x) => s + f(x), 0))
+const inPkr = (d: DocRow, amount: number) => toPkr(amount, d.exchangeRate)
+
+@Injectable()
+export class ArApService {
+  constructor(private prisma: PrismaService, private acc: AccountingService) {}
+
+  private today() { return todayIn(PKT_TZ) }
+  private async ufId() { return (await this.acc.findSystemAccount('uf'))?.id ?? null }
+
+  private async rows(where: Prisma.VoucherWhereInput, orderBy: Prisma.VoucherOrderByWithRelationInput[] = [{ date: 'asc' }, { createdAt: 'asc' }]) {
+    const [docs, uf] = await Promise.all([this.prisma.voucher.findMany({ where, include: DOC_INCLUDE, orderBy }), this.ufId()])
+    const today = this.today()
+    return docs.map(d => shape(d, today, uf))
+  }
+
+  // ══ Customer and vendor centres ═════════════════════════════════════════════
+
+  /** Every customer (or vendor) with what is open, overdue and held as credit, plus the money bar. */
+  async centre(side: Side, q: Record<string, string | undefined>) {
+    const S = SIDES[side]
+    const parties = await this.prisma.accountingParty.findMany({
+      where: { type: { in: [...S.partyTypes] }, ...(q.search ? { name: { contains: q.search, mode: 'insensitive' } } : {}), ...(V.bool(q.inactive) ? {} : { isActive: true }) },
+      orderBy: { name: 'asc' },
+    })
+    const docs = parties.length ? await this.rows({ partyId: { in: parties.map(p => p.id) }, voucherType: { in: [S.doc, S.pay] }, status: 'posted' }) : []
+    const byParty = new Map<string, DocRow[]>()
+    for (const d of docs) byParty.set(d.party!.id, [...(byParty.get(d.party!.id) ?? []), d])
+    const list = parties.map(p => {
+      const mine = byParty.get(p.id) ?? []
+      const open = sum(mine, d => d.open), credit = sum(mine, d => d.unapplied)
+      const overdue = mine.filter(d => d.status === 'Overdue')
+      return { ...p, open, credit, balance: r2(open - credit), overdue: sum(overdue, d => d.open), overdueCount: overdue.length }
+    })
+    return { parties: list, summary: this.moneyBar(side, docs) }
+  }
+
+  /** QuickBooks' money bar, in rupees so currencies add up: unpaid (overdue, not due yet) and paid in the last 30 days. */
+  private moneyBar(side: Side, docs: DocRow[]) {
+    const S = SIDES[side], since = addDays(this.today(), -30)
+    const open = docs.filter(d => d.type === S.doc && d.open > EPS)
+    const paid = docs.filter(d => d.type === S.pay && d.date >= since)
+    const bucket = (list: DocRow[], f: (d: DocRow) => number) => ({ amount: sum(list, f), count: list.length })
+    const overdue = open.filter(d => d.status === 'Overdue'), notDue = open.filter(d => d.status !== 'Overdue')
+    return {
+      overdue: bucket(overdue, d => inPkr(d, d.open)),
+      notDue:  bucket(notDue,  d => inPkr(d, d.open)),
+      paid:    bucket(paid,    d => inPkr(d, d.total)),
+      ...(side === 'customer' ? {
+        undeposited: bucket(paid.filter(d => d.status === 'Undeposited'), d => inPkr(d, d.total)),
+        deposited:   bucket(paid.filter(d => d.status === 'Deposited'),   d => inPkr(d, d.total)),
+      } : {}),
+    }
+  }
+
+  /** One customer or vendor: totals, every transaction with its status, and a running statement in its currency. */
+  async partyDetail(id: string, side: Side) {
+    const party = await this.prisma.accountingParty.findUnique({ where: { id } })
+    if (!party) throw new NotFoundException(`${SIDES[side].partyName} not found.`)
+    const S = SIDES[side]
+    const all = await this.rows({ partyId: id, status: { in: ['posted', 'reversed'] } }, [{ date: 'desc' }, { createdAt: 'desc' }])
+    const mine = all.filter(d => d.status !== 'Voided' && (d.type === S.doc || d.type === S.pay))
+    const overdue = mine.filter(d => d.status === 'Overdue')
+    const open = sum(mine, d => d.open), credit = sum(mine, d => d.unapplied)
+    // Statement: what they owe (or we owe them) moving with each invoice and payment, oldest first
+    let balance = 0
+    const statement = [...mine].reverse().map(d => {
+      const charge = d.type === S.doc ? d.total : 0, paid = d.type === S.pay ? d.total : 0
+      balance = r2(balance + charge - paid)
+      return { id: d.id, date: d.date, type: d.type, number: d.number, memo: d.memo, charge, paid, balance }
+    })
+    const since = addDays(this.today(), -365)
+    return {
+      party,
+      totals: {
+        open, credit, balance: r2(open - credit), overdue: sum(overdue, d => d.open), overdueCount: overdue.length,
+        billed: sum(mine.filter(d => d.type === S.doc && d.date >= since), d => d.total),
+        paid: sum(mine.filter(d => d.type === S.pay && d.date >= since), d => d.total),
+      },
+      transactions: all,
+      statement: statement.reverse(),
+    }
+  }
+
+  /** What a payment can settle: open invoices (or bills), oldest due first, and payments with credit left. */
+  async openItems(partyId: string, side: Side) {
+    const S = SIDES[side]
+    const docs = await this.rows({ partyId, voucherType: { in: [S.doc, S.pay] }, status: 'posted' }, [{ dueDate: 'asc' }, { date: 'asc' }, { createdAt: 'asc' }])
+    return { documents: docs.filter(d => d.type === S.doc && d.open > EPS), credits: docs.filter(d => d.type === S.pay && d.unapplied > EPS) }
+  }
+
+  /** Every open invoice (deposit screen) or bill (pay bills screen). */
+  // shortcut: reads every posted invoice or bill to find the open ones, fine for thousands; keep an open-balance column past that
+  async openDocuments(side: Side) {
+    return (await this.rows({ voucherType: SIDES[side].doc, status: 'posted' }, [{ dueDate: 'asc' }, { date: 'asc' }])).filter(d => d.open > EPS)
+  }
+
+  /** Payments waiting in Undeposited Funds, ready for a bank deposit. */
+  async undeposited() {
+    const uf = await this.ufId()
+    if (!uf) return []
+    const vs = await this.prisma.voucher.findMany({
+      where: { paymentAccountId: uf, status: 'posted', depositId: null, voucherType: { in: ['RP', 'BRV', 'CRV'] } },
+      include: { party: { select: { id: true, name: true } }, lines: { where: { accountId: uf }, select: { debitPkr: true } } },
+      orderBy: [{ date: 'asc' }, { createdAt: 'asc' }],
+    })
+    return vs.map(v => ({
+      id: v.id, number: v.voucherNumber, type: v.voucherType, date: fmtDateOnly(v.date), party: v.party,
+      method: v.paymentMethod, reference: v.referenceNumber, memo: v.memo, currency: v.currency,
+      total: n(v.total), amountPkr: sum(v.lines, l => n(l.debitPkr)),
+    })).filter(v => v.amountPkr > 0)
+  }
+
+  // ══ Payments ════════════════════════════════════════════════════════════════
+
+  private readApps(list: unknown) {
+    if (list === undefined || list === null) return [] as App[]
+    if (!Array.isArray(list)) fail('Applications must be a list.')
+    const out = (list as Record<string, unknown>[])
+      .map((a, i) => ({ targetId: V.str(a?.targetId, `Row ${i + 1}`, { required: true })!, amount: V.num(a?.amount, `Row ${i + 1} amount`, { min: 0 }) ?? 0 }))
+      .filter(a => a.amount > 0)
+    if (new Set(out.map(a => a.targetId)).size !== out.length) fail('A document is listed twice.')
+    return out
+  }
+
+  private async partyOf(id: unknown, side: Side) {
+    const S = SIDES[side]
+    const partyId = V.str(id, S.partyName, { required: true })!
+    const party = await this.prisma.accountingParty.findUnique({ where: { id: partyId } })
+    if (!party || !(S.partyTypes as readonly string[]).includes(party.type)) fail(`${S.partyName} not found.`)
+    return party!
+  }
+
+  private rateOf(currency: string, raw: unknown) {
+    return currency === 'PKR' ? 1 : V.num(raw, 'Exchange rate', { required: true, min: 0.000001 })!
+  }
+
+  /** Money moves through an asset account: cash, a bank or Undeposited Funds, never receivables. */
+  private async cashAccount(id: string, label: string) {
+    const a = await this.prisma.account.findUnique({ where: { id } })
+    if (!a || a.accountType !== 'asset' || !a.isPosting || a.level3 === 'Accounts Receivable') fail(`${label} must be a cash, bank or Undeposited Funds account.`)
+    return a!
+  }
+
+  private async createPayment(tx: Tx, actorId: string, side: Side, p: {
+    party: { id: string; name: string; currency: string }; date: string; amount: number; rate: number
+    accountId: string; method: string | null; reference: string | null; memo: string | null; apps: App[]
+  }) {
+    const S = SIDES[side]
+    const control = await this.acc.systemAccount(S.control)
+    const pkr = toPkr(p.amount, p.rate)
+    const fx = (d: number, c: number) => (p.party.currency === 'PKR' ? {} : { foreignDebit: d || null, foreignCredit: c || null })
+    const voucherNumber = await this.acc.nextNumber(tx, S.pay, parseYmd(p.date).y)
+    const lines = side === 'customer'
+      ? [
+          { accountId: p.accountId, debitPkr: pkr, creditPkr: 0, ...fx(p.amount, 0), description: `Payment from ${p.party.name}` },
+          { accountId: control.id,  debitPkr: 0, creditPkr: pkr, ...fx(0, p.amount), partyId: p.party.id, description: `Payment ${voucherNumber}` },
+        ]
+      : [
+          { accountId: control.id,  debitPkr: pkr, creditPkr: 0, ...fx(p.amount, 0), partyId: p.party.id, description: `Bill payment ${voucherNumber}` },
+          { accountId: p.accountId, debitPkr: 0, creditPkr: pkr, ...fx(0, p.amount), description: `Paid to ${p.party.name}` },
+        ]
+    const payment = await tx.voucher.create({
+      data: {
+        voucherNumber, voucherType: S.pay, date: dateOnly(p.date), partyId: p.party.id, paymentAccountId: p.accountId,
+        paymentMethod: p.method, referenceNumber: p.reference, memo: p.memo, currency: p.party.currency, exchangeRate: p.rate,
+        total: r2(p.amount), status: 'posted', createdById: actorId,
+        lines: { create: lines.map(l => ({ ...l, currency: p.party.currency, exchangeRate: p.rate })) },
+      },
+    })
+    await this.applyIn(tx, actorId, payment, p.apps)
+    return payment
+  }
+
+  /** Puts a payment against invoices (or bills). Locks them first so two payments cannot overpay one document. */
+  private async applyIn(tx: Tx, actorId: string, payment: PaymentLike, apps: App[]) {
+    if (!apps.length) return
+    const S = SIDES[sideOf(payment.voucherType)]
+    const ids = apps.map(a => a.targetId)
+    await tx.$queryRaw`SELECT id FROM vouchers WHERE id IN (${Prisma.join(ids)}) FOR UPDATE`
+    const targets = await tx.voucher.findMany({ where: { id: { in: ids } }, include: { appliedFrom: { include: { payment: { select: { status: true } } } } } })
+    const used = n((await tx.voucherApplication.aggregate({ where: { paymentId: payment.id }, _sum: { amount: true } }))._sum.amount)
+    const left = r2(n(payment.total) - used)
+    if (sum(apps, a => a.amount) > left + EPS) fail(`Amount applied is more than ${payment.voucherNumber} has left (${left.toFixed(2)}).`)
+    const settled: { rate: number; amount: number }[] = []
+    for (const a of apps) {
+      const t = targets.find(x => x.id === a.targetId)
+      if (!t || t.voucherType !== S.doc || t.partyId !== payment.partyId || t.status !== 'posted' || t.currency !== payment.currency) {
+        fail(`That ${S.docName} is not open for this ${S.partyName.toLowerCase()}.`)
+      }
+      const open = r2(n(t!.total) - sum(t!.appliedFrom.filter(x => x.payment.status === 'posted'), x => n(x.amount)))
+      if (a.amount > open + EPS) fail(`${t!.voucherNumber} has only ${open.toFixed(2)} open.`)
+      await tx.voucherApplication.upsert({
+        where: { paymentId_targetId: { paymentId: payment.id, targetId: t!.id } },
+        update: { amount: { increment: a.amount } },
+        create: { paymentId: payment.id, targetId: t!.id, amount: a.amount },
+      })
+      settled.push({ rate: n(t!.exchangeRate), amount: a.amount })
+    }
+    await this.exchangeDifference(tx, actorId, payment, settled, 1)
+  }
+
+  /**
+   * A foreign-currency payment moves receivables (payables) at its own rate; the documents it settles
+   * were booked at theirs. The gap is a realised exchange gain or loss, booked as a journal linked to
+   * the payment (reversing the payment reverses it too). sign -1 undoes it when a payment is taken off.
+   */
+  private async exchangeDifference(tx: Tx, actorId: string, payment: PaymentLike, items: { rate: number; amount: number }[], sign: 1 | -1) {
+    if (payment.currency === 'PKR') return
+    const payRate = n(payment.exchangeRate)
+    const base = r2(items.reduce((s, i) => s + toPkr(i.amount, i.rate) - toPkr(i.amount, payRate), 0))
+    if (Math.abs(base) < 0.01) return
+    const customer = sideOf(payment.voucherType) === 'customer'
+    // Customer: receivable left over (base > 0) is a loss. Vendor: payable left over (base > 0) is a gain.
+    // Undoing (sign -1) goes back through the same account, so a gain is reduced rather than a loss booked.
+    const loss = customer ? base > 0 : base < 0
+    const d = sign * base
+    const controlDebit = customer ? d < 0 : d > 0
+    const [control, fx] = await Promise.all([this.acc.systemAccount(customer ? 'ar' : 'ap'), this.acc.systemAccount(loss ? 'fxLoss' : 'fxGain')])
+    const amt = Math.abs(d), date = fmtDateOnly(payment.date)!
+    const memo = `Exchange difference on ${payment.voucherNumber}`
+    await tx.voucher.create({
+      data: {
+        voucherNumber: await this.acc.nextNumber(tx, 'JV', parseYmd(date).y), voucherType: 'JV', date: dateOnly(date),
+        memo, partyId: payment.partyId, linkedVoucherId: payment.id, status: 'posted', isAdjusting: true, createdById: actorId,
+        lines: {
+          create: [
+            { accountId: control.id, debitPkr: controlDebit ? amt : 0, creditPkr: controlDebit ? 0 : amt, partyId: payment.partyId, description: memo },
+            { accountId: fx.id,      debitPkr: controlDebit ? 0 : amt, creditPkr: controlDebit ? amt : 0, description: loss ? 'Exchange loss' : 'Exchange gain' },
+          ],
+        },
+      },
+    })
+  }
+
+  /** Receive Payment: from a customer into Undeposited Funds (default) or straight into a bank, applied to invoices. */
+  async receivePayment(actorId: string, b: Record<string, any>) {
+    const party = await this.partyOf(b.partyId, 'customer')
+    const date = V.date(b.date, 'Date', { required: true })!
+    const amount = V.num(b.amount, 'Amount received', { required: true, min: 0.01 })!
+    const rate = this.rateOf(party.currency, b.exchangeRate)
+    const accountId = V.str(b.depositToId, 'Deposit to') ?? (await this.acc.systemAccount('uf')).id
+    await this.cashAccount(accountId, 'Deposit to')
+    const apps = this.readApps(b.applications)
+    if (sum(apps, a => a.amount) > amount + EPS) fail('Amount applied is more than the payment received.')
+    const payment = await this.prisma.$transaction(tx => this.createPayment(tx, actorId, 'customer', {
+      party, date, amount, rate, accountId,
+      method: V.str(b.method, 'Payment method', { max: 50 }) ?? null,
+      reference: V.str(b.reference, 'Reference', { max: 100 }) ?? null,
+      memo: V.str(b.memo, 'Memo') ?? null, apps,
+    }))
+    return { id: payment.id, voucherNumber: payment.voucherNumber }
+  }
+
+  /** Pay Bills: one bill payment per vendor from a bank or cash account. */
+  async payBills(actorId: string, b: Record<string, any>) {
+    const accountId = V.str(b.paymentAccountId, 'Payment account', { required: true })!
+    const account = await this.cashAccount(accountId, 'Payment account')
+    if (account.level3 === 'Undeposited Funds') fail('Pay bills from a bank or cash account.')
+    const date = V.date(b.date, 'Date', { required: true })!
+    const apps = this.readApps(b.applications)
+    if (!apps.length) fail('Choose at least one bill to pay.')
+    const bills = await this.prisma.voucher.findMany({ where: { id: { in: apps.map(a => a.targetId) }, voucherType: 'BILL' }, include: { party: true } })
+    if (bills.length !== apps.length || bills.some(x => !x.party)) fail('One or more bills were not found.')
+    const currencies = new Set(bills.map(x => x.currency))
+    if (currencies.size > 1) fail('Pay bills of one currency at a time.')
+    const rate = this.rateOf(bills[0].currency, b.exchangeRate)
+    const byVendor = new Map<string, App[]>()
+    for (const a of apps) { const v = bills.find(x => x.id === a.targetId)!.partyId!; byVendor.set(v, [...(byVendor.get(v) ?? []), a]) }
+    const common = {
+      date, rate, accountId,
+      method: V.str(b.method, 'Payment method', { max: 50 }) ?? null,
+      reference: V.str(b.reference, 'Reference', { max: 100 }) ?? null,
+      memo: V.str(b.memo, 'Memo') ?? null,
+    }
+    return this.prisma.$transaction(async tx => {
+      const made: { id: string; voucherNumber: string }[] = []
+      for (const [vendorId, list] of byVendor) {
+        const party = bills.find(x => x.partyId === vendorId)!.party!
+        const p = await this.createPayment(tx, actorId, 'vendor', { ...common, party, amount: sum(list, a => a.amount), apps: list })
+        made.push({ id: p.id, voucherNumber: p.voucherNumber })
+      }
+      return made
+    })
+  }
+
+  /** Apply a payment's leftover credit to more invoices (or bills). */
+  async applyPayment(actorId: string, paymentId: string, b: Record<string, any>) {
+    const p = await this.prisma.voucher.findUnique({ where: { id: paymentId } })
+    if (!p || (p.voucherType !== 'RP' && p.voucherType !== 'BP') || p.status !== 'posted') fail('Payment not found.')
+    const apps = this.readApps(b.applications)
+    if (!apps.length) fail('Choose at least one document and an amount.')
+    await this.prisma.$transaction(tx => this.applyIn(tx, actorId, p!, apps))
+    return { ok: true }
+  }
+
+  /** Take a payment off an invoice (or bill): the money stays as the payment's unapplied credit. */
+  async unapply(actorId: string, id: string) {
+    const a = await this.prisma.voucherApplication.findUnique({ where: { id }, include: { payment: true, target: true } })
+    if (!a) throw new NotFoundException('Not found.')
+    if (a.payment.status !== 'posted') fail('That payment is reversed.')
+    await this.prisma.$transaction(async tx => {
+      await tx.voucherApplication.delete({ where: { id } })
+      await this.exchangeDifference(tx, actorId, a.payment, [{ rate: n(a.target.exchangeRate), amount: n(a.amount) }], -1)
+    })
+    return { ok: true }
+  }
+
+  // ══ Bank deposit ════════════════════════════════════════════════════════════
+
+  /**
+   * Bank Deposit: payments waiting in Undeposited Funds go to the bank together, plus any other money
+   * (lines). Invoices can be picked straight in, skipping Receive Payment: as QuickBooks does when a
+   * bank line is matched to an invoice, a payment is recorded for them first and deposited with the rest.
+   */
+  async deposit(actorId: string, b: Record<string, any>) {
+    const bank = await this.cashAccount(V.str(b.bankAccountId, 'Deposit to', { required: true })!, 'Deposit to')
+    const uf = await this.acc.systemAccount('uf')
+    if (bank.id === uf.id) fail('Choose the bank or cash account the money went into.')
+    const date = V.date(b.date, 'Date', { required: true })!
+    const memo = V.str(b.memo, 'Memo') ?? null
+    const reference = V.str(b.reference, 'Reference', { max: 100 }) ?? null
+    const method = V.str(b.method, 'Payment method', { max: 50 }) ?? null
+    const paymentIds = Array.isArray(b.paymentIds) ? [...new Set((b.paymentIds as unknown[]).map(String))] : []
+    const invoices = this.readApps(b.invoices)
+    const extra = (Array.isArray(b.lines) ? (b.lines as Record<string, unknown>[]) : [])
+      .map((l, i) => ({
+        accountId: V.str(l.accountId, `Line ${i + 1} account`) ?? null,
+        amount: V.num(l.amount, `Line ${i + 1} amount`, { min: 0 }) ?? 0,
+        description: V.str(l.description, `Line ${i + 1} description`) ?? null,
+        partyId: V.str(l.partyId, `Line ${i + 1} received from`) ?? null,
+      }))
+      .filter(l => l.accountId || l.amount)
+    if (extra.some(l => !l.accountId || l.amount <= 0)) fail('Every added line needs an account and an amount.')
+    if (extra.length && (await this.prisma.account.count({ where: { id: { in: extra.map(l => l.accountId!) } } })) !== new Set(extra.map(l => l.accountId)).size) fail('One or more accounts are invalid.')
+    if (!paymentIds.length && !invoices.length && !extra.length) fail('Select payments or invoices, or add a line.')
+    const invDocs = invoices.length ? await this.prisma.voucher.findMany({ where: { id: { in: invoices.map(i => i.targetId) }, voucherType: 'INV', status: 'posted' }, include: { party: true } }) : []
+    if (invDocs.length !== invoices.length || invDocs.some(x => !x.party)) fail('One or more invoices are not open.')
+
+    return this.prisma.$transaction(async tx => {
+      const ids = [...paymentIds]
+      const byCustomer = new Map<string, App[]>()
+      for (const a of invoices) { const c = invDocs.find(x => x.id === a.targetId)!.partyId!; byCustomer.set(c, [...(byCustomer.get(c) ?? []), a]) }
+      for (const [customerId, list] of byCustomer) {
+        const party = invDocs.find(x => x.partyId === customerId)!.party!
+        const p = await this.createPayment(tx, actorId, 'customer', {
+          party, date, amount: sum(list, a => a.amount), rate: this.rateOf(party.currency, b.exchangeRate),
+          accountId: uf.id, method, reference, memo: 'Received with bank deposit', apps: list,
+        })
+        ids.push(p.id)
+      }
+      if (ids.length) await tx.$queryRaw`SELECT id FROM vouchers WHERE id IN (${Prisma.join(ids)}) FOR UPDATE`
+      const pays = ids.length ? await tx.voucher.findMany({
+        where: { id: { in: ids } },
+        include: { party: { select: { name: true } }, lines: { where: { accountId: uf.id }, select: { debitPkr: true } } },
+      }) : []
+      if (pays.length !== ids.length) fail('One or more payments were not found.')
+      const stale = pays.find(p => p.status !== 'posted' || p.paymentAccountId !== uf.id || p.depositId)
+      if (stale) fail(`${stale.voucherNumber} is not waiting in Undeposited Funds.`)
+      const currencies = new Set(pays.map(p => p.currency))
+      if (currencies.size > 1) fail('Deposit payments of one currency at a time.')
+      const currency = pays[0]?.currency ?? V.oneOf(b.currency, 'Currency', CURRENCIES) ?? 'PKR'
+      const rate = currency === 'PKR' ? 1 : extra.length ? this.rateOf(currency, b.exchangeRate) : (V.num(b.exchangeRate, 'Exchange rate', { min: 0 }) || n(pays[0]?.exchangeRate) || 1)
+      const fx = (c: number) => (currency === 'PKR' ? {} : { foreignCredit: c || null })
+      const credits = [
+        ...pays.map(p => ({ accountId: uf.id, debitPkr: 0, creditPkr: sum(p.lines, l => n(l.debitPkr)), ...fx(n(p.total)), partyId: p.partyId, description: `${p.voucherNumber}${p.party ? ` from ${p.party.name}` : ''}` })),
+        ...extra.map(l => ({ accountId: l.accountId!, debitPkr: 0, creditPkr: toPkr(l.amount, rate), ...fx(l.amount), partyId: l.partyId, description: l.description })),
+      ]
+      const totalPkr = sum(credits, l => l.creditPkr)
+      const total = r2(sum(pays, p => n(p.total)) + sum(extra, l => l.amount))
+      const dep = await tx.voucher.create({
+        data: {
+          voucherNumber: await this.acc.nextNumber(tx, 'DEP', parseYmd(date).y), voucherType: 'DEP', date: dateOnly(date),
+          paymentAccountId: bank.id, paymentMethod: method, referenceNumber: reference, memo, currency, exchangeRate: rate,
+          total, status: 'posted', createdById: actorId,
+          lines: {
+            create: [
+              { accountId: bank.id, debitPkr: totalPkr, creditPkr: 0, ...(currency === 'PKR' ? {} : { foreignDebit: total }), description: `Deposit to ${bank.accountName}` },
+              ...credits,
+            ].map(l => ({ ...l, currency, exchangeRate: rate })),
+          },
+        },
+      })
+      if (ids.length) await tx.voucher.updateMany({ where: { id: { in: ids } }, data: { depositId: dep.id } })
+      return { id: dep.id, voucherNumber: dep.voucherNumber }
+    })
+  }
+
+  // ══ Dashboard and ageing ════════════════════════════════════════════════════
+
+  async dashboard() {
+    const today = this.today(), since = addDays(today, -30)
+    const docs = await this.rows({ status: 'posted', OR: [{ voucherType: { in: ['INV', 'BILL'] } }, { voucherType: { in: ['RP', 'BP'] }, date: { gte: dateOnly(since) } }] })
+    const accounts = await this.prisma.account.findMany({
+      where: { isActive: true, isPosting: true, accountType: 'asset', OR: [{ level3: { contains: 'Bank', mode: 'insensitive' } }, { level3: { contains: 'Cash', mode: 'insensitive' } }, { level3: 'Undeposited Funds' }] },
+      orderBy: { accountCode: 'asc' },
+    })
+    const [totals, pnl, recent] = await Promise.all([
+      this.acc.lineTotals({ accountId: { in: accounts.map(a => a.id) } }),
+      this.acc.pnlData(monthStart(today), today),
+      this.prisma.voucher.findMany({ where: { status: { in: ['posted', 'reversed'] } }, include: { party: { select: { name: true } } }, orderBy: { createdAt: 'desc' }, take: 8 }),
+    ])
+    return {
+      invoices: this.moneyBar('customer', docs),
+      bills: this.moneyBar('vendor', docs),
+      banks: accounts.map(a => {
+        const t = totals.get(a.id) ?? { d: 0, c: 0 }
+        return { id: a.id, code: a.accountCode, name: a.accountName, currency: a.currency, balance: r2(t.d - t.c), undeposited: a.level3 === 'Undeposited Funds' }
+      }),
+      pnl: { from: pnl.from, to: pnl.to, income: pnl.totalRevenue, expenses: pnl.totalExpense, net: pnl.netProfit },
+      topExpenses: pnl.expenses.map(e => ({ name: e.accountName, amount: r2(e.totalDebit - e.totalCredit) })).filter(e => e.amount > 0).sort((a, b) => b.amount - a.amount).slice(0, 5),
+      recent: recent.map(v => ({ id: v.id, number: v.voucherNumber, type: v.voucherType, date: fmtDateOnly(v.date), party: v.party?.name ?? null, total: n(v.total), currency: v.currency, status: v.status, memo: v.memo })),
+    }
+  }
+
+  /** AR or AP ageing as of a date, by days past the due date (QuickBooks ages by due date). Amounts in rupees. */
+  async ageing(side: Side, q: Record<string, string | undefined>) {
+    const asOf = V.date(q.asOf, 'As of') ?? this.today()
+    const docs = await this.prisma.voucher.findMany({
+      where: { voucherType: SIDES[side].doc, status: 'posted', date: { lte: dateOnly(asOf) } },
+      include: { party: { select: { name: true } }, appliedFrom: { include: { payment: { select: { status: true, date: true } } } } },
+      orderBy: [{ date: 'asc' }, { createdAt: 'asc' }],
+    })
+    const rows = docs.map(d => {
+      const paid = sum(d.appliedFrom.filter(a => a.payment.status === 'posted' && fmtDateOnly(a.payment.date)! <= asOf), a => n(a.amount))
+      const open = r2(n(d.total) - paid), rate = n(d.exchangeRate)
+      const days = diffDays(fmtDateOnly(d.dueDate ?? d.date)!, asOf)
+      return {
+        voucherNumber: d.voucherNumber, party: d.party?.name ?? null, date: fmtDateOnly(d.date), dueDate: fmtDateOnly(d.dueDate),
+        currency: d.currency, openInCurrency: open, total: toPkr(n(d.total), rate), outstanding: toPkr(open, rate), daysOverdue: Math.max(0, days),
+        bucket: days <= 0 ? 'current' : days <= 30 ? '1-30' : days <= 60 ? '31-60' : days <= 90 ? '61-90' : '91+',
+      }
+    }).filter(r => r.openInCurrency > EPS)
+    return { asOf, rows }
+  }
+}

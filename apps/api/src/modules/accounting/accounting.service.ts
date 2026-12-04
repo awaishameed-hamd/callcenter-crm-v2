@@ -3,7 +3,7 @@ import { randomUUID } from 'crypto'
 import { Prisma } from '@prisma/client'
 import { PrismaService } from '../prisma/prisma.service'
 import { V, fail, pageArgs, toPage } from '../../common/utils/validate'
-import { PKT_TZ, todayIn, dateOnly, fmtDateOnly, diffDays, parseYmd, ymd } from '../../common/utils/time'
+import { PKT_TZ, todayIn, dateOnly, fmtDateOnly, parseYmd, ymd, addDays } from '../../common/utils/time'
 import { DEFAULT_COA } from './default-coa'
 
 type Tx = Prisma.TransactionClient
@@ -19,10 +19,20 @@ const SUB_NOTES_REQUIRED = ['Property, Plant & Equipment', 'Intangible Assets', 
 const normalBalance = (type: string) => (type === 'asset' || type === 'expense' ? 'debit' : 'credit')
 const n = (v: Prisma.Decimal | number | null | undefined) => Number(v ?? 0)
 const r2 = (v: number) => Math.round(v * 100) / 100
+/** A voucher amount in its own currency, in rupees (the ledger's currency). */
+export const toPkr = (amount: number, rate: number) => r2(amount * rate)
 // A reversed voucher stays in the ledger next to its reversing journal, so the two net to zero.
 // (The Laravel CRM dropped reversed originals from totals, which double-counted every reversal.)
-const POSTED: Prisma.VoucherWhereInput = { status: { in: ['posted', 'reversed'] } }
-const OPEN_ONLY: Prisma.VoucherWhereInput = { status: 'posted' }
+export const POSTED: Prisma.VoucherWhereInput = { status: { in: ['posted', 'reversed'] } }
+
+/** Accounts receivable and payable, Undeposited Funds and exchange differences: found by classification. */
+export const SYSTEM_ACCOUNTS = {
+  ar:     { code: '123000001', name: 'Accounts Receivable', l1: 'Assets',      l2: 'Current Assets',      l3: 'Accounts Receivable', type: 'asset' },
+  ap:     { code: '351000001', name: 'Accounts Payable',    l1: 'Liabilities', l2: 'Current Liabilities', l3: 'Accounts Payable',    type: 'liability' },
+  uf:     { code: '127000001', name: 'Undeposited Funds',   l1: 'Assets',      l2: 'Current Assets',      l3: 'Undeposited Funds',   type: 'asset' },
+  fxGain: { code: '462000002', name: 'Exchange Gain',       l1: 'Revenue',     l2: 'Other Income',        l3: 'Exchange Gain/Loss',  type: 'revenue' },
+  fxLoss: { code: '582000002', name: 'Exchange Loss',       l1: 'Expenses',    l2: 'Finance Costs',       l3: 'Exchange Gain/Loss',  type: 'expense' },
+} as const
 
 @Injectable()
 export class AccountingService {
@@ -30,7 +40,7 @@ export class AccountingService {
 
   // ══ Chart of accounts ═══════════════════════════════════════════════════════
 
-  private async lineTotals(where: Prisma.VoucherLineWhereInput = {}) {
+  async lineTotals(where: Prisma.VoucherLineWhereInput = {}) {
     const rows = await this.prisma.voucherLine.groupBy({
       by: ['accountId'],
       where: { ...where, voucher: { ...POSTED, ...(where.voucher as Prisma.VoucherWhereInput ?? {}) } },
@@ -103,6 +113,23 @@ export class AccountingService {
     const a = await this.prisma.account.findUnique({ where: { id } })
     if (!a) throw new NotFoundException('Account not found.')
     return a
+  }
+
+  /** An account the books keep for themselves (QuickBooks style), created on first use if the chart lacks it. */
+  findSystemAccount(key: keyof typeof SYSTEM_ACCOUNTS) {
+    const s = SYSTEM_ACCOUNTS[key]
+    return this.prisma.account.findFirst({ where: { level3: s.l3, accountType: s.type, isPosting: true, isActive: true }, orderBy: { accountCode: 'asc' } })
+  }
+
+  async systemAccount(key: keyof typeof SYSTEM_ACCOUNTS) {
+    const s = SYSTEM_ACCOUNTS[key]
+    const found = await this.findSystemAccount(key)
+    if (found) return found
+    let code: string = s.code
+    while (await this.prisma.account.findUnique({ where: { accountCode: code }, select: { id: true } })) code = String(Number(code) + 1)
+    return this.prisma.account.create({
+      data: { accountCode: code, accountName: s.name, level1: s.l1, level2: s.l2, level3: s.l3, accountType: s.type, normalBalance: normalBalance(s.type), currency: 'PKR', isPosting: true, isActive: true },
+    })
   }
 
   async coaBalance(id: string) {
@@ -206,6 +233,8 @@ export class AccountingService {
       phone:     V.str(b.phone, 'Phone', { max: 50 }) ?? null,
       address:   V.str(b.address, 'Address') ?? null,
       taxNumber: V.str(b.taxNumber, 'Tax number', { max: 50 }) ?? null,
+      currency:  V.oneOf(b.currency, 'Currency', CURRENCIES) ?? 'PKR',
+      termsDays: V.num(b.termsDays, 'Terms', { min: 0, max: 365 }) ?? 0,
     }
   }
 
@@ -214,8 +243,12 @@ export class AccountingService {
   }
 
   async partiesUpdate(id: string, b: Record<string, any>) {
-    if (!(await this.prisma.accountingParty.findUnique({ where: { id }, select: { id: true } }))) throw new NotFoundException('Party not found.')
-    return this.prisma.accountingParty.update({ where: { id }, data: { ...this.readParty(b), isActive: V.bool(b.isActive) ?? true } })
+    const current = await this.prisma.accountingParty.findUnique({ where: { id }, select: { currency: true, _count: { select: { vouchers: true } } } })
+    if (!current) throw new NotFoundException('Party not found.')
+    const data = this.readParty(b)
+    // Its invoices, bills and payments are in that currency, so it stays once there are any
+    if (data.currency !== current.currency && current._count.vouchers) fail(`The currency cannot change: there are transactions in ${current.currency}.`)
+    return this.prisma.accountingParty.update({ where: { id }, data: { ...data, isActive: V.bool(b.isActive) ?? true } })
   }
 
   // ══ Exchange rates ══════════════════════════════════════════════════════════
@@ -290,7 +323,7 @@ export class AccountingService {
     return { ...v, attachments }
   }
 
-  private async nextNumber(tx: Tx, type: string, year: number) {
+  async nextNumber(tx: Tx, type: string, year: number) {
     const seq = await tx.voucherSequence.upsert({
       where:  { voucherType_fiscalYear: { voucherType: type, fiscalYear: year } },
       update: { lastNumber: { increment: 1 } },
@@ -324,6 +357,16 @@ export class AccountingService {
     const paymentMethod    = V.str(b.paymentMethod, 'Payment method') ?? null
     const referenceNumber  = V.str(b.referenceNumber, 'Reference number', { max: 100 }) ?? null
     const journal = form === 'journal'
+    if (currency !== 'PKR' && !(exchangeRate > 0)) fail('Exchange rate is required for a foreign currency.')
+    const rate = currency === 'PKR' ? 1 : exchangeRate
+
+    // Invoices and bills belong to a customer or vendor, in that party's currency, and fall due by its terms
+    const docForm = form === 'invoice' || form === 'bill'
+    const docParty = docForm && partyId ? await this.prisma.accountingParty.findUnique({ where: { id: partyId } }) : null
+    if (docForm && !docParty) fail(form === 'invoice' ? 'Customer is required.' : 'Vendor is required.')
+    if (docParty && docParty.currency !== currency) fail(`${docParty.name} deals in ${docParty.currency}. Use ${docParty.currency} for this ${form}.`)
+    const dueDate = docParty ? (V.date(b.dueDate, 'Due date') ?? addDays(date, docParty.termsDays)) : null
+    if (dueDate && dueDate < date) fail('Due date cannot be before the date.')
 
     if (!Array.isArray(b.lines) || b.lines.length === 0) fail('At least one line is required.')
     const lines = (b.lines as Record<string, any>[])
@@ -353,7 +396,9 @@ export class AccountingService {
     }
 
     const year = parseYmd(date).y
-    const common = { currency, exchangeRate }
+    const common = { currency, exchangeRate: rate }
+    // Lines keep the amount in the voucher's currency too when it is not rupees
+    const foreign = (d: number, c: number) => (currency === 'PKR' ? {} : { foreignDebit: d || null, foreignCredit: c || null })
     const lineDims = (l: (typeof lines)[number]) => ({
       description: l.description, partyId: l.partyId, isBillable: l.isBillable,
       project: l.project, costCentreId: l.costCentreId, projectId: l.projectId, locationId: l.locationId,
@@ -364,6 +409,11 @@ export class AccountingService {
       const totalCredit = lines.reduce((s, l) => s + l.credit, 0)
       if (Math.abs(totalDebit - totalCredit) > 0.01) fail('Total Debits must equal Total Credits.')
       if (totalDebit === 0) fail('At least one debit and one credit line required.')
+      const pkrLines = lines.map(l => ({ ...l, d: toPkr(l.debit, rate), c: toPkr(l.credit, rate) }))
+      // Converting each line can leave the rupee sides a few paisa apart: the last credit line takes it
+      const gap = r2(pkrLines.reduce((s, l) => s + l.d - l.c, 0))
+      const lastCredit = [...pkrLines].reverse().find(l => l.c > 0)
+      if (gap && lastCredit) lastCredit.c = r2(lastCredit.c + gap)
 
       return this.prisma.$transaction(async tx => {
         const voucher = await tx.voucher.create({
@@ -371,7 +421,7 @@ export class AccountingService {
             voucherNumber: await numberFor(tx, 'JV', year), voucherType: 'JV',
             date: dateOnly(date), memo, ...common, referenceNumber,
             isAdjusting: V.bool(b.isAdjusting) ?? false, status, createdById: actorId,
-            lines: { create: lines.map(l => ({ accountId: l.accountId!, debitPkr: l.debit, creditPkr: l.credit, ...common, ...lineDims(l) })) },
+            lines: { create: pkrLines.map(l => ({ accountId: l.accountId!, debitPkr: l.d, creditPkr: l.c, ...foreign(l.debit, l.credit), ...common, ...lineDims(l) })) },
           },
           include: { lines: { include: { account: true } } },
         })
@@ -383,16 +433,8 @@ export class AccountingService {
     const total = lines.reduce((s, l) => s + l.amount, 0)
     const isReceipt = form === 'sales_receipt' || form === 'bank_deposit'
 
-    let arAccountId: string | null = null
-    let apAccountId: string | null = null
-    if (form === 'invoice') {
-      arAccountId = (await this.prisma.account.findFirst({ where: { level3: 'Accounts Receivable', isPosting: true }, select: { id: true } }))?.id ?? null
-      if (!arAccountId) fail('Accounts Receivable account not found in CoA.')
-    }
-    if (form === 'bill') {
-      apAccountId = (await this.prisma.account.findFirst({ where: { level3: 'Accounts Payable', isPosting: true }, select: { id: true } }))?.id ?? null
-      if (!apAccountId) fail('Accounts Payable account not found in CoA.')
-    }
+    const arAccountId = form === 'invoice' ? (await this.systemAccount('ar')).id : null
+    const apAccountId = form === 'bill' ? (await this.systemAccount('ap')).id : null
 
     const cashBackAmount = V.num(b.cashBackAmount, 'Cash back amount', { min: 0 }) ?? 0
     const cashBackAccountId = V.str(b.cashBackAccountId, 'Cash back account') ?? null
@@ -410,24 +452,29 @@ export class AccountingService {
 
       type LineIn = Omit<Prisma.VoucherLineCreateManyVoucherInput, 'currency' | 'exchangeRate'>
       const out: LineIn[] = []
+      const pk = (a: number) => toPkr(a, rate)
+      // The control line (bank, AR, AP) is the sum of the converted lines, so the voucher always balances
+      const totalPkr = r2(lines.reduce((s, l) => s + pk(l.amount), 0))
+      const back = cashBackAmount > 0 && cashBackAccountId ? cashBackAmount : 0
       if (isReceipt) {
-        out.push({ accountId: paymentAccount!.id, debitPkr: total - (cashBackAccountId ? cashBackAmount : 0), creditPkr: 0, description: `Deposit to ${paymentAccount!.accountName}` })
-        if (cashBackAmount > 0 && cashBackAccountId) out.push({ accountId: cashBackAccountId, debitPkr: cashBackAmount, creditPkr: 0, description: 'Cash back' })
-        for (const l of lines) out.push({ accountId: l.accountId!, debitPkr: 0, creditPkr: l.amount, ...lineDims(l) })
+        out.push({ accountId: paymentAccount!.id, debitPkr: r2(totalPkr - pk(back)), creditPkr: 0, ...foreign(total - back, 0), description: `Deposit to ${paymentAccount!.accountName}` })
+        if (back) out.push({ accountId: cashBackAccountId!, debitPkr: pk(back), creditPkr: 0, ...foreign(back, 0), description: 'Cash back' })
+        for (const l of lines) out.push({ accountId: l.accountId!, debitPkr: 0, creditPkr: pk(l.amount), ...foreign(0, l.amount), ...lineDims(l) })
       } else if (form === 'invoice') {
-        out.push({ accountId: arAccountId!, debitPkr: total, creditPkr: 0, description: `Invoice ${voucherNumber}`, partyId })
-        for (const l of lines) out.push({ accountId: l.accountId!, debitPkr: 0, creditPkr: l.amount, ...lineDims(l), partyId: l.partyId })
+        out.push({ accountId: arAccountId!, debitPkr: totalPkr, creditPkr: 0, ...foreign(total, 0), description: `Invoice ${voucherNumber}`, partyId })
+        for (const l of lines) out.push({ accountId: l.accountId!, debitPkr: 0, creditPkr: pk(l.amount), ...foreign(0, l.amount), ...lineDims(l), partyId: l.partyId })
       } else if (form === 'bill') {
-        for (const l of lines) out.push({ accountId: l.accountId!, debitPkr: l.amount, creditPkr: 0, ...lineDims(l) })
-        out.push({ accountId: apAccountId!, debitPkr: 0, creditPkr: total, description: 'Bill payable', partyId })
+        for (const l of lines) out.push({ accountId: l.accountId!, debitPkr: pk(l.amount), creditPkr: 0, ...foreign(l.amount, 0), ...lineDims(l) })
+        out.push({ accountId: apAccountId!, debitPkr: 0, creditPkr: totalPkr, ...foreign(0, total), description: `Bill ${voucherNumber}`, partyId })
       } else {
-        for (const l of lines) out.push({ accountId: l.accountId!, debitPkr: l.amount, creditPkr: 0, ...lineDims(l) })
-        out.push({ accountId: paymentAccount!.id, debitPkr: 0, creditPkr: total, description: `Payment from ${paymentAccount!.accountName}` })
+        for (const l of lines) out.push({ accountId: l.accountId!, debitPkr: pk(l.amount), creditPkr: 0, ...foreign(l.amount, 0), ...lineDims(l) })
+        out.push({ accountId: paymentAccount!.id, debitPkr: 0, creditPkr: totalPkr, ...foreign(0, total), description: `Payment from ${paymentAccount!.accountName}` })
       }
 
       return tx.voucher.create({
         data: {
           voucherNumber, voucherType, date: dateOnly(date), partyId,
+          total: r2(total), dueDate: dueDate ? dateOnly(dueDate) : null,
           paymentAccountId: paymentAccount?.id ?? null, paymentMethod, referenceNumber,
           ...common, memo, status, createdById: actorId,
           lines: { createMany: { data: out.map(l => ({ ...l, ...common })) } },
@@ -452,8 +499,28 @@ export class AccountingService {
     const v = await this.prisma.voucher.findUnique({ where: { id }, include: { lines: true } })
     if (!v) throw new NotFoundException('Voucher not found.')
     if (v.status !== 'posted') fail('Only posted vouchers can be reversed.')
-    const today = todayIn(PKT_TZ)
+    // QuickBooks keeps documents and their payments consistent: undo the later step first
+    if ((v.voucherType === 'INV' || v.voucherType === 'BILL') && (await this.prisma.voucherApplication.count({ where: { targetId: id, payment: { status: 'posted' } } }))) {
+      fail(`Payments are applied to ${v.voucherNumber}. Reverse those payments (or remove them from it) first.`)
+    }
+    if (v.depositId) {
+      const dep = await this.prisma.voucher.findUnique({ where: { id: v.depositId }, select: { voucherNumber: true, status: true } })
+      if (dep?.status === 'posted') fail(`${v.voucherNumber} is in deposit ${dep.voucherNumber}. Reverse the deposit first.`)
+    }
     return this.prisma.$transaction(async tx => {
+      // A reversed deposit puts its payments back in Undeposited Funds
+      if (v.voucherType === 'DEP') await tx.voucher.updateMany({ where: { depositId: v.id }, data: { depositId: null } })
+      // Exchange differences booked for a payment go with it
+      for (const fx of await tx.voucher.findMany({ where: { linkedVoucherId: v.id, voucherType: 'JV', status: 'posted' }, include: { lines: true } })) {
+        await this.reverseIn(tx, actorId, fx)
+      }
+      return this.reverseIn(tx, actorId, v)
+    })
+  }
+
+  private async reverseIn(tx: Tx, actorId: string, v: Prisma.VoucherGetPayload<{ include: { lines: true } }>) {
+    const today = todayIn(PKT_TZ)
+    {
       const reversal = await tx.voucher.create({
         data: {
           voucherNumber: await this.nextNumber(tx, 'JV', parseYmd(today).y), voucherType: 'JV',
@@ -463,6 +530,7 @@ export class AccountingService {
           lines: {
             create: v.lines.map(l => ({
               accountId: l.accountId, debitPkr: l.creditPkr, creditPkr: l.debitPkr,
+              foreignDebit: l.foreignCredit, foreignCredit: l.foreignDebit,
               description: `Reversal: ${l.description ?? ''}`.trim(), partyId: l.partyId,
               currency: l.currency, exchangeRate: l.exchangeRate,
               costCentreId: l.costCentreId, projectId: l.projectId, locationId: l.locationId,
@@ -473,7 +541,7 @@ export class AccountingService {
       })
       await tx.voucher.update({ where: { id: v.id }, data: { status: 'reversed' } })
       return reversal
-    })
+    }
   }
 
   // ══ General ledger ══════════════════════════════════════════════════════════
@@ -570,7 +638,7 @@ export class AccountingService {
 
   private yearStart() { return `${parseYmd(todayIn(PKT_TZ)).y}-01-01` }
 
-  private async pnlData(from: string, to: string) {
+  async pnlData(from: string, to: string) {
     const totals = await this.lineTotals({ voucher: { date: { gte: dateOnly(from), lte: dateOnly(to) } }, account: { accountType: { in: ['revenue', 'expense'] } } })
     const accounts = await this.prisma.account.findMany({ where: { id: { in: [...totals.keys()] } } })
     const rows = accounts
@@ -624,50 +692,6 @@ export class AccountingService {
       asOf, assets, liabilities, equity, totalAssets, totalLiabilities, totalEquity,
       balanced: Math.abs(totalAssets - (totalLiabilities + totalEquity)) < 0.01,
     }
-  }
-
-  /** Receipts against Accounts Receivable are applied to each party's invoices oldest first. */
-  async arAgeing(q: Record<string, string | undefined>) {
-    const asOf = V.date(q.asOf, 'As of') ?? todayIn(PKT_TZ)
-    const invoices = await this.prisma.voucher.findMany({
-      where: { voucherType: 'INV', ...OPEN_ONLY, date: { lte: dateOnly(asOf) } },
-      include: { party: true, lines: { select: { creditPkr: true } } },
-      orderBy: [{ date: 'asc' }, { createdAt: 'asc' }],
-    })
-    const partyIds = [...new Set(invoices.map(i => i.partyId).filter((x): x is string => !!x))]
-    const payments = partyIds.length
-      ? await this.prisma.voucherLine.groupBy({
-          by: ['voucherId'],
-          where: { creditPkr: { gt: 0 }, account: { level3: 'Accounts Receivable' }, voucher: { ...POSTED, partyId: { in: partyIds }, date: { lte: dateOnly(asOf) } } },
-          _sum: { creditPkr: true },
-        })
-      : []
-    const payVouchers = payments.length
-      ? await this.prisma.voucher.findMany({ where: { id: { in: payments.map(p => p.voucherId) } }, select: { id: true, partyId: true } })
-      : []
-    const remaining = new Map<string, number>()
-    for (const p of payments) {
-      const party = payVouchers.find(v => v.id === p.voucherId)?.partyId
-      if (party) remaining.set(party, (remaining.get(party) ?? 0) + n(p._sum.creditPkr))
-    }
-
-    const rows = invoices.map(inv => {
-      const total = inv.lines.reduce((s, l) => s + n(l.creditPkr), 0)
-      let paid = 0
-      if (inv.partyId) {
-        const avail = remaining.get(inv.partyId) ?? 0
-        paid = Math.min(avail, total)
-        remaining.set(inv.partyId, avail - paid)
-      }
-      const outstanding = Math.max(0, total - paid)
-      const days = diffDays(fmtDateOnly(inv.date)!, asOf)
-      return {
-        voucherNumber: inv.voucherNumber, party: inv.party?.name ?? null, date: fmtDateOnly(inv.date),
-        total: r2(total), outstanding: r2(outstanding), daysOverdue: days,
-        bucket: days <= 0 ? 'current' : days <= 30 ? '1-30' : days <= 60 ? '31-60' : days <= 90 ? '61-90' : '91+',
-      }
-    }).filter(r => r.outstanding > 0)
-    return { asOf, rows }
   }
 
   async cashFlow(q: Record<string, string | undefined>) {
