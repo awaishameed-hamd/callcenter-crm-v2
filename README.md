@@ -150,3 +150,22 @@ pm2 restart metavoice-api metavoice-web
 ```
 
 Start Next with `node_modules/next/dist/bin/next start -p 3100` and never add `-H 127.0.0.1`.
+
+### Encryption at rest
+
+- Personal fields, names, chat messages, WhatsApp texts, AI keys and uploaded files are encrypted with AES-256-GCM. Passwords use Argon2id.
+- The 256-bit master key is in `/etc/metavoice/master.key` on the server (root only, mode 600). `MASTER_KEY_FILE` can point elsewhere. The API and the WhatsApp worker refuse to start without it.
+- **Keep an offline copy of the key** (password manager). Without it the data, the files and the encrypted backups cannot be read by anyone, including us. Never commit it or paste it into chat.
+- Search on encrypted fields works through a keyed index (`searchIdx`): customers and candidates match whole name words or the full phone or CNIC. Users are filtered after decrypting, so partial matches still work there.
+- Data stored before encryption: `node dist/scripts/encrypt-existing.js` from `apps/api` (safe to run again; it only does what is left).
+
+Backups are encrypted with the same key, so a plain dump never touches the disk:
+
+```bash
+cd /var/www/callcenter-crm-v2/apps/api
+URL=$(grep -E '^DATABASE_URL=' .env | cut -d= -f2- | tr -d '"' | sed 's/?schema=[^&]*//')
+pg_dump --format=custom "$URL" | node dist/scripts/crypt-file.js encrypt - /var/backups/metavoice/metavoice_$(date +%Y%m%d_%H%M%S)_<reason>.dump.enc
+# restore: node dist/scripts/crypt-file.js decrypt <file>.dump.enc /root/restore.dump && pg_restore ... /root/restore.dump
+```
+
+TLS: Let's Encrypt RSA-3072 certificate, renewed by certbot through `/var/www/letsencrypt` (nginx serves `/.well-known/acme-challenge/` on port 80). HSTS is on.
