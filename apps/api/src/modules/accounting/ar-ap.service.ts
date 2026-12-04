@@ -3,7 +3,7 @@ import { Prisma } from '@prisma/client'
 import { PrismaService } from '../prisma/prisma.service'
 import { AccountingService, toPkr } from './accounting.service'
 import { V, fail } from '../../common/utils/validate'
-import { PKT_TZ, todayIn, dateOnly, fmtDateOnly, diffDays, parseYmd, addDays, monthStart } from '../../common/utils/time'
+import { PKT_TZ, todayIn, dateOnly, fmtDateOnly, diffDays, parseYmd, addDays, addMonths, monthStart } from '../../common/utils/time'
 
 /**
  * Receivables and payables the QuickBooks Online way, on top of the vouchers (so the ledger, trial
@@ -475,12 +475,43 @@ export class ArApService {
       where: { isActive: true, isPosting: true, accountType: 'asset', OR: [{ level3: { contains: 'Bank', mode: 'insensitive' } }, { level3: { contains: 'Cash', mode: 'insensitive' } }, { level3: 'Undeposited Funds' }] },
       orderBy: { accountCode: 'asc' },
     })
-    const [totals, pnl, recent] = await Promise.all([
+    // Last month to the same day, so a part month is compared with a part month
+    const lastFrom = addMonths(today, -1), lastTo = [addDays(monthStart(today), -1), addDays(lastFrom, parseYmd(today).d - 1)].sort()[0]
+    const trendFrom = addMonths(today, -11)
+    const [totals, pnl, last, recent, trend] = await Promise.all([
       this.acc.lineTotals({ accountId: { in: accounts.map(a => a.id) } }),
       this.acc.pnlData(monthStart(today), today),
+      this.acc.pnlData(lastFrom, lastTo),
       this.prisma.voucher.findMany({ where: { status: { in: ['posted', 'reversed'] } }, include: { party: { select: { name: true } } }, orderBy: { createdAt: 'desc' }, take: 8 }),
+      this.prisma.$queryRaw<{ month: string; income: number; expenses: number }[]>`
+        SELECT to_char(v.date, 'YYYY-MM') AS month,
+               COALESCE(SUM(CASE WHEN a."accountType" = 'revenue' THEN l."creditPkr" - l."debitPkr" END), 0)::float8 AS income,
+               COALESCE(SUM(CASE WHEN a."accountType" = 'expense' THEN l."debitPkr" - l."creditPkr" END), 0)::float8 AS expenses
+        FROM voucher_lines l JOIN vouchers v ON v.id = l."voucherId" JOIN accounts a ON a.id = l."accountId"
+        WHERE v.status IN ('posted', 'reversed') AND v.date >= ${dateOnly(trendFrom)} AND v.date <= ${dateOnly(today)}
+          AND a."accountType" IN ('revenue', 'expense')
+        GROUP BY 1`,
     ])
+    const byMonth = new Map(trend.map(t => [t.month, t]))
+    const openInvoices = docs.filter(d => d.type === 'INV' && d.open > EPS)
+    const age = (lo: number, hi: number) => sum(openInvoices.filter(d => d.daysOverdue >= lo && d.daysOverdue <= hi && (lo > 0 || d.status !== 'Overdue')), d => inPkr(d, d.open))
+    const year = `${parseYmd(today).y}-01-01`, top = new Map<string, { name: string; amount: number }>()
+    for (const d of docs) if (d.type === 'INV' && d.date >= year && d.party) {
+      const t = top.get(d.party.id) ?? { name: d.party.name, amount: 0 }
+      t.amount = r2(t.amount + inPkr(d, d.total)); top.set(d.party.id, t)
+    }
     return {
+      lastMonth: { from: lastFrom, to: lastTo, income: last.totalRevenue, expenses: last.totalExpense, net: last.netProfit },
+      trend: Array.from({ length: 12 }, (_, i) => {
+        const month = addMonths(trendFrom, i).slice(0, 7), t = byMonth.get(month)
+        return { month, income: r2(t?.income ?? 0), expenses: r2(t?.expenses ?? 0) }
+      }),
+      receivablesAgeing: [
+        { bucket: 'Not due', amount: age(0, 0) }, { bucket: '1 to 30 days', amount: age(1, 30) },
+        { bucket: '31 to 60 days', amount: age(31, 60) }, { bucket: '61 to 90 days', amount: age(61, 90) },
+        { bucket: 'Over 90 days', amount: age(91, Infinity) },
+      ],
+      topCustomers: [...top.values()].sort((a, b) => b.amount - a.amount).slice(0, 5),
       invoices: this.moneyBar('customer', docs),
       bills: this.moneyBar('vendor', docs),
       banks: accounts.map(a => {

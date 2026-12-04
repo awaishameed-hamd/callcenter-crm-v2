@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useRef, useCallback, useEffect, useLayoutEffect } from 'react'
+import { Fragment, useState, useRef, useCallback, useEffect, useLayoutEffect } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { Role } from '@crm/shared'
@@ -10,6 +10,7 @@ import { getSocket } from '@/lib/socket'
 import { useAutoRefresh } from '@/hooks/useAutoRefresh'
 import { useAvatar } from '@/lib/avatar'
 import { isHrManager, isAccountant, isFinalApprover, isSaleReviewer, roleLabel } from '@/lib/roles'
+import { ACCOUNTING_SECTIONS, goAccounting, useAccountingNav } from '@/lib/accountingNav'
 
 const C = {
   bg:        '#E8EAED',
@@ -182,6 +183,7 @@ export default function Sidebar({ collapsed, onToggle, compact = false }: Sideba
   const fileRef = useRef<HTMLInputElement>(null)
 
   const { avatar, save: saveAvatar } = useAvatar()   // stored on the server (lib/avatar.ts)
+  const accNav = useAccountingNav()
 
   // ── Group flyouts (Attendance, Invoicing & Payments) ──
   const triggerRefs = useRef<Record<string, HTMLDivElement | null>>({})
@@ -435,14 +437,34 @@ export default function Sidebar({ collapsed, onToggle, compact = false }: Sideba
             )
           }
           const active = exactActive(entry)
+          const accounting = entry.key === 'accounting'
           return (
-            <Link key={entry.href} href={entry.href} onClick={() => { if (compact && !collapsed) onToggle() }} style={rowStyle(active)}
-              onMouseEnter={e => { if (!active) { e.currentTarget.style.background = C.tealDim; e.currentTarget.style.color = C.navy } }}
-              onMouseLeave={e => { if (!active) { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = C.slate } }}>
-              <Icon d={ICONS[entry.icon] ?? ICONS.dashboard} active={active} />
-              <span style={oneLine(entry.label)}>{entry.label}</span>
-              <Badge n={itemBadge(entry.key)} active={active} />
-            </Link>
+            <Fragment key={entry.href}>
+              <Link href={entry.href} onClick={() => { if (accounting) goAccounting('home'); if (compact && !collapsed && !accounting) onToggle() }} style={rowStyle(active)}
+                onMouseEnter={e => { if (!active) { e.currentTarget.style.background = C.tealDim; e.currentTarget.style.color = C.navy } }}
+                onMouseLeave={e => { if (!active) { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = C.slate } }}>
+                <Icon d={ICONS[entry.icon] ?? ICONS.dashboard} active={active} />
+                <span style={oneLine(entry.label)}>{entry.label}</span>
+                <Badge n={itemBadge(entry.key)} active={active} />
+              </Link>
+              {/* Inside Accounting its sections open under it (they were a tab bar over the page) */}
+              {accounting && active && (
+                <div style={{ margin: '2px 0 8px 20px', borderLeft: `2px solid ${C.border}` }}>
+                  {ACCOUNTING_SECTIONS.map(s => {
+                    const on = accNav.tab === s.key
+                    return (
+                      <button key={s.key} onClick={() => { goAccounting(s.key); if (compact && !collapsed) onToggle() }}
+                        style={{ display: 'block', width: 'calc(100% + 2px)', textAlign: 'left', margin: '0 0 1px -2px', padding: '4px 12px', border: 0, borderLeft: `2px solid ${on ? C.teal : 'transparent'}`, borderRadius: '0 8px 8px 0', cursor: 'pointer', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+                          fontSize: 14.5, fontFamily: "'Rajdhani', sans-serif", fontWeight: on ? 700 : 600, letterSpacing: '0.02em', background: on ? C.tealDim : 'transparent', color: on ? C.teal : C.slate, transition: 'background .15s, color .15s' }}
+                        onMouseEnter={e => { if (!on) e.currentTarget.style.color = C.navy }}
+                        onMouseLeave={e => { if (!on) e.currentTarget.style.color = C.slate }}>
+                        {s.label}
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
+            </Fragment>
           )
         })}
       </nav>

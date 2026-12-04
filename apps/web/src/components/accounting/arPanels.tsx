@@ -1,0 +1,484 @@
+// @ts-nocheck
+'use client'
+
+// The QuickBooks-style screens of the Customers and Vendors centres, shown inline in the right pane:
+// invoice or bill, Receive Payment, Pay Bills, Bank Deposit and Apply Credit.
+
+import { useEffect, useState } from 'react'
+import StyledSelect from '@/components/ui/StyledSelect'
+import { P } from '@/lib/palette'
+import {
+  NAVY, TEAL, F, fmtDate, inputStyle, get, post, errText, money, r2, todayPk, plusDays, savedRate,
+  METHODS, StatusChip, Panel, Field, Totals, Actions, cell, headCell, numIn, termsLabel,
+} from './arShared'
+
+const sectionTitle = { fontSize: 10, fontWeight: 900, letterSpacing: '0.12em', color: '#94A3B8', fontFamily: F, margin: '18px 0 8px' }
+const box = { border: `1px solid ${P.border}`, borderRadius: 8, overflow: 'auto' }
+const check = { accentColor: TEAL, cursor: 'pointer', width: 15, height: 15 }
+const empty = (text) => <div style={{ padding: '16px 20px', textAlign: 'center', border: `1px solid ${P.border}`, borderRadius: 8, background: '#F8FAFC', fontSize: 12, color: P.textMuted }}>{text}</div>
+
+/** Spread an amount over the ticked documents, oldest due first (QuickBooks' auto-apply). */
+function spread(amount, docs, picked) {
+  let left = Number(amount) || 0
+  const out = {}
+  for (const d of docs) {
+    const take = picked[d.id] ? Math.min(Math.max(0, left), d.open) : 0
+    out[d.id] = take > 0 ? String(r2(take)) : ''
+    left = r2(left - take)
+  }
+  return out
+}
+const applications = (amounts) => Object.entries(amounts).map(([targetId, a]) => ({ targetId, amount: r2(a) })).filter(a => a.amount > 0)
+
+function RateField({ currency, rate, setRate }) {
+  if (currency === 'PKR') return null
+  return (
+    <Field label={`Rate, PKR per ${currency}`} required>
+      <input type="number" min={0} step="0.0001" value={rate} onChange={e => setRate(e.target.value)} placeholder="e.g. 280.50" style={inputStyle} />
+    </Field>
+  )
+}
+
+// ── Invoice (customer) or bill (vendor) ───────────────────────────────────────
+export function DocumentPanel({ side, parties, partyId: initialParty, accounts, onClose, onSaved }) {
+  const isBill = side === 'vendor'
+  const [partyId, setPartyId] = useState(initialParty ?? '')
+  const party = parties.find(p => p.id === partyId)
+  const currency = party?.currency ?? 'PKR'
+  const [date, setDate] = useState(todayPk())
+  const [due, setDue] = useState(''), [dueTouched, setDueTouched] = useState(false)
+  const [rate, setRate] = useState('')
+  const [reference, setReference] = useState(''), [memo, setMemo] = useState('')
+  const [lines, setLines] = useState([{ accountId: '', description: '', amount: '' }, { accountId: '', description: '', amount: '' }])
+  const [saving, setSaving] = useState(false), [error, setError] = useState('')
+
+  useEffect(() => { if (!dueTouched) setDue(plusDays(date, party?.termsDays ?? 0)) }, [date, party?.id, dueTouched])
+  useEffect(() => { if (party) savedRate(currency, date).then(r => setRate(p => p || r)) }, [party?.id, date])
+
+  const setLine = (i, k, v) => setLines(ls => ls.map((l, j) => (j === i ? { ...l, [k]: v } : l)))
+  const filled = lines.filter(l => l.accountId || Number(l.amount))
+  const total = r2(filled.reduce((s, l) => s + (Number(l.amount) || 0), 0))
+  const options = isBill ? accounts.billable : accounts.income
+
+  async function save() {
+    if (!party) { setError(`Choose a ${isBill ? 'vendor' : 'customer'}.`); return }
+    if (!filled.length || filled.some(l => !l.accountId || !(Number(l.amount) > 0))) { setError('Every line needs an account and an amount.'); return }
+    if (currency !== 'PKR' && !(Number(rate) > 0)) { setError('Enter the exchange rate.'); return }
+    setSaving(true); setError('')
+    try {
+      onSaved(await post('/accounting/vouchers', {
+        formType: isBill ? 'bill' : 'invoice', partyId, date, dueDate: due || undefined, currency,
+        exchangeRate: currency === 'PKR' ? undefined : Number(rate),
+        referenceNumber: reference || undefined, memo: memo || undefined,
+        lines: filled.map(l => ({ accountId: l.accountId, amount: Number(l.amount), description: l.description || undefined })),
+      }))
+    } catch (e) { setError(errText(e, `Could not save the ${isBill ? 'bill' : 'invoice'}.`)) } finally { setSaving(false) }
+  }
+
+  return (
+    <Panel title={isBill ? 'New Bill' : 'New Invoice'} chip={party ? `${party.name} · ${currency}` : null} onClose={onClose}
+      right={<span style={{ fontWeight: 900, color: '#F1F5F9', fontSize: 15 }}>{money(total, currency)}</span>}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 14 }}>
+        <Field label={isBill ? 'Vendor' : 'Customer'} required style={{ gridColumn: 'span 2' }}>
+          <StyledSelect value={partyId} onChange={setPartyId} placeholder={`Choose a ${isBill ? 'vendor' : 'customer'}`}
+            options={parties.filter(p => p.isActive !== false).map(p => ({ value: p.id, label: `${p.name}  (${p.currency})` }))} />
+        </Field>
+        <Field label={isBill ? 'Bill date' : 'Invoice date'} required><input type="date" value={date} onChange={e => setDate(e.target.value)} style={inputStyle} /></Field>
+        <Field label={party ? `Due date, ${termsLabel(party.termsDays)}` : 'Due date'}>
+          <input type="date" value={due} onChange={e => { setDue(e.target.value); setDueTouched(true) }} style={inputStyle} />
+        </Field>
+        <Field label={isBill ? 'Bill number' : 'Reference'}><input value={reference} onChange={e => setReference(e.target.value)} placeholder={isBill ? "Vendor's bill number" : 'PO or reference'} style={inputStyle} /></Field>
+        <RateField currency={currency} rate={rate} setRate={setRate} />
+        <Field label="Memo" style={{ gridColumn: currency === 'PKR' ? 'span 3' : 'span 2' }}><input value={memo} onChange={e => setMemo(e.target.value)} style={inputStyle} /></Field>
+      </div>
+
+      <div style={sectionTitle}>{isBill ? 'WHAT THE BILL IS FOR' : 'WHAT YOU SOLD'}</div>
+      <div style={box}>
+        <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 0, minWidth: 620 }}>
+          <thead><tr>
+            <th style={{ ...headCell, width: 36 }}>#</th>
+            <th style={{ ...headCell, width: '34%' }}>{isBill ? 'Expense account' : 'Income account'}</th>
+            <th style={headCell}>Description</th>
+            <th style={{ ...headCell, width: 140 }}>Amount ({currency})</th>
+            <th style={{ ...headCell, width: 36 }} />
+          </tr></thead>
+          <tbody>
+            {lines.map((l, i) => (
+              <tr key={i}>
+                <td style={{ ...cell, textAlign: 'center', color: '#94A3B8', fontWeight: 700 }}>{i + 1}</td>
+                <td style={cell}><StyledSelect compact value={l.accountId} onChange={v => setLine(i, 'accountId', v)} options={options} placeholder="Choose account" /></td>
+                <td style={cell}><input value={l.description} onChange={e => setLine(i, 'description', e.target.value)} style={{ ...inputStyle, padding: '5px 8px', fontSize: 12 }} /></td>
+                <td style={cell}><input type="number" min={0} value={l.amount} onChange={e => setLine(i, 'amount', e.target.value)} placeholder="0" style={numIn} /></td>
+                <td style={{ ...cell, textAlign: 'center' }}>
+                  {lines.length > 1 && <button onClick={() => setLines(ls => ls.filter((_, j) => j !== i))} title="Remove line" style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#94A3B8', fontSize: 16 }}>×</button>}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <button onClick={() => setLines(ls => [...ls, { accountId: '', description: '', amount: '' }])}
+        style={{ marginTop: 8, background: 'none', border: `1px dashed ${TEAL}`, color: TEAL, borderRadius: 8, padding: '5px 12px', fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: F }}>+ Add line</button>
+
+      <Totals rows={[
+        ['Total', money(total, currency), NAVY, true],
+        currency !== 'PKR' && Number(rate) > 0 && ['In rupees', money(total * Number(rate))],
+      ]} />
+      <Actions onClose={onClose} onSave={save} saving={saving} disabled={!total} label={`Save ${isBill ? 'bill' : 'invoice'}`} error={error} />
+    </Panel>
+  )
+}
+
+// ── Receive Payment ───────────────────────────────────────────────────────────
+export function ReceivePaymentPanel({ party, accounts, onClose, onSaved }) {
+  const currency = party.currency
+  const [docs, setDocs] = useState(null), [credits, setCredits] = useState([])
+  const [picked, setPicked] = useState({}), [amounts, setAmounts] = useState({})
+  const [received, setReceived] = useState('')
+  const [date, setDate] = useState(todayPk()), [method, setMethod] = useState('Bank transfer'), [reference, setReference] = useState('')
+  const [depositTo, setDepositTo] = useState(''), [rate, setRate] = useState(''), [memo, setMemo] = useState('')
+  const [saving, setSaving] = useState(false), [error, setError] = useState('')
+
+  useEffect(() => {
+    get(`/accounting/open-items/customers/${party.id}`).then(d => {
+      setDocs(d.documents); setCredits(d.credits)
+      setPicked(Object.fromEntries(d.documents.map(x => [x.id, true])))
+    }).catch(() => setDocs([]))
+  }, [party.id])
+  useEffect(() => { if (!depositTo && accounts.uf) setDepositTo(accounts.uf.id) }, [accounts.uf])
+  useEffect(() => { savedRate(currency, date).then(r => setRate(p => p || r)) }, [date])
+
+  const list = docs ?? []
+  const amountRecv = Number(received) || 0
+  const applied = r2(Object.values(amounts).reduce((s, a) => s + (Number(a) || 0), 0))
+  const credit = r2(amountRecv - applied)
+  const openTotal = r2(list.reduce((s, d) => s + d.open, 0))
+  const onAmount = (v) => { setReceived(v); setAmounts(spread(v, list, picked)) }
+  const toggle = (id) => { const p = { ...picked, [id]: !picked[id] }; setPicked(p); setAmounts(spread(received, list, p)) }
+  const toggleAll = () => { const on = !list.every(d => picked[d.id]); const p = Object.fromEntries(list.map(d => [d.id, on])); setPicked(p); setAmounts(spread(received, list, p)) }
+  const depositOptions = [...(accounts.uf ? [{ value: accounts.uf.id, label: 'Undeposited Funds (deposit later)' }] : []), ...accounts.banks]
+
+  async function save() {
+    if (amountRecv <= 0) { setError('Enter the amount received.'); return }
+    if (credit < -0.001) { setError('More is applied than was received.'); return }
+    if (currency !== 'PKR' && !(Number(rate) > 0)) { setError('Enter the exchange rate.'); return }
+    setSaving(true); setError('')
+    try {
+      onSaved(await post('/accounting/receive-payment', {
+        partyId: party.id, date, amount: amountRecv, method, reference: reference || undefined, memo: memo || undefined,
+        depositToId: depositTo || undefined, exchangeRate: currency === 'PKR' ? undefined : Number(rate), applications: applications(amounts),
+      }))
+    } catch (e) { setError(errText(e, 'Could not record the payment.')) } finally { setSaving(false) }
+  }
+
+  return (
+    <Panel title="Receive Payment" chip={`${party.name} · ${currency}`} onClose={onClose}
+      right={<span style={{ display: 'flex', alignItems: 'center', gap: 5 }}><span style={{ fontWeight: 900, color: '#F1F5F9', fontSize: 14 }}>{money(openTotal, currency)}</span><span style={{ color: '#CBD5E1', fontWeight: 600, fontSize: 12 }}>Open balance</span></span>}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 14 }}>
+        <Field label={`Amount received (${currency})`} required><input type="number" min={0} value={received} onChange={e => onAmount(e.target.value)} placeholder="0" style={inputStyle} autoFocus /></Field>
+        <Field label="Payment date" required><input type="date" value={date} onChange={e => setDate(e.target.value)} style={inputStyle} /></Field>
+        <Field label="Method"><StyledSelect value={method} onChange={setMethod} options={METHODS} /></Field>
+        <Field label="Reference"><input value={reference} onChange={e => setReference(e.target.value)} placeholder="Cheque or transfer no." style={inputStyle} /></Field>
+        <Field label="Deposit to" style={{ gridColumn: 'span 2' }}><StyledSelect value={depositTo} onChange={setDepositTo} options={depositOptions} /></Field>
+        <RateField currency={currency} rate={rate} setRate={setRate} />
+        <Field label="Memo" style={{ gridColumn: currency === 'PKR' ? 'span 2' : 'span 1' }}><input value={memo} onChange={e => setMemo(e.target.value)} style={inputStyle} /></Field>
+      </div>
+      {depositTo === accounts.uf?.id && <p style={{ margin: '8px 0 0', fontSize: 11.5, color: '#5B21B6', fontWeight: 600 }}>The payment waits in Undeposited Funds until you make a Bank Deposit, so several cheques can go to the bank as one deposit.</p>}
+
+      <div style={sectionTitle}>OUTSTANDING INVOICES</div>
+      {docs === null ? empty('Loading…') : !list.length ? empty('Nothing open. The whole amount stays as credit for future invoices.') : (
+        <div style={box}>
+          <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 0, minWidth: 620 }}>
+            <thead><tr>
+              <th style={{ ...headCell, width: 36 }}><input type="checkbox" checked={list.every(d => picked[d.id])} onChange={toggleAll} style={check} title="Select all" /></th>
+              <th style={{ ...headCell, textAlign: 'left' }}>Invoice</th><th style={headCell}>Due date</th><th style={headCell}>Status</th>
+              <th style={headCell}>Original</th><th style={headCell}>Open balance</th><th style={{ ...headCell, width: 130 }}>Payment</th>
+            </tr></thead>
+            <tbody>
+              {list.map(d => (
+                <tr key={d.id} style={{ opacity: picked[d.id] ? 1 : 0.55 }}>
+                  <td style={{ ...cell, textAlign: 'center' }}><input type="checkbox" checked={!!picked[d.id]} onChange={() => toggle(d.id)} style={check} /></td>
+                  <td style={{ ...cell, fontWeight: 700, color: TEAL }}>{d.number}<div style={{ fontSize: 10.5, color: '#94A3B8', fontWeight: 400 }}>{fmtDate(d.date)}{d.memo ? `, ${d.memo}` : ''}</div></td>
+                  <td style={{ ...cell, textAlign: 'center', color: d.status === 'Overdue' ? '#B91C1C' : '#64748B' }}>{fmtDate(d.dueDate)}</td>
+                  <td style={{ ...cell, textAlign: 'center' }}><StatusChip status={d.status} days={d.daysOverdue} /></td>
+                  <td style={{ ...cell, textAlign: 'right' }}>{money(d.total, currency)}</td>
+                  <td style={{ ...cell, textAlign: 'right', fontWeight: 700 }}>{money(d.open, currency)}</td>
+                  <td style={cell}><input type="number" min={0} disabled={!picked[d.id]} value={amounts[d.id] ?? ''} placeholder="0"
+                    onChange={e => setAmounts(a => ({ ...a, [d.id]: e.target.value }))} style={numIn} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {credits.length > 0 && (
+        <p style={{ margin: '8px 0 0', fontSize: 11.5, color: '#5B21B6', fontWeight: 600 }}>
+          {party.name} has unused credit on {credits.map(c => `${c.number} (${money(c.unapplied, currency)})`).join(', ')}. Use Apply credit on that payment to settle invoices with it.
+        </p>
+      )}
+      <Totals rows={[
+        ['Amount received', money(amountRecv, currency)],
+        ['Applied to invoices', money(applied, currency), '#16a34a'],
+        ['Credit left on account', money(credit, currency), credit < -0.001 ? '#D62828' : credit > 0.001 ? '#5B21B6' : '#16a34a', true],
+      ]} />
+      <Actions onClose={onClose} onSave={save} saving={saving} disabled={amountRecv <= 0 || credit < -0.001} label={`Record ${money(amountRecv, currency)}`} color="#16a34a" error={error} />
+    </Panel>
+  )
+}
+
+// ── Apply a payment's leftover credit ─────────────────────────────────────────
+export function ApplyCreditPanel({ side, payment, onClose, onSaved }) {
+  const cur = payment.currency
+  const [docs, setDocs] = useState(null), [amounts, setAmounts] = useState({})
+  const [saving, setSaving] = useState(false), [error, setError] = useState('')
+  useEffect(() => {
+    get(`/accounting/open-items/${side === 'vendor' ? 'vendors' : 'customers'}/${payment.party.id}`).then(d => {
+      setDocs(d.documents); setAmounts(spread(payment.unapplied, d.documents, Object.fromEntries(d.documents.map(x => [x.id, true]))))
+    }).catch(() => setDocs([]))
+  }, [payment.id])
+  const applied = r2(Object.values(amounts).reduce((s, a) => s + (Number(a) || 0), 0))
+  const left = r2(payment.unapplied - applied)
+  async function save() {
+    setSaving(true); setError('')
+    try { await post(`/accounting/payments/${payment.id}/apply`, { applications: applications(amounts) }); onSaved() }
+    catch (e) { setError(errText(e, 'Could not apply the credit.')) } finally { setSaving(false) }
+  }
+  const docName = side === 'vendor' ? 'bills' : 'invoices'
+  return (
+    <Panel title="Apply Credit" chip={`${payment.number} · ${payment.party.name}`} onClose={onClose}
+      right={<span style={{ fontWeight: 900, color: '#F1F5F9', fontSize: 14 }}>{money(payment.unapplied, cur)} <span style={{ color: '#CBD5E1', fontWeight: 600, fontSize: 12 }}>available</span></span>}>
+      {docs === null ? empty('Loading…') : !docs.length ? empty(`No open ${docName} to apply this credit to.`) : (
+        <div style={box}>
+          <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 0, minWidth: 520 }}>
+            <thead><tr><th style={{ ...headCell, textAlign: 'left' }}>{side === 'vendor' ? 'Bill' : 'Invoice'}</th><th style={headCell}>Due date</th><th style={headCell}>Open balance</th><th style={{ ...headCell, width: 130 }}>Apply</th></tr></thead>
+            <tbody>
+              {docs.map(d => (
+                <tr key={d.id}>
+                  <td style={{ ...cell, fontWeight: 700, color: TEAL }}>{d.number}</td>
+                  <td style={{ ...cell, textAlign: 'center', color: '#64748B' }}>{fmtDate(d.dueDate)}</td>
+                  <td style={{ ...cell, textAlign: 'right', fontWeight: 700 }}>{money(d.open, cur)}</td>
+                  <td style={cell}><input type="number" min={0} value={amounts[d.id] ?? ''} placeholder="0" onChange={e => setAmounts(a => ({ ...a, [d.id]: e.target.value }))} style={numIn} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <Totals rows={[['Applying', money(applied, cur), '#16a34a'], ['Credit left', money(left, cur), left < -0.001 ? '#D62828' : '#5B21B6', true]]} />
+      <Actions onClose={onClose} onSave={save} saving={saving} disabled={applied <= 0 || left < -0.001} label={`Apply ${money(applied, cur)}`} color="#7B2D8E" error={error} />
+    </Panel>
+  )
+}
+
+// ── Pay Bills ─────────────────────────────────────────────────────────────────
+export function PayBillsPanel({ vendor, accounts, onClose, onSaved }) {
+  const [bills, setBills] = useState(null), [allVendors, setAllVendors] = useState(!vendor)
+  const [picked, setPicked] = useState({}), [amounts, setAmounts] = useState({})
+  const [account, setAccount] = useState(''), [date, setDate] = useState(todayPk()), [method, setMethod] = useState('Bank transfer')
+  const [reference, setReference] = useState(''), [memo, setMemo] = useState(''), [rate, setRate] = useState('')
+  const [saving, setSaving] = useState(false), [error, setError] = useState('')
+  useEffect(() => { get('/accounting/open-documents/vendors').then(setBills).catch(() => setBills([])) }, [])
+  useEffect(() => { if (!account && accounts.banks[0]) setAccount(accounts.banks[0].value) }, [accounts.banks])
+
+  const shown = (bills ?? []).filter(b => allVendors || b.party?.id === vendor?.id)
+  const chosen = (bills ?? []).filter(b => picked[b.id])
+  const currency = chosen[0]?.currency ?? (vendor?.currency ?? 'PKR')
+  useEffect(() => { savedRate(currency, date).then(r => setRate(r)) }, [currency, date])
+  const total = r2(chosen.reduce((s, b) => s + (Number(amounts[b.id]) || 0), 0))
+  const vendors = new Set(chosen.map(b => b.party?.id)).size
+  const toggle = (b) => {
+    const on = !picked[b.id]
+    setPicked(p => ({ ...p, [b.id]: on }))
+    setAmounts(a => ({ ...a, [b.id]: on ? String(b.open) : '' }))
+  }
+
+  async function save() {
+    if (!account) { setError('Choose the account to pay from.'); return }
+    if (currency !== 'PKR' && !(Number(rate) > 0)) { setError('Enter the exchange rate.'); return }
+    setSaving(true); setError('')
+    try {
+      onSaved(await post('/accounting/pay-bills', {
+        paymentAccountId: account, date, method, reference: reference || undefined, memo: memo || undefined,
+        exchangeRate: currency === 'PKR' ? undefined : Number(rate),
+        applications: chosen.map(b => ({ targetId: b.id, amount: r2(amounts[b.id]) })).filter(a => a.amount > 0),
+      }))
+    } catch (e) { setError(errText(e, 'Could not pay the bills.')) } finally { setSaving(false) }
+  }
+
+  return (
+    <Panel title="Pay Bills" chip={vendor && !allVendors ? vendor.name : 'All vendors'} onClose={onClose}
+      right={<span style={{ fontWeight: 900, color: '#F1F5F9', fontSize: 15 }}>{money(total, currency)}</span>}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 14 }}>
+        <Field label="Pay from" required style={{ gridColumn: 'span 2' }}><StyledSelect value={account} onChange={setAccount} options={accounts.banks} placeholder="Bank or cash account" /></Field>
+        <Field label="Payment date" required><input type="date" value={date} onChange={e => setDate(e.target.value)} style={inputStyle} /></Field>
+        <Field label="Method"><StyledSelect value={method} onChange={setMethod} options={METHODS} /></Field>
+        <Field label="Reference"><input value={reference} onChange={e => setReference(e.target.value)} placeholder="Cheque or transfer no." style={inputStyle} /></Field>
+        <RateField currency={currency} rate={rate} setRate={setRate} />
+        <Field label="Memo" style={{ gridColumn: currency === 'PKR' ? 'span 3' : 'span 2' }}><input value={memo} onChange={e => setMemo(e.target.value)} style={inputStyle} /></Field>
+      </div>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', margin: '18px 0 8px' }}>
+        <span style={{ ...sectionTitle, margin: 0 }}>OPEN BILLS, OLDEST DUE FIRST</span>
+        {vendor && <label style={{ fontSize: 12, color: NAVY, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
+          <input type="checkbox" checked={allVendors} onChange={() => setAllVendors(v => !v)} style={check} /> Show every vendor
+        </label>}
+      </div>
+      {bills === null ? empty('Loading…') : !shown.length ? empty('No open bills.') : (
+        <div style={box}>
+          <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 0, minWidth: 700 }}>
+            <thead><tr>
+              <th style={{ ...headCell, width: 36 }} /><th style={{ ...headCell, textAlign: 'left' }}>Vendor</th><th style={headCell}>Bill</th>
+              <th style={headCell}>Due date</th><th style={headCell}>Status</th><th style={headCell}>Open balance</th><th style={{ ...headCell, width: 130 }}>Payment</th>
+            </tr></thead>
+            <tbody>
+              {shown.map(b => {
+                const blocked = chosen.length > 0 && !picked[b.id] && b.currency !== currency
+                return (
+                  <tr key={b.id} style={{ opacity: picked[b.id] ? 1 : blocked ? 0.35 : 0.7 }} title={blocked ? `Pay ${currency} bills and ${b.currency} bills separately` : undefined}>
+                    <td style={{ ...cell, textAlign: 'center' }}><input type="checkbox" disabled={blocked} checked={!!picked[b.id]} onChange={() => toggle(b)} style={check} /></td>
+                    <td style={{ ...cell, fontWeight: 700 }}>{b.party?.name}</td>
+                    <td style={{ ...cell, textAlign: 'center', color: TEAL, fontWeight: 700 }}>{b.number}{b.reference ? <div style={{ fontSize: 10.5, color: '#94A3B8', fontWeight: 400 }}>{b.reference}</div> : null}</td>
+                    <td style={{ ...cell, textAlign: 'center', color: b.status === 'Overdue' ? '#B91C1C' : '#64748B' }}>{fmtDate(b.dueDate)}</td>
+                    <td style={{ ...cell, textAlign: 'center' }}><StatusChip status={b.status} days={b.daysOverdue} /></td>
+                    <td style={{ ...cell, textAlign: 'right', fontWeight: 700 }}>{money(b.open, b.currency)}</td>
+                    <td style={cell}><input type="number" min={0} disabled={!picked[b.id]} value={amounts[b.id] ?? ''} placeholder="0" onChange={e => setAmounts(a => ({ ...a, [b.id]: e.target.value }))} style={numIn} /></td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <Totals rows={[
+        ['Bills selected', String(chosen.length)],
+        vendors > 1 && ['Payments to be made', `${vendors}, one per vendor`],
+        ['Total payment', money(total, currency), NAVY, true],
+      ]} />
+      <Actions onClose={onClose} onSave={save} saving={saving} disabled={total <= 0} label={`Pay ${money(total, currency)}`} color="#16a34a" error={error} />
+    </Panel>
+  )
+}
+
+// ── Bank Deposit ──────────────────────────────────────────────────────────────
+export function DepositPanel({ accounts, parties, onClose, onSaved }) {
+  const [payments, setPayments] = useState(null), [invoices, setInvoices] = useState(null)
+  const [picked, setPicked] = useState({}), [invAmounts, setInvAmounts] = useState({})
+  const [lines, setLines] = useState([])
+  const [bank, setBank] = useState(''), [date, setDate] = useState(todayPk()), [reference, setReference] = useState(''), [memo, setMemo] = useState(''), [rate, setRate] = useState('')
+  const [saving, setSaving] = useState(false), [error, setError] = useState('')
+  useEffect(() => {
+    get('/accounting/undeposited').then(setPayments).catch(() => setPayments([]))
+    get('/accounting/open-documents/customers').then(setInvoices).catch(() => setInvoices([]))
+  }, [])
+  useEffect(() => { if (!bank && accounts.banks[0]) setBank(accounts.banks[0].value) }, [accounts.banks])
+
+  const pays = (payments ?? []).filter(p => picked[p.id])
+  const invs = (invoices ?? []).filter(i => picked[i.id])
+  const currency = pays[0]?.currency ?? invs[0]?.currency ?? 'PKR'
+  useEffect(() => { savedRate(currency, date).then(r => setRate(r)) }, [currency, date])
+  const lineTotal = r2(lines.reduce((s, l) => s + (Number(l.amount) || 0), 0))
+  const total = r2(pays.reduce((s, p) => s + p.total, 0) + invs.reduce((s, i) => s + (Number(invAmounts[i.id]) || 0), 0) + lineTotal)
+  const blocked = (cur) => (pays.length + invs.length) > 0 && cur !== currency
+  const needRate = currency !== 'PKR' && (invs.length > 0 || lines.length > 0)
+  const toggleInv = (i) => { const on = !picked[i.id]; setPicked(p => ({ ...p, [i.id]: on })); setInvAmounts(a => ({ ...a, [i.id]: on ? String(i.open) : '' })) }
+  const setLine = (i, k, v) => setLines(ls => ls.map((l, j) => (j === i ? { ...l, [k]: v } : l)))
+
+  async function save() {
+    if (!bank) { setError('Choose the bank account the money went into.'); return }
+    if (needRate && !(Number(rate) > 0)) { setError('Enter the exchange rate.'); return }
+    setSaving(true); setError('')
+    try {
+      onSaved(await post('/accounting/deposits', {
+        bankAccountId: bank, date, reference: reference || undefined, memo: memo || undefined, currency,
+        exchangeRate: currency === 'PKR' ? undefined : Number(rate) || undefined,
+        paymentIds: pays.map(p => p.id),
+        invoices: invs.map(i => ({ targetId: i.id, amount: r2(invAmounts[i.id]) })).filter(i => i.amount > 0),
+        lines: lines.filter(l => l.accountId || Number(l.amount)).map(l => ({ accountId: l.accountId, amount: Number(l.amount) || 0, description: l.description || undefined, partyId: l.partyId || undefined })),
+      }))
+    } catch (e) { setError(errText(e, 'Could not save the deposit.')) } finally { setSaving(false) }
+  }
+
+  return (
+    <Panel title="Bank Deposit" onClose={onClose} right={<span style={{ fontWeight: 900, color: '#F1F5F9', fontSize: 15 }}>{money(total, currency)}</span>}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 14 }}>
+        <Field label="Deposit to" required style={{ gridColumn: 'span 2' }}><StyledSelect value={bank} onChange={setBank} options={accounts.banks} placeholder="Bank account" /></Field>
+        <Field label="Deposit date" required><input type="date" value={date} onChange={e => setDate(e.target.value)} style={inputStyle} /></Field>
+        <Field label="Deposit slip no."><input value={reference} onChange={e => setReference(e.target.value)} style={inputStyle} /></Field>
+        {needRate && <RateField currency={currency} rate={rate} setRate={setRate} />}
+        <Field label="Memo" style={{ gridColumn: needRate ? 'span 3' : 'span 4' }}><input value={memo} onChange={e => setMemo(e.target.value)} style={inputStyle} /></Field>
+      </div>
+
+      <div style={sectionTitle}>1. PAYMENTS WAITING IN UNDEPOSITED FUNDS</div>
+      {payments === null ? empty('Loading…') : !payments.length ? empty('No payments are waiting. Payments received into Undeposited Funds show here.') : (
+        <div style={box}>
+          <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 0, minWidth: 620 }}>
+            <thead><tr><th style={{ ...headCell, width: 36 }} /><th style={headCell}>Date</th><th style={headCell}>Payment</th><th style={{ ...headCell, textAlign: 'left' }}>Received from</th><th style={headCell}>Method</th><th style={headCell}>Amount</th></tr></thead>
+            <tbody>
+              {payments.map(p => (
+                <tr key={p.id} style={{ opacity: picked[p.id] ? 1 : blocked(p.currency) ? 0.35 : 0.75 }}>
+                  <td style={{ ...cell, textAlign: 'center' }}><input type="checkbox" disabled={!picked[p.id] && blocked(p.currency)} checked={!!picked[p.id]} onChange={() => setPicked(x => ({ ...x, [p.id]: !x[p.id] }))} style={check} /></td>
+                  <td style={{ ...cell, textAlign: 'center', color: '#64748B' }}>{fmtDate(p.date)}</td>
+                  <td style={{ ...cell, textAlign: 'center', color: TEAL, fontWeight: 700 }}>{p.number}</td>
+                  <td style={{ ...cell, fontWeight: 700 }}>{p.party?.name ?? ''}</td>
+                  <td style={{ ...cell, textAlign: 'center', color: '#64748B' }}>{[p.method, p.reference].filter(Boolean).join(', ')}</td>
+                  <td style={{ ...cell, textAlign: 'right', fontWeight: 700 }}>{money(p.total, p.currency)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <div style={sectionTitle}>2. OR DEPOSIT INVOICES DIRECTLY, SKIPPING RECEIVE PAYMENT</div>
+      {invoices === null ? empty('Loading…') : !invoices.length ? empty('No open invoices.') : (
+        <div style={{ ...box, maxHeight: 280 }}>
+          <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 0, minWidth: 680 }}>
+            <thead><tr><th style={{ ...headCell, width: 36 }} /><th style={{ ...headCell, textAlign: 'left' }}>Customer</th><th style={headCell}>Invoice</th><th style={headCell}>Due date</th><th style={headCell}>Open balance</th><th style={{ ...headCell, width: 130 }}>Amount</th></tr></thead>
+            <tbody>
+              {invoices.map(i => (
+                <tr key={i.id} style={{ opacity: picked[i.id] ? 1 : blocked(i.currency) ? 0.35 : 0.75 }}>
+                  <td style={{ ...cell, textAlign: 'center' }}><input type="checkbox" disabled={!picked[i.id] && blocked(i.currency)} checked={!!picked[i.id]} onChange={() => toggleInv(i)} style={check} /></td>
+                  <td style={{ ...cell, fontWeight: 700 }}>{i.party?.name}</td>
+                  <td style={{ ...cell, textAlign: 'center', color: TEAL, fontWeight: 700 }}>{i.number}</td>
+                  <td style={{ ...cell, textAlign: 'center', color: i.status === 'Overdue' ? '#B91C1C' : '#64748B' }}>{fmtDate(i.dueDate)}</td>
+                  <td style={{ ...cell, textAlign: 'right', fontWeight: 700 }}>{money(i.open, i.currency)}</td>
+                  <td style={cell}><input type="number" min={0} disabled={!picked[i.id]} value={invAmounts[i.id] ?? ''} placeholder="0" onChange={e => setInvAmounts(a => ({ ...a, [i.id]: e.target.value }))} style={numIn} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {invs.length > 0 && <p style={{ margin: '8px 0 0', fontSize: 11.5, color: '#5B21B6', fontWeight: 600 }}>A payment is recorded for each customer and goes into this deposit, so the invoices show as paid.</p>}
+
+      <div style={sectionTitle}>3. ADD OTHER FUNDS</div>
+      {lines.length > 0 && (
+        <div style={box}>
+          <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 0, minWidth: 680 }}>
+            <thead><tr><th style={{ ...headCell, width: '24%' }}>Received from</th><th style={{ ...headCell, width: '30%' }}>Account</th><th style={headCell}>Description</th><th style={{ ...headCell, width: 130 }}>Amount ({currency})</th><th style={{ ...headCell, width: 36 }} /></tr></thead>
+            <tbody>
+              {lines.map((l, i) => (
+                <tr key={i}>
+                  <td style={cell}><StyledSelect compact value={l.partyId} onChange={v => setLine(i, 'partyId', v)} placeholder="Optional" options={[{ value: '', label: 'Not linked' }, ...parties.map(p => ({ value: p.id, label: p.name }))]} /></td>
+                  <td style={cell}><StyledSelect compact value={l.accountId} onChange={v => setLine(i, 'accountId', v)} options={accounts.others} placeholder="Choose account" /></td>
+                  <td style={cell}><input value={l.description} onChange={e => setLine(i, 'description', e.target.value)} style={{ ...inputStyle, padding: '5px 8px', fontSize: 12 }} /></td>
+                  <td style={cell}><input type="number" min={0} value={l.amount} onChange={e => setLine(i, 'amount', e.target.value)} placeholder="0" style={numIn} /></td>
+                  <td style={{ ...cell, textAlign: 'center' }}><button onClick={() => setLines(ls => ls.filter((_, j) => j !== i))} title="Remove line" style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#94A3B8', fontSize: 16 }}>×</button></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <button onClick={() => setLines(ls => [...ls, { partyId: '', accountId: '', description: '', amount: '' }])}
+        style={{ marginTop: 8, background: 'none', border: `1px dashed ${TEAL}`, color: TEAL, borderRadius: 8, padding: '5px 12px', fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: F }}>+ Add a line, such as interest or a refund</button>
+
+      <Totals rows={[
+        pays.length > 0 && ['Payments', String(pays.length)],
+        invs.length > 0 && ['Invoices', String(invs.length)],
+        lines.length > 0 && ['Other funds', money(lineTotal, currency)],
+        ['Deposit total', money(total, currency), NAVY, true],
+      ]} />
+      <Actions onClose={onClose} onSave={save} saving={saving} disabled={total <= 0} label={`Deposit ${money(total, currency)}`} error={error} />
+    </Panel>
+  )
+}

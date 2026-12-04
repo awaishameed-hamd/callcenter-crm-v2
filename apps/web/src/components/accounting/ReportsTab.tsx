@@ -1,13 +1,14 @@
 // @ts-nocheck
 'use client'
 
-// Reports: Profit & Loss, Balance Sheet, AR Ageing, Cash Flow and Budget vs Actual.
+// Reports: Profit & Loss, Balance Sheet, AR and AP Ageing, Cash Flow and Budget vs Actual.
 
 import { useState, useEffect, useCallback } from 'react'
 import api from './accApi'
 import DateInput from '@/components/ui/DateInput'
 import { P, today, yearStart, pkr, fmt, makePDF, makeXLSX, ExportBtn, MONTHS, SectionHeader, Btn, FilterBar, FilterPill, Modal, EmptyState, Th, Td, THEAD_STYLE } from './shared'
 import { useAccounts } from './TransactionsTab'
+import { Hero } from './scenes'
 // ══════════════════════════════════════════════════════════════════════════════
 // MODULE 6: REPORTS
 // ══════════════════════════════════════════════════════════════════════════════
@@ -339,7 +340,11 @@ function BalanceSheetReport() {
   )
 }
 
-function ARAgeing() {
+// Receivables or payables ageing, by days past the due date (amounts in PKR)
+function Ageing({ side }) {
+  const isAp = side === 'ap'
+  const doc = isAp ? 'Bill' : 'Invoice', who = isAp ? 'Vendor' : 'Customer'
+  const title = isAp ? 'Accounts Payable Ageing' : 'Accounts Receivable Ageing'
   const [asOf, setAsOf] = useState(today())
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(false)
@@ -347,10 +352,10 @@ function ARAgeing() {
   const fetch = useCallback(async () => {
     setLoading(true)
     try {
-      const r = await api.get('/accounting/reports/ar-ageing', { params: { as_of: asOf } })
+      const r = await api.get(`/accounting/reports/${side}-ageing`, { params: { as_of: asOf } })
       setData(r.data)
     } finally { setLoading(false) }
-  }, [asOf])
+  }, [asOf, side])
 
   useEffect(() => { fetch() }, [fetch])
 
@@ -359,38 +364,39 @@ function ARAgeing() {
 
   const doExportPDF = () => {
     const cols = [
-      { label: 'Invoice #',   width: 25, bold: true },
-      { label: 'Customer',    width: 50 },
+      { label: `${doc} #`,    width: 25, bold: true },
+      { label: who,           width: 45 },
       { label: 'Date',        width: 20 },
+      { label: 'Due',         width: 20 },
       { label: 'Total',       width: 28, right: true },
       { label: 'Outstanding', width: 28, right: true },
       { label: 'Bucket',      width: 20 },
       { label: 'Days Overdue', width: 22, right: true },
     ]
     const body = rows.map(r => [
-      r.voucher_number, r.party ?? '', r.date,
+      r.voucher_number, r.party ?? '', r.date, r.due_date ?? '',
       fmt(r.total), fmt(r.outstanding), r.bucket, String(r.days_overdue),
     ])
-    const footerRow = ['', 'TOTAL', '', '', fmt(rows.reduce((s, r) => s + r.outstanding, 0)), '', '']
-    makePDF({ title: 'Accounts Receivable Ageing', subtitle: `As Of: ${asOf}`, cols, body, footerRow, orientation: 'landscape' })
+    const footerRow = ['', 'TOTAL', '', '', '', fmt(rows.reduce((s, r) => s + r.outstanding, 0)), '', '']
+    makePDF({ title, subtitle: `As Of: ${asOf}`, cols, body, footerRow, orientation: 'landscape' })
   }
 
   const doExportXLSX = () => {
     makeXLSX({
-      filename: `AR_Ageing_${asOf}.xlsx`,
-      sheetName: 'AR Ageing',
-      title: 'Accounts Receivable Ageing',
+      filename: `${side.toUpperCase()}_Ageing_${asOf}.xlsx`,
+      sheetName: `${side.toUpperCase()} Ageing`,
+      title,
       subtitle: `As Of: ${asOf}`,
-      headers: ['Invoice #', 'Customer', 'Date', 'Total', 'Outstanding', 'Bucket', 'Days Overdue'],
-      rows: rows.map(r => [r.voucher_number, r.party ?? '', r.date, r.total, r.outstanding, r.bucket, r.days_overdue]),
-      footerRow: ['', 'TOTAL', '', '', rows.reduce((s, r) => s + r.outstanding, 0), '', ''],
-      colWidths: [16, 30, 12, 16, 16, 12, 12],
+      headers: [`${doc} #`, who, 'Date', 'Due', 'Total', 'Outstanding', 'Bucket', 'Days Overdue'],
+      rows: rows.map(r => [r.voucher_number, r.party ?? '', r.date, r.due_date ?? '', r.total, r.outstanding, r.bucket, r.days_overdue]),
+      footerRow: ['', 'TOTAL', '', '', '', rows.reduce((s, r) => s + r.outstanding, 0), '', ''],
+      colWidths: [16, 30, 12, 12, 16, 16, 12, 12],
     })
   }
 
   return (
     <div>
-      <SectionHeader title="Accounts Receivable Ageing"
+      <SectionHeader title={title}
         action={<ExportBtn onPDF={doExportPDF} onXLSX={doExportXLSX} disabled={!rows.length} />} />
       <FilterBar>
         <span className="text-white text-xs font-bold">As Of:</span>
@@ -417,17 +423,18 @@ function ARAgeing() {
         <table className="w-full text-xs">
           <thead>
             <tr style={THEAD_STYLE}>
-              <Th>Invoice #</Th><Th>Customer</Th><Th>Date</Th><Th right>Total</Th><Th right>Outstanding</Th><Th>Bucket</Th><Th right>Days Overdue</Th>
+              <Th>{doc} #</Th><Th>{who}</Th><Th>Date</Th><Th>Due</Th><Th right>Total</Th><Th right>Outstanding</Th><Th>Bucket</Th><Th right>Days Overdue</Th>
             </tr>
           </thead>
           <tbody>
-            {loading ? <tr><td colSpan={7}><EmptyState msg="Loading…" /></td></tr>
-            : rows.length === 0 ? <tr><td colSpan={7}><EmptyState msg="No outstanding invoices." /></td></tr>
+            {loading ? <tr><td colSpan={8}><EmptyState msg="Loading…" /></td></tr>
+            : rows.length === 0 ? <tr><td colSpan={8}><EmptyState msg={`No outstanding ${doc.toLowerCase()}s.`} /></td></tr>
             : rows.map((r, i) => (
               <tr key={i} className={i % 2 === 0 ? 'bg-white' : 'bg-gray-50/30'}>
                 <Td mono bold>{r.voucher_number}</Td>
                 <Td>{r.party ?? ''}</Td>
                 <Td>{r.date}</Td>
+                <Td muted>{r.due_date ?? ''}</Td>
                 <Td right>{fmt(r.total)}</Td>
                 <Td right bold><span style={{ color: P.red }}>{fmt(r.outstanding)}</span></Td>
                 <Td>
@@ -642,32 +649,38 @@ function BudgetReport() {
   )
 }
 
-export function ReportsTab() {
+export function ReportsTab({ initialReport }) {
   const REPORT_TYPES = [
     { key: 'pnl',      label: 'Profit & Loss' },
     { key: 'bs',       label: 'Balance Sheet' },
     { key: 'ar',       label: 'AR Ageing' },
+    { key: 'ap',       label: 'AP Ageing' },
     { key: 'cf',       label: 'Cash Flow' },
     { key: 'budget',   label: 'Budget vs Actuals' },
   ]
-  const [report, setReport] = useState('pnl')
+  const [report, setReport] = useState(initialReport || 'pnl')
 
   return (
     <div>
-      <div className="flex flex-wrap gap-2 mb-5">
-        {REPORT_TYPES.map(r => (
-          <button key={r.key} onClick={() => setReport(r.key)}
-            className="px-3 py-1.5 rounded-lg text-xs font-black transition-all"
-            style={report === r.key
-              ? { background: P.tealGr, color: '#fff' }
-              : { background: P.white, color: P.tealGr, border: `1px solid ${P.tealGr}` }}>
-            {r.label}
-          </button>
-        ))}
-      </div>
+      <Hero scene="skyline" height={130} style={{ margin: '0 0 16px' }}>
+        <h2 style={{ margin: 0, fontFamily: "'Rajdhani', sans-serif", fontSize: 34, fontWeight: 700, lineHeight: 1.05, color: P.navyGr }}>Reports</h2>
+        <p style={{ margin: '2px 0 12px', fontSize: 12.5, color: '#64748B' }}>Profit and loss, balance sheet, who owes what, cash flow and budgets.</p>
+        <div className="flex flex-wrap gap-2" style={{ maxWidth: 700 }}>
+          {REPORT_TYPES.map(r => (
+            <button key={r.key} onClick={() => setReport(r.key)}
+              className="px-3.5 py-1.5 text-xs font-bold transition-all"
+              style={report === r.key
+                ? { borderRadius: 30, background: P.navyGr, color: '#fff', border: '1px solid ' + P.navyGr }
+                : { borderRadius: 30, background: '#fff', color: P.navyGr, border: '1px solid #DCE2EA' }}>
+              {r.label}
+            </button>
+          ))}
+        </div>
+      </Hero>
       {report === 'pnl'    && <PnLReport />}
       {report === 'bs'     && <BalanceSheetReport />}
-      {report === 'ar'     && <ARAgeing />}
+      {report === 'ar'     && <Ageing key="ar" side="ar" />}
+      {report === 'ap'     && <Ageing key="ap" side="ap" />}
       {report === 'cf'     && <CashFlowReport />}
       {report === 'budget' && <BudgetReport />}
     </div>

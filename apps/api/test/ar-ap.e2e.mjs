@@ -125,6 +125,12 @@ const ar = (await call('GET', '/accounting/reports/ar-ageing')).data
 check('AR ageing lists open invoices in rupees', ar.rows.some(r => r.voucherNumber === inv1.voucherNumber && near(r.outstanding, 100000)), J(ar))
 const dash = (await call('GET', '/accounting/dashboard')).data
 check('dashboard: invoices, bills, banks, P&L', dash?.invoices?.notDue && dash?.bills && dash.banks.some(b => b.id === BANK) && typeof dash.pnl.net === 'number', J(dash))
+const month = dash?.trend?.at(-1)
+check('dashboard: 12-month trend ends this month with its income', dash?.trend?.length === 12 && month.income === dash.pnl.income && month.expenses === dash.pnl.expenses, J(dash?.trend))
+const aged = (dash?.receivablesAgeing ?? []).reduce((s, b) => s + b.amount, 0)
+const openAr = dash?.invoices ? dash.invoices.overdue.amount + dash.invoices.notDue.amount : -1
+check('dashboard: receivables ageing adds up to the open invoices', Math.abs(aged - openAr) < 0.01, J({ aged, openAr }))
+check('dashboard: top customers and last month', dash?.topCustomers?.length > 0 && typeof dash.lastMonth?.net === 'number', J(dash?.topCustomers))
 check('trial balance balances at the end', await tbBalanced())
 
 console.log(`\nTOTAL ${pass}/${pass + fail} passed`)
