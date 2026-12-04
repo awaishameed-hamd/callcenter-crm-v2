@@ -9,3 +9,7 @@ dist
 .DS_Store
 *.tsbuildinfo
 next-env.d.ts
+
+# Local runtime files (never commit): test uploads and the WhatsApp Inbox login session
+apps/api/uploads/
+wa-session/

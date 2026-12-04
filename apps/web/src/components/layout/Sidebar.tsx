@@ -47,6 +47,7 @@ const ICONS: Record<string, string> = {
   ledgers:     'M19.5 14.25v-2.625a3.375 3.375 0 0 0-3.375-3.375h-1.5A1.125 1.125 0 0 1 13.5 7.125v-1.5a3.375 3.375 0 0 0-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 0 0-9-9Z',
   invDetails:  'M3.75 12h16.5m-16.5 3.75h16.5M3.75 19.5h16.5M5.625 4.5h12.75a1.875 1.875 0 0 1 0 3.75H5.625a1.875 1.875 0 0 1 0-3.75Z',
   revenue:     'M2.25 18 9 11.25l4.306 4.306a11.95 11.95 0 0 1 5.814-5.518l2.74-1.22m0 0-5.94-2.281m5.94 2.28-2.28 5.941',
+  waInbox:     'M9 3.75H6.912a2.25 2.25 0 00-2.15 1.588L2.35 13.177a2.25 2.25 0 00-.1.661V18a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18v-4.162c0-.224-.034-.447-.1-.661L19.24 5.338a2.25 2.25 0 00-2.15-1.588H15M2.25 13.5h3.86a2.25 2.25 0 012.012 1.244l.256.512a2.25 2.25 0 002.013 1.244h3.218a2.25 2.25 0 002.013-1.244l.256-.512a2.25 2.25 0 012.013-1.244h3.859M12 3v8.25m0 0l-3-3m3 3l3-3',
   logout:      'M15.75 9V5.25A2.25 2.25 0 0013.5 3h-6a2.25 2.25 0 00-2.25 2.25v13.5A2.25 2.25 0 007.5 21h6a2.25 2.25 0 002.25-2.25V15M12 9l-3 3m0 0l3 3m-3-3h12.75',
 }
 
@@ -69,6 +70,7 @@ function navFor(user: NonNullable<ReturnType<typeof useAuth>['user']>): NavItem[
       it('dailyAtt', 'Daily Attendance', `${b}/attendance/daily`),
       it('interviews', 'Interviews', `${b}/interviews`),
       it('accounting', 'Accounting', `${b}/accounting`),
+      it('waInbox', 'WhatsApp Inbox', `${b}/whatsapp-inbox`),
       it('invoicesDue', 'Invoices Due', `${b}/invoices-due`),
       it('ledgers', 'Clients Ledgers', `${b}/invoicing`),
       it('invDetails', 'Invoicing Details', `${b}/invoicing-details`),
@@ -87,6 +89,7 @@ function navFor(user: NonNullable<ReturnType<typeof useAuth>['user']>): NavItem[
       it('attApproval', 'Attendance Approval', `${b}/attendance/approval`),
       it('dailyAtt', 'Daily Attendance', `${b}/attendance/daily`),
       it('interviews', 'Interviews', `${b}/interviews`),
+      it('waInbox', 'WhatsApp Inbox', `${b}/whatsapp-inbox`),
       it('invoicesDue', 'Invoices Due', `${b}/invoices-due`),
       it('ledgers', 'Clients Ledgers', `${b}/invoicing`),
       it('invDetails', 'Invoicing Details', `${b}/invoicing-details`),
@@ -112,6 +115,7 @@ function navFor(user: NonNullable<ReturnType<typeof useAuth>['user']>): NavItem[
         it('team', 'My Team', `${b}/team`),
         it('reports', 'Sales Report', `${b}/reports`),
         it('accounting', 'Accounting', `${b}/accounting`),
+        it('waInbox', 'WhatsApp Inbox', `${b}/whatsapp-inbox`),
         it('messages', 'Chats', `${b}/messages`),
         it('profile', 'Profile', `${b}/profile`),
       ]
@@ -251,7 +255,7 @@ export default function Sidebar({ collapsed, onToggle, compact = false }: Sideba
   }
 
   // ── Badges ──
-  const [counts, setCounts] = useState({ attApproval: 0, messages: 0, approvals: 0, invoicesDue: 0 })
+  const [counts, setCounts] = useState({ attApproval: 0, messages: 0, approvals: 0, invoicesDue: 0, waInbox: 0 })
   const fetchCounts = useCallback(() => {
     if (!user) return
     // Approvals badge: the queue this user acts on (Manager Approval for QA/Floor managers,
@@ -268,6 +272,13 @@ export default function Sidebar({ collapsed, onToggle, compact = false }: Sideba
       api.get('/invoices/due').then(r => {
         const d = r.data?.data ?? r.data
         setCounts(c => ({ ...c, invoicesDue: Array.isArray(d) ? d.length : 0 }))
+      }).catch(() => {})
+    }
+    // WhatsApp Inbox badge: receipts and instructions waiting for review
+    if (isFinalApprover(user) || isAccountant(user)) {
+      api.get('/inbox/counts').then(r => {
+        const d = r.data?.data ?? r.data
+        setCounts(c => ({ ...c, waInbox: d?.review ?? 0 }))
       }).catch(() => {})
     }
     if (user.role !== Role.AGENT && !isAccountant(user)) {
@@ -308,7 +319,7 @@ export default function Sidebar({ collapsed, onToggle, compact = false }: Sideba
   const isActive = (href: string) => pathname === href || pathname.startsWith(href + '/')
   const exactActive = (item: NavItem) =>
     item.key === 'myAtt' ? pathname === item.href : isActive(item.href)
-  const itemBadge = (key: string) => key === 'attApproval' ? counts.attApproval : key === 'messages' ? counts.messages : key === 'approvals' ? counts.approvals : key === 'invoicesDue' ? counts.invoicesDue : 0
+  const itemBadge = (key: string) => key === 'attApproval' ? counts.attApproval : key === 'messages' ? counts.messages : key === 'approvals' ? counts.approvals : key === 'invoicesDue' ? counts.invoicesDue : key === 'waInbox' ? counts.waInbox : 0
 
   useLayoutEffect(() => {
     if (!openGroup) return

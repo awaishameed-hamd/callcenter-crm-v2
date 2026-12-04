@@ -1,0 +1,290 @@
+/*
+ * WhatsApp link for the WhatsApp Inbox (user, 2026-12-03). Runs as its own process (PM2:
+ * metavoice-wa) so the CRM never waits on WhatsApp or Gemini, and a crash here never touches it.
+ *
+ * It signs in to a SPARE WhatsApp account as a linked device (QR scan from the Inbox settings) and
+ * reads only the chats the user linked; messages from every other chat are dropped unread. In a
+ * linked chat a picture, PDF or text becomes an inbox item only when its first word (the caption's,
+ * for a picture or PDF) is "Meta" (user, 2026-12-03); "Skip" never does. Everything else is ignored. Gemini (free tier) reads each item, one at a
+ * time inside the free limits (Groq's free tier as a backup); when all are used up, items wait.
+ *
+ * Commands come from the CRM through app_settings (wa.wanted, wa.logout); state goes back the same way.
+ */
+import 'reflect-metadata'   // the Inbox and Accounting services carry Nest decorators
+import * as fs from 'fs'
+import * as path from 'path'
+import * as crypto from 'crypto'
+import * as os from 'os'
+import { PrismaClient } from '@prisma/client'
+import * as QRCode from 'qrcode'
+import { firstWord, askAi, applyProposal, RetryLater, MAX_FILE_BYTES } from './modules/inbox/inbox-core'
+import { answer, HELP } from './modules/inbox/inbox-ask'
+import { InboxService } from './modules/inbox/inbox.service'
+import { AccountingService } from './modules/accounting/accounting.service'
+
+if (fs.existsSync('.env')) process.loadEnvFile('.env')
+// Low CPU priority: when the CRM and this worker both want the processor, the CRM goes first
+try { os.setPriority(0, 15) } catch { /* not allowed here: run at normal priority */ }
+
+const UPLOAD_ROOT = path.resolve(process.env.UPLOAD_DIR ?? 'uploads')
+const SESSION_DIR = path.resolve(process.env.WA_SESSION_DIR ?? 'wa-session')
+const GEMINI_GAP_MS = 6_500   // about 9 readings a minute, inside Gemini's free limits
+
+const prisma = new PrismaClient()
+// The same code the CRM uses to add a Draft, for rules set to add by themselves
+const inbox = new InboxService(prisma as any, new AccountingService(prisma as any))
+const get = async (key: string) => (await prisma.appSetting.findUnique({ where: { key } }))?.value ?? null
+const set = (key: string, value: string) => prisma.appSetting.upsert({ where: { key }, update: { value }, create: { key, value } })
+
+// Baileys is ESM only; this keeps TypeScript from turning the import into require()
+const esm = new Function('s', 'return import(s)') as (s: string) => Promise<any>
+const quiet: any = {
+  level: 'error', child: () => quiet, trace() {}, debug() {}, info() {}, warn() {},
+  error(o: any, m?: string) { console.error('[wa]', m ?? '', o?.message ?? o?.err?.message ?? '') },
+}
+
+let B: any = null           // the Baileys module
+let sock: any = null
+let starting = false
+let qrCount = 0
+let linked = new Map<string, number>()      // linked chat → linked since (unix seconds)
+const named = new Set<string>()             // chats whose name is saved this run
+const recent = new Map<string, any>()       // recent messages, to reply quoting them
+
+const ignoredJid = (jid: string) => jid === 'status@broadcast' || jid.endsWith('@broadcast') || jid.endsWith('@newsletter')
+
+async function loadLinked() {
+  const rows = await prisma.waChat.findMany({ where: { linked: true }, select: { jid: true, linkedAt: true } })
+  linked = new Map(rows.map(r => [r.jid, Math.floor((r.linkedAt?.getTime() ?? 0) / 1000)]))
+}
+
+/** Keeps a chat's name (never its messages) so the user can choose to link it. */
+async function saveChat(jid: string, name: string | null, isGroup: boolean) {
+  const n = (name ?? '').trim()
+  await prisma.waChat.upsert({
+    where: { jid },
+    update: n ? { name: n, isGroup } : {},
+    create: { jid, name: n || `+${jid.split('@')[0]}`, isGroup },
+  })
+}
+
+async function start() {
+  if (sock || starting) return
+  starting = true
+  try {
+    B ??= await esm('baileys')
+    fs.mkdirSync(SESSION_DIR, { recursive: true })
+    const { state, saveCreds } = await B.useMultiFileAuthState(SESSION_DIR)
+    let version: number[] | undefined
+    try { version = (await B.fetchLatestBaileysVersion()).version } catch { /* use the bundled one */ }
+    qrCount = 0
+    sock = B.makeWASocket({
+      auth: state, version, logger: quiet, browser: B.Browsers.ubuntu('Metavoice'),
+      markOnlineOnConnect: false, syncFullHistory: false, shouldSyncHistoryMessage: () => false,
+    })
+    await set('wa.status', 'connecting')
+    await set('wa.error', '')
+    sock.ev.on('creds.update', saveCreds)
+    sock.ev.on('connection.update', (u: any) => onConnection(u).catch(e => console.error('[wa] connection', e?.message)))
+    sock.ev.on('messages.upsert', (u: any) => {
+      for (const m of u.messages ?? []) onMessage(m).catch(e => console.error('[wa] message', e?.message))
+    })
+    sock.ev.on('groups.update', (gs: any[]) => {
+      for (const g of gs ?? []) if (g.id && g.subject) saveChat(g.id, g.subject, true).catch(() => {})
+    })
+  } finally {
+    starting = false
+  }
+}
+
+async function onConnection(u: any) {
+  if (u.qr) {
+    if (++qrCount > 6) {   // about three minutes without a scan: stop asking WhatsApp for codes
+      sock?.end(undefined); sock = null
+      await set('wa.wanted', 'off'); await set('wa.status', 'off'); await set('wa.qr', '')
+      await set('wa.error', 'The QR code was not scanned in time. Press Connect again.')
+      return
+    }
+    await set('wa.qr', await QRCode.toDataURL(u.qr, { margin: 1, width: 300 }))
+    await set('wa.status', 'qr')
+  }
+  if (u.connection === 'open') {
+    await set('wa.status', 'connected'); await set('wa.qr', ''); await set('wa.error', '')
+    await set('wa.phone', String(sock?.user?.id ?? '').split(':')[0].split('@')[0])
+    const groups = await sock.groupFetchAllParticipating().catch(() => ({}))
+    for (const [jid, meta] of Object.entries<any>(groups)) { named.add(jid); await saveChat(jid, meta?.subject ?? null, true) }
+  }
+  if (u.connection === 'close') {
+    const code = u.lastDisconnect?.error?.output?.statusCode
+    sock = null
+    if (code === B.DisconnectReason.loggedOut) {   // unlinked from the phone: forget the session
+      fs.rmSync(SESSION_DIR, { recursive: true, force: true })
+      await set('wa.wanted', 'off'); await set('wa.status', 'off'); await set('wa.qr', ''); await set('wa.phone', '')
+      await set('wa.error', 'WhatsApp was unlinked from the phone. Press Connect to link it again.')
+      return
+    }
+    if ((await get('wa.wanted')) !== 'on') return
+    await set('wa.status', 'connecting')
+    setTimeout(() => start().catch(e => console.error('[wa] restart', e?.message)), code === B.DisconnectReason.restartRequired ? 500 : 5_000)
+  }
+}
+
+async function onMessage(m: any) {
+  const jid: string | undefined = m.key?.remoteJid
+  if (!jid || !m.key?.id || ignoredJid(jid)) return
+  const isGroup = jid.endsWith('@g.us')
+
+  // Every chat's NAME is kept (not its messages) so it can be chosen in the Inbox settings
+  if (isGroup && !named.has(jid)) {
+    named.add(jid)
+    const meta = await sock?.groupMetadata(jid).catch(() => null)
+    await saveChat(jid, meta?.subject ?? null, true)
+  } else if (!isGroup && !m.key.fromMe && m.pushName) {
+    if (!named.has(jid)) { named.add(jid); await saveChat(jid, m.pushName, false) }
+  } else if (!named.has(jid)) {
+    named.add(jid); await saveChat(jid, null, isGroup)
+  }
+
+  const since = linked.get(jid) ?? (m.key.remoteJidAlt ? linked.get(m.key.remoteJidAlt) : undefined)
+  if (since === undefined) return                                  // not a linked chat: dropped
+  const ts = Number(m.messageTimestamp ?? 0)
+  if (ts && ts < since) return                                     // from before the chat was linked
+
+  const c = B.normalizeMessageContent(m.message)
+  if (!c) return
+  const media = c.imageMessage ?? (c.documentMessage && /^(application\/pdf|image\/)/.test(c.documentMessage.mimetype ?? '') ? c.documentMessage : null)
+  const messageId = `${jid}/${m.key.id}`
+  if (await prisma.inboxItem.findUnique({ where: { messageId }, select: { id: true } })) return
+
+  const base = {
+    messageId, chatJid: jid, senderName: m.key.fromMe ? 'Me' : (m.pushName ?? null),
+    chatName: (await prisma.waChat.findUnique({ where: { jid }, select: { name: true } }))?.name ?? jid,
+    receivedAt: new Date(ts ? ts * 1000 : Date.now()),
+  }
+
+  if (media) {
+    const { word, rest } = firstWord(media.caption)
+    if (word !== 'meta') return                                    // only "Meta ..." captions count ("Skip ..." never)
+    if (Number(media.fileLength ?? 0) > MAX_FILE_BYTES) return
+    const data: Buffer = await B.downloadMediaMessage(m, 'buffer', {}, { logger: quiet, reuploadRequest: sock.updateMediaMessage })
+    if (data.length > MAX_FILE_BYTES) return
+    const mime: string = media.mimetype ?? (c.imageMessage ? 'image/jpeg' : 'application/pdf')
+    const ext = mime.includes('pdf') ? '.pdf' : mime.includes('png') ? '.png' : mime.includes('webp') ? '.webp' : '.jpg'
+    const fileKey = `accounting-inbox/${crypto.randomUUID()}${ext}`
+    fs.mkdirSync(path.join(UPLOAD_ROOT, 'accounting-inbox'), { recursive: true })
+    fs.writeFileSync(path.join(UPLOAD_ROOT, fileKey), data)
+    await create(m, {
+      ...base, kind: mime.includes('pdf') ? 'pdf' : 'image', text: rest || null,
+      fileKey, fileName: c.documentMessage?.fileName ?? null, mimeType: mime, fileSize: data.length,
+      fileHash: crypto.createHash('sha256').update(data).digest('hex'),
+    })
+    return
+  }
+
+  const text: string | null = c.conversation ?? c.extendedTextMessage?.text ?? null
+  const { word, rest } = firstWord(text)
+  if (word === 'meta' && rest) await create(m, { ...base, kind: 'text', text: rest })   // other text is ignored and not kept
+}
+
+async function create(m: any, data: Parameters<typeof prisma.inboxItem.create>[0]['data']) {
+  try {
+    await prisma.inboxItem.create({ data })
+  } catch (e: any) {
+    if (e?.code !== 'P2002') throw e   // already taken (WhatsApp sent it twice)
+  }
+  recent.set(String(data.messageId), m)
+  if (recent.size > 300) recent.delete(recent.keys().next().value!)
+}
+
+/** A short reply in the chat, quoting the message, when an item was read (not for unlinked chats). */
+async function reply(item: { messageId: string; chatJid: string }, text: string, always = false) {
+  if (!sock || (!always && (await get('inbox.replies')) === 'off')) return   // answers to questions go out even with replies off
+  const quoted = recent.get(item.messageId)
+  await sock.sendMessage(item.chatJid, { text }, quoted ? { quoted } : undefined).catch(() => {})
+}
+
+let lastRead = 0
+async function readNext() {
+  const item = await prisma.inboxItem.findFirst({ where: { status: 'reading', nextTryAt: { lte: new Date() } }, orderBy: [{ kind: 'desc' }, { receivedAt: 'asc' }] })   // text (instructions, questions) first
+  if (!item) return
+  const keys = { gemini: await get('gemini.key'), groq: await get('groq.key') }
+  if (!keys.gemini && !keys.groq) {
+    await prisma.inboxItem.update({ where: { id: item.id }, data: { status: 'review', error: 'No AI key yet: fill this in by hand, or add the free Gemini key in Settings and press Read again.' } })
+    return
+  }
+  if (Date.now() - lastRead < GEMINI_GAP_MS) return
+  lastRead = Date.now()
+  try {
+    const file = item.fileKey ? { data: fs.readFileSync(path.join(UPLOAD_ROOT, item.fileKey)), mimeType: item.mimeType ?? 'image/jpeg' } : null
+    const ai = await askAi(keys, file, item.text, item.receivedAt, prisma)
+    if (item.kind === 'text' && (ai.kind === 'question' || ai.question)) {
+      // A question about the books: answered from posted vouchers, only in chats allowed to ask
+      const chat = await prisma.waChat.findUnique({ where: { jid: item.chatJid }, select: { answers: true } })
+      const res = chat?.answers ? await answer(prisma, ai.question ?? {}) : { text: 'Questions about the books are not switched on for this chat.' }
+      await prisma.inboxItem.update({ where: { id: item.id }, data: { status: 'answered', ai: ai as object, error: null } })
+      await reply(item, res.text, true)
+      if ('pdf' in res && res.pdf && sock) await sock.sendMessage(item.chatJid, { document: res.pdf.data, mimetype: 'application/pdf', fileName: res.pdf.fileName }).catch(() => {})
+      return
+    }
+    if (item.kind === 'text' && (ai.isTransaction === false || ai.kind === 'other')) {
+      await prisma.inboxItem.update({ where: { id: item.id }, data: { status: 'excluded', ai: ai as object, error: 'Not a transaction or a question.' } })
+      await reply(item, `I did not understand that. I record transactions, for example: Meta record salary expense of April 2 million from cash.
+
+${HELP}`)
+      return
+    }
+    let done = await applyProposal(prisma, item.id, ai)
+    let auto = ''
+    const rule = done.ruleId ? await prisma.inboxRule.findUnique({ where: { id: done.ruleId } }) : null
+    if (rule?.autoAdd && rule.createdById) {   // the rule says add it: a Draft (still needs Post) in its creator's name, unless something is missing
+      try { await inbox.add(done.id, rule.createdById); auto = ' Added as a Draft by a rule.' }
+      catch (e: any) { await prisma.inboxItem.update({ where: { id: done.id }, data: { error: `The rule "${rule.name}" could not add it: ${e?.response?.message ?? e?.message ?? 'error'}` } }) }
+      done = await prisma.inboxItem.findUniqueOrThrow({ where: { id: done.id }, include: { lines: true } })
+    }
+    const acc = done.lines[0]?.accountId ? await prisma.account.findUnique({ where: { id: done.lines[0].accountId }, select: { accountName: true } }) : null
+    const amount = done.amount ? `${done.currency === 'PKR' ? 'Rs' : done.currency} ${Number(done.amount).toLocaleString('en-US')}` : 'amount not read'
+    await reply(done, `✓ Received${done.payee ? `: ${done.payee}` : ''}, ${amount}${acc ? `, ${acc.accountName}` : ''}${done.source === 'memory' ? ' (same as last time)' : ''}.${auto || ' Waiting for review in Metavoice.'}`)
+  } catch (e: any) {
+    const attempts = item.attempts + 1
+    if (e instanceof RetryLater) {   // free limit used up or Gemini busy: read it again later, nothing is lost
+      await prisma.inboxItem.update({ where: { id: item.id }, data: { attempts, error: e.message, nextTryAt: new Date(Date.now() + 5 * 60_000) } })
+    } else if (attempts >= 3) {
+      await prisma.inboxItem.update({ where: { id: item.id }, data: { attempts, status: 'review', error: `Could not read it (${e?.message ?? 'error'}). Fill it in by hand.` } })
+      await reply(item, 'Could not read this one. It is in Metavoice to fill in by hand.')
+    } else {
+      await prisma.inboxItem.update({ where: { id: item.id }, data: { attempts, error: e?.message ?? 'error', nextTryAt: new Date(Date.now() + 60_000) } })
+    }
+  }
+}
+
+async function control() {
+  await set('wa.heartbeat', new Date().toISOString())
+  if ((await get('wa.logout')) === '1') {
+    await set('wa.logout', '')
+    if (sock) { await sock.logout().catch(() => {}); sock?.end(undefined); sock = null }
+    fs.rmSync(SESSION_DIR, { recursive: true, force: true })
+    await set('wa.wanted', 'off'); await set('wa.status', 'off'); await set('wa.qr', ''); await set('wa.phone', '')
+    return
+  }
+  const wanted = (await get('wa.wanted')) === 'on'
+  if (wanted && !sock) await start()
+  if (!wanted && sock) { sock.end(undefined); sock = null; await set('wa.status', 'off') }
+  await loadLinked()
+}
+
+// Two loops that never overlap themselves: the link (every 3 s) and the reading queue (every 2 s)
+function loop(fn: () => Promise<void>, ms: number) {
+  let busy = false
+  setInterval(async () => {
+    if (busy) return
+    busy = true
+    try { await fn() } catch (e: any) { console.error('[wa]', e?.message ?? e) } finally { busy = false }
+  }, ms)
+}
+loop(control, 3_000)
+loop(readNext, 2_000)
+console.log(`[wa] WhatsApp Inbox worker running (session ${SESSION_DIR})`)
+
+for (const sig of ['SIGINT', 'SIGTERM'] as const) {
+  process.on(sig, async () => { sock?.end(undefined); await prisma.$disconnect(); process.exit(0) })
+}

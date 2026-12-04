@@ -1,0 +1,276 @@
+import { Prisma, PrismaClient } from '@prisma/client'
+
+// WhatsApp Inbox core, shared by the WhatsApp worker (src/wa-worker.ts) and the API: which messages
+// count, asking the AI to read a receipt or an instruction, and turning its answer into the entry
+// proposed for review. Free only (user, 2026-12-03): Gemini's free tier (the lighter model takes over
+// when the main one's free limit is used up), then Groq's free tier as a backup. Never anything paid.
+
+type Db = PrismaClient | Prisma.TransactionClient
+
+export const GEMINI_MODELS = (process.env.GEMINI_MODELS ?? 'gemini-flash-latest,gemini-flash-lite-latest').split(',').map(s => s.trim()).filter(Boolean)
+export const GROQ_MODEL = process.env.GROQ_MODEL ?? 'meta-llama/llama-4-scout-17b-16e-instruct'   // a free vision model on Groq
+export const MAX_FILE_BYTES = 15 * 1024 * 1024
+
+/** The first word of a message (lowercased, punctuation and WhatsApp bold/italic marks off) and the rest. */
+export function firstWord(text: string | null | undefined) {
+  const t = text ?? ''
+  const m = /^\s*[*_~]*([^\s,.:;!?*_~]+)[*_~]*[\s,.:;!?]*/.exec(t)
+  return m ? { word: m[1].toLowerCase(), rest: t.slice(m[0].length).trim() } : { word: '', rest: t.trim() }
+}
+
+/** A payee name made comparable: "M. Ahsan (Pvt) Ltd." and "ahsan" both give "ahsan". */
+export function payeeKey(name: string | null | undefined) {
+  const words = (name ?? '').toLowerCase().replace(/[^a-z0-9؀-ۿ]+/g, ' ').split(' ')
+    .filter(w => w.length > 1 && !['mr', 'ms', 'mrs', 'sir', 'sb', 'pvt', 'ltd', 'limited', 'co', 'the'].includes(w))
+  return words.join(' ') || null
+}
+
+export class RetryLater extends Error {}
+
+export type AiEntry = {
+  kind?: 'transaction' | 'question' | 'other'
+  question?: import('./inbox-ask').Question
+  isTransaction?: boolean
+  direction?: 'payment' | 'receipt' | 'journal'
+  date?: string | null
+  amount?: number | null
+  currency?: string
+  payee?: string | null
+  reference?: string | null
+  description?: string | null
+  paymentAccountCode?: string | null
+  lines?: { accountCode?: string; amount?: number; debit?: number; credit?: number; description?: string }[]
+  confidence?: number
+}
+
+type Acc = { id: string; accountCode: string; accountName: string; accountType: string; level3: string }
+
+export const isCashOrBank = (a: { level3: string }) => /cash|bank/i.test(a.level3)
+/** The voucher a proposal becomes, by the Accounting module's own rule (cash account → C, bank → B). */
+export function voucherTypeOf(direction: string | null | undefined, payAcc: { level3: string } | null | undefined) {
+  if (direction === 'journal') return 'JV'
+  if (!payAcc) return null
+  if (!isCashOrBank(payAcc)) return 'JV'   // the other side is a person's or another account: a journal
+  const cash = payAcc.level3.toLowerCase().includes('cash')
+  return direction === 'receipt' ? (cash ? 'CRV' : 'BRV') : (cash ? 'CPV' : 'BPV')
+}
+
+/**
+ * A journal with exactly one cash or bank line, alone on its side, is really a payment (cash or bank
+ * credited) or a receipt (debited): CPV, BPV, CRV or BRV instead of JV. Returns that shape, or null.
+ */
+export function journalAsCash<L extends { accountId: string | null; debit: number; credit: number }>(lines: L[], isCB: (accountId: string) => boolean) {
+  const cb = lines.filter(l => l.accountId && isCB(l.accountId))
+  if (cb.length !== 1 || (cb[0].debit > 0) === (cb[0].credit > 0)) return null
+  const c = cb[0], receipt = c.debit > 0
+  const rest = lines.filter(l => l !== c)
+  if (!rest.length || rest.some(l => (receipt ? !(l.credit > 0) || l.debit > 0 : !(l.debit > 0) || l.credit > 0))) return null
+  return { direction: receipt ? 'receipt' as const : 'payment' as const, paymentAccountId: c.accountId!, lines: rest.map(l => ({ ...l, amount: receipt ? l.credit : l.debit })) }
+}
+
+const ymdIn = (d: Date, tz: string) => d.toLocaleDateString('en-CA', { timeZone: tz })
+
+function prompt(accounts: Acc[], parties: string[], text: string | null, receivedAt: Date) {
+  return [
+    'You read payment receipts and accounting instructions for MetaVoice, a call center in Pakistan. Books are in PKR.',
+    'Reply with JSON only, this shape:',
+    '{"kind":"transaction|question|other","isTransaction":true,"direction":"payment|receipt|journal","date":"YYYY-MM-DD","amount":0,"currency":"PKR|USD|GBP|EUR","payee":"","reference":"","description":"","paymentAccountCode":"","lines":[{"accountCode":"","amount":0,"debit":0,"credit":0,"description":""}],"confidence":0.0,"question":null}',
+    'Meaning:',
+    '- kind: "transaction" for something to record (a receipt, bill, payment or an instruction like "record salary expense"); "question" when the text ASKS about the books; "other" otherwise. A picture or PDF is a transaction.',
+    '- question (only when kind is question, else null): {"type":"...","target":"","targetKind":"account|party","from":"YYYY-MM-DD","to":"YYYY-MM-DD","limit":1,"text":"","amount":0,"metric":"expense|revenue"} where type is one of:',
+    '  balance (balance of an account or party, as of "to"), ledger (an account or party ledger from..to, sent as a PDF), entries (the last "limit" entries of an account or party; "last entry" = 1),',
+    '  total (total of an account or party from..to), cash (cash and bank balances), pnl (profit and loss from..to), top (biggest expense, or revenue, accounts from..to, "limit" of them),',
+    '  creditors (who we owe), debtors (who owes us), search (entries matching "text" and/or "amount"), trial_balance (as of "to"), pending (entries waiting in the inbox), client_outstanding (unpaid invoices of a call center client; "target" = client name, empty for all).',
+    '  target is the EXACT account name from the accounts list, or the exact party name from the parties list, that the question means (for example "VoIP Expense" means the VoIP account in the list); creditors and vendors are parties. Leave unknown fields null. "January" = from its 1st to its last day, in the latest January not after today; "this month" = from the 1st of this month to today.',
+    '- isTransaction: false when it is not a payment, receipt or accounting instruction (also false for questions).',
+    '- direction: payment = money left the business; receipt = money came in; journal = no cash or bank moved (accruals such as salary payable, adjustments).',
+    '- date: the transaction date. For a month ("April salary") use that month\'s last day, in the latest such month not after today.',
+    '- amount: the total. 100k = 100000, 2 million = 2000000, 1.5 lakh = 150000, 1 crore = 10000000.',
+    '- payee: who was paid (payment) or who paid (receipt). reference: transaction or receipt number.',
+    '- paymentAccountCode: for payment or receipt, the account (from the list) the money left (credit) or arrived in (debit). Usually cash or bank: bank transfers, JazzCash, Easypaisa, Payoneer, Wise and cheques are bank; cash slips and "from cash" are cash. When a person paid for the business from their own money (for example "Yasin paid Awais"), it is that person\'s account (payable or current account) from the list.',
+    '- lines: payment or receipt: the other side, amounts adding up to the total, debit and credit 0 (more than one line is a split). journal: balanced debit and credit lines, amount 0.',
+    '- Use only account codes from the list. If unsure, pick the closest and lower confidence (0 to 1).',
+    `Today is ${ymdIn(new Date(), 'Asia/Karachi')}. The message was sent ${ymdIn(receivedAt, 'Asia/Karachi')}.`,
+    `Caption or instruction: ${JSON.stringify(text ?? '')}`,
+    parties.length ? `Known parties: ${parties.slice(0, 300).join('; ')}` : '',
+    'Accounts (code | name | type | group):',
+    ...accounts.map(a => `${a.accountCode} | ${a.accountName} | ${a.accountType} | ${a.level3}`),
+  ].filter(Boolean).join('\n')
+}
+
+const parseJson = (out: string, who: string): AiEntry => {
+  try {
+    const parsed = JSON.parse(out.replace(/^```(?:json)?\s*|\s*```$/g, ''))
+    return Array.isArray(parsed) ? parsed[0] ?? {} : parsed
+  } catch {
+    throw new Error(`${who} did not return readable JSON.`)
+  }
+}
+
+/**
+ * Asks the free AIs to read a receipt file and/or an instruction: Gemini's models in turn (when one's
+ * free limit is used up, the next, which has its own), then Groq's free tier as a backup when a Groq
+ * key is set (pictures and text; it cannot read PDFs). All used up: RetryLater, read again later.
+ */
+export async function askAi(keys: { gemini?: string | null; groq?: string | null }, file: { data: Buffer; mimeType: string } | null, text: string | null, receivedAt: Date, db: Db): Promise<AiEntry> {
+  const [accounts, parties] = await Promise.all([
+    db.account.findMany({ where: { isPosting: true, isActive: true }, select: { id: true, accountCode: true, accountName: true, accountType: true, level3: true }, orderBy: { accountCode: 'asc' } }),
+    db.accountingParty.findMany({ where: { isActive: true }, select: { name: true }, orderBy: { name: 'asc' } }),
+  ])
+  const ask = prompt(accounts, parties.map(p => p.name), text, receivedAt)
+  let limited = false
+
+  if (keys.gemini) {
+    const parts: object[] = [{ text: ask }]
+    if (file) parts.push({ inline_data: { mime_type: file.mimeType, data: file.data.toString('base64') } })
+    for (const model of GEMINI_MODELS) {
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': keys.gemini },
+        body: JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig: { responseMimeType: 'application/json', temperature: 0.1 } }),
+        signal: AbortSignal.timeout(90_000),
+      })
+      if (res.status === 429 || res.status === 503) { limited = true; continue }   // this model's free limit: try the next
+      if (!res.ok) {
+        const body = await res.text().catch(() => '')
+        if (res.status === 400 || res.status === 403) throw new Error(`Gemini refused the request (${res.status}): ${body.slice(0, 200)}`)
+        limited = true
+        continue
+      }
+      const json: any = await res.json()
+      return parseJson((json?.candidates?.[0]?.content?.parts ?? []).map((p: any) => p.text ?? '').join(''), 'Gemini')
+    }
+  }
+
+  // Groq's free tier (no card): the backup for pictures (up to 4 MB) and text, never PDFs
+  if (keys.groq && (!file || (file.mimeType.startsWith('image/') && file.data.length <= 4 * 1024 * 1024))) {
+    const content: object[] = [{ type: 'text', text: ask }]
+    if (file) content.push({ type: 'image_url', image_url: { url: `data:${file.mimeType};base64,${file.data.toString('base64')}` } })
+    const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${keys.groq}` },
+      body: JSON.stringify({ model: GROQ_MODEL, messages: [{ role: 'user', content }], response_format: { type: 'json_object' }, temperature: 0.1 }),
+      signal: AbortSignal.timeout(90_000),
+    })
+    if (res.ok) {
+      const json: any = await res.json()
+      return parseJson(String(json?.choices?.[0]?.message?.content ?? ''), 'Groq')
+    }
+    limited = true
+  }
+  throw new RetryLater(limited ? 'The free AI limits are used up for now; it will be read when they reset.' : 'No AI key yet.')
+}
+
+type RuleLike = { direction: string | null; payeeContains: string | null; textContains: string | null; minAmount: Prisma.Decimal | number | null; maxAmount: Prisma.Decimal | number | null }
+
+/**
+ * Does a rule fit an item? Every condition the rule sets must match, and it must set at least one
+ * besides the type (a rule on "payment" alone would catch everything).
+ */
+export function ruleMatches(r: RuleLike, x: { direction: string; payee: string | null; text: string; amount: number }) {
+  const has = (v: unknown) => v !== null && v !== undefined && v !== ''
+  if (![r.payeeContains, r.textContains, r.minAmount, r.maxAmount].some(has)) return false
+  if (r.direction && r.direction !== x.direction) return false
+  if (r.payeeContains && !(x.payee ?? '').toLowerCase().includes(r.payeeContains.trim().toLowerCase())) return false
+  if (r.textContains && !x.text.toLowerCase().includes(r.textContains.trim().toLowerCase())) return false
+  if (has(r.minAmount) && x.amount < Number(r.minAmount)) return false
+  if (has(r.maxAmount) && x.amount > Number(r.maxAmount)) return false
+  return true
+}
+
+const r2 = (n: number) => Math.round(n * 100) / 100
+const num = (v: unknown) => (typeof v === 'number' && isFinite(v) ? v : typeof v === 'string' && v.trim() && isFinite(Number(v)) ? Number(v) : 0)
+
+/**
+ * Turns the AI's reading into the proposal for an inbox item: maps account codes to accounts, then
+ * a matching rule chooses the accounts, else memory (what this payee went to last time), else the
+ * AI's guess stays. Finds the party, the exchange rate and possible duplicates; moves it to review.
+ */
+export async function applyProposal(db: Db, itemId: string, ai: AiEntry) {
+  const item = await db.inboxItem.findUniqueOrThrow({ where: { id: itemId } })
+  const accounts = await db.account.findMany({ where: { isPosting: true, isActive: true }, select: { id: true, accountCode: true, level3: true } })
+  const byCode = new Map(accounts.map(a => [a.accountCode, a]))
+  const direction = ai.direction === 'receipt' || ai.direction === 'journal' ? ai.direction : 'payment'
+  const amount = r2(Math.abs(num(ai.amount)))
+  const currency = ['PKR', 'USD', 'GBP', 'EUR'].includes(String(ai.currency)) ? String(ai.currency) : 'PKR'
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(String(ai.date ?? '')) ? String(ai.date) : ymdIn(item.receivedAt, 'Asia/Karachi')
+  const payee = (ai.payee ?? '').toString().trim().slice(0, 200) || null
+  const key = payeeKey(payee)
+
+  let lines = (ai.lines ?? []).map((l, i) => ({
+    accountId: byCode.get(String(l.accountCode ?? ''))?.id ?? null,
+    amount: direction === 'journal' ? 0 : r2(Math.abs(num(l.amount))),
+    debit: direction === 'journal' ? r2(Math.abs(num(l.debit))) : 0,
+    credit: direction === 'journal' ? r2(Math.abs(num(l.credit))) : 0,
+    description: (l.description ?? '').toString().slice(0, 300) || null,
+    sort: i,
+  }))
+  if (direction !== 'journal' && !lines.length && amount) lines = [{ accountId: null, amount, debit: 0, credit: 0, description: null, sort: 0 }]
+  // The other side: any account (cash, bank, or a person's account when someone paid for the business), never a line's own account
+  let payAcc = ai.paymentAccountCode ? byCode.get(String(ai.paymentAccountCode)) ?? null : null
+  if (payAcc && lines.some(l => l.accountId === payAcc!.id)) payAcc = null
+  let source = 'ai'
+
+  // The party: one whose name matches the payee
+  let partyId: string | null = null
+  if (key) {
+    const parties = (await db.accountingParty.findMany({ where: { isActive: true }, select: { id: true, name: true } })).map(p => ({ id: p.id, k: payeeKey(p.name) }))
+    partyId = parties.find(p => p.k === key)?.id ?? parties.find(p => p.k && (p.k.includes(key) || key.includes(p.k)))?.id ?? null
+  }
+
+  // A rule: the first active one (by priority) that fits wins over memory and the AI
+  const rules = direction === 'journal' ? [] : await db.inboxRule.findMany({ where: { isActive: true }, orderBy: [{ priority: 'asc' }, { createdAt: 'asc' }] })
+  const rule = rules.find(r => ruleMatches(r, { direction, payee, text: `${item.text ?? ''} ${ai.description ?? ''}`, amount })) ?? null
+  if (rule) {
+    if (rule.accountId) lines = [{ accountId: rule.accountId, amount, debit: 0, credit: 0, description: lines[0]?.description ?? null, sort: 0 }]
+    if (rule.paymentAccountId) payAcc = accounts.find(a => a.id === rule.paymentAccountId) ?? payAcc
+    if (rule.partyId) partyId = rule.partyId
+    source = 'rule'
+  }
+
+  // Memory: the account, cash or bank account and party this payee went to the last time one was added
+  if (!rule && key && direction !== 'journal') {
+    const last = await db.inboxItem.findFirst({
+      where: { payeeKey: key, direction, status: { in: ['draft', 'posted'] }, id: { not: itemId } },
+      orderBy: { updatedAt: 'desc' },
+      include: { lines: { orderBy: { amount: 'desc' }, take: 1 } },
+    })
+    const remembered = last?.lines[0]?.accountId
+    if (remembered && lines.length <= 1) {
+      lines = [{ accountId: remembered, amount, debit: 0, credit: 0, description: lines[0]?.description ?? null, sort: 0 }]
+      source = 'memory'
+    }
+    if (!payAcc && last?.paymentAccountId) payAcc = accounts.find(a => a.id === last.paymentAccountId) ?? null
+    if (!partyId && last?.partyId) partyId = last.partyId
+  }
+
+  const rate = currency === 'PKR' ? 1 : Number((await db.exchangeRate.findFirst({ where: { currency, rateDate: { lte: new Date(`${date}T00:00:00Z`) } }, orderBy: { rateDate: 'desc' } }))?.rate ?? 1)
+
+  // Possible duplicate: the same file, or the same payee, amount and date, already in the inbox
+  const dup = await db.inboxItem.findFirst({
+    where: {
+      id: { not: itemId }, status: { not: 'excluded' },
+      OR: [
+        ...(item.fileHash ? [{ fileHash: item.fileHash }] : []),
+        ...(key && amount ? [{ payeeKey: key, amount, date: new Date(`${date}T00:00:00Z`) }] : []),
+      ],
+    },
+    select: { id: true },
+  })
+
+  await db.inboxLine.deleteMany({ where: { itemId } })
+  return db.inboxItem.update({
+    where: { id: itemId },
+    data: {
+      status: 'review', error: ai.isTransaction === false ? 'Gemini thinks this is not a transaction. Exclude it, or fill it in.' : null,
+      ai: ai as Prisma.InputJsonValue, source, ruleId: rule?.id ?? null, confidence: Math.max(0, Math.min(1, num(ai.confidence))),
+      direction, date: new Date(`${date}T00:00:00Z`), amount: amount || null, currency, exchangeRate: rate,
+      payee, payeeKey: key, partyId, paymentAccountId: direction === 'journal' ? null : payAcc?.id ?? null,
+      reference: (ai.reference ?? '').toString().slice(0, 100) || null,
+      memo: rule?.memo || (ai.description ?? '').toString().slice(0, 500) || item.text || null,
+      duplicateOfId: dup?.id ?? null,
+      lines: { create: lines },
+    },
+    include: { lines: true },
+  })
+}

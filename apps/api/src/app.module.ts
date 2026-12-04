@@ -17,6 +17,7 @@ import { CrmModule }           from './modules/crm/crm.module'
 import { InvoicingModule }     from './modules/invoicing/invoicing.module'
 import { InvoicesModule }      from './modules/invoices/invoices.module'
 import { AccountingModule }    from './modules/accounting/accounting.module'
+import { InboxModule }         from './modules/inbox/inbox.module'
 import { AttendanceModule }    from './modules/attendance/attendance.module'
 import { WorkingDaysModule }   from './modules/working-days/working-days.module'
 import { LeavesModule }        from './modules/leaves/leaves.module'
@@ -42,6 +43,7 @@ import { FilesModule }         from './modules/files/files.module'
     InvoicingModule,
     InvoicesModule,
     AccountingModule,
+    InboxModule,
     AttendanceModule,
     WorkingDaysModule,
     LeavesModule,

@@ -1,4 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common'
+import { randomUUID } from 'crypto'
 import { Prisma } from '@prisma/client'
 import { PrismaService } from '../prisma/prisma.service'
 import { V, fail, pageArgs, toPage } from '../../common/utils/validate'
@@ -249,7 +250,7 @@ export class AccountingService {
   async vouchersIndex(q: Record<string, string | undefined>) {
     const where: Prisma.VoucherWhereInput = {}
     if (q.type)    where.voucherType = q.type
-    if (q.status)  where.status = q.status
+    where.status = q.status ? q.status : { not: 'draft' }   // drafts (WhatsApp Inbox) are listed only when asked for
     if (q.partyId) where.partyId = q.partyId
     const from = V.date(q.from, 'From'), to = V.date(q.to, 'To')
     if (from || to) where.date = { ...(from ? { gte: dateOnly(from) } : {}), ...(to ? { lte: dateOnly(to) } : {}) }
@@ -281,7 +282,12 @@ export class AccountingService {
       },
     })
     if (!v) throw new NotFoundException('Voucher not found.')
-    return v
+    // Receipts attached by the WhatsApp Inbox (key: accounting-inbox/..., opened through /files/open)
+    const attachments = await this.prisma.accountingAttachment.findMany({
+      where: { attachableType: 'voucher', attachableId: id },
+      select: { id: true, filePath: true, originalName: true, mimeType: true },
+    })
+    return { ...v, attachments }
   }
 
   private async nextNumber(tx: Tx, type: string, year: number) {
@@ -300,7 +306,14 @@ export class AccountingService {
     return isReceipt ? (isCash ? 'CRV' : 'BRV') : (isCash ? 'CPV' : 'BPV')
   }
 
-  async vouchersStore(actorId: string, b: Record<string, any>) {
+  /**
+   * Saves a voucher, posted. With `draft` (the WhatsApp Inbox) it is kept as a draft under a temporary
+   * DRAFT- number: drafts never reach the ledger or reports (they read posted vouchers only) and get
+   * their real number when posted (vouchersPost), so the numbering has no gaps.
+   */
+  async vouchersStore(actorId: string, b: Record<string, any>, opts: { draft?: boolean } = {}) {
+    const status = opts.draft ? 'draft' : 'posted'
+    const numberFor = (tx: Tx, type: string, year: number) => (opts.draft ? Promise.resolve(`DRAFT-${randomUUID().slice(0, 8).toUpperCase()}`) : this.nextNumber(tx, type, year))
     const form     = V.oneOf(b.formType, 'Form type', FORM_TYPES, { required: true })!
     const date     = V.date(b.date, 'Date', { required: true })!
     const currency = V.oneOf(b.currency, 'Currency', CURRENCIES, { required: true })!
@@ -355,9 +368,9 @@ export class AccountingService {
       return this.prisma.$transaction(async tx => {
         const voucher = await tx.voucher.create({
           data: {
-            voucherNumber: await this.nextNumber(tx, 'JV', year), voucherType: 'JV',
+            voucherNumber: await numberFor(tx, 'JV', year), voucherType: 'JV',
             date: dateOnly(date), memo, ...common, referenceNumber,
-            isAdjusting: V.bool(b.isAdjusting) ?? false, status: 'posted', createdById: actorId,
+            isAdjusting: V.bool(b.isAdjusting) ?? false, status, createdById: actorId,
             lines: { create: lines.map(l => ({ accountId: l.accountId!, debitPkr: l.debit, creditPkr: l.credit, ...common, ...lineDims(l) })) },
           },
           include: { lines: { include: { account: true } } },
@@ -393,7 +406,7 @@ export class AccountingService {
         form === 'invoice' ? 'INV' :
         form === 'bill'    ? 'BILL' :
         form === 'cheque'  ? 'CHQ' : this.detectType(paymentAccount!, isReceipt)
-      const voucherNumber = await this.nextNumber(tx, voucherType, year)
+      const voucherNumber = await numberFor(tx, voucherType, year)
 
       type LineIn = Omit<Prisma.VoucherLineCreateManyVoucherInput, 'currency' | 'exchangeRate'>
       const out: LineIn[] = []
@@ -416,11 +429,22 @@ export class AccountingService {
         data: {
           voucherNumber, voucherType, date: dateOnly(date), partyId,
           paymentAccountId: paymentAccount?.id ?? null, paymentMethod, referenceNumber,
-          ...common, memo, status: 'posted', createdById: actorId,
+          ...common, memo, status, createdById: actorId,
           lines: { createMany: { data: out.map(l => ({ ...l, ...common })) } },
         },
         include: { lines: { include: { account: true } } },
       })
+    })
+  }
+
+  /** Posts a draft: it gets its real number and from now on counts in the ledger and reports. */
+  async vouchersPost(id: string) {
+    const v = await this.prisma.voucher.findUnique({ where: { id } })
+    if (!v) throw new NotFoundException('Voucher not found.')
+    if (v.status !== 'draft') fail('Only a draft can be posted.')
+    return this.prisma.$transaction(async tx => {
+      const voucherNumber = await this.nextNumber(tx, v.voucherType, parseYmd(fmtDateOnly(v.date)!).y)
+      return tx.voucher.update({ where: { id }, data: { status: 'posted', voucherNumber } })
     })
   }
 

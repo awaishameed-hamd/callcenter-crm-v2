@@ -83,6 +83,18 @@ argroup's Invoicing & Payments ported to the call center (2026-11-14). Director 
 - **Invoice PDF**: the invoice sums the sales up by vertical, and **Annexure A** lists every sale it bills (customer, phone, sale date, state, vertical, rate) with a total that ties to the invoice. Agent names are not printed.
 - **Revenue Report**: the Laravel report (expected, confirmed, invoiced by client, agent and vertical).
 
+## WhatsApp Inbox (Accounting from WhatsApp)
+
+Added 2026-12-03. **Free only**: nothing paid may ever be added (user's rule). Admin, Accountant and Director (sidebar: WhatsApp Inbox).
+
+- **The link** runs in its own process, `apps/api/src/wa-worker.ts` (PM2: `metavoice-wa`, memory cap 300 MB, low CPU priority), so the CRM never waits on WhatsApp or the AI. It signs in to a **spare** WhatsApp account as a linked device (Baileys; QR scan in Inbox › Settings) and reads only the chats and groups linked there; other chats are dropped unread (only chat names are kept, to choose from). Session files: `WA_SESSION_DIR` (server: `/var/lib/metavoice-crm/wa-session`). The CRM and the worker talk through the `app_settings` table.
+- **What counts:** in a linked chat, a picture, PDF or message whose first word (a caption's, for files) is **Meta**. Anything else, including "Skip", is ignored.
+- **Reading:** Gemini's free tier reads each item (flash, then flash-lite when the first's free limit is used up), then Groq's free tier as an optional backup (pictures and text). One item at a time, about 9 a minute; when every free limit is used up items wait and are read later. Keys are entered in Inbox › Settings (stored in `app_settings`).
+- **Proposal:** memory first (the account, cash or bank account and party used the last time for that payee), else the AI's guess; possible duplicates (same file, or same payee, amount and date) are flagged. Code: `modules/inbox/inbox-core.ts`.
+- **Review → Draft → Post:** edit or split in the Inbox, **Add** creates a Draft voucher (temporary `DRAFT-` number, attachment kept, not in reports or the Transactions list), **Post** gives it its real number (`AccountingService.vouchersPost`), **Send back** removes the draft. The voucher type follows the Accounting rule: cash account → CPV/CRV, bank → BPV/BRV, no cash or bank → JV. Foreign amounts go in at the item's rate (vouchers are in PKR).
+- **Questions** ("Meta balance of Ahsan", ledger PDF, last entries, totals, cash and bank, P&L PDF, top expenses, creditors, debtors, search, trial balance PDF, pending, client outstanding from Billing): only in chats with "Can ask questions" on. The AI only says what was asked; numbers come from posted vouchers (`modules/inbox/inbox-ask.ts`).
+- **Tests:** `apps/api/test/inbox.e2e.mjs` (local test DB only): `bash test/reset-db.sh`, `npx nest build`, start the API on 4100, then `node test/inbox.e2e.mjs`.
+
 ## Where things live
 
 ### API (`apps/api/src`)

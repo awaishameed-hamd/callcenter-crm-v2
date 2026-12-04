@@ -992,3 +992,125 @@ model InterviewEvent {
   @@index([interviewId, createdAt])
   @@map("interview_events")
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// WhatsApp Inbox (user, 2026-12-03): receipts and "Meta ..." instructions from WhatsApp chats the
+// user linked become entries to review, then Draft vouchers. The link runs in its own process
+// (src/wa-worker.ts) on a spare WhatsApp account, so the CRM never waits on WhatsApp or Gemini.
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// Small settings kept in the database: the WhatsApp link's state and QR, the Gemini key.
+model AppSetting {
+  key       String   @id
+  value     String   @db.Text
+  updatedAt DateTime @updatedAt
+
+  @@map("app_settings")
+}
+
+/// A chat or group of the linked WhatsApp account. Only linked ones are read; the rest is dropped.
+model WaChat {
+  id        String    @id @default(cuid())
+  jid       String    @unique
+  name      String
+  isGroup   Boolean   @default(false)
+  linked    Boolean   @default(false)
+  linkedAt  DateTime? // messages from before this are never taken
+  answers   Boolean   @default(false) // may ask balances ("Meta balance of Ahsan"); off until the user allows it
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@map("wa_chats")
+}
+
+/// One picture, PDF or "Meta" instruction from a linked chat, and the entry proposed for it.
+model InboxItem {
+  id               String    @id @default(cuid())
+  messageId        String    @unique // the WhatsApp message, taken once
+  chatJid          String
+  chatName         String
+  senderName       String?
+  kind             String // image | pdf | text
+  text             String?   @db.Text // caption, or the instruction after "Meta"
+  fileKey          String? // accounting-inbox/<uuid>.<ext>
+  fileName         String?
+  mimeType         String?
+  fileSize         Int?
+  fileHash         String?
+  status           String    @default("reading") // reading | review | draft | posted | excluded | answered (a question)
+  error            String?   @db.Text
+  attempts         Int       @default(0)
+  nextTryAt        DateTime  @default(now())
+  ai               Json? // what Gemini returned
+  source           String? // rule | memory | ai: where the accounts came from
+  ruleId           String? // the rule that chose them
+  confidence       Float?
+  // The proposed entry, editable until it is added
+  direction        String? // payment | receipt | journal
+  date             DateTime? @db.Date
+  amount           Decimal?  @db.Decimal(18, 2)
+  currency         String    @default("PKR")
+  exchangeRate     Decimal   @default(1) @db.Decimal(15, 6)
+  payee            String?
+  payeeKey         String? // the payee normalised, for memory
+  partyId          String?
+  paymentAccountId String? // the cash or bank account money left or arrived in
+  reference        String?
+  memo             String?   @db.Text
+  duplicateOfId    String?
+  voucherId        String?   @unique
+  reviewedById     String?
+  receivedAt       DateTime
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  lines InboxLine[]
+
+  @@index([status, receivedAt])
+  @@index([payeeKey, status])
+  @@index([fileHash])
+  @@map("inbox_items")
+}
+
+/// The accounts an inbox item goes to; several lines are a split.
+model InboxLine {
+  id          String    @id @default(cuid())
+  itemId      String
+  item        InboxItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  accountId   String?
+  amount      Decimal   @default(0) @db.Decimal(18, 2) // payment or receipt
+  debit       Decimal   @default(0) @db.Decimal(18, 2) // journal
+  credit      Decimal   @default(0) @db.Decimal(18, 2) // journal
+  description String?
+  sort        Int       @default(0)
+
+  @@index([itemId])
+  @@map("inbox_lines")
+}
+
+/// A rule (like QuickBooks bank rules): when an item matches every condition set, the accounts come
+/// from the rule instead of memory or the AI, and with autoAdd it is added as a Draft by itself.
+model InboxRule {
+  id               String   @id @default(cuid())
+  name             String
+  priority         Int      @default(100) // lower runs first; the first matching rule wins
+  isActive         Boolean  @default(true)
+  // When (every condition that is set must match)
+  direction        String? // payment | receipt; empty = either
+  payeeContains    String?
+  textContains     String? // in the caption, instruction or description
+  minAmount        Decimal? @db.Decimal(18, 2)
+  maxAmount        Decimal? @db.Decimal(18, 2)
+  // Then
+  accountId        String?
+  paymentAccountId String?
+  partyId          String?
+  memo             String?
+  autoAdd          Boolean  @default(false)
+  createdById      String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@index([isActive, priority])
+  @@map("inbox_rules")
+}
