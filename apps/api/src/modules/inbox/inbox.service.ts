@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common'
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common'
 import { Prisma } from '@prisma/client'
 import * as path from 'path'
 import { PrismaService } from '../prisma/prisma.service'
@@ -383,6 +383,17 @@ export class InboxService {
     const linked = b.linked !== undefined ? V.bool(b.linked) ?? false : chat.linked
     const answers = linked && (b.answers !== undefined ? V.bool(b.answers) ?? false : chat.answers)
     await this.prisma.waChat.update({ where: { id }, data: { linked, answers, linkedAt: linked ? (chat.linked ? chat.linkedAt : new Date()) : null } })
+    return this.whatsapp()
+  }
+
+  /** Links a person's chat by phone number (with country code), for one WhatsApp has not named yet. */
+  async linkNumber(b: Record<string, any>) {
+    const digits = String(b.phone ?? '').replace(/\D/g, '').replace(/^00/, '')
+    if (digits.length < 8 || digits.length > 15) throw new BadRequestException('Type the number with its country code, for example 923001234567.')
+    const jid = `${digits}@s.whatsapp.net`
+    const chat = await this.prisma.waChat.findUnique({ where: { jid } })
+    if (chat) return this.linkChat(chat.id, { linked: true })
+    await this.prisma.waChat.create({ data: { jid, name: `+${digits}`, isGroup: false, linked: true, linkedAt: new Date() } })
     return this.whatsapp()
   }
 }

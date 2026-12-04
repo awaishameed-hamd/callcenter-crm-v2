@@ -242,6 +242,12 @@ wa = (await call('PATCH', `/inbox/whatsapp/chats/${chat.id}`, admin, { answers: 
 check('allow it to ask questions', wa?.chats?.find(c => c.id === chat.id)?.answers === true)
 wa = (await call('PATCH', `/inbox/whatsapp/chats/${chat.id}`, admin, { linked: false })).data
 check('unlinking switches questions off too', wa?.chats?.find(c => c.id === chat.id)?.answers === false)
+const num = '923' + String(RUN).replace(/\D/g, '').slice(-9).padStart(9, '1')
+wa = (await call('POST', '/inbox/whatsapp/chats', admin, { phone: `+${num.slice(0, 2)} ${num.slice(2)}` })).data
+const byNum = wa?.chats?.filter(c => c.name === `+${num}`) ?? []
+const again = ((await call('POST', '/inbox/whatsapp/chats', admin, { phone: `00${num}` })).data?.chats ?? []).filter(c => c.name === `+${num}`)
+check('link a chat by its number, once', byNum.length === 1 && byNum[0].linked && !byNum[0].isGroup && again.length === 1 && again[0].id === byNum[0].id, J(byNum))
+check('a short number or a non-Admin is refused', (await call('POST', '/inbox/whatsapp/chats', admin, { phone: '12345' })).status === 400 && (await call('POST', '/inbox/whatsapp/chats', dir, { phone: num })).status === 403)
 check('worker status reported', typeof (await call('GET', '/inbox/whatsapp', admin)).data?.running === 'boolean')
 await db.appSetting.upsert({ where: { key: 'wa.qr' }, update: { value: 'data:image/png;base64,TEST' }, create: { key: 'wa.qr', value: 'data:image/png;base64,TEST' } })
 const waDir = (await call('GET', '/inbox/whatsapp', dir)).data

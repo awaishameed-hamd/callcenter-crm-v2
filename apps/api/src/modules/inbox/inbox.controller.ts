@@ -43,6 +43,7 @@ export class InboxController {
   @Roles(Role.ADMIN) @Post('whatsapp/pause')        pause() { return this.inbox.pause() }
   @Roles(Role.ADMIN) @Post('whatsapp/logout')       logout() { return this.inbox.logout() }
   @Roles(Role.ADMIN) @Patch('whatsapp/chats/:id')   linkChat(@Param('id') id: string, @Body() b: Record<string, any>) { return this.inbox.linkChat(id, b) }
+  @Roles(Role.ADMIN) @Post('whatsapp/chats')        linkNumber(@Body() b: Record<string, any>) { return this.inbox.linkNumber(b) }
 
   @Patch(':id')        update(@Param('id') id: string, @Body() b: Record<string, any>) { return this.inbox.update(id, b) }
   @Post(':id/add')     add(@CurrentUser() u: any, @Param('id') id: string) { return this.inbox.add(id, u.id) }

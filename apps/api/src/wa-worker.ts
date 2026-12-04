@@ -71,6 +71,23 @@ async function saveChat(jid: string, name: string | null, isGroup: boolean) {
   })
 }
 
+/**
+ * Names from WhatsApp's chat list and contacts. A person is kept under their phone number when WhatsApp
+ * gives one (messages carry it as remoteJid or remoteJidAlt); one without a name or number is skipped.
+ */
+async function saveNames(list: any[]) {
+  for (const c of list ?? []) {
+    const jid: string | undefined = c?.phoneNumber && String(c.id ?? '').endsWith('@lid') ? c.phoneNumber : c?.id
+    if (!jid || ignoredJid(jid)) continue
+    const isGroup = jid.endsWith('@g.us')
+    const name = c.name || c.subject || c.notify || c.verifiedName || null
+    if (!name && (isGroup || jid.endsWith('@lid'))) continue
+    if (!name && named.has(jid)) continue
+    if (name) named.add(jid)
+    await saveChat(jid, name, isGroup)
+  }
+}
+
 async function start() {
   if (sock || starting) return
   starting = true
@@ -83,7 +100,9 @@ async function start() {
     qrCount = 0
     sock = B.makeWASocket({
       auth: state, version, logger: quiet, browser: B.Browsers.ubuntu('Metavoice'),
-      markOnlineOnConnect: false, syncFullHistory: false, shouldSyncHistoryMessage: () => false,
+      // Only the chat list and contact names that WhatsApp sends right after linking (INITIAL_BOOTSTRAP = 0,
+      // PUSH_NAME = 4), so every chat can be searched in the settings. Their messages are dropped unread.
+      markOnlineOnConnect: false, syncFullHistory: false, shouldSyncHistoryMessage: (n: any) => n?.syncType === 0 || n?.syncType === 4,
     })
     await set('wa.status', 'connecting')
     await set('wa.error', '')
@@ -95,6 +114,11 @@ async function start() {
     sock.ev.on('groups.update', (gs: any[]) => {
       for (const g of gs ?? []) if (g.id && g.subject) saveChat(g.id, g.subject, true).catch(() => {})
     })
+    // Chat and contact NAMES (never messages) so they can be found by searching in the settings
+    sock.ev.on('messaging-history.set', (h: any) => saveNames([...(h.contacts ?? []), ...(h.chats ?? [])]).catch(e => console.error('[wa] names', e?.message)))
+    sock.ev.on('contacts.upsert', (cs: any[]) => saveNames(cs).catch(() => {}))
+    sock.ev.on('contacts.update', (cs: any[]) => saveNames(cs).catch(() => {}))
+    sock.ev.on('chats.upsert', (cs: any[]) => saveNames(cs).catch(() => {}))
   } finally {
     starting = false
   }

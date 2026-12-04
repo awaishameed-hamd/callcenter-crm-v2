@@ -30,6 +30,8 @@ export default function InboxSettings({ onClose, notify }: { onClose: () => void
   const [gemini, setGemini] = useState('')
   const [groq, setGroq] = useState('')
   const [busy, setBusy] = useState(false)
+  const [adding, setAdding] = useState(false)
+  const [q, setQ] = useState('')
 
   const load = useCallback(async () => {
     const [w, s] = await Promise.all([apiGet<WaState>('/inbox/whatsapp'), apiGet<Settings>('/inbox/settings')])
@@ -106,28 +108,67 @@ export default function InboxSettings({ onClose, notify }: { onClose: () => void
               <p style={{ margin: '0 0 10px', fontSize: 12.5, color: '#475569', lineHeight: 1.6 }}>
                 Only linked chats are read; everything else is ignored and never saved. In a linked chat a picture, PDF or message becomes an entry only when it starts with <b>Meta</b> (for a picture or PDF, its caption). <b>Skip</b> never makes an entry.
                 &quot;Can ask questions&quot; lets that chat ask about the books, for example <i>Meta balance of Ahsan</i> or <i>Meta VoIP ledger for January</i>.
-                A chat appears here once the spare WhatsApp is connected and a message arrives in it.
               </p>
-              {wa.chats.length === 0 ? (
-                <div style={{ fontSize: 13, color: P.textMuted, padding: '10px 0' }}>No chats yet.</div>
+
+              {/* Linked chats only; others are found by searching */}
+              {linked === 0 ? (
+                <div style={{ fontSize: 13, color: P.textMuted, padding: '6px 0 10px' }}>No chat is linked yet. Use Add a chat to find one.</div>
               ) : (
-                <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-                  <thead>
-                    <tr style={{ background: '#F2AC18' }}>
-                      {['Chat', 'Type', 'Linked', 'Can ask questions'].map(x => <th key={x} style={{ padding: '7px 10px', fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', textAlign: 'center' }}>{x}</th>)}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {wa.chats.map(c => (
-                      <tr key={c.id} style={{ borderTop: `1px solid ${P.border}` }}>
-                        <td style={{ padding: '7px 10px', fontSize: 13, fontWeight: 600, color: P.navy }}>{c.name}</td>
-                        <td style={{ padding: '7px 10px', fontSize: 12, textAlign: 'center', color: '#475569' }}>{c.isGroup ? 'Group' : 'Chat'}</td>
-                        <td style={{ padding: '7px 10px', textAlign: 'center' }}><Toggle on={c.linked} disabled={busy} onChange={v => chat(c.id, { linked: v })} /></td>
-                        <td style={{ padding: '7px 10px', textAlign: 'center' }}><Toggle on={c.answers} disabled={busy || !c.linked} onChange={v => chat(c.id, { answers: v })} /></td>
+                <div style={{ borderRadius: 10, overflow: 'hidden', border: `1px solid ${P.border}`, marginBottom: 10 }}>
+                  <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                    <thead>
+                      <tr style={{ background: '#F2AC18' }}>
+                        {['Chat', 'Type', 'Linked', 'Can ask questions'].map(x => <th key={x} style={{ padding: '7px 10px', fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', textAlign: 'center' }}>{x}</th>)}
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody>
+                      {wa.chats.filter(c => c.linked).map(c => (
+                        <tr key={c.id} style={{ borderTop: `1px solid ${P.border}` }}>
+                          <td style={{ padding: '7px 10px', fontSize: 13, fontWeight: 600, color: P.navy }}>{c.name}</td>
+                          <td style={{ padding: '7px 10px', fontSize: 12, textAlign: 'center', color: '#475569' }}>{c.isGroup ? 'Group' : 'Chat'}</td>
+                          <td style={{ padding: '7px 10px', textAlign: 'center' }}><Toggle on={c.linked} disabled={busy} onChange={v => chat(c.id, { linked: v })} /></td>
+                          <td style={{ padding: '7px 10px', textAlign: 'center' }}><Toggle on={c.answers} disabled={busy} onChange={v => chat(c.id, { answers: v })} /></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              {!adding ? (
+                <button onClick={() => setAdding(true)} style={btn(P.teal)}>+ Add a chat</button>
+              ) : (
+                <div style={{ border: `1px dashed ${P.border}`, borderRadius: 10, padding: 12 }}>
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <input autoFocus value={q} onChange={e => setQ(e.target.value)} placeholder="Search a chat or group by name or number, for example Meta Voice or Yasin" style={input} />
+                    <button onClick={() => { setAdding(false); setQ('') }} style={btn('#fff', '#475569', `1px solid ${P.border}`)}>Done</button>
+                  </div>
+                  {q.trim() && (() => {
+                    const term = q.trim().toLowerCase(), digits = q.replace(/\D/g, '')
+                    const found = wa.chats.filter(c => !c.linked && (c.name.toLowerCase().includes(term) || (digits.length >= 3 && c.name.replace(/\D/g, '').includes(digits)))).slice(0, 12)
+                    return (
+                      <div style={{ marginTop: 8 }}>
+                        {found.map(c => (
+                          <div key={c.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '7px 4px', borderTop: `1px solid ${P.border}` }}>
+                            <span style={{ flex: 1, fontSize: 13, fontWeight: 600, color: P.navy }}>{c.name}</span>
+                            <span style={{ fontSize: 12, color: '#475569', width: 60, textAlign: 'center' }}>{c.isGroup ? 'Group' : 'Chat'}</span>
+                            <button disabled={busy} onClick={() => chat(c.id, { linked: true }).then(() => setQ(''))} style={btn(P.teal)}>Link</button>
+                          </div>
+                        ))}
+                        {found.length === 0 && <div style={{ fontSize: 12.5, color: P.textMuted, padding: '6px 4px' }}>No chat matches. {digits.length >= 8 ? '' : 'For a person, you can type their number with the country code.'}</div>}
+                        {digits.length >= 8 && digits.length === q.replace(/[\s+()-]/g, '').length && (
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '7px 4px', borderTop: `1px solid ${P.border}` }}>
+                            <span style={{ flex: 1, fontSize: 13, color: '#475569' }}>Link the number <b style={{ color: P.navy }}>+{digits.replace(/^00/, '')}</b></span>
+                            <button disabled={busy} onClick={() => act(() => apiPost('/inbox/whatsapp/chats', { phone: digits })).then(() => setQ(''))} style={btn(P.teal)}>Link</button>
+                          </div>
+                        )}
+                      </div>
+                    )
+                  })()}
+                  <p style={{ margin: '8px 0 0', fontSize: 11.5, color: P.textMuted }}>
+                    Groups and the chat list come from the spare WhatsApp when it is linked. If a chat is missing, Unlink and Connect again once, or type the person&apos;s number.
+                  </p>
+                </div>
               )}
             </div>
 
