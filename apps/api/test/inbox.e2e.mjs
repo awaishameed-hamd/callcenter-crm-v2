@@ -248,6 +248,8 @@ const byNum = wa?.chats?.filter(c => c.name === `+${num}`) ?? []
 const again = ((await call('POST', '/inbox/whatsapp/chats', admin, { phone: `00${num}` })).data?.chats ?? []).filter(c => c.name === `+${num}`)
 check('link a chat by its number, once', byNum.length === 1 && byNum[0].linked && !byNum[0].isGroup && again.length === 1 && again[0].id === byNum[0].id, J(byNum))
 check('a short number or a non-Admin is refused', (await call('POST', '/inbox/whatsapp/chats', admin, { phone: '12345' })).status === 400 && (await call('POST', '/inbox/whatsapp/chats', dir, { phone: num })).status === 403)
+check('refresh the chat list: Admin only, asks the worker', (await call('POST', '/inbox/whatsapp/refresh', dir)).status === 403 && (await call('POST', '/inbox/whatsapp/refresh', admin)).status < 300 && (await db.appSetting.findUnique({ where: { key: 'wa.refresh' } }))?.value === '1')
+await db.appSetting.update({ where: { key: 'wa.refresh' }, data: { value: '' } })
 check('worker status reported', typeof (await call('GET', '/inbox/whatsapp', admin)).data?.running === 'boolean')
 await db.appSetting.upsert({ where: { key: 'wa.qr' }, update: { value: 'data:image/png;base64,TEST' }, create: { key: 'wa.qr', value: 'data:image/png;base64,TEST' } })
 const waDir = (await call('GET', '/inbox/whatsapp', dir)).data

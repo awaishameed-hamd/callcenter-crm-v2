@@ -48,6 +48,7 @@ const quiet: any = {
 
 let B: any = null           // the Baileys module
 let sock: any = null
+let keys: any = null         // the session key store, to ask WhatsApp for the contacts list again
 let starting = false
 let qrCount = 0
 let linked = new Map<string, number>()      // linked chat → linked since (unix seconds)
@@ -88,6 +89,19 @@ async function saveNames(list: any[]) {
   }
 }
 
+/**
+ * Refresh without re-linking: every group again, and the phone's whole saved-contacts list. Clearing the
+ * stored version of the contacts collection (critical_unblock_low) makes WhatsApp send it from the start;
+ * the names arrive as contacts.upsert. Chats with unsaved numbers only come with a new link.
+ */
+async function refreshChats() {
+  if (!sock) return
+  const groups = await sock.groupFetchAllParticipating().catch(() => ({}))
+  for (const [jid, meta] of Object.entries<any>(groups)) { named.add(jid); await saveChat(jid, meta?.subject ?? null, true) }
+  await keys.set({ 'app-state-sync-version': { critical_unblock_low: null } })
+  await sock.resyncAppState(['critical_unblock_low'], true)
+}
+
 async function start() {
   if (sock || starting) return
   starting = true
@@ -95,6 +109,7 @@ async function start() {
     B ??= await esm('baileys')
     fs.mkdirSync(SESSION_DIR, { recursive: true })
     const { state, saveCreds } = await B.useMultiFileAuthState(SESSION_DIR)
+    keys = state.keys
     let version: number[] | undefined
     try { version = (await B.fetchLatestBaileysVersion()).version } catch { /* use the bundled one */ }
     qrCount = 0
@@ -292,6 +307,10 @@ async function control() {
     fs.rmSync(SESSION_DIR, { recursive: true, force: true })
     await set('wa.wanted', 'off'); await set('wa.status', 'off'); await set('wa.qr', ''); await set('wa.phone', '')
     return
+  }
+  if ((await get('wa.refresh')) === '1') {
+    await set('wa.refresh', '')
+    refreshChats().catch(e => console.error('[wa] refresh', e?.message))
   }
   const wanted = (await get('wa.wanted')) === 'on'
   if (wanted && !sock) await start()

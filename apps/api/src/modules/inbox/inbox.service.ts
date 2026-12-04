@@ -372,6 +372,8 @@ export class InboxService {
   async connect() { await this.save('wa.wanted', 'on'); await this.save('wa.error', ''); return this.whatsapp() }
   async pause() { await this.save('wa.wanted', 'off'); return this.whatsapp() }
   async logout() { await this.save('wa.logout', '1'); return this.whatsapp() }
+  /** Asks the worker to fetch the groups and saved contacts again, without a new link. */
+  async refresh() { await this.save('wa.refresh', '1'); return this.whatsapp() }
 
   /**
    * Link or unlink a chat (only messages sent after it was linked are read), and whether it may ask

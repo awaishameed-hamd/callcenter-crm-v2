@@ -58,6 +58,17 @@ export default function InboxSettings({ onClose, notify }: { onClose: () => void
   const clearKey = async (field: 'geminiKey' | 'groqKey') => setSt(await apiPut<Settings>('/inbox/settings', { [field]: '' }))
 
   const linked = wa?.chats.filter(c => c.linked).length ?? 0
+  // Fetch the groups and the saved contacts again without a new QR link; the list reloads when they are in
+  const refreshBtn = (
+    <button disabled={busy || wa?.status !== 'connected'} title={wa?.status === 'connected' ? 'Fetch the groups and saved contacts again' : 'Connect WhatsApp first'}
+      onClick={async () => {
+        await act(() => apiPost('/inbox/whatsapp/refresh'))
+        notify('Refreshing the chat list. It updates in a few seconds.')
+        setTimeout(() => apiGet<WaState>('/inbox/whatsapp').then(setWa).catch(() => {}), 8000)
+        setTimeout(() => apiGet<WaState>('/inbox/whatsapp').then(setWa).catch(() => {}), 25000)
+      }}
+      style={{ ...btn('#fff', P.navy, `1px solid ${P.border}`), whiteSpace: 'nowrap', opacity: busy || wa?.status !== 'connected' ? 0.5 : 1 }}>Refresh list</button>
+  )
 
   return (
     <div style={{ position: 'fixed', inset: 0, zIndex: 60, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16, fontFamily: F }}>
@@ -136,11 +147,15 @@ export default function InboxSettings({ onClose, notify }: { onClose: () => void
               )}
 
               {!adding ? (
-                <button onClick={() => setAdding(true)} style={btn(P.teal)}>+ Add a chat</button>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <button onClick={() => setAdding(true)} style={btn(P.teal)}>+ Add a chat</button>
+                  {refreshBtn}
+                </div>
               ) : (
                 <div style={{ border: `1px dashed ${P.border}`, borderRadius: 10, padding: 12 }}>
                   <div style={{ display: 'flex', gap: 8 }}>
                     <input autoFocus value={q} onChange={e => setQ(e.target.value)} placeholder="Search a chat or group by name or number, for example Meta Voice or Yasin" style={input} />
+                    {refreshBtn}
                     <button onClick={() => { setAdding(false); setQ('') }} style={btn('#fff', '#475569', `1px solid ${P.border}`)}>Done</button>
                   </div>
                   {q.trim() && (() => {
@@ -166,7 +181,7 @@ export default function InboxSettings({ onClose, notify }: { onClose: () => void
                     )
                   })()}
                   <p style={{ margin: '8px 0 0', fontSize: 11.5, color: P.textMuted }}>
-                    Groups and the chat list come from the spare WhatsApp when it is linked. If a chat is missing, Unlink and Connect again once, or type the person&apos;s number.
+                    Groups and saved contacts come from the spare WhatsApp. Missing one? Press Refresh list. A number that is not saved in the spare phone: type it to link it.
                   </p>
                 </div>
               )}
