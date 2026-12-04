@@ -348,6 +348,9 @@ export default function Sidebar({ collapsed, onToggle, compact = false }: Sideba
     window.location.href = '/login'
   }
 
+  // Labels stay on one line (user, 2026-12-04): long ones get a smaller font, and never wrap
+  const oneLine = (text: string): React.CSSProperties => ({ flex: 1, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', ...(text.length > 16 ? { fontSize: 14 } : {}) })
+
   const rowStyle = (active: boolean): React.CSSProperties => ({
     display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer',
     padding: compact ? '0.55rem 0.75rem' : '0.3rem 0.75rem', borderRadius: 8, marginBottom: 2,
@@ -426,7 +429,7 @@ export default function Sidebar({ collapsed, onToggle, compact = false }: Sideba
             return (
               <div key={`group-${g.id}`} ref={el => { triggerRefs.current[g.id] = el }} onMouseEnter={() => openMenu(g.id)} onMouseLeave={scheduleClose} onClick={() => openMenu(g.id)} style={rowStyle(active)}>
                 <Icon d={ICONS[g.icon] ?? ICONS.dashboard} active={active} />
-                <span style={{ flex: 1 }}>{g.label}</span>
+                <span style={oneLine(g.label)}>{g.label}</span>
                 <Badge n={itemBadge(g.badge)} active={false} />
               </div>
             )
@@ -437,7 +440,7 @@ export default function Sidebar({ collapsed, onToggle, compact = false }: Sideba
               onMouseEnter={e => { if (!active) { e.currentTarget.style.background = C.tealDim; e.currentTarget.style.color = C.navy } }}
               onMouseLeave={e => { if (!active) { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = C.slate } }}>
               <Icon d={ICONS[entry.icon] ?? ICONS.dashboard} active={active} />
-              <span style={{ flex: 1 }}>{entry.label}</span>
+              <span style={oneLine(entry.label)}>{entry.label}</span>
               <Badge n={itemBadge(entry.key)} active={active} />
             </Link>
           )
@@ -457,7 +460,7 @@ export default function Sidebar({ collapsed, onToggle, compact = false }: Sideba
                 onMouseEnter={e => { if (!active) { e.currentTarget.style.background = C.tealDim; e.currentTarget.style.color = C.navy } }}
                 onMouseLeave={e => { if (!active) { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = C.slate } }}>
                 <Icon d={ICONS[item.icon] ?? ICONS.dashboard} active={active} size={16} />
-                <span style={{ flex: 1 }}>{item.label}</span>
+                <span style={{ flex: 1, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{item.label}</span>
                 <Badge n={itemBadge(item.key)} active={active} />
               </Link>
             )
