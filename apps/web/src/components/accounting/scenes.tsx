@@ -13,9 +13,9 @@ const PHOTOS = {
   skyline:   { id: 'photo-1553567559-dc9e78245b21',    pos: 'center 60%' }, // city lights at blue hour (reports)
 }
 
-// Desk photo: solid at the right, fading away towards the left (user, 2026-12-05); top and bottom edges soften too.
+// Desk photo: solid at the right and top, fading away towards the left and softly at the bottom (user, 2026-12-05).
 // Two gradients, kept where both are solid.
-const MELT = 'linear-gradient(90deg, transparent 0%, #000 70%, #000 96%, transparent 100%), linear-gradient(180deg, transparent 0%, #000 16%, #000 84%, transparent 100%)'
+const MELT = 'linear-gradient(90deg, transparent 0%, #000 70%), linear-gradient(180deg, #000 84%, transparent 100%)'
 
 export const photoUrl = (scene, w = 1800) => `https://images.unsplash.com/${PHOTOS[scene].id}?auto=format&fit=crop&w=${w}&q=75`
 
@@ -37,7 +37,8 @@ export function Hero({ scene, height = 200, radius = 18, children, style = {} })
     <div style={{ position: 'relative', minHeight: height, borderRadius: radius, boxShadow: light ? 'none' : '0 4px 16px rgba(19,46,87,0.06)', ...style }}>
       {light ? (
         // No box (user, 2026-12-05): the desk sits straight on the page at the right, its edges fading into it
-        <div aria-hidden style={{ position: 'absolute', top: 0, right: 0, bottom: 0, width: 'min(58%, 640px)', background: photo, WebkitMaskImage: MELT, maskImage: MELT, WebkitMaskComposite: 'source-in', maskComposite: 'intersect' }} />
+        // -16/-24 cancel AccountingPage's pt-4/px-6 so the plant pot starts right in the page's top-right corner
+        <div aria-hidden style={{ position: 'absolute', top: -16, right: -24, bottom: 0, width: 'min(58%, 640px)', background: photo, WebkitMaskImage: MELT, maskImage: MELT, WebkitMaskComposite: 'source-in', maskComposite: 'intersect' }} />
       ) : (
         // The other pages keep their picture as a faint watermark on a light banner (user, 2026-12-04)
         <div aria-hidden style={{ position: 'absolute', inset: 0, borderRadius: radius, overflow: 'hidden', background: 'linear-gradient(120deg, #FFFFFF 0%, #F2F7F9 100%)', border: '1px solid #E6EAF0' }}>
