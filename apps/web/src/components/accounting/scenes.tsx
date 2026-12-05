@@ -70,13 +70,13 @@ function WhatsAppArt() {
       <rect width="640" height="196" fill="url(#wa-bg)" />
       <rect width="640" height="196" fill="url(#wa-doodle)" />
       {/* Logo: white bubble with its tail, green disc, white handset */}
-      <g transform="translate(430.4 10) scale(3.3)" filter="url(#wa-logo-sh)">
+      <g transform="translate(430.4 6) scale(3.3)" filter="url(#wa-logo-sh)">
         <circle cx="12" cy="12" r="11.4" fill="#fff" />
         <path d="M3.2 16.4L.9 23.3l7-2.1z" fill="#fff" />
         <circle cx="12" cy="12" r="9.2" fill="url(#wa-green)" />
         <path d={WA_PHONE} fill="#fff" />
       </g>
-      <text x="470" y="146" textAnchor="middle" fill="#fff" fontSize="38" fontWeight="700" fontFamily="Aptos, sans-serif" letterSpacing="-0.5">WhatsApp</text>
+      <text x="470" y="136" textAnchor="middle" fill="#fff" fontSize="38" fontWeight="700" fontFamily="Aptos, sans-serif" letterSpacing="-0.5">WhatsApp</text>
     </svg>
   )
 }
@@ -85,6 +85,8 @@ const ART = { whatsapp: WhatsAppArt }
 // The photo is solid at the right and top, fading away towards the left and softly at the bottom (user, 2026-12-05).
 // Two gradients, kept where both are solid.
 const MELT = 'linear-gradient(90deg, transparent 0%, #000 70%), linear-gradient(180deg, #000 84%, transparent 100%)'
+// The solid teal WhatsApp banner showed a line at the bottom with the short fade, so it fades out slowly instead (user, 2026-12-05)
+const MELT_SOFT = 'linear-gradient(90deg, transparent 0%, #000 70%), linear-gradient(180deg, #000 62%, rgba(0,0,0,0.7) 76%, rgba(0,0,0,0.35) 88%, rgba(0,0,0,0.1) 95%, transparent 100%)'
 
 export const photoUrl = (scene, w = 1800) => `https://images.unsplash.com/${PHOTOS[scene].id}?auto=format&fit=crop&w=${w}&q=75`
 
@@ -109,7 +111,7 @@ export function Hero({ scene, height = 200, home = false, children, style = {} }
   return (
     <div style={{ position: 'relative', minHeight: height, ...style }}>
       {/* -16/-24 cancel AccountingPage's pt-4/px-6 so the picture starts right in the page's top-right corner */}
-      <div aria-hidden style={{ position: 'absolute', top: -16, right: -24, bottom: 0, width: 'min(58%, 640px)', ...(Art ? {} : { background: `url(${photoUrl(scene)}) ${PHOTOS[scene].pos} / cover no-repeat` }), WebkitMaskImage: MELT, maskImage: MELT, WebkitMaskComposite: 'source-in', maskComposite: 'intersect' }}>
+      <div aria-hidden style={{ position: 'absolute', top: -16, right: -24, bottom: 0, width: 'min(58%, 640px)', ...(Art ? {} : { background: `url(${photoUrl(scene)}) ${PHOTOS[scene].pos} / cover no-repeat` }), WebkitMaskImage: Art ? MELT_SOFT : MELT, maskImage: Art ? MELT_SOFT : MELT, WebkitMaskComposite: 'source-in', maskComposite: 'intersect' }}>
         {Art && <Art />}
       </div>
       {home && <HomeButton style={{ position: 'absolute', top: 0, right: 0, zIndex: 2 }} />}

@@ -77,7 +77,8 @@ export default function InboxReview({ item, options, onClose, onChanged }: {
         await api.patch(`/inbox/${item.id}`, body())
         await api.post(`/inbox/${item.id}/add`)
       } else {
-        if (action === 'save' || action === 'add') await api.patch(`/inbox/${item.id}`, body())
+        // Post from review saves the changes first; the API adds and posts in one step
+        if (action === 'save' || action === 'add' || (action === 'post' && item.status === 'review')) await api.patch(`/inbox/${item.id}`, body())
         if (action !== 'save') await api.post(`/inbox/${item.id}/${action}`)
       }
       onChanged({ save: 'Saved.', add: 'Added as a Draft voucher.', exclude: 'Excluded.', retry: 'Sent back to the AI to read again.', post: 'Posted to the books.', back: 'Sent back for review.', restore: 'Restored for review.', 'delete-draft': 'Draft deleted. The item is in Excluded.', redraft: 'Draft updated.' }[action])
@@ -225,7 +226,7 @@ export default function InboxReview({ item, options, onClose, onChanged }: {
                 <button disabled={busy} onClick={() => run('retry')} style={btn('#fff', '#475569', `1px solid ${P.border}`)}>Read again</button>
                 <button disabled={busy} onClick={() => run('exclude')} style={btn('#fff', '#DC2626', `1px solid ${P.border}`)}>Exclude</button>
                 <button disabled={busy} onClick={() => run('save')} style={btn('#fff', P.navy, `1px solid ${P.border}`)}>Save</button>
-                <button disabled={busy || !canAdd} onClick={() => run('add')} style={{ ...btn(P.teal), opacity: busy || !canAdd ? 0.55 : 1 }}>{busy ? 'Saving…' : 'Add as Draft'}</button>
+                <button disabled={busy || !canAdd} onClick={() => run('post')} style={{ ...btn(P.teal), opacity: busy || !canAdd ? 0.55 : 1 }}>{busy ? 'Posting…' : 'Post'}</button>
               </>}
               {item.status === 'reading' && <button disabled={busy} onClick={() => run('exclude')} style={btn('#fff', '#DC2626', `1px solid ${P.border}`)}>Exclude</button>}
               {item.status === 'draft' && <>

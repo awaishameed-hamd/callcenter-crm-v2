@@ -20,12 +20,8 @@ const HOME_MODULES = [
     label: 'WhatsApp',
     grad: 'linear-gradient(135deg, #075E54 0%, #25D366 100%)',
     icon: <WaGlyph size={15} />,
-    items: [
-      { label: 'For review', tab: 'whatsapp', formType: 'review' },
-      { label: 'Drafts',     tab: 'whatsapp', formType: 'draft' },
-      { label: 'Posted',     tab: 'whatsapp', formType: 'posted' },
-      { label: 'Excluded',   tab: 'whatsapp', formType: 'excluded' },
-    ],
+    tab: 'whatsapp',   // opens the inbox straight away, no dropdown (user, 2026-12-05)
+    items: [],
   },
   {
     key: 'accounts',
@@ -333,14 +329,17 @@ export function HomeTab({ onNavigate }) {
             <div key={m.key} className="relative" style={{ paddingBottom: 8 }}
               onMouseEnter={() => setOpenModule(m.key)} onMouseLeave={() => setOpenModule(null)}>
               <button className="flex items-center gap-2 px-4 py-2 rounded-full font-semibold text-xs transition-all"
+                onClick={m.tab ? () => onNavigate(m.tab) : undefined}
                 style={{ background: m.grad, color: '#fff', boxShadow: '0 1px 4px rgba(0,0,0,0.18)', letterSpacing: '0.02em' }}>
                 {m.icon}
                 {m.label}
-                <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth={2} style={{ width: 10, height: 10, opacity: 0.7 }}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M2 4l4 4 4-4" />
-                </svg>
+                {m.items.length > 0 && (
+                  <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth={2} style={{ width: 10, height: 10, opacity: 0.7 }}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M2 4l4 4 4-4" />
+                  </svg>
+                )}
               </button>
-              {openModule === m.key && (
+              {openModule === m.key && m.items.length > 0 && (
                 <div className="absolute top-full left-1/2 z-50 bg-white rounded-xl shadow-2xl border overflow-hidden"
                   style={{ borderColor: P.border, minWidth: 170, transform: 'translateX(-50%)' }}>
                   {m.items.map((item, idx) => (

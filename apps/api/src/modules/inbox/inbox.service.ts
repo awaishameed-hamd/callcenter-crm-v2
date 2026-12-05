@@ -27,12 +27,13 @@ export class InboxService {
   async counts() {
     const rows = await this.prisma.inboxItem.groupBy({ by: ['status'], _count: { _all: true } })
     const n = (s: string) => rows.find(r => r.status === s)?._count._all ?? 0
-    return { review: n('review') + n('reading'), reading: n('reading'), draft: n('draft'), posted: n('posted'), excluded: n('excluded') }
+    // No separate Drafts list (user, 2026-12-05): drafts (from older Adds or rules that add by themselves) wait in For review
+    return { review: n('review') + n('reading') + n('draft'), reading: n('reading'), draft: n('draft'), posted: n('posted'), excluded: n('excluded') }
   }
 
   async list(q: Record<string, string | undefined>) {
     const status = STATUSES.includes(q.status as any) ? q.status! : 'review'
-    const where: Prisma.InboxItemWhereInput = status === 'review' ? { status: { in: ['review', 'reading'] } } : { status }
+    const where: Prisma.InboxItemWhereInput = status === 'review' ? { status: { in: ['review', 'reading', 'draft'] } } : { status }
     if (q.search) {
       const s = { contains: q.search, mode: 'insensitive' as const }
       where.OR = [{ payee: s }, { memo: s }, { chatName: s }, { senderName: s }, { reference: s }]   // text is encrypted
@@ -187,10 +188,11 @@ export class InboxService {
     return this.one(id)
   }
 
-  /** Post: the draft gets its real voucher number and goes into the books. */
-  async post(id: string) {
-    const item = await this.item(id)
-    if (item.status !== 'draft' || !item.voucherId) fail('Only drafts can be posted.')
+  /** Post: the voucher gets its real number and goes into the books. An item still in review is added first, in one step. */
+  async post(id: string, userId: string) {
+    let item = await this.item(id)
+    if (item.status === 'review') { await this.add(id, userId); item = await this.item(id) }   // if posting then fails, it waits in For review as a draft
+    if (item.status !== 'draft' || !item.voucherId) fail('Only items waiting for review can be posted.')
     await this.acc.vouchersPost(item.voucherId!)
     await this.prisma.inboxItem.update({ where: { id }, data: { status: 'posted' } })
     return this.one(id)
@@ -245,7 +247,7 @@ export class InboxService {
     for (const id of ids) {
       try {
         if (action === 'add') await this.add(id, userId)
-        else if (action === 'post') await this.post(id)
+        else if (action === 'post') await this.post(id, userId)
         else if (action === 'delete') await this.deleteDraft(id)
         else await this.exclude(id)
         results.push({ id, ok: true })

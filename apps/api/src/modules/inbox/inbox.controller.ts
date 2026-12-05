@@ -48,7 +48,7 @@ export class InboxController {
 
   @Patch(':id')        update(@Param('id') id: string, @Body() b: Record<string, any>) { return this.inbox.update(id, b) }
   @Post(':id/add')     add(@CurrentUser() u: any, @Param('id') id: string) { return this.inbox.add(id, u.id) }
-  @Post(':id/post')    post(@Param('id') id: string) { return this.inbox.post(id) }
+  @Post(':id/post')    post(@CurrentUser() u: any, @Param('id') id: string) { return this.inbox.post(id, u.id) }
   @Post(':id/back')    back(@Param('id') id: string) { return this.inbox.back(id) }
   @Post(':id/delete-draft') deleteDraft(@Param('id') id: string) { return this.inbox.deleteDraft(id) }
   @Post(':id/exclude') exclude(@Param('id') id: string) { return this.inbox.exclude(id) }

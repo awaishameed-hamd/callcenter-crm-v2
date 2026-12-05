@@ -18,10 +18,10 @@ import InboxRules, { type RuleDraft } from './InboxRules'
 import { fmtDay, fmtMoney, type InboxItem, type InboxOptions, type InboxSettings as Settings, type RuleSuggestion, type WaState } from './inboxShared'
 
 // WhatsApp Inbox (user, 2026-12-03): what came in from the linked WhatsApp chats, QuickBooks "For
-// Review" style. Review it (the AI's guess, memory or a rule), Add it as a Draft voucher, then Post.
+// Review" style. Review it (the AI's guess, memory or a rule), then Post it to the books.
 // Admin, Accountant and Director. The WhatsApp link and the AI run in their own process on the server.
 
-type Tab = 'review' | 'draft' | 'posted' | 'excluded'
+type Tab = 'review' | 'posted' | 'excluded'   // no Drafts list (user, 2026-12-05): Post adds and posts in one step; leftover drafts show in For review
 type Counts = { review: number; reading: number; draft: number; posted: number; excluded: number }
 const F = "'Aptos', sans-serif"
 const chip = (bg: string, fg: string): React.CSSProperties => ({ display: 'inline-flex', alignItems: 'center', padding: '2px 8px', borderRadius: 20, fontSize: 11, fontWeight: 700, background: bg, color: fg, whiteSpace: 'nowrap' })
@@ -33,7 +33,7 @@ const heroPill = (grad: string): React.CSSProperties => ({ display: 'inline-flex
 
 /** `embedded`: shown as a section of Accounting (Home button, no page wrapper). `initialTab`: the list to open on. */
 export default function WhatsAppInboxPage({ embedded = false, initialTab = null }: { embedded?: boolean; initialTab?: string | null }) {
-  const [tab, setTab] = useState<Tab>((['review', 'draft', 'posted', 'excluded'] as string[]).includes(initialTab ?? '') ? initialTab as Tab : 'review')
+  const [tab, setTab] = useState<Tab>((['review', 'posted', 'excluded'] as string[]).includes(initialTab ?? '') ? initialTab as Tab : 'review')
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
   const [data, setData] = useState<Page<InboxItem> | null>(null)
@@ -77,7 +77,8 @@ export default function WhatsAppInboxPage({ embedded = false, initialTab = null 
   const accName = useMemo(() => new Map((opts?.accounts ?? []).map(a => [a.id, a.accountName])), [opts])
   const rows = data?.data ?? []
 
-  async function bulk(action: 'add' | 'post' | 'exclude' | 'delete') {
+  async function bulk(action: 'post' | 'exclude') {
+    if (action === 'post' && !confirm(`Post ${sel.size} item(s) to the books?`)) return
     setBusy(true)
     try {
       const r = await apiPost<{ done: number; failed: { id: string; error: string }[] }>('/inbox/bulk', { action, ids: [...sel] })
@@ -85,9 +86,9 @@ export default function WhatsAppInboxPage({ embedded = false, initialTab = null 
       setSel(new Set()); fetchAll(true)
     } catch (e) { notify(errMsg(e), 'error') } finally { setBusy(false) }
   }
-  async function one(id: string, action: 'add' | 'post' | 'exclude' | 'restore' | 'delete-draft') {
+  async function one(id: string, action: 'post' | 'exclude' | 'restore' | 'delete-draft') {
     if (action === 'delete-draft' && !confirm('Delete this draft voucher? The WhatsApp item moves to Excluded, where it can be restored.')) return
-    try { await apiPost(`/inbox/${id}/${action}`); notify({ add: 'Added as a Draft voucher.', post: 'Posted.', exclude: 'Excluded.', restore: 'Restored.', 'delete-draft': 'Draft deleted. The item is in Excluded.' }[action]); fetchAll(true) }
+    try { await apiPost(`/inbox/${id}/${action}`); notify({ post: 'Posted to the books.', exclude: 'Excluded.', restore: 'Restored.', 'delete-draft': 'Draft deleted. The item is in Excluded.' }[action]); fetchAll(true) }
     catch (e) { notify(errMsg(e), 'error') }
   }
 
@@ -129,7 +130,7 @@ export default function WhatsAppInboxPage({ embedded = false, initialTab = null 
     ) },
     { key: 'actions', label: 'Actions', width: 150, align: 'center', resizable: false, render: r => (
       <div style={{ display: 'flex', gap: 5, justifyContent: 'center' }} onClick={e => e.stopPropagation()}>
-        {r.status === 'review' && <><button onClick={() => one(r.id, 'add')} style={smallBtn(P.teal)}>Add</button><button onClick={() => one(r.id, 'exclude')} style={smallBtn('#fff', '#DC2626', `1px solid ${P.border}`)}>Exclude</button></>}
+        {r.status === 'review' && <><button onClick={() => one(r.id, 'post')} style={smallBtn(P.teal)}>Post</button><button onClick={() => one(r.id, 'exclude')} style={smallBtn('#fff', '#DC2626', `1px solid ${P.border}`)}>Exclude</button></>}
         {r.status === 'draft' && <><button onClick={() => one(r.id, 'post')} style={smallBtn(P.teal)}>Post</button><button onClick={() => one(r.id, 'delete-draft')} style={smallBtn('#fff', '#DC2626', `1px solid ${P.border}`)}>Delete</button></>}
         {r.status === 'excluded' && <button onClick={() => one(r.id, 'restore')} style={smallBtn('#fff', P.teal, `1px solid ${P.border}`)}>Restore</button>}
       </div>
@@ -157,14 +158,14 @@ export default function WhatsAppInboxPage({ embedded = false, initialTab = null 
         {/* Banner like Accounting Home, with WhatsApp's greens (user, 2026-12-05) */}
         <Hero scene="whatsapp" height={180} home={embedded} style={{ marginBottom: 6 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <span style={{ width: 36, height: 36, borderRadius: '50%', background: `linear-gradient(135deg, ${WA.green}, ${WA.mid})`, display: 'grid', placeItems: 'center', boxShadow: '0 3px 10px rgba(37,211,102,0.35)', flexShrink: 0 }}>
+            <span style={{ width: 36, height: 36, borderRadius: '50%', background: `linear-gradient(135deg, ${WA.green}, ${WA.mid})`, display: 'grid', placeItems: 'center', flexShrink: 0 }}>
               <WaGlyph size={20} />
             </span>
             <h1 style={{ margin: 0, fontFamily: "'Faster One', cursive", fontSize: 29, fontWeight: 400, textTransform: 'uppercase', color: P.teal, lineHeight: 1.15 }}>WhatsApp Inbox</h1>
           </div>
           {wa && (
             <p style={{ margin: '6px 0 0', display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: P.textMuted, fontFamily: F }}>
-              <span style={{ width: 8, height: 8, borderRadius: '50%', background: wa.status === 'connected' ? WA.green : '#F59E0B', boxShadow: wa.status === 'connected' ? `0 0 0 3px ${WA.green}33` : 'none' }} />
+              <span style={{ width: 8, height: 8, borderRadius: '50%', background: wa.status === 'connected' ? WA.green : '#F59E0B', flexShrink: 0 }} />
               {wa.status === 'connected' ? `WhatsApp connected, ${linked} chat${linked === 1 ? '' : 's'} linked` : 'WhatsApp not connected'}
             </p>
           )}
@@ -201,7 +202,6 @@ export default function WhatsAppInboxPage({ embedded = false, initialTab = null 
         <FilterBar>
           <FilterPills value={tab} onChange={v => { setTab(v); setPage(1) }} options={[
             ['review', `For review${counts ? ` (${counts.review})` : ''}`],
-            ['draft', `Drafts${counts ? ` (${counts.draft})` : ''}`],
             ['posted', 'Posted'],
             ['excluded', 'Excluded'],
           ] as const} />
@@ -209,15 +209,13 @@ export default function WhatsAppInboxPage({ embedded = false, initialTab = null 
           {data && <FilterCount>{data.total} item{data.total === 1 ? '' : 's'}</FilterCount>}
         </FilterBar>
 
-        {(tab === 'review' || tab === 'draft') && rows.length > 0 && (
+        {tab === 'review' && rows.length > 0 && (
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '0 0 8px', fontFamily: F }}>
             <button onClick={() => setSel(allOn ? new Set() : new Set(rows.map(r => r.id)))} style={smallBtn('#fff', P.navy, `1px solid ${P.border}`)}>{allOn ? 'Clear selection' : 'Select all on this page'}</button>
             {sel.size > 0 && <>
               <span style={{ fontSize: 12.5, color: '#475569' }}>{sel.size} selected</span>
-              {tab === 'review' && <button disabled={busy} onClick={() => bulk('add')} style={smallBtn(P.teal)}>Add selected as Drafts</button>}
-              {tab === 'review' && <button disabled={busy} onClick={() => bulk('exclude')} style={smallBtn('#fff', '#DC2626', `1px solid ${P.border}`)}>Exclude selected</button>}
-              {tab === 'draft' && <button disabled={busy} onClick={() => bulk('post')} style={smallBtn(P.teal)}>Post selected</button>}
-              {tab === 'draft' && <button disabled={busy} onClick={() => confirm(`Delete ${sel.size} draft voucher(s)? The WhatsApp items move to Excluded, where they can be restored.`) && bulk('delete')} style={smallBtn('#fff', '#DC2626', `1px solid ${P.border}`)}>Delete selected</button>}
+              <button disabled={busy} onClick={() => bulk('post')} style={smallBtn(P.teal)}>Post selected</button>
+              <button disabled={busy} onClick={() => bulk('exclude')} style={smallBtn('#fff', '#DC2626', `1px solid ${P.border}`)}>Exclude selected</button>
             </>}
           </div>
         )}
@@ -225,7 +223,7 @@ export default function WhatsAppInboxPage({ embedded = false, initialTab = null 
         <DataTable<InboxItem>
           id="whatsappInbox" rows={rows} loading={loading} rowKey={r => r.id} minWidth={1300}
           onRowClick={r => setOpen(r)}
-          emptyText={tab === 'review' ? 'Nothing waiting. Pictures, PDFs and messages starting with "Meta" in linked WhatsApp chats show up here.' : tab === 'draft' ? 'No drafts. Items you Add wait here until you Post them.' : 'Nothing here.'}
+          emptyText={tab === 'review' ? 'Nothing waiting. Pictures, PDFs and messages starting with "Meta" in linked WhatsApp chats show up here.' : 'Nothing here.'}
           columns={columns}
         />
         {data && <Pager page={data.currentPage} lastPage={data.lastPage} perPage={data.perPage} total={data.total} shown={rows.length} noun="items" onPage={setPage} />}
