@@ -70,13 +70,14 @@ function WhatsAppArt() {
       <rect width="640" height="196" fill="url(#wa-bg)" />
       <rect width="640" height="196" fill="url(#wa-doodle)" />
       {/* Logo: white bubble with its tail, green disc, white handset */}
-      <g transform="translate(430.4 6) scale(3.3)" filter="url(#wa-logo-sh)">
+      {/* Logo + name sit as one block, centred in the solid (unfaded) part of the banner */}
+      <g transform="translate(432.4 18.4) scale(3.135)" filter="url(#wa-logo-sh)">
         <circle cx="12" cy="12" r="11.4" fill="#fff" />
         <path d="M3.2 16.4L.9 23.3l7-2.1z" fill="#fff" />
         <circle cx="12" cy="12" r="9.2" fill="url(#wa-green)" />
         <path d={WA_PHONE} fill="#fff" />
       </g>
-      <text x="470" y="136" textAnchor="middle" fill="#fff" fontSize="38" fontWeight="700" fontFamily="Aptos, sans-serif" letterSpacing="-0.5">WhatsApp</text>
+      <text x="470" y="130"textAnchor="middle" fill="#fff" fontSize="38" fontWeight="700" fontFamily="Aptos, sans-serif" letterSpacing="-0.5">WhatsApp</text>
     </svg>
   )
 }
