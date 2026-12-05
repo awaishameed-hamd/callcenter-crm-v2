@@ -1,21 +1,20 @@
 // @ts-nocheck
 'use client'
 
-// Reports: Profit & Loss, Balance Sheet, AR and AP Ageing, Cash Flow and Budget vs Actual.
+// Reports: Profit & Loss, Balance Sheet, AR and AP Ageing, and Cash Flow.
 
 import { useState, useEffect, useCallback } from 'react'
 import api from './accApi'
 import { FilterDate, FilterSep } from '@/components/ui/PageChrome'
-import { P, today, yearStart, pkr, fmt, makePDF, makeXLSX, ExportBtn, MONTHS, SectionHeader, Btn, FilterBar, FilterPill, FilterLabel, Modal, EmptyState, Th, Td, THEAD_STYLE } from './shared'
-import { useAccounts } from './TransactionsTab'
+import { P, today, yearStart, pkr, fmt, makePDF, makeXLSX, ExportBtn, FilterBar, FilterLabel, EmptyState, Th, Td, THEAD_STYLE } from './shared'
 import { Hero } from './scenes'
 // ══════════════════════════════════════════════════════════════════════════════
 // MODULE 6: REPORTS
 // ══════════════════════════════════════════════════════════════════════════════
 
 // Gold heading row and teal total row, matching DataTable across the CRM
-const GOLD_HEAD = { background: '#F2AC18', color: '#1a1a1a', fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.07em', padding: '7px 24px' }
-const TOTAL_ROW = { background: '#E0F2F4', color: P.tealDk, fontSize: 12.5, fontWeight: 800, padding: '9px 24px', borderTop: `2px solid ${P.tealGr}` }
+const GOLD_HEAD = { background: '#F2AC18', color: '#1a1a1a', fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.07em', padding: '4px 24px', whiteSpace: 'nowrap' }
+const TOTAL_ROW = { background: '#E0F2F4', color: P.tealDk, fontSize: 12, fontWeight: 800, padding: '5px 24px', borderTop: `2px solid ${P.tealGr}` }
 
 function PnLReport() {
   const [from, setFrom] = useState(yearStart())
@@ -42,8 +41,8 @@ function PnLReport() {
     const total = items?.reduce((s, r) => s + (r.normal_balance === normalBalance
       ? (normalBalance === 'credit' ? r.total_credit - r.total_debit : r.total_debit - r.total_credit) : 0), 0) ?? 0
     return (
-      <div className="mb-4">
-        <div className="px-4 py-3" style={{ background: P.tealDk + '18' }}>
+      <div>
+        <div className="px-4 py-1" style={{ background: P.tealDk + '18' }}>
           <span className="text-xs font-black" style={{ color: P.tealDk, fontFamily: "'Aptos', sans-serif" }}>{title}</span>
         </div>
         {(items ?? []).map((r, i) => {
@@ -55,17 +54,17 @@ function PnLReport() {
             ? (r.normal_balance === 'credit' ? cmpRow.total_credit - cmpRow.total_debit : cmpRow.total_debit - cmpRow.total_credit)
             : null
           return (
-            <div key={r.id} className={`flex items-center px-6 py-1.5 border-b ${i % 2 === 0 ? 'bg-white' : 'bg-gray-50/30'}`} style={{ borderColor: P.border + '60' }}>
+            <div key={r.id} className={`flex items-center px-6 py-0.5 border-b ${i % 2 === 0 ? 'bg-white' : 'bg-gray-50/30'}`} style={{ borderColor: P.border + '60' }}>
               <span className="flex-1 text-xs" style={{ color: P.text }}>{r.account_name}</span>
-              <span className="text-xs font-bold w-32 text-right" style={{ color: P.navyGr }}>{fmt(val)}</span>
-              {cmp && <span className="text-xs w-32 text-right" style={{ color: P.muted }}>{cmpVal !== null ? fmt(cmpVal) : ''}</span>}
+              <span className="text-xs font-bold w-48 text-right" style={{ color: P.navyGr }}>{fmt(val)}</span>
+              {cmp && <span className="text-xs w-48 text-right" style={{ color: P.muted }}>{cmpVal !== null ? fmt(cmpVal) : ''}</span>}
             </div>
           )
         })}
-        <div className="flex items-center px-6 py-3" style={{ background: P.gold + '18' }}>
+        <div className="flex items-center px-6 py-1" style={{ background: P.gold + '18' }}>
           <span className="flex-1 text-xs font-black" style={{ color: P.navyGr }}>Total {title}</span>
-          <span className="text-xs font-black w-32 text-right" style={{ color: P.navyGr }}>{fmt(total)}</span>
-          {cmp && <span className="text-xs w-32 text-right" style={{ color: P.muted }}></span>}
+          <span className="text-xs font-black w-48 text-right" style={{ color: P.navyGr }}>{fmt(total)}</span>
+          {cmp && <span className="text-xs w-48 text-right" style={{ color: P.muted }}></span>}
         </div>
       </div>
     )
@@ -140,8 +139,6 @@ function PnLReport() {
 
   return (
     <div>
-      <SectionHeader title="Profit & Loss Statement"
-        action={<ExportBtn onPDF={doExportPDF} onXLSX={doExportXLSX} disabled={!cur} />} />
       <FilterBar>
         <FilterLabel>Period</FilterLabel>
         <FilterDate value={from} onChange={setFrom} />
@@ -152,14 +149,15 @@ function PnLReport() {
         <FilterDate value={cmpFrom} onChange={setCmpFrom} />
         <FilterLabel>to</FilterLabel>
         <FilterDate value={cmpTo} onChange={setCmpTo} />
+        <div style={{ marginLeft: 'auto' }}><ExportBtn onPDF={doExportPDF} onXLSX={doExportXLSX} disabled={!cur} /></div>
       </FilterBar>
 
       <div className="bg-white rounded-xl border shadow-sm overflow-hidden" style={{ borderColor: P.border }}>
         {/* Header */}
         <div className="px-6 flex items-center" style={GOLD_HEAD}>
           <span className="flex-1">Account</span>
-          <span className="w-32 text-right">{cur?.from} to {cur?.to}</span>
-          {cmp && <span className="w-32 text-right" style={{ opacity: 0.7 }}>{cmp.from} to {cmp.to}</span>}
+          <span className="w-48 text-right">{cur?.from} to {cur?.to}</span>
+          {cmp && <span className="w-48 text-right" style={{ opacity: 0.7 }}>{cmp.from} to {cmp.to}</span>}
         </div>
 
         {loading ? <EmptyState msg="Loading…" /> : cur && (
@@ -170,8 +168,8 @@ function PnLReport() {
             {/* Net Profit */}
             <div className="px-6 flex items-center" style={TOTAL_ROW}>
               <span className="flex-1">NET PROFIT / (LOSS)</span>
-              <span className="w-32 text-right" style={{ color: cur.net_profit >= 0 ? '#15803D' : '#B91C1C' }}>{pkr(cur.net_profit)}</span>
-              {cmp && <span className="w-32 text-right" style={{ color: cmp.net_profit >= 0 ? '#15803D' : '#B91C1C', opacity: 0.7 }}>{pkr(cmp.net_profit)}</span>}
+              <span className="w-48 text-right" style={{ color: cur.net_profit >= 0 ? '#15803D' : '#B91C1C' }}>{pkr(cur.net_profit)}</span>
+              {cmp && <span className="w-48 text-right" style={{ color: cmp.net_profit >= 0 ? '#15803D' : '#B91C1C', opacity: 0.7 }}>{pkr(cmp.net_profit)}</span>}
             </div>
           </>
         )}
@@ -202,17 +200,17 @@ function BalanceSheetReport() {
       grouped[r.level_2].push(r)
     }
     return (
-      <div className="mb-4">
-        <div className="px-4 py-2.5" style={{ background: color + '14', borderLeft: `4px solid ${color}` }}>
+      <div>
+        <div className="px-4 py-1" style={{ background: color + '14', borderLeft: `4px solid ${color}` }}>
           <span className="font-black text-xs" style={{ color, letterSpacing: '0.04em' }}>{title.toUpperCase()}</span>
         </div>
         {Object.entries(grouped).map(([l2, rows]) => (
           <div key={l2}>
-            <div className="px-6 py-2.5" style={{ background: color + '18' }}>
+            <div className="px-6 py-0.5" style={{ background: color + '18' }}>
               <span className="text-xs font-bold" style={{ color }}>{l2}</span>
             </div>
             {rows.map((r, i) => (
-              <div key={r.id} className={`flex items-center px-8 py-1.5 border-b ${i % 2 === 0 ? 'bg-white' : 'bg-gray-50/30'}`} style={{ borderColor: P.border + '60' }}>
+              <div key={r.id} className={`flex items-center px-8 py-0.5 border-b ${i % 2 === 0 ? 'bg-white' : 'bg-gray-50/30'}`} style={{ borderColor: P.border + '60' }}>
                 <span className="text-xs flex-1" style={{ color: P.text }}>{r.account_name}</span>
                 {r.level_4 && <span className="text-xs mr-3 px-2 py-0.5 rounded" style={{ background: P.gold + '20', color: P.gold }}>{r.level_4}</span>}
                 <span className="text-xs font-bold w-32 text-right" style={{ color: r.balance >= 0 ? P.navyGr : P.red }}>
@@ -220,7 +218,7 @@ function BalanceSheetReport() {
                 </span>
               </div>
             ))}
-            <div className="flex items-center px-6 py-2.5 border-b" style={{ background: P.border + '30', borderColor: P.border }}>
+            <div className="flex items-center px-6 py-1 border-b" style={{ background: P.border + '30', borderColor: P.border }}>
               <span className="flex-1 text-xs font-black" style={{ color }}>Total {l2}</span>
               <span className="font-black text-xs w-32 text-right" style={{ color }}>
                 {fmt(rows.reduce((s, r) => s + r.balance, 0))}
@@ -228,7 +226,7 @@ function BalanceSheetReport() {
             </div>
           </div>
         ))}
-        <div className="flex items-center px-4 py-3" style={{ background: P.gold + '18' }}>
+        <div className="flex items-center px-4 py-1" style={{ background: P.gold + '18' }}>
           <span className="flex-1 text-xs font-black" style={{ color: P.navyGr }}>TOTAL {title.toUpperCase()}</span>
           <span className="font-black text-sm w-32 text-right" style={{ color: P.navyGr }}>
             {fmt((items ?? []).reduce((s, r) => s + r.balance, 0))}
@@ -301,8 +299,6 @@ function BalanceSheetReport() {
 
   return (
     <div>
-      <SectionHeader title="Balance Sheet"
-        action={<ExportBtn onPDF={doExportPDF} onXLSX={doExportXLSX} disabled={!data} />} />
       <FilterBar>
         <FilterLabel>As of</FilterLabel>
         <FilterDate value={asOf} onChange={setAsOf} />
@@ -311,6 +307,7 @@ function BalanceSheetReport() {
             {data.balanced ? '✓ Balanced' : '✕ Not Balanced'}
           </span>
         )}
+        <div style={{ marginLeft: 'auto' }}><ExportBtn onPDF={doExportPDF} onXLSX={doExportXLSX} disabled={!data} /></div>
       </FilterBar>
 
       <div className="bg-white rounded-xl border shadow-sm overflow-hidden" style={{ borderColor: P.border }}>
@@ -390,20 +387,19 @@ function Ageing({ side }) {
 
   return (
     <div>
-      <SectionHeader title={title}
-        action={<ExportBtn onPDF={doExportPDF} onXLSX={doExportXLSX} disabled={!rows.length} />} />
       <FilterBar>
         <FilterLabel>As of</FilterLabel>
         <FilterDate value={asOf} onChange={setAsOf} />
+        <div style={{ marginLeft: 'auto' }}><ExportBtn onPDF={doExportPDF} onXLSX={doExportXLSX} disabled={!rows.length} /></div>
       </FilterBar>
 
       {/* Bucket summary */}
-      <div className="grid grid-cols-5 gap-3 mb-4">
+      <div className="grid grid-cols-5 gap-2 mb-2">
         {buckets.map(b => {
           const total = rows.filter(r => r.bucket === b).reduce((s, r) => s + r.outstanding, 0)
           const color = b === 'current' ? P.tealGr : b === '1-30' ? P.amber : P.red
           return (
-            <div key={b} className="bg-white rounded-xl border p-4 text-center shadow-sm" style={{ borderColor: P.border, borderTop: `3px solid ${color}` }}>
+            <div key={b} className="bg-white rounded-xl border px-3 py-1.5 text-center shadow-sm" style={{ borderColor: P.border, borderTop: `3px solid ${color}` }}>
               <div className="text-xs font-bold mb-1" style={{ color }}>{b === 'current' ? 'Current' : b + ' days'}</div>
               <div className="text-sm font-black" style={{ color: P.navyGr }}>{pkr(total)}</div>
             </div>
@@ -503,12 +499,11 @@ function CashFlowReport() {
 
   return (
     <div>
-      <SectionHeader title="Cash Flow Statement"
-        action={<ExportBtn onPDF={doExportPDF} onXLSX={doExportXLSX} disabled={!op} />} />
       <FilterBar>
         <FilterDate value={from} onChange={setFrom} />
         <FilterLabel>to</FilterLabel>
         <FilterDate value={to} onChange={setTo} />
+        <div style={{ marginLeft: 'auto' }}><ExportBtn onPDF={doExportPDF} onXLSX={doExportXLSX} disabled={!op} /></div>
       </FilterBar>
 
       <div className="bg-white rounded-xl border shadow-sm overflow-hidden" style={{ borderColor: P.border }}>
@@ -524,7 +519,7 @@ function CashFlowReport() {
               ['Change in Accounts Receivable', op.ar_change, op.ar_change >= 0 ? P.tealGr : P.red],
               ['Change in Accounts Payable', op.ap_change, op.ap_change >= 0 ? P.tealGr : P.red],
             ].map(([label, val, color], i) => (
-              <div key={label} className={`flex items-center px-6 py-2 border-b ${i % 2 === 0 ? 'bg-white' : 'bg-gray-50/30'}`} style={{ borderColor: P.border + '60' }}>
+              <div key={label} className={`flex items-center px-6 py-0.5 border-b ${i % 2 === 0 ? 'bg-white' : 'bg-gray-50/30'}`} style={{ borderColor: P.border + '60' }}>
                 <span className="flex-1 text-xs" style={{ color: P.text }}>{label}</span>
                 <span className="text-xs font-bold" style={{ color }}>{val >= 0 ? '' : '('}{fmt(Math.abs(val))}{val < 0 ? ')' : ''}</span>
               </div>
@@ -540,105 +535,6 @@ function CashFlowReport() {
   )
 }
 
-function BudgetReport() {
-  const all  = useAccounts()
-  const [year, setYear]   = useState(new Date().getFullYear())
-  const [month, setMonth] = useState('')
-  const [data, setData]   = useState(null)
-  const [loading, setLoading] = useState(false)
-  const [editing, setEditing] = useState(false)
-  const [budgetRows, setBudgetRows] = useState([])
-  const [saving, setSaving] = useState(false)
-
-  const fetch = useCallback(async () => {
-    setLoading(true)
-    try {
-      const r = await api.get('/accounting/reports/budget-vs-actuals', { params: { year, month } })
-      setData(r.data)
-    } finally { setLoading(false) }
-  }, [year, month])
-
-  useEffect(() => { fetch() }, [fetch])
-
-  const startEdit = () => {
-    const rows = (data?.rows ?? []).map(r => ({ account_id: r.account_id, fiscal_year: year, month: month || 1, amount: r.budget }))
-    setBudgetRows(rows.length > 0 ? rows : all.filter(a => ['revenue','expense'].includes(a.account_type)).map(a => ({ account_id: a.id, fiscal_year: year, month: month || 1, amount: 0 })))
-    setEditing(true)
-  }
-
-  const saveBudgets = async () => {
-    setSaving(true)
-    try {
-      await api.post('/accounting/budgets', { rows: budgetRows.filter(r => r.amount > 0) })
-      setEditing(false); fetch()
-    } finally { setSaving(false) }
-  }
-
-  return (
-    <div>
-      <SectionHeader title="Budget vs Actuals" action={<Btn onClick={startEdit}>Edit Budgets</Btn>} />
-      <FilterBar>
-        <FilterLabel>Year</FilterLabel>
-        <input type="number" value={year} onChange={e => setYear(parseInt(e.target.value))} min="2020" max="2030"
-          style={{ width: 76, padding: '4px 10px', borderRadius: 30, border: '1.5px solid rgba(255,255,255,0.35)', background: 'rgba(255,255,255,0.15)', color: '#fff', fontSize: 12, fontWeight: 600, outline: 'none' }} />
-        <FilterSep />
-        {['', ...MONTHS.map((m, i) => String(i + 1))].map((m, i) => (
-          <FilterPill key={m} label={m ? MONTHS[parseInt(m) - 1] : 'Full Year'} active={month === m} onClick={() => setMonth(m)} />
-        ))}
-      </FilterBar>
-
-      <div className="bg-white rounded-xl border shadow-sm overflow-hidden" style={{ borderColor: P.border }}>
-        <table className="w-full text-xs">
-          <thead>
-            <tr style={THEAD_STYLE}>
-              <Th>Account</Th><Th>Category</Th><Th right>Actual</Th><Th right>Budget</Th><Th right>Variance</Th><Th right>%</Th>
-            </tr>
-          </thead>
-          <tbody>
-            {loading ? <tr><td colSpan={6}><EmptyState msg="Loading…" /></td></tr>
-            : (data?.rows ?? []).length === 0 ? <tr><td colSpan={6}><EmptyState msg="No data. Add budgets first." /></td></tr>
-            : (data?.rows ?? []).map((r, i) => {
-              const pct = r.budget > 0 ? ((r.actual / r.budget) * 100).toFixed(1) : ''
-              const varColor = r.variance >= 0 ? P.tealGr : P.red
-              return (
-                <tr key={r.account_id} className={i % 2 === 0 ? 'bg-white' : 'bg-gray-50/30'}>
-                  <Td><span className="text-xs" style={{ color: P.tealGr }}>{r.account_code}</span> {r.account_name}</Td>
-                  <Td muted>{r.level_2}</Td>
-                  <Td right bold>{fmt(r.actual)}</Td>
-                  <Td right>{fmt(r.budget)}</Td>
-                  <Td right><span style={{ color: varColor }}>{r.variance >= 0 ? '+' : ''}{fmt(r.variance)}</span></Td>
-                  <Td right muted>{pct !== '' ? pct + '%' : ''}</Td>
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
-      </div>
-
-      {/* Budget Edit Modal */}
-      <Modal open={editing} onClose={() => setEditing(false)} title="Edit Budget Amounts" width="max-w-2xl">
-        <div className="max-h-96 overflow-y-auto space-y-2 mb-4">
-          {budgetRows.map((r, i) => {
-            const acc = all.find(a => a.id === r.account_id)
-            return (
-              <div key={i} className="flex items-center gap-3">
-                <span className="flex-1 text-xs" style={{ color: P.text }}>{acc?.account_code} · {acc?.account_name}</span>
-                <input type="number" step="0.01" min="0" value={r.amount}
-                  onChange={e => setBudgetRows(p => p.map((x, j) => j === i ? { ...x, amount: parseFloat(e.target.value) || 0 } : x))}
-                  className="w-32 px-2 py-1 rounded border text-xs text-right outline-none" style={{ borderColor: P.border }} />
-              </div>
-            )
-          })}
-        </div>
-        <div className="flex justify-end gap-2">
-          <Btn variant="ghost" onClick={() => setEditing(false)}>Cancel</Btn>
-          <Btn onClick={saveBudgets} disabled={saving}>{saving ? 'Saving…' : 'Save Budgets'}</Btn>
-        </div>
-      </Modal>
-    </div>
-  )
-}
-
 export function ReportsTab({ initialReport }) {
   const REPORT_TYPES = [
     { key: 'pnl',      label: 'Profit & Loss' },
@@ -646,25 +542,26 @@ export function ReportsTab({ initialReport }) {
     { key: 'ar',       label: 'AR Ageing' },
     { key: 'ap',       label: 'AP Ageing' },
     { key: 'cf',       label: 'Cash Flow' },
-    { key: 'budget',   label: 'Budget vs Actuals' },
   ]
   const [report, setReport] = useState(initialReport || 'pnl')
 
   return (
     <div>
-      <Hero scene="reports" height={140} home style={{ margin: '0 0 12px' }}>
-        <h1 style={{ margin: 0, fontFamily: "'Faster One', cursive", fontSize: 29, fontWeight: 400, textTransform: 'uppercase', color: P.tealGr, lineHeight: 1.15 }}>Reports</h1>
-        <p style={{ margin: '4px 0 14px', fontSize: 12.5, fontWeight: 600, color: P.navyGr }}>Profit and loss, balance sheet, who owes what, cash flow and budgets.</p>
-        <div className="flex flex-wrap gap-2" style={{ maxWidth: 560 }}>
+      {/* Compact heading (user, 2026-12-05): title and report pills on one line, so the report gets the room */}
+      <Hero scene="reports" height={74} home style={{ margin: '0 0 6px' }}>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2" style={{ maxWidth: 720 }}>
+          <h1 style={{ margin: 0, fontFamily: "'Faster One', cursive", fontSize: 26, fontWeight: 400, textTransform: 'uppercase', color: P.tealGr, lineHeight: 1.15 }}>Reports</h1>
+          <div className="flex flex-wrap gap-1.5">
           {REPORT_TYPES.map(r => (
             <button key={r.key} onClick={() => setReport(r.key)}
-              className="px-3.5 py-1.5 text-xs font-bold transition-all"
+              className="px-3 py-1 text-xs font-bold transition-all"
               style={report === r.key
                 ? { borderRadius: 30, background: P.navyGr, color: '#fff', border: '1px solid ' + P.navyGr }
                 : { borderRadius: 30, background: '#fff', color: P.navyGr, border: '1px solid #DCE2EA' }}>
               {r.label}
             </button>
           ))}
+          </div>
         </div>
       </Hero>
       {report === 'pnl'    && <PnLReport />}
@@ -672,7 +569,6 @@ export function ReportsTab({ initialReport }) {
       {report === 'ar'     && <Ageing key="ar" side="ar" />}
       {report === 'ap'     && <Ageing key="ap" side="ap" />}
       {report === 'cf'     && <CashFlowReport />}
-      {report === 'budget' && <BudgetReport />}
     </div>
   )
 }

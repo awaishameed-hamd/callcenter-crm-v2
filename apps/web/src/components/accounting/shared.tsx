@@ -587,7 +587,7 @@ export function TableSelect({ value, onChange, options, placeholder = 'Select' }
 export function Th({ children, right = false }) {
   return (
     <th className="whitespace-nowrap"
-      style={{ padding: '7px 12px', fontSize: 11, fontWeight: 700, color: '#1a1a1a', fontFamily: "'Aptos', sans-serif", letterSpacing: '0.07em', textTransform: 'uppercase', textAlign: 'center' }}>
+      style={{ padding: '4px 12px', fontSize: 11, fontWeight: 700, color: '#1a1a1a', fontFamily: "'Aptos', sans-serif", letterSpacing: '0.07em', textTransform: 'uppercase', textAlign: 'center' }}>
       {children}
     </th>
   )
@@ -596,7 +596,7 @@ export function Th({ children, right = false }) {
 // Table data cell, same as DataTable's compact rows: Aptos 12
 export function Td({ children, right = false, mono = false, bold = false, muted = false }) {
   return (
-    <td style={{ padding: '6px 12px', fontSize: 12, fontFamily: "'Aptos', sans-serif", textAlign: right ? 'right' : 'left', fontWeight: bold ? 700 : 400, color: muted ? P.muted : '#1a1a1a', borderBottom: `1px solid ${P.border}50` }}>
+    <td style={{ padding: '2px 12px', fontSize: 11.5, fontFamily: "'Aptos', sans-serif", textAlign: right ? 'right' : 'left', fontWeight: bold ? 700 : 400, color: muted ? P.muted : '#1a1a1a', borderBottom: `1px solid ${P.border}50` }}>
       {children}
     </td>
   )
