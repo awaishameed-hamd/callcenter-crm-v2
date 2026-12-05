@@ -548,7 +548,7 @@ export function ReportsTab({ initialReport }) {
   return (
     <div>
       {/* Compact heading (user, 2026-12-05): title and report pills on one line, so the report gets the room */}
-      <Hero scene="reports" height={74} home style={{ margin: '0 0 6px' }}>
+      <Hero scene="reports" height={150} home style={{ margin: '0 0 6px' }}>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2" style={{ maxWidth: 720 }}>
           <h1 style={{ margin: 0, fontFamily: "'Faster One', cursive", fontSize: 26, fontWeight: 400, textTransform: 'uppercase', color: P.tealGr, lineHeight: 1.15 }}>Reports</h1>
           <div className="flex flex-wrap gap-1.5">
