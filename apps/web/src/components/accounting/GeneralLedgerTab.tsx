@@ -7,13 +7,13 @@ import { useState, useEffect, useCallback } from 'react'
 import api from './accApi'
 import DataTable from '@/components/ui/DataTable'
 import PillSelect from '@/components/ui/PillSelect'
-import { FilterBar, FilterSep, FilterSearch, FilterDate, FilterCount, Pager } from '@/components/ui/PageChrome'
-import { P, today, yearStart, pkr, fmt, makePDF, makeXLSX, ExportBtn, AccHeader, Badge } from './shared'
+import { FilterBar, FilterSep, FilterSearch, FilterCount, Pager } from '@/components/ui/PageChrome'
+import { P, usePeriod, PeriodPicker, pkr, fmt, makePDF, makeXLSX, ExportBtn, AccHeader, Badge } from './shared'
 
 // Voucher types for the filter, "All" first (PillSelect keeps it on top while searching)
 const VOUCHER_TYPES = [
   ['', 'All types'], ['BPV', 'BPV, Bank payment'], ['CPV', 'CPV, Cash payment'], ['BRV', 'BRV, Bank receipt'], ['CRV', 'CRV, Cash receipt'],
-  ['JV', 'JV, Journal'], ['INV', 'INV, Invoice'], ['BILL', 'BILL, Bill'], ['RP', 'RP, Customer payment'], ['BP', 'BP, Bill payment'], ['DEP', 'DEP, Deposit'], ['CHQ', 'CHQ, Cheque'],
+  ['JV', 'JV, Journal'], ['INV', 'INV, Invoice'], ['BILL', 'BILL, Bill'], ['RP', 'RP, Receive payment'], ['BP', 'BP, Bill payment'], ['DEP', 'DEP, Deposit'],
 ].map(([value, label]) => ({ value, label }))
 import { useAccounts } from './TransactionsTab'
 // ══════════════════════════════════════════════════════════════════════════════
@@ -23,12 +23,13 @@ import { useAccounts } from './TransactionsTab'
 export function GLTab() {
   const all = useAccounts()
   const [accountId, setAccountId] = useState('')
-  const [from, setFrom]           = useState(yearStart())
-  const [to, setTo]               = useState(today())
+  const period = usePeriod('last30')
+  const { from, to } = period
   const [vType, setVType]         = useState('')
   const [data, setData]           = useState(null)
   const [loading, setLoading]     = useState(false)
   const [page, setPage]           = useState(1)
+  useEffect(() => { setPage(1) }, [from, to])
 
   const fetch = useCallback(async () => {
     setLoading(true)
@@ -122,8 +123,7 @@ export function GLTab() {
           options={[{ value: '', label: 'All accounts' }, ...all.map(a => ({ value: String(a.id), label: `${a.account_code}  ${a.account_name}` }))]} />
         <PillSelect value={vType} onChange={v => { setVType(v); setPage(1) }} dimValue="" minWidth={200} searchable options={VOUCHER_TYPES} />
         <FilterSep />
-        <FilterDate value={from} onChange={v => { setFrom(v); setPage(1) }} title="From" />
-        <FilterDate value={to} onChange={v => { setTo(v); setPage(1) }} title="To" />
+        <PeriodPicker p={period} />
         {data?.meta && <FilterCount>{data.meta.total} entr{data.meta.total === 1 ? 'y' : 'ies'}</FilterCount>}
       </FilterBar>
 

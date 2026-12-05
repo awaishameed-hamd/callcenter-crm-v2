@@ -7,15 +7,15 @@ import { useState, useEffect, useCallback, useMemo } from 'react'
 import api from './accApi'
 import DataTable from '@/components/ui/DataTable'
 import PillSelect from '@/components/ui/PillSelect'
-import { FilterBar, FilterSep, FilterSearch, FilterDate, FilterPills, FilterCount } from '@/components/ui/PageChrome'
-import { P, today, yearStart, fmt, makePDF, makeXLSX, ExportBtn, AccHeader } from './shared'
+import { FilterBar, FilterSep, FilterSearch, FilterPills, FilterCount } from '@/components/ui/PageChrome'
+import { P, usePeriod, PeriodPicker, fmt, makePDF, makeXLSX, ExportBtn, AccHeader } from './shared'
 // ══════════════════════════════════════════════════════════════════════════════
 // MODULE 5: TRIAL BALANCE
 // ══════════════════════════════════════════════════════════════════════════════
 
 export function TBTab() {
-  const [asOf, setAsOf]       = useState(today())
-  const [from, setFrom]       = useState(yearStart())
+  const period = usePeriod('last30')
+  const { from, to: asOf } = period
   const [hideZero, setHideZero] = useState(true)
   const [data, setData]       = useState(null)
   const [loading, setLoading] = useState(false)
@@ -147,8 +147,7 @@ export function TBTab() {
         <PillSelect value={l2} onChange={setL2} dimValue="" minWidth={190} searchable
           options={[{ value: '', label: 'All groups' }, ...l2s.map(v => ({ value: v, label: v }))]} />
         <FilterSep />
-        <FilterDate value={from} onChange={setFrom} title="From" />
-        <FilterDate value={asOf} onChange={setAsOf} title="As of" />
+        <PeriodPicker p={period} />
         <FilterSep />
         <FilterPills value={hideZero ? 'hide' : 'all'} onChange={v => setHideZero(v === 'hide')} options={[['hide', 'Hide zero'], ['all', 'Show all']]} />
         <FilterCount>{rows.length} account{rows.length !== 1 ? 's' : ''}</FilterCount>

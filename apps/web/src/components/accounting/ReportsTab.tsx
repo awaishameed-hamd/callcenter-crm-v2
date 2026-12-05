@@ -5,8 +5,8 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import api from './accApi'
-import { FilterDate, FilterSep } from '@/components/ui/PageChrome'
-import { P, today, yearStart, pkr, fmt, makePDF, makeXLSX, ExportBtn, FilterBar, FilterLabel, EmptyState, Th, Td, THEAD_STYLE } from './shared'
+import { FilterSep } from '@/components/ui/PageChrome'
+import { P, usePeriod, PeriodPicker, COMPARE_PRESETS, AS_OF_PRESETS, pkr, fmt, makePDF, makeXLSX, ExportBtn, FilterBar, FilterLabel, EmptyState, Th, Td, THEAD_STYLE } from './shared'
 import { Hero } from './scenes'
 // ══════════════════════════════════════════════════════════════════════════════
 // MODULE 6: REPORTS
@@ -17,10 +17,10 @@ const GOLD_HEAD = { background: '#F2AC18', color: '#1a1a1a', fontSize: 11, fontW
 const TOTAL_ROW = { background: '#E0F2F4', color: P.tealDk, fontSize: 12, fontWeight: 800, padding: '5px 24px', borderTop: `2px solid ${P.tealGr}` }
 
 function PnLReport() {
-  const [from, setFrom] = useState(yearStart())
-  const [to, setTo]     = useState(today())
-  const [cmpFrom, setCmpFrom] = useState('')
-  const [cmpTo, setCmpTo]     = useState('')
+  const period = usePeriod('last30')
+  const { from, to } = period
+  const compare = usePeriod('none', [from, to])
+  const { from: cmpFrom, to: cmpTo } = compare
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(false)
 
@@ -141,14 +141,10 @@ function PnLReport() {
     <div>
       <FilterBar>
         <FilterLabel>Period</FilterLabel>
-        <FilterDate value={from} onChange={setFrom} />
-        <FilterLabel>to</FilterLabel>
-        <FilterDate value={to} onChange={setTo} />
+        <PeriodPicker p={period} />
         <FilterSep />
         <FilterLabel>Compare</FilterLabel>
-        <FilterDate value={cmpFrom} onChange={setCmpFrom} />
-        <FilterLabel>to</FilterLabel>
-        <FilterDate value={cmpTo} onChange={setCmpTo} />
+        <PeriodPicker p={compare} options={COMPARE_PRESETS} />
         <div style={{ marginLeft: 'auto' }}><ExportBtn onPDF={doExportPDF} onXLSX={doExportXLSX} disabled={!cur} /></div>
       </FilterBar>
 
@@ -179,7 +175,8 @@ function PnLReport() {
 }
 
 function BalanceSheetReport() {
-  const [asOf, setAsOf] = useState(today())
+  const period = usePeriod('today')
+  const asOf = period.to
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(false)
 
@@ -301,7 +298,7 @@ function BalanceSheetReport() {
     <div>
       <FilterBar>
         <FilterLabel>As of</FilterLabel>
-        <FilterDate value={asOf} onChange={setAsOf} />
+        <PeriodPicker p={period} options={AS_OF_PRESETS} single />
         {data && (
           <span className={`text-xs font-bold ml-2 px-3 py-1 rounded-lg ${data.balanced ? 'text-green-200' : 'text-red-300'}`}>
             {data.balanced ? '✓ Balanced' : '✕ Not Balanced'}
@@ -336,7 +333,8 @@ function Ageing({ side }) {
   const isAp = side === 'ap'
   const doc = isAp ? 'Bill' : 'Invoice', who = isAp ? 'Vendor' : 'Customer'
   const title = isAp ? 'Accounts Payable Ageing' : 'Accounts Receivable Ageing'
-  const [asOf, setAsOf] = useState(today())
+  const period = usePeriod('today')
+  const asOf = period.to
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(false)
 
@@ -389,7 +387,7 @@ function Ageing({ side }) {
     <div>
       <FilterBar>
         <FilterLabel>As of</FilterLabel>
-        <FilterDate value={asOf} onChange={setAsOf} />
+        <PeriodPicker p={period} options={AS_OF_PRESETS} single />
         <div style={{ marginLeft: 'auto' }}><ExportBtn onPDF={doExportPDF} onXLSX={doExportXLSX} disabled={!rows.length} /></div>
       </FilterBar>
 
@@ -442,8 +440,8 @@ function Ageing({ side }) {
 }
 
 function CashFlowReport() {
-  const [from, setFrom] = useState(yearStart())
-  const [to, setTo]     = useState(today())
+  const period = usePeriod('last30')
+  const { from, to } = period
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(false)
 
@@ -500,9 +498,8 @@ function CashFlowReport() {
   return (
     <div>
       <FilterBar>
-        <FilterDate value={from} onChange={setFrom} />
-        <FilterLabel>to</FilterLabel>
-        <FilterDate value={to} onChange={setTo} />
+        <FilterLabel>Period</FilterLabel>
+        <PeriodPicker p={period} />
         <div style={{ marginLeft: 'auto' }}><ExportBtn onPDF={doExportPDF} onXLSX={doExportXLSX} disabled={!op} /></div>
       </FilterBar>
 

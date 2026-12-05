@@ -5,7 +5,8 @@
 
 import { useState, useRef } from 'react'
 import StyledSelect from '@/components/ui/StyledSelect'
-import { PageTitle, FilterBar as CrmFilterBar, DownloadIcon } from '@/components/ui/PageChrome'
+import PillSelect from '@/components/ui/PillSelect'
+import { PageTitle, FilterBar as CrmFilterBar, FilterDate, DownloadIcon } from '@/components/ui/PageChrome'
 import { pktToday } from '@/lib/format'
 import { HomeButton } from './scenes'
 export { HomeButton }
@@ -163,7 +164,7 @@ export function ExportBtn({ onPDF, onXLSX, disabled = false }) {
       <button
         disabled={disabled}
         onClick={() => setOpen(o => !o)}
-        style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '8px 15px', borderRadius: 9, border: `1px solid ${P.border}`, background: '#fff', color: P.navyGr, fontSize: 13, fontWeight: 700, cursor: disabled ? 'not-allowed' : 'pointer', opacity: disabled ? 0.5 : 1, whiteSpace: 'nowrap' }}>
+        style={{ display: 'flex', alignItems: 'center', gap: 5, padding: '4px 12px', borderRadius: 30, border: `1px solid ${P.border}`, background: '#fff', color: P.navyGr, fontSize: 12, fontWeight: 700, cursor: disabled ? 'not-allowed' : 'pointer', opacity: disabled ? 0.5 : 1, whiteSpace: 'nowrap' }}>
         <DownloadIcon /> Export
       </button>
       {open && (
@@ -472,6 +473,68 @@ export function FilterPill({ label, active, onClick }) {
 
 /** White label inside the filter bar, e.g. "Compare". */
 export const FilterLabel = ({ children }) => <span style={{ flexShrink: 0, color: '#fff', fontSize: 12, fontWeight: 700, padding: '0 2px' }}>{children}</span>
+
+// ── Date presets, like QuickBooks Online: pick "Last 30 days" etc., or Custom to type the dates ──
+const d0  = (s) => new Date(s + 'T00:00:00Z')
+const iso = (d) => d.toISOString().slice(0, 10)
+const addDays = (s, n) => { const d = d0(s); d.setUTCDate(d.getUTCDate() + n); return iso(d) }
+const ymd = (y, m, d) => iso(new Date(Date.UTC(y, m, d)))   // m is 0-based; day 0 = last day of the month before
+
+const opts = (list) => list.map(([value, label]) => ({ value, label }))
+export const RANGE_PRESETS = opts([
+  ['last30', 'Last 30 days'], ['last60', 'Last 60 days'], ['last90', 'Last 90 days'],
+  ['month', 'This month'], ['lastMonth', 'Last month'], ['quarter', 'This quarter'], ['lastQuarter', 'Last quarter'],
+  ['ytd', 'Year to date'], ['year', 'This year'], ['lastYear', 'Last year'], ['custom', 'Custom'],
+])
+export const COMPARE_PRESETS = [...opts([['none', 'No compare'], ['prevPeriod', 'Previous period'], ['prevYear', 'Same period last year']]), ...RANGE_PRESETS]
+export const AS_OF_PRESETS = opts([['today', 'Today'], ['lastMonth', 'End of last month'], ['lastQuarter', 'End of last quarter'], ['lastYear', 'End of last year'], ['custom', 'Custom']])
+
+/** [from, to] for a preset. prevPeriod and prevYear are worked out from `base`, the main [from, to]. */
+export function presetRange(key, base = null) {
+  const t = today(), y = +t.slice(0, 4), m = +t.slice(5, 7) - 1, q = m - (m % 3)
+  switch (key) {
+    case 'today':       return [t, t]
+    case 'last30':      return [addDays(t, -29), t]
+    case 'last60':      return [addDays(t, -59), t]
+    case 'last90':      return [addDays(t, -89), t]
+    case 'month':       return [ymd(y, m, 1), ymd(y, m + 1, 0)]
+    case 'lastMonth':   return [ymd(y, m - 1, 1), ymd(y, m, 0)]
+    case 'quarter':     return [ymd(y, q, 1), ymd(y, q + 3, 0)]
+    case 'lastQuarter': return [ymd(y, q - 3, 1), ymd(y, q, 0)]
+    case 'ytd':         return [ymd(y, 0, 1), t]
+    case 'year':        return [ymd(y, 0, 1), ymd(y, 11, 31)]
+    case 'lastYear':    return [ymd(y - 1, 0, 1), ymd(y - 1, 11, 31)]
+  }
+  if (!base?.[0] || !base?.[1]) return ['', '']
+  if (key === 'prevPeriod') { const days = Math.round((d0(base[1]) - d0(base[0])) / 864e5), to = addDays(base[0], -1); return [addDays(to, -days), to] }
+  if (key === 'prevYear') return base.map(s => { const d = d0(s); d.setUTCFullYear(d.getUTCFullYear() - 1); return iso(d) })
+  return ['', '']   // 'none'
+}
+
+/** A date range chosen from presets. Switching to Custom starts from the dates the preset showed. */
+export function usePeriod(initial = 'last30', base = null) {
+  const [preset, setRaw] = useState(initial)
+  const [custom, setCustom] = useState(['', ''])
+  const [from, to] = preset === 'custom' ? custom : presetRange(preset, base)
+  return {
+    preset, from, to,
+    setPreset: (v) => { if (v === 'custom') setCustom([from, to]); setRaw(v) },
+    setFrom: (v) => setCustom(c => [v, c[1]]),
+    setTo:   (v) => setCustom(c => [c[0], v]),
+  }
+}
+
+/** Preset pill for the filter bar; the date boxes appear only for Custom. `single` = one "as of" date. */
+export function PeriodPicker({ p, options = RANGE_PRESETS, single = false }) {
+  return (
+    <>
+      <PillSelect value={p.preset} onChange={p.setPreset} options={options} searchable={false} minWidth={190} />
+      {p.preset === 'custom' && (single
+        ? <FilterDate value={p.to} onChange={p.setTo} title="As of" />
+        : <><FilterDate value={p.from} onChange={p.setFrom} title="From" /><FilterLabel>to</FilterLabel><FilterDate value={p.to} onChange={p.setTo} title="To" /></>)}
+    </>
+  )
+}
 
 export function Input({ label, value, onChange, type = 'text', required, placeholder, disabled, className = '' }) {
   return (
