@@ -11,7 +11,7 @@ const NAVY = '#132E57'
 
 const PHOTOS = {
   desk:      { id: 'photo-1750337684539-0c58aa348a8b', pos: 'center 55%' }, // cream desk: potted plants, coffee cup, laptop with a spreadsheet (home)
-  customers: { id: 'photo-1721369967228-759150528943', pos: 'center 65%' }, // health insurance card with a stethoscope: our customers are insurance companies
+  customers: { id: 'photo-1631557777232-a2632ae3c67d', pos: 'center 30%' }, // laptop, coffee and client forms on a wooden desk (customers)
   vendors:   { id: 'photo-1625225233840-695456021cde', pos: 'center 50%' }, // bills, calculator, pen and a plant on a white desk (vendors)
   reports:   { id: 'photo-1781246435700-afec19012b45', pos: 'center 60%' }, // laptop with charts on a desk by a sunny window (reports)
 }
