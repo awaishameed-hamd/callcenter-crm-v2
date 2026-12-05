@@ -5,17 +5,35 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import api from './accApi'
-import StyledSelect from '@/components/ui/StyledSelect'
-import { P, Btn, Input, Select, Modal } from './shared'
+import DataTable from '@/components/ui/DataTable'
+import PillSelect from '@/components/ui/PillSelect'
+import { FilterBar, FilterSep, FilterSearch, FilterCount, FilterPills, PrimaryButton, PlusIcon } from '@/components/ui/PageChrome'
+import { P, Btn, Input, Select, Modal, AccHeader } from './shared'
 // ══════════════════════════════════════════════════════════════════════════════
-// DIMENSIONS TAB — Locations, Cost Centres, Projects
+// DIMENSIONS TAB: Locations, Cost Centres, Projects
 // ══════════════════════════════════════════════════════════════════════════════
 
 const DIM_TABS = [
-  { key: 'locations',    label: '📍 Locations',    desc: 'Physical branches & offices: track Balance Sheet + P&L by location' },
-  { key: 'cost_centres', label: '🏢 Cost Centres', desc: 'Departments & divisions: track P&L by cost centre' },
-  { key: 'projects',     label: '📋 Projects',     desc: 'Jobs, campaigns & client work: track P&L per project' },
+  { key: 'locations',    label: 'Locations',    desc: 'Branches and offices: balance sheet and P&L by location' },
+  { key: 'cost_centres', label: 'Cost Centres', desc: 'Departments and divisions: P&L by cost centre' },
+  { key: 'projects',     label: 'Projects',     desc: 'Campaigns and client work: P&L per project' },
 ]
+
+/** Heading and teal filter bar shared by the three panels: the Faster One title, Add, then section pills, search and count. */
+function DimTop({ nav, addLabel, onAdd, search, setSearch, noun, count, children = null }) {
+  return (
+    <>
+      <AccHeader title="Dimensions" note={nav.desc} actions={<PrimaryButton onClick={onAdd}><PlusIcon /> {addLabel}</PrimaryButton>} />
+      <FilterBar>
+        {nav.pills}
+        <FilterSep />
+        <FilterSearch value={search} onChange={setSearch} placeholder={`Search ${noun}s`} width={200} />
+        {children}
+        <FilterCount>{count} {noun}{count !== 1 ? 's' : ''}</FilterCount>
+      </FilterBar>
+    </>
+  )
+}
 
 const STATUS_COLORS = {
   active:    { bg: '#E8F5E9', text: '#2E7D32', label: 'Active' },
@@ -24,61 +42,27 @@ const STATUS_COLORS = {
   cancelled: { bg: '#FFEBEE', text: '#C62828', label: 'Cancelled' },
 }
 
-function DimTable({ cols, rows, onEdit, onToggle, onDelete, emptyMsg }) {
-  return rows.length === 0 ? (
-    <div className="py-16 text-center text-xs" style={{ color: P.muted }}>{emptyMsg}</div>
-  ) : (
-    <div className="overflow-x-auto rounded-lg border" style={{ borderColor: P.border }}>
-      <table className="w-full text-xs">
-        <thead>
-          <tr style={{ background: '#F2AC18' }}>
-            {cols.map(c => (
-              <th key={c.key} className={`px-4 py-2.5 font-black text-left`}
-                style={{ color: '#1a1a1a', whiteSpace: 'nowrap', ...(c.right ? { textAlign: 'right' } : {}) }}>
-                {c.label}
-              </th>
-            ))}
-            <th className="px-4 py-2.5 font-black text-right" style={{ color: '#1a1a1a' }}>Actions</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row, i) => (
-            <tr key={row.id} style={{ background: i % 2 === 0 ? P.white : '#FAFCFC', borderBottom: `1px solid ${P.border}40` }}
-              className="hover:bg-teal-50/40 transition-colors">
-              {cols.map(c => (
-                <td key={c.key} className="px-4 py-2" style={{ color: c.muted ? P.muted : P.text, whiteSpace: c.nowrap ? 'nowrap' : undefined }}>
-                  {c.render ? c.render(row) : (row[c.key] ?? '')}
-                </td>
-              ))}
-              <td className="px-4 py-2">
-                <div className="flex items-center justify-end gap-1.5">
-                  <button onClick={() => onEdit(row)}
-                    className="px-2.5 py-1 rounded text-xs font-bold transition-colors"
-                    style={{ background: P.tealGr + '15', color: P.tealGr }}>
-                    Edit
-                  </button>
-                  <button onClick={() => onToggle(row)}
-                    className="px-2.5 py-1 rounded text-xs font-bold transition-colors"
-                    style={{ background: row.is_active ? '#FFF8E1' : '#E8F5E9', color: row.is_active ? '#F57F17' : '#2E7D32' }}>
-                    {row.is_active ? 'Disable' : 'Enable'}
-                  </button>
-                  <button onClick={() => onDelete(row)}
-                    className="px-2.5 py-1 rounded text-xs font-bold transition-colors"
-                    style={{ background: '#FFEBEE', color: '#C62828' }}>
-                    Delete
-                  </button>
-                </div>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+// The CRM's gold DataTable with a # column first and Edit / Disable / Delete at the end
+function DimTable({ id, cols, rows, loading, onEdit, onToggle, onDelete, emptyMsg }) {
+  const act = (bg, fg) => ({ padding: '2px 10px', borderRadius: 6, border: 'none', background: bg, color: fg, fontSize: 11, fontWeight: 700, cursor: 'pointer' })
+  return (
+    <DataTable id={id} rows={rows} loading={loading} rowKey={r => String(r.id)} emptyText={emptyMsg} minWidth={760}
+      columns={[
+        { key: 'n', label: '#', width: 50, resizable: false, render: (_, i) => i + 1 },
+        ...cols.map(c => ({ key: c.key, label: c.label, width: c.width ?? 140, align: c.right ? 'right' : 'left', cellStyle: c.muted ? { color: P.muted } : undefined, render: c.render })),
+        { key: 'actions', label: 'Actions', width: 190, resizable: false, render: row => (
+          <div className="flex items-center justify-end gap-1.5">
+            <button onClick={() => onEdit(row)} style={act(P.tealGr + '15', P.tealGr)}>Edit</button>
+            <button onClick={() => onToggle(row)} style={row.is_active ? act('#FFF8E1', '#F57F17') : act('#E8F5E9', '#2E7D32')}>{row.is_active ? 'Disable' : 'Enable'}</button>
+            <button onClick={() => onDelete(row)} style={act('#FFEBEE', '#C62828')}>Delete</button>
+          </div>
+        ) },
+      ]} />
   )
 }
 
 // ── Locations Panel ───────────────────────────────────────────────────────────
-function LocationsPanel() {
+function LocationsPanel({ nav }) {
   const [rows, setRows]     = useState([])
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
@@ -127,10 +111,10 @@ function LocationsPanel() {
 
   const cols = [
     { key: 'code',    label: 'Code',    nowrap: true, render: r => <span className="font-black" style={{ color: P.tealGr }}>{r.code}</span> },
-    { key: 'name',    label: 'Name',    render: r => <span className="font-bold">{r.name}</span> },
+    { key: 'name', label: 'Name', width: 200, render: r => <span className="font-bold">{r.name}</span> },
     { key: 'city',    label: 'City',    muted: true },
     { key: 'country', label: 'Country', muted: true },
-    { key: 'notes',   label: 'Notes',   muted: true, render: r => <span style={{ maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis', display: 'block', whiteSpace: 'nowrap' }}>{r.notes || ''}</span> },
+    { key: 'notes', label: 'Notes', width: 220, muted: true, render: r => <span style={{ maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis', display: 'block', whiteSpace: 'nowrap' }}>{r.notes || ''}</span> },
     { key: 'is_active', label: 'Status', render: r => (
       <span className="px-2 py-0.5 rounded-full text-xs font-bold" style={{ background: r.is_active ? '#E8F5E9' : '#F5F5F5', color: r.is_active ? '#2E7D32' : P.muted }}>
         {r.is_active ? 'Active' : 'Disabled'}
@@ -139,7 +123,7 @@ function LocationsPanel() {
   ]
 
   return (
-    <div className="space-y-3">
+    <div>
       {msg && (
         <div className="fixed bottom-6 right-6 z-50 flex items-center gap-2 px-4 py-2 rounded-full shadow-lg text-xs font-bold"
           style={{ background: msg.type === 'ok' ? '#E8F5E9' : '#FFEBEE', color: msg.type === 'ok' ? '#2E7D32' : P.red, border: `1px solid ${msg.type === 'ok' ? '#A5D6A7' : '#FFCDD2'}` }}>
@@ -147,15 +131,8 @@ function LocationsPanel() {
           <button onClick={() => setMsg(null)} className="opacity-50 hover:opacity-100 ml-1">×</button>
         </div>
       )}
-      <div className="flex items-center gap-2">
-        <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search locations…"
-          className="rounded px-3 text-xs outline-none h-7 w-56"
-          style={{ background: P.bg, color: P.text, border: `1px solid ${P.border}` }} />
-        <div className="flex-1" />
-        <Btn onClick={openAdd}>+ Add Location</Btn>
-      </div>
-      {loading ? <div className="py-10 text-center text-xs" style={{ color: P.muted }}>Loading…</div>
-               : <DimTable cols={cols} rows={rows} onEdit={openEdit} onToggle={toggle} onDelete={del} emptyMsg="No locations yet. Click + Add Location to create one." />}
+      <DimTop nav={nav} addLabel="Add Location" onAdd={openAdd} search={search} setSearch={setSearch} noun="location" count={rows.length} />
+      <DimTable id="acc-dim-locations" cols={cols} rows={rows} loading={loading} onEdit={openEdit} onToggle={toggle} onDelete={del} emptyMsg="No locations yet. Click Add Location to create one." />
 
       <Modal open={modal} onClose={() => setModal(false)} title={editing ? 'Edit Location' : 'Add Location'}
         width="max-w-lg" headerStyle={{ background: `linear-gradient(135deg, ${P.tealDk} 0%, ${P.tealGr} 100%)` }}>
@@ -181,7 +158,7 @@ function LocationsPanel() {
 }
 
 // ── Cost Centres Panel ────────────────────────────────────────────────────────
-function CostCentresPanel() {
+function CostCentresPanel({ nav }) {
   const [rows, setRows]       = useState([])
   const [loading, setLoading] = useState(true)
   const [search, setSearch]   = useState('')
@@ -230,8 +207,8 @@ function CostCentresPanel() {
 
   const cols = [
     { key: 'code', label: 'Code', nowrap: true, render: r => <span className="font-black" style={{ color: P.tealGr }}>{r.code}</span> },
-    { key: 'name', label: 'Name', render: r => <span className="font-bold">{r.name}</span> },
-    { key: 'description', label: 'Description', muted: true },
+    { key: 'name', label: 'Name', width: 200, render: r => <span className="font-bold">{r.name}</span> },
+    { key: 'description', label: 'Description', width: 300, muted: true },
     { key: 'is_active', label: 'Status', render: r => (
       <span className="px-2 py-0.5 rounded-full text-xs font-bold" style={{ background: r.is_active ? '#E8F5E9' : '#F5F5F5', color: r.is_active ? '#2E7D32' : P.muted }}>
         {r.is_active ? 'Active' : 'Disabled'}
@@ -240,7 +217,7 @@ function CostCentresPanel() {
   ]
 
   return (
-    <div className="space-y-3">
+    <div>
       {msg && (
         <div className="fixed bottom-6 right-6 z-50 flex items-center gap-2 px-4 py-2 rounded-full shadow-lg text-xs font-bold"
           style={{ background: msg.type === 'ok' ? '#E8F5E9' : '#FFEBEE', color: msg.type === 'ok' ? '#2E7D32' : P.red, border: `1px solid ${msg.type === 'ok' ? '#A5D6A7' : '#FFCDD2'}` }}>
@@ -248,15 +225,8 @@ function CostCentresPanel() {
           <button onClick={() => setMsg(null)} className="opacity-50 hover:opacity-100 ml-1">×</button>
         </div>
       )}
-      <div className="flex items-center gap-2">
-        <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search cost centres…"
-          className="rounded px-3 text-xs outline-none h-7 w-56"
-          style={{ background: P.bg, color: P.text, border: `1px solid ${P.border}` }} />
-        <div className="flex-1" />
-        <Btn onClick={openAdd}>+ Add Cost Centre</Btn>
-      </div>
-      {loading ? <div className="py-10 text-center text-xs" style={{ color: P.muted }}>Loading…</div>
-               : <DimTable cols={cols} rows={rows} onEdit={openEdit} onToggle={toggle} onDelete={del} emptyMsg="No cost centres yet. Click + Add Cost Centre to create one." />}
+      <DimTop nav={nav} addLabel="Add Cost Centre" onAdd={openAdd} search={search} setSearch={setSearch} noun="cost centre" count={rows.length} />
+      <DimTable id="acc-dim-cost-centres" cols={cols} rows={rows} loading={loading} onEdit={openEdit} onToggle={toggle} onDelete={del} emptyMsg="No cost centres yet. Click Add Cost Centre to create one." />
 
       <Modal open={modal} onClose={() => setModal(false)} title={editing ? 'Edit Cost Centre' : 'Add Cost Centre'}
         width="max-w-md" headerStyle={{ background: `linear-gradient(135deg, ${P.tealDk} 0%, ${P.tealGr} 100%)` }}>
@@ -277,7 +247,7 @@ function CostCentresPanel() {
 }
 
 // ── Projects Panel ────────────────────────────────────────────────────────────
-function ProjectsPanel() {
+function ProjectsPanel({ nav }) {
   const [rows, setRows]       = useState([])
   const [loading, setLoading] = useState(true)
   const [search, setSearch]   = useState('')
@@ -332,7 +302,7 @@ function ProjectsPanel() {
 
   const cols = [
     { key: 'code', label: 'Code', nowrap: true, render: r => <span className="font-black" style={{ color: P.tealGr }}>{r.code}</span> },
-    { key: 'name', label: 'Name', render: r => <span className="font-bold">{r.name}</span> },
+    { key: 'name', label: 'Name', width: 200, render: r => <span className="font-bold">{r.name}</span> },
     { key: 'client_name', label: 'Client', muted: true },
     { key: 'start_date',  label: 'Start',  muted: true, nowrap: true },
     { key: 'end_date',    label: 'End',    muted: true, nowrap: true },
@@ -344,7 +314,7 @@ function ProjectsPanel() {
   ]
 
   return (
-    <div className="space-y-3">
+    <div>
       {msg && (
         <div className="fixed bottom-6 right-6 z-50 flex items-center gap-2 px-4 py-2 rounded-full shadow-lg text-xs font-bold"
           style={{ background: msg.type === 'ok' ? '#E8F5E9' : '#FFEBEE', color: msg.type === 'ok' ? '#2E7D32' : P.red, border: `1px solid ${msg.type === 'ok' ? '#A5D6A7' : '#FFCDD2'}` }}>
@@ -352,19 +322,11 @@ function ProjectsPanel() {
           <button onClick={() => setMsg(null)} className="opacity-50 hover:opacity-100 ml-1">×</button>
         </div>
       )}
-      <div className="flex items-center gap-2">
-        <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search projects…"
-          className="rounded px-3 text-xs outline-none h-7 w-56"
-          style={{ background: P.bg, color: P.text, border: `1px solid ${P.border}` }} />
-        <div style={{ width: 140 }}>
-          <StyledSelect compact value={statusFilter} onChange={setStatusFilter} placeholder="All Statuses"
-            options={[{ value: '', label: 'All Statuses' }, { value: 'active', label: 'Active' }, { value: 'completed', label: 'Completed' }, { value: 'on_hold', label: 'On Hold' }, { value: 'cancelled', label: 'Cancelled' }]} />
-        </div>
-        <div className="flex-1" />
-        <Btn onClick={openAdd}>+ Add Project</Btn>
-      </div>
-      {loading ? <div className="py-10 text-center text-xs" style={{ color: P.muted }}>Loading…</div>
-               : <DimTable cols={cols} rows={rows} onEdit={openEdit} onToggle={toggle} onDelete={del} emptyMsg="No projects yet. Click + Add Project to create one." />}
+      <DimTop nav={nav} addLabel="Add Project" onAdd={openAdd} search={search} setSearch={setSearch} noun="project" count={rows.length}>
+        <PillSelect value={statusFilter} onChange={setStatusFilter} dimValue="" minWidth={140} searchable={false}
+          options={[{ value: '', label: 'All statuses' }, { value: 'active', label: 'Active' }, { value: 'completed', label: 'Completed' }, { value: 'on_hold', label: 'On Hold' }, { value: 'cancelled', label: 'Cancelled' }]} />
+      </DimTop>
+      <DimTable id="acc-dim-projects" cols={cols} rows={rows} loading={loading} onEdit={openEdit} onToggle={toggle} onDelete={del} emptyMsg="No projects yet. Click Add Project to create one." />
 
       <Modal open={modal} onClose={() => setModal(false)} title={editing ? 'Edit Project' : 'Add Project'}
         width="max-w-xl" headerStyle={{ background: `linear-gradient(135deg, ${P.tealDk} 0%, ${P.tealGr} 100%)` }}>
@@ -398,35 +360,14 @@ function ProjectsPanel() {
 export function DimensionsTab() {
   const [dim, setDim] = useState('locations')
   const active = DIM_TABS.find(t => t.key === dim)
+  // The section pills lead each panel's filter bar; the note under the title says what the section tracks
+  const nav = { desc: active.desc, pills: <FilterPills value={dim} onChange={setDim} options={DIM_TABS.map(t => [t.key, t.label])} /> }
 
   return (
-    <div className="space-y-3">
-      {/* Sub-tab bar */}
-      <div className="bg-white rounded-xl border overflow-hidden shadow-sm" style={{ borderColor: P.border }}>
-        <div className="flex items-stretch border-b" style={{ borderColor: P.border }}>
-          {DIM_TABS.map(t => (
-            <button key={t.key} onClick={() => setDim(t.key)}
-              className="px-5 py-2.5 text-xs font-black transition-all border-b-2 whitespace-nowrap"
-              style={dim === t.key
-                ? { color: P.tealGr, borderBottomColor: P.tealGr, fontFamily: "'Aptos', sans-serif", letterSpacing: '0.04em' }
-                : { color: P.muted, borderBottomColor: 'transparent', fontFamily: "'Aptos', sans-serif", letterSpacing: '0.04em' }}>
-              {t.label}
-            </button>
-          ))}
-        </div>
-        {active && (
-          <div className="px-4 py-2" style={{ background: P.tealGr + '08' }}>
-            <p className="text-xs" style={{ color: P.muted }}>{active.desc}</p>
-          </div>
-        )}
-      </div>
-
-      {/* Panel */}
-      <div className="bg-white rounded-xl border p-4 shadow-sm" style={{ borderColor: P.border }}>
-        {dim === 'locations'    && <LocationsPanel />}
-        {dim === 'cost_centres' && <CostCentresPanel />}
-        {dim === 'projects'     && <ProjectsPanel />}
-      </div>
+    <div>
+      {dim === 'locations'    && <LocationsPanel nav={nav} />}
+      {dim === 'cost_centres' && <CostCentresPanel nav={nav} />}
+      {dim === 'projects'     && <ProjectsPanel nav={nav} />}
     </div>
   )
 }

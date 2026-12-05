@@ -5,13 +5,17 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import api from './accApi'
-import DateInput from '@/components/ui/DateInput'
-import { P, today, yearStart, pkr, fmt, makePDF, makeXLSX, ExportBtn, MONTHS, SectionHeader, Btn, FilterBar, FilterPill, Modal, EmptyState, Th, Td, THEAD_STYLE } from './shared'
+import { FilterDate, FilterSep } from '@/components/ui/PageChrome'
+import { P, today, yearStart, pkr, fmt, makePDF, makeXLSX, ExportBtn, MONTHS, SectionHeader, Btn, FilterBar, FilterPill, FilterLabel, Modal, EmptyState, Th, Td, THEAD_STYLE } from './shared'
 import { useAccounts } from './TransactionsTab'
 import { Hero } from './scenes'
 // ══════════════════════════════════════════════════════════════════════════════
 // MODULE 6: REPORTS
 // ══════════════════════════════════════════════════════════════════════════════
+
+// Gold heading row and teal total row, matching DataTable across the CRM
+const GOLD_HEAD = { background: '#F2AC18', color: '#1a1a1a', fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.07em', padding: '7px 24px' }
+const TOTAL_ROW = { background: '#E0F2F4', color: P.tealDk, fontSize: 12.5, fontWeight: 800, padding: '9px 24px', borderTop: `2px solid ${P.tealGr}` }
 
 function PnLReport() {
   const [from, setFrom] = useState(yearStart())
@@ -139,31 +143,23 @@ function PnLReport() {
       <SectionHeader title="Profit & Loss Statement"
         action={<ExportBtn onPDF={doExportPDF} onXLSX={doExportXLSX} disabled={!cur} />} />
       <FilterBar>
-        <span className="text-white text-xs font-bold">Period:</span>
-        <DateInput value={from} onChange={e => setFrom(e.target.value)}
-          className="rounded-lg px-3 py-1.5 text-xs outline-none"
-          style={{ background: 'rgba(255,255,255,0.15)', color: '#fff', border: '1px solid rgba(255,255,255,0.3)' }} />
-        <span className="text-white/60 text-xs">→</span>
-        <DateInput value={to} onChange={e => setTo(e.target.value)}
-          className="rounded-lg px-3 py-1.5 text-xs outline-none"
-          style={{ background: 'rgba(255,255,255,0.15)', color: '#fff', border: '1px solid rgba(255,255,255,0.3)' }} />
-        <span className="text-white/50 text-xs">|</span>
-        <span className="text-white text-xs font-bold">Compare:</span>
-        <DateInput value={cmpFrom} onChange={e => setCmpFrom(e.target.value)}
-          className="rounded-lg px-3 py-1.5 text-xs outline-none"
-          style={{ background: 'rgba(255,255,255,0.15)', color: '#fff', border: '1px solid rgba(255,255,255,0.3)' }} />
-        <span className="text-white/60 text-xs">→</span>
-        <DateInput value={cmpTo} onChange={e => setCmpTo(e.target.value)}
-          className="rounded-lg px-3 py-1.5 text-xs outline-none"
-          style={{ background: 'rgba(255,255,255,0.15)', color: '#fff', border: '1px solid rgba(255,255,255,0.3)' }} />
+        <FilterLabel>Period</FilterLabel>
+        <FilterDate value={from} onChange={setFrom} />
+        <FilterLabel>to</FilterLabel>
+        <FilterDate value={to} onChange={setTo} />
+        <FilterSep />
+        <FilterLabel>Compare</FilterLabel>
+        <FilterDate value={cmpFrom} onChange={setCmpFrom} />
+        <FilterLabel>to</FilterLabel>
+        <FilterDate value={cmpTo} onChange={setCmpTo} />
       </FilterBar>
 
       <div className="bg-white rounded-xl border shadow-sm overflow-hidden" style={{ borderColor: P.border }}>
         {/* Header */}
-        <div className="px-6 py-3 flex items-center" style={{ background: P.navyGr }}>
-          <span className="flex-1 font-black text-white text-xs" style={{ fontFamily: "'Aptos', sans-serif" }}>ACCOUNT</span>
-          <span className="font-black text-white text-xs w-32 text-right">{cur?.from} → {cur?.to}</span>
-          {cmp && <span className="font-black text-white text-xs w-32 text-right" style={{ opacity: 0.7 }}>{cmp.from} → {cmp.to}</span>}
+        <div className="px-6 flex items-center" style={GOLD_HEAD}>
+          <span className="flex-1">Account</span>
+          <span className="w-32 text-right">{cur?.from} to {cur?.to}</span>
+          {cmp && <span className="w-32 text-right" style={{ opacity: 0.7 }}>{cmp.from} to {cmp.to}</span>}
         </div>
 
         {loading ? <EmptyState msg="Loading…" /> : cur && (
@@ -172,14 +168,10 @@ function PnLReport() {
             <Section title="Expenses" items={cur.expenses} normalBalance="debit" cmpItems={cmp?.expenses} />
 
             {/* Net Profit */}
-            <div className="px-6 py-3 flex items-center" style={{ background: P.navyGr }}>
-              <span className="flex-1 font-black text-white text-sm" style={{ fontFamily: "'Aptos', sans-serif" }}>NET PROFIT / (LOSS)</span>
-              <span className={`font-black text-sm w-32 text-right ${cur.net_profit >= 0 ? 'text-green-300' : 'text-red-300'}`}>
-                {pkr(cur.net_profit)}
-              </span>
-              {cmp && <span className={`font-black text-sm w-32 text-right ${cmp.net_profit >= 0 ? 'text-green-300' : 'text-red-300'} opacity-70`}>
-                {pkr(cmp.net_profit)}
-              </span>}
+            <div className="px-6 flex items-center" style={TOTAL_ROW}>
+              <span className="flex-1">NET PROFIT / (LOSS)</span>
+              <span className="w-32 text-right" style={{ color: cur.net_profit >= 0 ? '#15803D' : '#B91C1C' }}>{pkr(cur.net_profit)}</span>
+              {cmp && <span className="w-32 text-right" style={{ color: cmp.net_profit >= 0 ? '#15803D' : '#B91C1C', opacity: 0.7 }}>{pkr(cmp.net_profit)}</span>}
             </div>
           </>
         )}
@@ -211,8 +203,8 @@ function BalanceSheetReport() {
     }
     return (
       <div className="mb-4">
-        <div className="px-4 py-3" style={{ background: color }}>
-          <span className="font-black text-white text-xs" style={{ fontFamily: "'Aptos', sans-serif" }}>{title}</span>
+        <div className="px-4 py-2.5" style={{ background: color + '14', borderLeft: `4px solid ${color}` }}>
+          <span className="font-black text-xs" style={{ color, letterSpacing: '0.04em' }}>{title.toUpperCase()}</span>
         </div>
         {Object.entries(grouped).map(([l2, rows]) => (
           <div key={l2}>
@@ -312,10 +304,8 @@ function BalanceSheetReport() {
       <SectionHeader title="Balance Sheet"
         action={<ExportBtn onPDF={doExportPDF} onXLSX={doExportXLSX} disabled={!data} />} />
       <FilterBar>
-        <span className="text-white text-xs font-bold">As Of:</span>
-        <DateInput value={asOf} onChange={e => setAsOf(e.target.value)}
-          className="rounded-lg px-3 py-1.5 text-xs outline-none"
-          style={{ background: 'rgba(255,255,255,0.15)', color: '#fff', border: '1px solid rgba(255,255,255,0.3)' }} />
+        <FilterLabel>As of</FilterLabel>
+        <FilterDate value={asOf} onChange={setAsOf} />
         {data && (
           <span className={`text-xs font-bold ml-2 px-3 py-1 rounded-lg ${data.balanced ? 'text-green-200' : 'text-red-300'}`}>
             {data.balanced ? '✓ Balanced' : '✕ Not Balanced'}
@@ -324,14 +314,18 @@ function BalanceSheetReport() {
       </FilterBar>
 
       <div className="bg-white rounded-xl border shadow-sm overflow-hidden" style={{ borderColor: P.border }}>
+        <div className="flex items-center" style={GOLD_HEAD}>
+          <span className="flex-1">Account</span>
+          <span className="w-32 text-right">Balance</span>
+        </div>
         {loading ? <EmptyState msg="Loading…" /> : data && (
           <>
             <Section title="Assets" items={data.assets} color={P.tealGr} />
             <Section title="Liabilities" items={data.liabilities} color={P.red} />
             <Section title="Equity" items={data.equity} color={P.navyGr} />
-            <div className="flex items-center px-4 py-3" style={{ background: P.navyGr }}>
-              <span className="flex-1 font-black text-white" style={{ fontFamily: "'Aptos', sans-serif" }}>TOTAL LIABILITIES & EQUITY</span>
-              <span className="font-black text-white text-sm">{pkr(data.total_liabilities + data.total_equity)}</span>
+            <div className="flex items-center" style={TOTAL_ROW}>
+              <span className="flex-1">TOTAL LIABILITIES & EQUITY</span>
+              <span>{pkr(data.total_liabilities + data.total_equity)}</span>
             </div>
           </>
         )}
@@ -399,10 +393,8 @@ function Ageing({ side }) {
       <SectionHeader title={title}
         action={<ExportBtn onPDF={doExportPDF} onXLSX={doExportXLSX} disabled={!rows.length} />} />
       <FilterBar>
-        <span className="text-white text-xs font-bold">As Of:</span>
-        <DateInput value={asOf} onChange={e => setAsOf(e.target.value)}
-          className="rounded-lg px-3 py-1.5 text-xs outline-none"
-          style={{ background: 'rgba(255,255,255,0.15)', color: '#fff', border: '1px solid rgba(255,255,255,0.3)' }} />
+        <FilterLabel>As of</FilterLabel>
+        <FilterDate value={asOf} onChange={setAsOf} />
       </FilterBar>
 
       {/* Bucket summary */}
@@ -514,20 +506,17 @@ function CashFlowReport() {
       <SectionHeader title="Cash Flow Statement"
         action={<ExportBtn onPDF={doExportPDF} onXLSX={doExportXLSX} disabled={!op} />} />
       <FilterBar>
-        <DateInput value={from} onChange={e => setFrom(e.target.value)}
-          className="rounded-lg px-3 py-1.5 text-xs outline-none"
-          style={{ background: 'rgba(255,255,255,0.15)', color: '#fff', border: '1px solid rgba(255,255,255,0.3)' }} />
-        <span className="text-white/60 text-xs">→</span>
-        <DateInput value={to} onChange={e => setTo(e.target.value)}
-          className="rounded-lg px-3 py-1.5 text-xs outline-none"
-          style={{ background: 'rgba(255,255,255,0.15)', color: '#fff', border: '1px solid rgba(255,255,255,0.3)' }} />
+        <FilterDate value={from} onChange={setFrom} />
+        <FilterLabel>to</FilterLabel>
+        <FilterDate value={to} onChange={setTo} />
       </FilterBar>
 
       <div className="bg-white rounded-xl border shadow-sm overflow-hidden" style={{ borderColor: P.border }}>
         {loading ? <EmptyState msg="Loading…" /> : op && (
           <>
-            <div className="px-4 py-2.5" style={{ background: P.navyGr }}>
-              <span className="font-black text-white text-xs" style={{ fontFamily: "'Aptos', sans-serif" }}>A. CASH FROM OPERATING ACTIVITIES</span>
+            <div className="flex items-center" style={GOLD_HEAD}>
+              <span className="flex-1">A. Cash from operating activities</span>
+              <span>Amount</span>
             </div>
             {[
               ['Net Profit / (Loss)', op.net_profit, op.net_profit >= 0 ? P.tealGr : P.red],
@@ -540,9 +529,9 @@ function CashFlowReport() {
                 <span className="text-xs font-bold" style={{ color }}>{val >= 0 ? '' : '('}{fmt(Math.abs(val))}{val < 0 ? ')' : ''}</span>
               </div>
             ))}
-            <div className="flex items-center px-4 py-3" style={{ background: P.navyGr }}>
-              <span className="flex-1 font-black text-white text-sm" style={{ fontFamily: "'Aptos', sans-serif" }}>NET CASH FROM OPERATING ACTIVITIES</span>
-              <span className={`font-black text-sm ${op.total >= 0 ? 'text-green-300' : 'text-red-300'}`}>{pkr(op.total)}</span>
+            <div className="flex items-center" style={TOTAL_ROW}>
+              <span className="flex-1">NET CASH FROM OPERATING ACTIVITIES</span>
+              <span style={{ color: op.total >= 0 ? '#15803D' : '#B91C1C' }}>{pkr(op.total)}</span>
             </div>
           </>
         )}
@@ -589,9 +578,10 @@ function BudgetReport() {
     <div>
       <SectionHeader title="Budget vs Actuals" action={<Btn onClick={startEdit}>Edit Budgets</Btn>} />
       <FilterBar>
+        <FilterLabel>Year</FilterLabel>
         <input type="number" value={year} onChange={e => setYear(parseInt(e.target.value))} min="2020" max="2030"
-          className="rounded-lg px-3 py-1.5 text-xs outline-none w-24"
-          style={{ background: 'rgba(255,255,255,0.15)', color: '#fff', border: '1px solid rgba(255,255,255,0.3)' }} />
+          style={{ width: 76, padding: '4px 10px', borderRadius: 30, border: '1.5px solid rgba(255,255,255,0.35)', background: 'rgba(255,255,255,0.15)', color: '#fff', fontSize: 12, fontWeight: 600, outline: 'none' }} />
+        <FilterSep />
         {['', ...MONTHS.map((m, i) => String(i + 1))].map((m, i) => (
           <FilterPill key={m} label={m ? MONTHS[parseInt(m) - 1] : 'Full Year'} active={month === m} onClick={() => setMonth(m)} />
         ))}
@@ -662,10 +652,10 @@ export function ReportsTab({ initialReport }) {
 
   return (
     <div>
-      <Hero scene="skyline" height={130} style={{ margin: '0 0 16px' }}>
-        <h2 style={{ margin: 0, fontFamily: "'Rajdhani', sans-serif", fontSize: 34, fontWeight: 700, lineHeight: 1.05, color: P.navyGr }}>Reports</h2>
-        <p style={{ margin: '2px 0 12px', fontSize: 12.5, color: '#64748B' }}>Profit and loss, balance sheet, who owes what, cash flow and budgets.</p>
-        <div className="flex flex-wrap gap-2" style={{ maxWidth: 700 }}>
+      <Hero scene="reports" height={140} home style={{ margin: '0 0 12px' }}>
+        <h1 style={{ margin: 0, fontFamily: "'Faster One', cursive", fontSize: 29, fontWeight: 400, textTransform: 'uppercase', color: P.tealGr, lineHeight: 1.15 }}>Reports</h1>
+        <p style={{ margin: '4px 0 14px', fontSize: 12.5, fontWeight: 600, color: P.navyGr }}>Profit and loss, balance sheet, who owes what, cash flow and budgets.</p>
+        <div className="flex flex-wrap gap-2" style={{ maxWidth: 560 }}>
           {REPORT_TYPES.map(r => (
             <button key={r.key} onClick={() => setReport(r.key)}
               className="px-3.5 py-1.5 text-xs font-bold transition-all"

@@ -9,8 +9,11 @@ import api from '@/lib/api'
 import StyledSelect from '@/components/ui/StyledSelect'
 import { NAVY, TEAL, F, fmtDate, inputStyle, labelStyle, btn } from '@/components/invoices/invoiceShared'
 import { P } from '@/lib/palette'
+import { goAccounting } from '@/lib/accountingNav'
 
 export { NAVY, TEAL, F, fmtDate, inputStyle, labelStyle, btn }
+
+const panelBtn: any = { cursor: 'pointer', color: '#E2E8F0', fontWeight: 700, background: 'rgba(255,255,255,0.15)', border: '1px solid rgba(255,255,255,0.3)', borderRadius: 8, padding: '4px 12px', fontSize: 12, fontFamily: F }
 
 export const get  = (url, params?) => api.get(url, { params }).then(r => r.data?.data ?? r.data)
 export const post = (url, body?) => api.post(url, body).then(r => r.data?.data ?? r.data)
@@ -74,8 +77,8 @@ export async function savedRate(currency, date) {
   try { const r = await get('/accounting/exchange-rates/for-date', { currency, date }); return r?.rate && r.rate !== 1 ? String(r.rate) : '' } catch { return '' }
 }
 
-/** Inline panel frame, like Billing's Receive Payment. */
-export function Panel({ title, chip, right, onClose, children }) {
+/** Inline panel frame, like Billing's Receive Payment. Back shows when onClose is given; Home unless home={false} (pop-ups). */
+export function Panel({ title, chip = null, right = null, onClose = null, home = true, children }) {
   return (
     <div style={{ background: '#fff', borderRadius: 12, border: `1px solid ${P.border}`, overflow: 'hidden', boxShadow: '0 2px 12px rgba(0,0,0,0.06)', fontFamily: F }}>
       <div style={{ background: P.teal, color: '#fff', padding: '10px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
@@ -83,9 +86,17 @@ export function Panel({ title, chip, right, onClose, children }) {
           <h2 style={{ fontFamily: F, fontSize: 22, fontWeight: 800, color: '#F1F5F9', letterSpacing: '0.04em', margin: 0 }}>{title}</h2>
           {chip && <span style={{ fontSize: 11, padding: '2px 8px', borderRadius: 9999, background: 'rgba(255,255,255,0.18)', color: '#E2E8F0', fontWeight: 700 }}>{chip}</span>}
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 18 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 18, flexWrap: 'wrap' }}>
           {right}
-          <button onClick={onClose} style={{ cursor: 'pointer', color: '#E2E8F0', fontWeight: 700, background: 'rgba(255,255,255,0.15)', border: '1px solid rgba(255,255,255,0.3)', borderRadius: 8, padding: '4px 12px', fontSize: 12, fontFamily: F }}>Back</button>
+          <div style={{ display: 'flex', gap: 8 }}>
+            {onClose && <button onClick={onClose} style={panelBtn}>Back</button>}
+            {home && (
+              <button onClick={() => goAccounting('home')} title="Accounting home" style={{ ...panelBtn, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                <svg width={13} height={13} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}><path strokeLinecap="round" strokeLinejoin="round" d="M2.25 12l8.954-8.955a1.126 1.126 0 011.591 0L21.75 12M4.5 9.75v10.125c0 .621.504 1.125 1.125 1.125H9.75v-4.875c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125V21h4.125c.621 0 1.125-.504 1.125-1.125V9.75M8.25 21h8.25" /></svg>
+                Home
+              </button>
+            )}
+          </div>
         </div>
       </div>
       <div style={{ padding: 20 }}>{children}</div>
@@ -148,7 +159,7 @@ export function PartyModal({ side, party, onClose, onSaved }) {
   return (
     <div style={{ position: 'fixed', inset: 0, zIndex: 60, background: 'rgba(0,0,0,0.45)', display: 'flex', alignItems: 'flex-start', justifyContent: 'center', paddingTop: 50, overflowY: 'auto' }}>
       <div style={{ width: '100%', maxWidth: 560, margin: '0 16px 32px' }}>
-        <Panel title={party ? `Edit ${who}` : `New ${who}`} onClose={onClose}>
+        <Panel title={party ? `Edit ${who}` : `New ${who}`} onClose={onClose} home={false}>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
             <Field label={`${who} name`} required style={{ gridColumn: 'span 2' }}><input value={f.name} onChange={e => set('name')(e.target.value)} style={inputStyle} autoFocus /></Field>
             <Field label="Email"><input type="email" value={f.email} onChange={e => set('email')(e.target.value)} style={inputStyle} /></Field>

@@ -6,7 +6,8 @@
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import api from './accApi'
 import StyledSelect from '@/components/ui/StyledSelect'
-import { P, today, fmt, makePDF, makeXLSX, ExportBtn, COA_STRUCTURE, L1_OPTIONS, L1_TO_TYPE, L1_TO_L2, L4_REQUIRED, CODE_L1, CODE_L2, CODE_L3, CODE_L4_FIXED, CODE_L5_FIXED, COA_L1_COLORS, COA_L1_TEXT, ACCOUNT_TYPE_OPTS, Btn, Input, Select, Modal } from './shared'
+import { FilterBar, FilterPills, FilterSearch, FilterCount, PrimaryButton, PlusIcon } from '@/components/ui/PageChrome'
+import { P, today, fmt, makePDF, makeXLSX, ExportBtn, COA_STRUCTURE, L1_OPTIONS, L1_TO_TYPE, L1_TO_L2, L4_REQUIRED, CODE_L1, CODE_L2, CODE_L3, CODE_L4_FIXED, CODE_L5_FIXED, COA_L1_COLORS, COA_L1_TEXT, ACCOUNT_TYPE_OPTS, Btn, Input, Select, Modal, AccHeader } from './shared'
 // ══════════════════════════════════════════════════════════════════════════════
 // MODULE 1: CHART OF ACCOUNTS
 // ── QB-style Account Ledger Drawer ────────────────────────────────────────────
@@ -78,8 +79,8 @@ function AccountLedgerDrawer({ account, onClose }) {
               <thead className="sticky top-0 z-10" style={{ background: '#F2AC18' }}>
                 <tr>
                   {[['Date','left'],['Voucher #','left'],['Description','left'],['Debit','right'],['Credit','right'],['Balance','right']].map(([h, align]) => (
-                    <th key={h} className="font-bold text-gray-900 px-4 py-2.5"
-                      style={{ fontSize: 11, textAlign: align, whiteSpace: 'nowrap' }}>{h}</th>
+                    <th key={h}
+                      style={{ padding: '7px 12px', fontSize: 11, fontWeight: 700, color: '#1a1a1a', textTransform: 'uppercase', letterSpacing: '0.07em', textAlign: 'center', whiteSpace: 'nowrap' }}>{h}</th>
                   ))}
                 </tr>
               </thead>
@@ -556,20 +557,18 @@ export function CoaTab() {
         </div>
       )}
 
-      {/* Filter bar — controls + actions in one row */}
-      <div className="rounded-lg px-3 py-1.5 mb-2 flex items-center gap-2" style={{ background: P.white, border: `1px solid ${P.border}` }}>
-        <input value={search} onChange={e => setSearch(e.target.value)}
-          placeholder="Search…"
-          className="rounded px-3 text-xs outline-none w-56 shrink-0 h-7"
-          style={{ background: P.bg, color: P.text, border: `1px solid ${P.border}` }} />
-        <div className="shrink-0" style={{ width: 130 }}>
-          <StyledSelect compact value={typeFilter} onChange={setTypeFilter} placeholder="All Types"
-            options={[{ value: '', label: 'All Types' }, ...ACCOUNT_TYPE_OPTS]} />
-        </div>
-        <div className="flex-1" />
-        <ExportBtn onPDF={doExportPDF} onXLSX={doExportXLSX} />
-        <Btn onClick={openAdd}>+ Add Account</Btn>
-      </div>
+      <AccHeader title="Chart of Accounts" note="Double-click an account for its ledger, right-click to edit"
+        actions={<>
+          <ExportBtn onPDF={doExportPDF} onXLSX={doExportXLSX} />
+          <PrimaryButton onClick={openAdd}><PlusIcon /> Add Account</PrimaryButton>
+        </>} />
+
+      {/* Same teal filter bar as Clients and My Team */}
+      <FilterBar>
+        <FilterSearch value={search} onChange={setSearch} placeholder="Account name or code" width={220} />
+        <FilterPills value={typeFilter} onChange={setTypeFilter} options={[['', 'All types'], ...ACCOUNT_TYPE_OPTS.map(o => [o.value, o.label])]} />
+        <FilterCount>{accounts.length} account{accounts.length !== 1 ? 's' : ''}</FilterCount>
+      </FilterBar>
 
       {loading ? (
         <div className="py-10 text-center text-sm" style={{ color: P.muted }}>Loading…</div>

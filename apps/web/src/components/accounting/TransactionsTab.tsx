@@ -8,6 +8,7 @@ import api from './accApi'
 import DateInput from '@/components/ui/DateInput'
 import StyledSelect from '@/components/ui/StyledSelect'
 import { P, today, fmt, Btn, Select, Badge, TableSelect } from './shared'
+import { Panel } from './arShared'
 // ══════════════════════════════════════════════════════════════════════════════
 // MODULE 2: RECORD TRANSACTIONS
 // ══════════════════════════════════════════════════════════════════════════════
@@ -514,25 +515,19 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose }) {
   }
 
   return (
-    <div>
-      {/* ── Header: breadcrumb + compact switcher ──────────────────────────── */}
-      <div className="flex items-center justify-between mb-4">
-        <div className="flex items-center gap-3">
-          <h2 style={{ color: P.navyGr, fontFamily: "'Aptos', sans-serif", fontSize: 13, fontWeight: 800, letterSpacing: '0.04em' }}>
-            RECORD TRANSACTION
-          </h2>
-          <span className="text-xs" style={{ color: P.muted }}>›</span>
-          <span className="font-black text-xs px-2.5 py-1 rounded-full"
-            style={{ background: P.tealGr + '18', color: P.tealGr }}>
-            {def.label}
-          </span>
-        </div>
-        <div className="flex items-center gap-2">
-          <span className="text-xs" style={{ color: P.muted }}>Switch to:</span>
-          <div style={{ width: 150 }}>
-            <StyledSelect compact value={formType} onChange={switchType} options={FORM_TYPES.map(f => ({ value: f.key, label: f.label }))} />
-          </div>
-        </div>
+    // Same teal heading band as Receive Payment and Bank Deposit, with Home in the corner
+    <Panel title={def.label} chip={def.voucher}>
+      {/* ── Which voucher: one pill per type ── */}
+      <div className="flex flex-wrap gap-2 mb-4">
+        {FORM_TYPES.map(f => (
+          <button key={f.key} type="button" onClick={() => f.key !== formType && switchType(f.key)}
+            className="px-3.5 py-1.5 text-xs font-bold transition-all"
+            style={formType === f.key
+              ? { borderRadius: 30, background: P.navyGr, color: '#fff', border: '1px solid ' + P.navyGr }
+              : { borderRadius: 30, background: '#fff', color: P.navyGr, border: '1px solid #DCE2EA' }}>
+            {f.label}
+          </button>
+        ))}
       </div>
 
       {successMsg && (
@@ -551,7 +546,7 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose }) {
       )}
 
       <form ref={formRef}>
-        <div className="bg-white rounded-xl border shadow-sm p-5 space-y-3" style={{ borderColor: P.border }}>
+        <div className="space-y-3">
 
           {/* ── Uniform field style ── all boxes same width, compact */}
           {(() => {
@@ -734,7 +729,6 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose }) {
           </div>
         </div>
       </form>
-
-    </div>
+    </Panel>
   )
 }

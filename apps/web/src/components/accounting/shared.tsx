@@ -5,7 +5,10 @@
 
 import { useState, useRef } from 'react'
 import StyledSelect from '@/components/ui/StyledSelect'
+import { PageTitle, FilterBar as CrmFilterBar, DownloadIcon } from '@/components/ui/PageChrome'
 import { pktToday } from '@/lib/format'
+import { HomeButton } from './scenes'
+export { HomeButton }
 // ── Palette — uses the same CRM-wide colours ──────────────────────────────────
 export const P = {
   bg:      '#EDF0F3',   // CRM main background
@@ -160,9 +163,8 @@ export function ExportBtn({ onPDF, onXLSX, disabled = false }) {
       <button
         disabled={disabled}
         onClick={() => setOpen(o => !o)}
-        className="px-2.5 h-7 rounded text-xs font-bold border transition-all"
-        style={{ color: P.tealGr, borderColor: P.tealGr + '80', background: '#fff', opacity: disabled ? 0.5 : 1 }}>
-        ↓ Export
+        style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '8px 15px', borderRadius: 9, border: `1px solid ${P.border}`, background: '#fff', color: P.navyGr, fontSize: 13, fontWeight: 700, cursor: disabled ? 'not-allowed' : 'pointer', opacity: disabled ? 0.5 : 1, whiteSpace: 'nowrap' }}>
+        <DownloadIcon /> Export
       </button>
       {open && (
         <>
@@ -399,10 +401,39 @@ export const ACCOUNT_TYPE_OPTS = [
 
 // ── Sub-components — Excel-compact style ──────────────────────────────────────
 
-export function SectionHeader({ title, action }) {
+/**
+ * Heading row of every accounting screen, matching the rest of the CRM: the Faster One title on the left,
+ * a short note beside it, then the screen's actions, Back (when given) and Home on the right.
+ */
+export function AccHeader({ title, note = null, actions = null, onBack = null, backLabel = 'Back' }) {
   return (
-    <div className="flex items-center justify-between mb-2">
-      <h2 style={{ color: P.navyGr, fontFamily: "'Aptos', sans-serif", fontSize: 13, fontWeight: 800, letterSpacing: '0.04em' }}>{title}</h2>
+    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', minHeight: 52, marginBottom: 8, flexWrap: 'wrap', gap: 12 }}>
+      <div style={{ display: 'flex', alignItems: 'baseline', gap: 12, flexWrap: 'wrap', minWidth: 0 }}>
+        <PageTitle>{title}</PageTitle>
+        {note && <span style={{ fontSize: 12.5, color: '#64748B' }}>{note}</span>}
+      </div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+        {actions}
+        {onBack && (
+          <button type="button" onClick={onBack}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '6px 13px', borderRadius: 30, border: '1px solid #DCE2EA', background: '#fff', color: P.navyGr, fontSize: 12, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap', boxShadow: '0 2px 8px rgba(19,46,87,0.10)' }}>
+            <svg width={14} height={14} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}><path strokeLinecap="round" strokeLinejoin="round" d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18" /></svg>
+            {backLabel}
+          </button>
+        )}
+        <HomeButton />
+      </div>
+    </div>
+  )
+}
+
+/** Sub-heading inside a screen (one report among several), with its action on the right. */
+export function SectionHeader({ title, action = null }) {
+  return (
+    <div className="flex items-center justify-between mb-2 mt-1" style={{ gap: 12, flexWrap: 'wrap' }}>
+      <h2 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8, color: P.navyGr, fontFamily: "'Aptos', sans-serif", fontSize: 15, fontWeight: 800 }}>
+        <span style={{ width: 4, height: 16, borderRadius: 2, background: P.tealGr }} />{title}
+      </h2>
       {action}
     </div>
   )
@@ -426,29 +457,21 @@ export function Btn({ children, onClick, variant = 'primary', size = 'sm', disab
   )
 }
 
-export function FilterBar({ children }) {
-  return (
-    <div className="rounded px-3 py-1.5 mb-2 flex items-center gap-2 overflow-x-auto"
-      style={{ background: `linear-gradient(135deg, ${P.tealDk} 0%, ${P.tealGr} 100%)`, border: `1px solid ${P.tealDk}` }}>
-      {children}
-    </div>
-  )
-}
+// The CRM's teal filter bar (PageChrome), so accounting filters look like Clients and My Team
+export const FilterBar = CrmFilterBar
 
+/** One choice pill in the filter bar: navy when chosen, white text otherwise (same as PageChrome's FilterPills). */
 export function FilterPill({ label, active, onClick }) {
   return (
-    <button onClick={onClick}
-      className="px-2 py-0.5 rounded text-xs font-bold capitalize transition-all"
-      style={{
-        fontSize: 10,
-        ...(active
-          ? { background: P.gold, color: '#fff' }
-          : { background: 'rgba(255,255,255,0.14)', color: '#fff', border: '1px solid rgba(255,255,255,0.22)' }),
-      }}>
+    <button type="button" onClick={onClick}
+      style={{ flexShrink: 0, padding: '4px 12px', borderRadius: 40, border: 'none', cursor: 'pointer', fontSize: 12, fontWeight: 600, whiteSpace: 'nowrap', transition: 'all .15s', background: active ? P.navyGr : 'transparent', color: active ? '#fff' : 'rgba(255,255,255,0.85)' }}>
       {label}
     </button>
   )
 }
+
+/** White label inside the filter bar, e.g. "Compare". */
+export const FilterLabel = ({ children }) => <span style={{ flexShrink: 0, color: '#fff', fontSize: 12, fontWeight: 700, padding: '0 2px' }}>{children}</span>
 
 export function Input({ label, value, onChange, type = 'text', required, placeholder, disabled, className = '' }) {
   return (
@@ -560,21 +583,20 @@ export function TableSelect({ value, onChange, options, placeholder = 'Select' }
   )
 }
 
-// Excel-compact table header cell
-export function Th({ children, right }) {
+// Table header cell, same as DataTable's gold header: Aptos 11 uppercase, centred
+export function Th({ children, right = false }) {
   return (
-    <th className={`whitespace-nowrap ${right ? 'text-right' : 'text-left'}`}
-      style={{ padding: '9px 8px', fontSize: 10, fontWeight: 700, color: '#1a1a1a', fontFamily: "'Aptos', sans-serif", letterSpacing: '0.05em', textTransform: 'uppercase' }}>
+    <th className="whitespace-nowrap"
+      style={{ padding: '7px 12px', fontSize: 11, fontWeight: 700, color: '#1a1a1a', fontFamily: "'Aptos', sans-serif", letterSpacing: '0.07em', textTransform: 'uppercase', textAlign: 'center' }}>
       {children}
     </th>
   )
 }
 
-// Excel-compact table data cell — row height ~22px
-export function Td({ children, right, mono, bold, muted }) {
+// Table data cell, same as DataTable's compact rows: Aptos 12
+export function Td({ children, right = false, mono = false, bold = false, muted = false }) {
   return (
-    <td className={`border-b ${right ? 'text-right' : ''} ${bold ? 'font-bold' : ''}`}
-      style={{ padding: '2px 8px', fontSize: 11, color: muted ? P.muted : P.text, borderColor: '#EBEBEB', lineHeight: '18px' }}>
+    <td style={{ padding: '6px 12px', fontSize: 12, fontFamily: "'Aptos', sans-serif", textAlign: right ? 'right' : 'left', fontWeight: bold ? 700 : 400, color: muted ? P.muted : '#1a1a1a', borderBottom: `1px solid ${P.border}50` }}>
       {children}
     </td>
   )

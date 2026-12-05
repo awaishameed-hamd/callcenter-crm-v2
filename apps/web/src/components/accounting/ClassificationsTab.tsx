@@ -5,7 +5,7 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import api from './accApi'
-import { P, ACCOUNT_TYPE_OPTS, Select, TableSelect } from './shared'
+import { P, ACCOUNT_TYPE_OPTS, Select, TableSelect, AccHeader } from './shared'
 // ══════════════════════════════════════════════════════════════════════════════
 // MODULE: COA CLASSIFICATIONS MANAGER
 // ══════════════════════════════════════════════════════════════════════════════
@@ -127,6 +127,8 @@ export function ClassificationsTab() {
   // ── Render ─────────────────────────────────────────────────────────────────
   return (
     <div onClick={() => setCtxMenu(null)}>
+      <AccHeader title="Classifications" note="Pick a level on the left to see what sits under it. Right-click an item to edit, disable or delete it." />
+
       {/* Floating toast */}
       {msg && (
         <div className="fixed bottom-6 right-6 z-50 flex items-center gap-2 px-4 py-2 rounded-full shadow-lg text-xs font-bold"

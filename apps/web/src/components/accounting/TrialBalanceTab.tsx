@@ -5,8 +5,10 @@
 
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import api from './accApi'
-import DateInput from '@/components/ui/DateInput'
-import { P, today, yearStart, fmt, makePDF, makeXLSX, ExportBtn, SectionHeader, FilterBar, EmptyState, Td } from './shared'
+import DataTable from '@/components/ui/DataTable'
+import PillSelect from '@/components/ui/PillSelect'
+import { FilterBar, FilterSep, FilterSearch, FilterDate, FilterPills, FilterCount } from '@/components/ui/PageChrome'
+import { P, today, yearStart, fmt, makePDF, makeXLSX, ExportBtn, AccHeader } from './shared'
 // ══════════════════════════════════════════════════════════════════════════════
 // MODULE 5: TRIAL BALANCE
 // ══════════════════════════════════════════════════════════════════════════════
@@ -29,10 +31,19 @@ export function TBTab() {
 
   useEffect(() => { fetch() }, [fetch])
 
-  const rows = data?.rows ?? []
+  const [search, setSearch] = useState('')
+  const [l1, setL1] = useState('')
+  const [l2, setL2] = useState('')
+  const all = data?.rows ?? []
+  const q = search.trim().toLowerCase()
+  // Filters work on the loaded balance; totals and exports follow what is shown
+  const rows = all.filter(r => (!l1 || r.level_1 === l1) && (!l2 || r.level_2 === l2)
+    && (!q || r.account_name?.toLowerCase().includes(q) || String(r.account_code ?? '').includes(q)))
+  const l1s = [...new Set(all.map(r => r.level_1).filter(Boolean))]
+  const l2s = [...new Set(all.filter(r => !l1 || r.level_1 === l1).map(r => r.level_2).filter(Boolean))]
   const toggle = (k) => setCollapsed(p => ({ ...p, [k]: !p[k] }))
 
-  // Group rows by L1 → L2
+  // Group rows by L1, then L2
   const tree = useMemo(() => {
     const g = {}
     for (const r of rows) {
@@ -43,9 +54,24 @@ export function TBTab() {
     return g
   }, [rows])
 
+  // One flat list for DataTable: class and group heading rows, the accounts, then each group's subtotal
+  const sum = (list, k) => list.reduce((s, r) => s + (r[k] || 0), 0)
+  const sums = (list) => Object.fromEntries(['ob', 'act', 'cl'].flatMap(c => [[`${c}_debit`, sum(list, `${c}_debit`)], [`${c}_credit`, sum(list, `${c}_credit`)]]))
+  const flat = []
+  for (const [k1, l2Map] of Object.entries(tree)) {
+    flat.push({ kind: 'l1', key: k1, label: k1 })
+    if (collapsed[k1]) continue
+    for (const [k2, subRows] of Object.entries(l2Map)) {
+      flat.push({ kind: 'l2', key: k1 + k2, label: k2 })
+      if (collapsed[k1 + k2]) continue
+      for (const r of subRows) flat.push({ kind: 'acc', key: String(r.account_id), ...r })
+      flat.push({ kind: 'sub', key: k1 + k2 + '_total', label: `Subtotal: ${k2}`, ...sums(subRows) })
+    }
+  }
+
   const cols = ['ob', 'act', 'cl']
   const colLabels = {
-    ob: 'Opening Balance', act: 'Period Activity', cl: 'Closing Balance'
+    ob: 'Opening', act: 'Activity', cl: 'Closing'
   }
 
   const doExportPDF = () => {
@@ -110,106 +136,50 @@ export function TBTab() {
 
   return (
     <div>
-      <SectionHeader title="Trial Balance" subtitle="Debits must equal Credits; any discrepancy indicates an error"
-        action={<ExportBtn onPDF={doExportPDF} onXLSX={doExportXLSX} disabled={!rows.length} />} />
+      <AccHeader title="Trial Balance" note="Debits must equal credits"
+        actions={<ExportBtn onPDF={doExportPDF} onXLSX={doExportXLSX} disabled={!rows.length} />} />
 
+      {/* Same teal filter bar as the rest of the CRM */}
       <FilterBar>
-        <div className="flex items-center gap-2 text-white text-xs font-bold">
-          <span>From:</span>
-          <DateInput value={from} onChange={e => setFrom(e.target.value)}
-            className="rounded-lg px-3 py-1.5 text-xs outline-none"
-            style={{ background: 'rgba(255,255,255,0.15)', color: '#fff', border: '1px solid rgba(255,255,255,0.3)' }} />
-        </div>
-        <div className="flex items-center gap-2 text-white text-xs font-bold">
-          <span>As Of:</span>
-          <DateInput value={asOf} onChange={e => setAsOf(e.target.value)}
-            className="rounded-lg px-3 py-1.5 text-xs outline-none"
-            style={{ background: 'rgba(255,255,255,0.15)', color: '#fff', border: '1px solid rgba(255,255,255,0.3)' }} />
-        </div>
-        <label className="flex items-center gap-1.5 text-white text-xs font-bold cursor-pointer">
-          <input type="checkbox" checked={hideZero} onChange={e => setHideZero(e.target.checked)} />
-          Hide zero-balance
-        </label>
+        <FilterSearch value={search} onChange={setSearch} placeholder="Account name or code" width={200} />
+        <PillSelect value={l1} onChange={v => { setL1(v); setL2('') }} dimValue="" minWidth={150} searchable={false}
+          options={[{ value: '', label: 'All classes' }, ...l1s.map(v => ({ value: v, label: v }))]} />
+        <PillSelect value={l2} onChange={setL2} dimValue="" minWidth={190} searchable
+          options={[{ value: '', label: 'All groups' }, ...l2s.map(v => ({ value: v, label: v }))]} />
+        <FilterSep />
+        <FilterDate value={from} onChange={setFrom} title="From" />
+        <FilterDate value={asOf} onChange={setAsOf} title="As of" />
+        <FilterSep />
+        <FilterPills value={hideZero ? 'hide' : 'all'} onChange={v => setHideZero(v === 'hide')} options={[['hide', 'Hide zero'], ['all', 'Show all']]} />
+        <FilterCount>{rows.length} account{rows.length !== 1 ? 's' : ''}</FilterCount>
       </FilterBar>
 
-      <div className="bg-white rounded-xl border shadow-sm overflow-hidden" style={{ borderColor: P.border }}>
-        <div className="overflow-x-auto">
-          <table className="w-full text-xs" style={{ minWidth: 1100 }}>
-            <thead>
-              <tr style={{ background: '#F2AC18' }}>
-                <th className="whitespace-nowrap text-left" style={{ padding: '10px 8px', fontSize: 10, fontWeight: 700, color: '#1a1a1a' }}>Account Code</th>
-                <th className="whitespace-nowrap text-left" style={{ padding: '10px 8px', fontSize: 10, fontWeight: 700, color: '#1a1a1a' }}>Account Name</th>
-                {cols.map(c => [
-                  <th key={c+'d'} className="whitespace-nowrap text-right" style={{ padding: '10px 8px', fontSize: 10, fontWeight: 700, color: '#1a1a1a' }}>{colLabels[c]} Dr</th>,
-                  <th key={c+'c'} className="whitespace-nowrap text-right" style={{ padding: '10px 8px', fontSize: 10, fontWeight: 700, color: '#1a1a1a' }}>{colLabels[c]} Cr</th>,
-                ])}
-              </tr>
-            </thead>
-            <tbody>
-              {loading ? (
-                <tr><td colSpan={8}><EmptyState msg="Loading…" /></td></tr>
-              ) : Object.entries(tree).map(([l1, l2Map]) => {
-                const l1Rows = Object.values(l2Map).flat()
-                return [
-                  <tr key={l1} style={{ background: P.navyGr }}>
-                    <td colSpan={8} className="px-4 py-3 font-black text-white text-xs cursor-pointer"
-                      style={{ fontFamily: "'Aptos', sans-serif" }}
-                      onClick={() => toggle(l1)}>
-                      {collapsed[l1] ? '▶' : '▼'} {l1}
-                    </td>
-                  </tr>,
-                  !collapsed[l1] && Object.entries(l2Map).map(([l2, subRows]) => [
-                    <tr key={l1 + l2} style={{ background: P.tealDk + '18', cursor: 'pointer' }} onClick={() => toggle(l1 + l2)}>
-                      <td colSpan={8} className="px-6 py-2.5 text-xs font-bold" style={{ color: P.tealDk }}>
-                        {collapsed[l1 + l2] ? '▶' : '▼'} {l2}
-                      </td>
-                    </tr>,
-                    !collapsed[l1 + l2] && subRows.map((r, i) => (
-                      <tr key={r.account_id} className={i % 2 === 0 ? 'bg-white' : 'bg-gray-50/30'}>
-                        <Td mono><span style={{ color: P.tealGr }}>{r.account_code}</span></Td>
-                        <Td>{r.account_name}</Td>
-                        {cols.map(c => [
-                          <Td key={c + 'd'} right>{r[c + '_debit'] > 0 ? fmt(r[c + '_debit']) : ''}</Td>,
-                          <Td key={c + 'c'} right>{r[c + '_credit'] > 0 ? fmt(r[c + '_credit']) : ''}</Td>,
-                        ])}
-                      </tr>
-                    )),
-                    // L2 subtotal
-                    !collapsed[l1 + l2] && (
-                      <tr key={l1 + l2 + '_total'} style={{ background: P.gold + '15' }}>
-                        <td colSpan={2} className="px-4 py-2.5 text-xs font-black" style={{ color: P.navyGr }}>Subtotal: {l2}</td>
-                        {cols.map(c => {
-                          const d = subRows.reduce((s, r) => s + r[c + '_debit'], 0)
-                          const cr = subRows.reduce((s, r) => s + r[c + '_credit'], 0)
-                          return [
-                            <td key={c+'d'} className="px-3 py-2.5 text-xs font-black text-right" style={{ color: P.navyGr }}>{d > 0 ? fmt(d) : ''}</td>,
-                            <td key={c+'c'} className="px-3 py-2.5 text-xs font-black text-right" style={{ color: P.navyGr }}>{cr > 0 ? fmt(cr) : ''}</td>,
-                          ]
-                        })}
-                      </tr>
-                    ),
-                  ])
-                ]
-              })}
-            </tbody>
-            {data && (
-              <tfoot>
-                <tr style={{ background: 'linear-gradient(90deg, rgba(14,95,110,0.12) 0%, rgba(30,132,150,0.12) 100%)', borderTop: '2px solid #1E8496' }}>
-                  <td colSpan={2} className="px-4 py-3 font-black text-xs" style={{ color: P.tealDk }}>TOTAL</td>
-                  {cols.map(c => {
-                    const d = rows.reduce((s, r) => s + r[c + '_debit'], 0)
-                    const cr = rows.reduce((s, r) => s + r[c + '_credit'], 0)
-                    return [
-                      <td key={c+'d'} className="px-3 py-3 font-black text-xs text-right" style={{ color: P.tealDk }}>{fmt(d)}</td>,
-                      <td key={c+'c'} className="px-3 py-3 font-black text-xs text-right" style={{ color: P.tealDk }}>{fmt(cr)}</td>,
-                    ]
-                  })}
-                </tr>
-              </tfoot>
-            )}
-          </table>
-        </div>
-      </div>
+      <DataTable id="acc-tb" minWidth={1100} rows={flat} rowKey={r => r.key} loading={loading}
+        emptyText={q || l1 || l2 ? 'No account matches these filters.' : 'No balances for this period.'}
+        onRowClick={r => (r.kind === 'l1' || r.kind === 'l2') && toggle(r.key)}
+        rowStyle={r => r.kind === 'l1' ? { background: '#E3E9F3', fontWeight: 800 } : r.kind === 'l2' ? { background: '#EEF6F7' } : r.kind === 'sub' ? { background: '#FDF6E3' } : { cursor: 'default' }}
+        columns={[
+          { key: 'account_code', label: 'Code', width: 110, render: r => r.kind === 'acc'
+            ? <span style={{ color: P.tealGr, fontWeight: 600 }}>{r.account_code}</span>
+            : (r.kind === 'l1' || r.kind === 'l2') ? <span style={{ color: P.tealDk }}>{collapsed[r.key] ? '▶' : '▼'}</span> : '' },
+          { key: 'account_name', label: 'Account', width: 260, render: r => r.kind === 'acc' ? r.account_name
+            : <span style={{ fontWeight: 800, color: r.kind === 'l2' ? P.tealDk : P.navyGr, paddingLeft: r.kind === 'l2' ? 10 : 0 }}>{r.label}</span> },
+          ...cols.flatMap(c => ['debit', 'credit'].map(side => ({
+            key: `${c}_${side}`, label: `${colLabels[c]} ${side === 'debit' ? 'Dr' : 'Cr'}`, width: 130, align: 'right',
+            render: r => (r.kind === 'acc' || r.kind === 'sub') && r[`${c}_${side}`] > 0
+              ? <span style={r.kind === 'sub' ? { fontWeight: 800, color: P.navyGr } : undefined}>{fmt(r[`${c}_${side}`])}</span> : '',
+          }))),
+        ]}
+        footer={data && rows.length > 0 && (
+          <tfoot>
+            <tr style={{ background: '#E0F2F4' }}>
+              <td colSpan={2} style={{ padding: '8px 12px', fontSize: 12, fontWeight: 800, color: P.tealDk, borderTop: `2px solid ${P.tealGr}` }}>TOTAL</td>
+              {cols.flatMap(c => ['debit', 'credit'].map(side => (
+                <td key={c + side} style={{ padding: '8px 12px', fontSize: 12, fontWeight: 800, color: P.tealDk, textAlign: 'right', borderTop: `2px solid ${P.tealGr}` }}>{fmt(sum(rows, `${c}_${side}`))}</td>
+              )))}
+            </tr>
+          </tfoot>
+        )} />
     </div>
   )
 }

@@ -3,7 +3,7 @@
 
 // Customers and Vendors centres, QuickBooks style. The overview has a photo banner with the main actions,
 // the money bar as cards, every customer (or vendor), what needs attention and the open documents.
-// Opening one shows their account under a cover photo: figures, transactions and a statement.
+// Opening one shows their account: profile, figures, transactions and a statement.
 
 import { useCallback, useEffect, useState } from 'react'
 import DataTable from '@/components/ui/DataTable'
@@ -11,13 +11,15 @@ import StyledSelect from '@/components/ui/StyledSelect'
 import { usePhone } from '@/hooks/useMediaQuery'
 import { pencilBtn, pencilIcon } from '@/components/invoices/invoiceShared'
 import { P } from '@/lib/palette'
-import { Hero, glass } from './scenes'
+import { FilterBar, FilterSearch, FilterPills } from '@/components/ui/PageChrome'
+import { Hero } from './scenes'
+import { AccHeader } from './shared'
 import { NAVY, TEAL, F, fmtDate, get, post, del, errText, money, whole, termsLabel, TypeChip, TYPE_LABEL, StatusChip, Chip, Panel, Field, useAccounts, PartyModal } from './arShared'
 import { DocumentPanel, ReceivePaymentPanel, ApplyCreditPanel, PayBillsPanel, DepositPanel } from './arPanels'
 
 const SIDE = {
-  customer: { path: 'customers', title: 'Customers', who: 'customer', doc: 'invoice', docs: 'invoices', scene: 'city', eyebrow: 'Accounts receivable', sub: 'Send invoices, record what customers pay, then bank it. Or deposit an invoice straight away.' },
-  vendor:   { path: 'vendors',   title: 'Vendors',   who: 'vendor',   doc: 'bill',    docs: 'bills',    scene: 'mountains', eyebrow: 'Accounts payable', sub: 'Enter bills as they arrive, then pay them together from the bank when they fall due.' },
+  customer: { path: 'customers', title: 'Customers', who: 'customer', doc: 'invoice', docs: 'invoices', eyebrow: 'Accounts receivable' },
+  vendor:   { path: 'vendors',   title: 'Vendors',   who: 'vendor',   doc: 'bill',    docs: 'bills',    eyebrow: 'Accounts payable' },
 }
 
 const I = {
@@ -40,10 +42,11 @@ const Ico = ({ d, size = 18, width = 1.8 }) => (
 
 const card = { background: '#fff', borderRadius: 16, border: '1px solid #E6EAF0', boxShadow: '0 4px 16px rgba(19,46,87,0.06)' }
 const small = (bg) => ({ padding: '0 9px', height: 22, borderRadius: 7, border: 'none', background: bg, color: '#fff', cursor: 'pointer', fontSize: 11, fontWeight: 700, fontFamily: F, whiteSpace: 'nowrap' })
-const heroBtn = (primary) => ({
+// White button on the teal next-step card
+const heroBtn = {
   display: 'inline-flex', alignItems: 'center', gap: 7, padding: '9px 16px', borderRadius: 12, cursor: 'pointer', fontSize: 12.5, fontWeight: 700, fontFamily: F, whiteSpace: 'nowrap',
-  ...(primary ? { background: '#fff', color: NAVY, border: '1px solid #fff', boxShadow: '0 4px 14px rgba(0,0,0,0.18)' } : { ...glass, borderRadius: 12 }),
-})
+  background: '#fff', color: NAVY, border: '1px solid #fff', boxShadow: '0 4px 14px rgba(0,0,0,0.18)',
+}
 const lightBtn = (primary) => ({
   display: 'inline-flex', alignItems: 'center', gap: 6, padding: '8px 14px', borderRadius: 11, cursor: 'pointer', fontSize: 12.5, fontWeight: 700, fontFamily: F, whiteSpace: 'nowrap',
   ...(primary ? { background: `linear-gradient(135deg, ${TEAL}, #0E5F6E)`, color: '#fff', border: 'none', boxShadow: '0 4px 12px rgba(30,132,150,0.28)' } : { background: '#fff', color: NAVY, border: '1px solid #DCE2EA' }),
@@ -199,12 +202,11 @@ function Overview({ S, isVendor, phone, parties, summary, docs, filter, setFilte
 
   return (
     <div>
-      {/* ── Banner with the main actions ── */}
-      <Hero scene={S.scene} height={phone ? 190 : 200}>
+      {/* ── Banner: the page's photo on the right, title and main actions on the left ── */}
+      <Hero scene={S.path} height={phone ? 160 : 172} home>
         <span style={{ display: 'inline-block', fontSize: 10.5, fontWeight: 800, letterSpacing: '0.14em', textTransform: 'uppercase', padding: '4px 10px', borderRadius: 20, background: '#E0F2F4', color: '#0E5F6E' }}>{S.eyebrow}</span>
-        <h1 style={{ margin: '10px 0 4px', fontFamily: "'Rajdhani', sans-serif", fontSize: phone ? 32 : 40, fontWeight: 700, lineHeight: 1, color: NAVY, letterSpacing: '0.01em' }}>{S.title}</h1>
-        <p style={{ margin: '0 0 18px', fontSize: 13, lineHeight: 1.5, color: '#64748B', maxWidth: 440 }}>{S.sub}</p>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: phone ? 0 : 38 }}>
+        <h1 style={{ margin: '10px 0 18px', fontFamily: "'Faster One', cursive", fontSize: 29, fontWeight: 400, textTransform: 'uppercase', color: TEAL, lineHeight: 1.15 }}>{S.title}</h1>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', maxWidth: 560 }}>
           {isVendor ? <>
             <button style={lightBtn(true)} onClick={() => onPanel({ kind: 'doc' })}><Ico d={I.doc} size={16} />Enter bill</button>
             <button style={lightBtn(false)} onClick={() => onPanel({ kind: 'pay', vendor: null })}><Ico d={I.cash} size={16} />Pay bills</button>
@@ -217,8 +219,8 @@ function Overview({ S, isVendor, phone, parties, summary, docs, filter, setFilte
         </div>
       </Hero>
 
-      {/* ── The money bar as cards, lifted onto the banner ── */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 14, margin: phone ? '14px 0 0' : '-44px 22px 0', position: 'relative' }}>
+      {/* ── The money bar as cards ── */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 14, marginTop: 14, position: 'relative' }}>
         {kpis.map(k => (
           <Kpi key={k.key} icon={k.icon} label={k.label} value={whole(k.v.amount)} tone={k.tone}
             note={`${k.v.count} ${k.v.count === 1 ? k.unit.slice(0, -1) : k.unit}`} active={filter === k.key && k.key !== 'all'} onClick={kpiClick(k.key)} />
@@ -229,12 +231,9 @@ function Overview({ S, isVendor, phone, parties, summary, docs, filter, setFilte
       <div style={{ display: 'grid', gridTemplateColumns: phone ? '1fr' : 'minmax(0, 1.55fr) minmax(0, 1fr)', gap: 16, marginTop: 18, alignItems: 'start' }}>
         <Card title={`All ${S.path}`} sub={`${parties.length} on the books, ${open} with something open`}
           right={
-            <div style={{ display: 'flex', gap: 8, flex: phone ? '1 1 100%' : '0 1 280px' }}>
-              <label style={{ flex: 1, display: 'flex', alignItems: 'center', gap: 8, background: '#F4F6F9', border: '1px solid #E6EAF0', borderRadius: 10, padding: '7px 11px', color: '#94A3B8' }}>
-                <Ico d={I.search} size={15} width={2} />
-                <input value={search} onChange={e => setSearch(e.target.value)} placeholder={`Find a ${S.who}`} style={{ border: 'none', outline: 'none', flex: 1, minWidth: 0, fontSize: 12.5, fontFamily: F, background: 'transparent', color: NAVY }} />
-              </label>
-            </div>
+            <FilterBar style={{ marginBottom: 0 }}>
+              <FilterSearch value={search} onChange={setSearch} placeholder={`Find a ${S.who}`} width={phone ? 200 : 230} />
+            </FilterBar>
           }>
           {parties.length === 0 ? (
             <div style={{ padding: '28px 12px', textAlign: 'center' }}>
@@ -297,12 +296,12 @@ function Overview({ S, isVendor, phone, parties, summary, docs, filter, setFilte
               <p style={{ margin: 0, fontSize: 11.5, fontWeight: 700, opacity: 0.8 }}>Ready to pay</p>
               <p style={{ margin: '4px 0 2px', fontSize: 24, fontWeight: 900 }}>{whole(allOpen.amount)}</p>
               <p style={{ margin: '0 0 14px', fontSize: 12, opacity: 0.85 }}>{allOpen.count} open bills, {v('overdue').count} of them overdue</p>
-              <button style={heroBtn(true)} onClick={() => onPanel({ kind: 'pay', vendor: null })}><Ico d={I.cash} size={16} />Pay bills</button>
+              <button style={heroBtn} onClick={() => onPanel({ kind: 'pay', vendor: null })}><Ico d={I.cash} size={16} />Pay bills</button>
             </> : <>
               <p style={{ margin: 0, fontSize: 11.5, fontWeight: 700, opacity: 0.8 }}>Waiting to be banked</p>
               <p style={{ margin: '4px 0 2px', fontSize: 24, fontWeight: 900 }}>{whole(v('undeposited').amount)}</p>
               <p style={{ margin: '0 0 14px', fontSize: 12, opacity: 0.85 }}>{v('undeposited').count} payments in Undeposited Funds</p>
-              <button style={heroBtn(true)} onClick={() => onPanel({ kind: 'deposit' })}><Ico d={I.bank} size={16} />Make a deposit</button>
+              <button style={heroBtn} onClick={() => onPanel({ kind: 'deposit' })}><Ico d={I.bank} size={16} />Make a deposit</button>
             </>}
           </section>
         </div>
@@ -312,11 +311,9 @@ function Overview({ S, isVendor, phone, parties, summary, docs, filter, setFilte
       <div id={`open-${S.path}`} style={{ scrollMarginTop: 12 }}>
         <Card style={{ marginTop: 18 }} title={`Open ${S.docs}`} sub="Click a row to open the account. Totals on the cards are in rupees."
           right={
-            <div style={{ display: 'flex', gap: 4, background: '#F1F4F8', borderRadius: 12, padding: 3 }}>
-              {[['all', 'All open'], ['overdue', 'Overdue'], ['notDue', 'Not due yet']].map(([k, l]) => (
-                <button key={k} onClick={() => setFilter(k)} style={{ padding: '5px 12px', borderRadius: 9, border: 'none', background: filter === k ? '#fff' : 'transparent', boxShadow: filter === k ? '0 1px 4px rgba(19,46,87,0.12)' : 'none', color: filter === k ? NAVY : '#64748B', fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: F }}>{l}</button>
-              ))}
-            </div>
+            <FilterBar style={{ marginBottom: 0 }}>
+              <FilterPills value={filter} onChange={setFilter} options={[['all', 'All open'], ['overdue', 'Overdue'], ['notDue', 'Not due yet']]} />
+            </FilterBar>
           }>
           <DataTable id={`acc-${S.path}-open2`} minWidth={780} rows={list} rowKey={r => r.id} loading={docs === null}
             onRowClick={r => onOpenParty(r.party.id)}
@@ -344,13 +341,11 @@ function Overview({ S, isVendor, phone, parties, summary, docs, filter, setFilte
 // ══ One customer's or vendor's account ═════════════════════════════════════════
 
 function Account({ S, isVendor, phone, detail, party, tab, setTab, onBack, onEdit, onNewDoc, onSettle, onApply, onVoid, onUnapply }) {
-  const backBtn = (
-    <button onClick={onBack} style={{ ...lightBtn(false), padding: '6px 12px', fontSize: 12 }}><Ico d={I.back} size={14} width={2.2} />All {S.path}</button>
-  )
+  const header = <AccHeader title={S.title} onBack={onBack} backLabel={`All ${S.path}`} />
   if (!detail) return (
     <div>
-      <Hero scene={S.scene} height={96} radius="18px 18px 0 0">{backBtn}</Hero>
-      <div style={{ ...card, borderRadius: '0 0 18px 18px', padding: 40, textAlign: 'center', color: '#94A3B8', fontSize: 13 }}>Loading…</div>
+      {header}
+      <div style={{ ...card, padding: 40, textAlign: 'center', color: '#94A3B8', fontSize: 13 }}>Loading…</div>
     </div>
   )
   const t = detail.totals, cur = party.currency
@@ -358,11 +353,11 @@ function Account({ S, isVendor, phone, detail, party, tab, setTab, onBack, onEdi
 
   return (
     <div>
-      {/* ── Cover photo and profile ── */}
-      <Hero scene={S.scene} height={phone ? 80 : 96} radius="18px 18px 0 0">{backBtn}</Hero>
-      <div style={{ ...card, borderRadius: '0 0 18px 18px', borderTop: 'none', padding: phone ? '0 16px 16px' : '0 24px 18px', display: 'flex', alignItems: 'flex-end', gap: 16, flexWrap: 'wrap' }}>
-        <div style={{ marginTop: -44 }}><Avatar name={party.name} size={phone ? 76 : 92} ring /></div>
-        <div style={{ flex: 1, minWidth: 200, paddingTop: 12 }}>
+      {/* ── Heading and profile ── */}
+      {header}
+      <div style={{ ...card, padding: phone ? 16 : '18px 24px', display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
+        <Avatar name={party.name} size={phone ? 56 : 64} />
+        <div style={{ flex: 1, minWidth: 200 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <h2 style={{ margin: 0, fontFamily: F, fontSize: 22, fontWeight: 800, color: NAVY }}>{party.name}</h2>
             <button onClick={onEdit} title={`Edit ${S.who}`} style={pencilBtn}>{pencilIcon}</button>
