@@ -25,43 +25,58 @@ export const WaGlyph = ({ size = 16, color = '#fff' }) => (
 // The phone handset alone (the first part of WA_PATH, before the ring)
 const WA_PHONE = WA_PATH.split('m-5.421')[0]
 
-// Line doodles for the teal wallpaper, on a 24 grid: [path, x, y, turn, size]
-const DOODLES = [
-  ['M5 4h14a2 2 0 012 2v8a2 2 0 01-2 2h-6l-4 4v-4H5a2 2 0 01-2-2V6a2 2 0 012-2z', 4, 6, -10, 1],
-  ['M12 3l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.4 6.8 19.1l1-5.8L3.5 9.2l5.9-.9z', 50, 2, 12, 0.8],
-  ['M12 20s-7-4.4-7-10a4 4 0 017-2.6A4 4 0 0119 10c0 5.6-7 10-7 10z', 98, 12, 8, 0.85],
-  ['M4 8h3l2-2h6l2 2h3v11H4zM15.5 13a3.5 3.5 0 11-7 0 3.5 3.5 0 017 0z', 22, 50, 6, 1],
-  ['M3 6h18v12H3zM3 6l9 7 9-7', 68, 46, -8, 1],
-  ['M9 18V6l10-2v12M9 18a2 2 0 11-4 0 2 2 0 014 0zM19 16a2 2 0 11-4 0 2 2 0 014 0z', 112, 58, 10, 0.85],
-  ['M7 18h10a4 4 0 000-8 6 6 0 00-11.5 1.5A3.5 3.5 0 007 18z', 2, 96, 0, 1],
-  ['M3 11l18-7-7 18-2-8z', 50, 94, -14, 0.9],
-  ['M12 3a9 9 0 100 18 9 9 0 000-18zM9 10h.01M15 10h.01M8.5 14.5a4.5 4.5 0 007 0', 96, 100, 6, 0.9],
+// The WhatsApp chat wallpaper doodles from the picture the user picked, as line drawings on a 24 grid
+const WA_SHAPES = [
+  'M3 8h4l2-3h6l2 3h4v11H3zM15.5 13a3.5 3.5 0 11-7 0 3.5 3.5 0 017 0z',                                   // camera
+  'M9 3c3 0 4 3 4 7s-1 11-4 11-4-6-4-11 1-7 4-7zM9 7l-2.5 4M9 7l2.5 4',                                    // flip-flop
+  'M6 3v9h12V3M5 12h14M7 12v9M17 12v9M6 7h12',                                                            // chair
+  'M12 3a9 9 0 100 18 9 9 0 000-18zM9 10h.01M15 10h.01M8.5 14.5a4.5 4.5 0 007 0M5 8c3 0 6-2 7-5 1 3 4 5 7 5', // face
+  'M3 6h18v12H3zM3 6l9 7 9-7',                                                                            // envelope
+  'M4 4h14l-7 8zM11 12v7M7 20h8M15.5 4a3 3 0 106 0',                                                       // glass with lemon
+  'M4 5c5-2 11-2 16 0L12 21zM9 9h.01M14 11h.01M12 15h.01',                                                 // pizza
+  'M12 5a7 7 0 100 14 7 7 0 000-14zM5 10a2 2 0 100 4M19 10a2 2 0 110 4M9.5 11h.01M14.5 11h.01M10 15h4',    // monkey
+  'M8 3h8v3l-1 2v11a2 2 0 01-2 2h-2a2 2 0 01-2-2V8L8 6zM10 12h4',                                          // paint tube
+  'M7 18h10a4 4 0 000-8 6 6 0 00-11.5 1.5A3.5 3.5 0 007 18z',                                              // cloud
+  'M12 3l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.4 6.8 19.1l1-5.8L3.5 9.2l5.9-.9z',                              // star
+  'M9 18V5l10-2v13M9 18a2 2 0 11-4 0 2 2 0 014 0zM19 16a2 2 0 11-4 0 2 2 0 014 0z',                        // music
+  'M13 2L4 14h7l-1 8 9-12h-7z',                                                                           // lightning
+  'M4 5h16v10H9l-5 4zM8 9h8M8 12h5',                                                                      // chat bubble
+  'M14 4a5 5 0 11-4.6 7L3 17.5V21h3.5v-2h2v-2h2l1.5-1.5A5 5 0 0114 4zM16 8h.01',                          // key
+  'M12 3a9 9 0 100 18 9 9 0 000-18zM15.5 8.5l-2 5-5 2 2-5z',                                              // compass
+  'M12 20s-7-4.4-7-10a4 4 0 017-2.6A4 4 0 0119 10c0 5.6-7 10-7 10z',                                      // heart
+  'M8 10a4 4 0 118 0zM8 10l4 11 4-11',                                                                    // ice cream
+  'M18 3l3 3-9 9-3-3zM9 12c-3 0-4 2-4 4s-1 3-2 3c2 2 8 2 8-4',                                            // brush
+  'M12 3v5M12 16v5M3 12h5M16 12h5',                                                                       // sparkle
 ]
+// Each shape in its own 50px cell of a 250 by 200 tile, nudged and turned so the wallpaper looks hand drawn
+const WA_NUDGE = [[6,4,-12],[16,10,8],[4,14,-6],[12,2,14],[8,12,-10],[2,6,10],[14,14,-4],[10,4,12],[0,10,-14],[12,8,6],[6,2,-8],[16,12,12],[2,8,-2],[10,14,8],[14,4,-12],[4,12,4],[12,6,-6],[8,10,14],[0,4,-10],[14,10,6]]
+const WA_RINGS = [[47,22,2.2],[97,45,1.6],[147,24,2.6],[197,47,1.8],[247,20,2],[22,72,1.5],[72,97,2.4],[122,72,1.8],[172,97,2.2],[222,74,1.5],[45,122,2.6],[95,147,1.6],[145,122,2],[195,147,2.4],[245,124,1.7],[20,172,2.2],[70,197,1.6],[120,174,2.4],[170,197,1.8],[220,172,2]]
 
 // The WhatsApp banner the user picked (teal doodle wallpaper, the logo, the name), redrawn as a vector so it stays sharp
 function WhatsAppArt() {
   return (
-    <svg viewBox="0 0 640 216" preserveAspectRatio="xMaxYMid slice" width="100%" height="100%" style={{ display: 'block' }}>
+    <svg viewBox="0 0 640 196" preserveAspectRatio="xMaxYMid slice" width="100%" height="100%" shapeRendering="geometricPrecision" style={{ display: 'block' }}>
       <defs>
-        <radialGradient id="wa-bg" cx="72%" cy="42%" r="80%"><stop offset="0" stopColor="#36C4A7" /><stop offset="1" stopColor="#1FA78D" /></radialGradient>
-        <pattern id="wa-doodle" width="140" height="140" patternUnits="userSpaceOnUse">
-          <g fill="none" stroke="#fff" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" opacity="0.2">
-            {DOODLES.map(([d, x, y, r, s], i) => <path key={i} d={d} transform={`translate(${x} ${y}) rotate(${r} 12 12) scale(${s})`} />)}
+        <radialGradient id="wa-bg" cx="72%" cy="40%" r="85%"><stop offset="0" stopColor="#33C2A6" /><stop offset="1" stopColor="#24AF94" /></radialGradient>
+        <pattern id="wa-doodle" width="300" height="240" patternUnits="userSpaceOnUse">
+          <g transform="scale(1.2)" fill="none" stroke="#fff" strokeWidth="1.35" strokeLinecap="round" strokeLinejoin="round" opacity="0.2">
+            {WA_SHAPES.map((d, i) => <path key={i} d={d} transform={`translate(${(i % 5) * 50 + WA_NUDGE[i][0]} ${Math.floor(i / 5) * 50 + WA_NUDGE[i][1]}) rotate(${WA_NUDGE[i][2]} 12 12) scale(1.15)`} />)}
+            {WA_RINGS.map(([x, y, r], i) => <circle key={i} cx={x} cy={y} r={r} />)}
           </g>
-          <g fill="#fff" opacity="0.2"><circle cx="44" cy="40" r="1.8" /><circle cx="92" cy="86" r="1.5" /><circle cx="134" cy="34" r="1.6" /><circle cx="36" cy="132" r="1.5" /></g>
         </pattern>
-        <filter id="wa-logo-sh" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="4" stdDeviation="5" floodColor="#0B5D4E" floodOpacity="0.3" /></filter>
+        <linearGradient id="wa-green" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#5BD56A" /><stop offset="1" stopColor="#25B843" /></linearGradient>
+        <filter id="wa-logo-sh" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="3" stdDeviation="4" floodColor="#0B5D4E" floodOpacity="0.28" /></filter>
       </defs>
-      <rect width="640" height="216" fill="url(#wa-bg)" />
-      <rect width="640" height="216" fill="url(#wa-doodle)" />
+      <rect width="640" height="196" fill="url(#wa-bg)" />
+      <rect width="640" height="196" fill="url(#wa-doodle)" />
       {/* Logo: white bubble with its tail, green disc, white handset */}
-      <g transform="translate(429 18) scale(3.4)" filter="url(#wa-logo-sh)">
-        <circle cx="12" cy="12" r="11.2" fill="#fff" />
-        <path d="M3.4 16.6L1 23.2l6.8-2z" fill="#fff" />
-        <circle cx="12" cy="12" r="9.3" fill="#25D366" />
+      <g transform="translate(430.4 10) scale(3.3)" filter="url(#wa-logo-sh)">
+        <circle cx="12" cy="12" r="11.4" fill="#fff" />
+        <path d="M3.2 16.4L.9 23.3l7-2.1z" fill="#fff" />
+        <circle cx="12" cy="12" r="9.2" fill="url(#wa-green)" />
         <path d={WA_PHONE} fill="#fff" />
       </g>
-      <text x="470" y="158" textAnchor="middle" fill="#fff" fontSize="40" fontWeight="700" fontFamily="Aptos, sans-serif" letterSpacing="-0.5">WhatsApp</text>
+      <text x="470" y="146" textAnchor="middle" fill="#fff" fontSize="38" fontWeight="700" fontFamily="Aptos, sans-serif" letterSpacing="-0.5">WhatsApp</text>
     </svg>
   )
 }

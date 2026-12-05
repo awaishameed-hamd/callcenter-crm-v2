@@ -143,9 +143,6 @@ export default function WhatsAppInboxPage({ embedded = false, initialTab = null 
     : wa.chats.every(c => !c.linked) ? { bg: '#FEF3C7', fg: '#92400E', text: isAdmin ? 'WhatsApp is connected, but no chat is linked yet. Open Settings and link a group or chat.' : 'WhatsApp is connected, but no chat is linked yet. Ask the Admin to link one.' }
     : null
   const linked = wa?.chats.filter(c => c.linked).length ?? 0
-  const line = counts?.review ? `${counts.review} item${counts.review === 1 ? '' : 's'} waiting for you. Check each one, Add it as a draft, then Post.`
-    : counts?.reading ? `Reading ${counts.reading} new item${counts.reading === 1 ? '' : 's'} from WhatsApp right now...`
-    : 'All caught up. New receipts from your WhatsApp chats land here, filled in and ready to check.'
   const Wrap = embedded ? 'div' : PageShell
 
   return (
@@ -158,7 +155,7 @@ export default function WhatsAppInboxPage({ embedded = false, initialTab = null 
       {/* 16px/24px padding outside Accounting too, so the banner photo reaches the page corner the same way */}
       <Wrap {...(embedded ? {} : { style: { padding: '16px 24px 20px' } })}>
         {/* Banner like Accounting Home, with WhatsApp's greens (user, 2026-12-05) */}
-        <Hero scene="whatsapp" height={200} home={embedded} style={{ marginBottom: 6 }}>
+        <Hero scene="whatsapp" height={180} home={embedded} style={{ marginBottom: 6 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <span style={{ width: 36, height: 36, borderRadius: '50%', background: `linear-gradient(135deg, ${WA.green}, ${WA.mid})`, display: 'grid', placeItems: 'center', boxShadow: '0 3px 10px rgba(37,211,102,0.35)', flexShrink: 0 }}>
               <WaGlyph size={20} />
@@ -171,8 +168,7 @@ export default function WhatsAppInboxPage({ embedded = false, initialTab = null 
               {wa.status === 'connected' ? `WhatsApp connected, ${linked} chat${linked === 1 ? '' : 's'} linked` : 'WhatsApp not connected'}
             </p>
           )}
-          <p style={{ margin: '6px 0 14px', fontSize: 13.5, fontWeight: 600, color: P.navy, fontFamily: F, maxWidth: 560 }}>{line}</p>
-          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10, marginTop: 16 }}>
             <button type="button" onClick={() => setRulesOpen({ start: null })} style={heroPill(`linear-gradient(135deg, ${WA.dark} 0%, ${WA.mid} 100%)`)}>
               <svg width={15} height={15} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}><path strokeLinecap="round" strokeLinejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25H12" /></svg>
               Rules
