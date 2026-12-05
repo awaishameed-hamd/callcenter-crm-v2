@@ -293,6 +293,16 @@ export function HomeTab({ onNavigate }) {
   ]
   const TONES = [[TEAL, '#E0F2F4'], ['#B7791F', '#FBF0D6'], [NAVY, '#E3E9F3'], ['#1565C0', '#E3EEFB'], ['#7B2D8E', '#F1E4F5']]
 
+  // A friendly line for the time of day (morning 5 to 12, afternoon to 17, evening to 21, then night); the pair alternates by date
+  const now = new Date(), hr = now.getHours()
+  const slot = hr >= 5 && hr < 12 ? 0 : hr >= 12 && hr < 17 ? 1 : hr >= 17 && hr < 21 ? 2 : 3
+  const greeting = [
+    ["Good morning! Grab a cup of coffee and let's get the books in order.", 'Good morning! Fresh day, fresh ledger. Coffee first, then the numbers.'],
+    ['Good afternoon! Keep it rolling, every entry now makes month end easier.', "Good afternoon! Time for a quick cup of chai, then let's clear what's pending."],
+    ["Good evening! Let's wrap up today's entries and close the day balanced.", 'Good evening! Almost done. One last look and the books are set for tomorrow.'],
+    ['Working late? Here is everything at a glance, so you can call it a night soon.', 'Still up? The books can wait till morning, but here is where they stand.'],
+  ][slot][now.getDate() % 2]
+
   return (
     <div className="pb-4" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
 
@@ -302,9 +312,9 @@ export function HomeTab({ onNavigate }) {
           Welcome, {firstName}!
         </h1>
         <p style={{ margin: '2px 0 0', fontSize: 12, color: P.muted }}>
-          {new Date().toLocaleDateString('en-PK', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
+          {now.toLocaleDateString('en-PK', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
         </p>
-        <p style={{ margin: '6px 0 16px', fontSize: 13.5, fontWeight: 600, color: NAVY }}>Here is how the books stand today.</p>
+        <p style={{ margin: '6px 0 16px', fontSize: 13.5, fontWeight: 600, color: NAVY }}>{greeting}</p>
 
         <div className="flex flex-wrap gap-2.5" style={{ maxWidth: 640 }}>
           {HOME_MODULES.map(m => (
