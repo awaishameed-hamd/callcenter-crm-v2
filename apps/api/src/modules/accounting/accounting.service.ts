@@ -4,7 +4,7 @@ import { Prisma } from '@prisma/client'
 import { PrismaService } from '../prisma/prisma.service'
 import { V, fail, pageArgs, toPage } from '../../common/utils/validate'
 import { PKT_TZ, todayIn, dateOnly, fmtDateOnly, parseYmd, ymd, addDays } from '../../common/utils/time'
-import { DEFAULT_COA } from './default-coa'
+import { DEFAULT_COA, DEFAULT_SUBS, DEFAULT_EXTRA_CLASSES } from './default-coa'
 
 type Tx = Prisma.TransactionClient
 
@@ -17,6 +17,11 @@ const NOTES_REQUIRED     = ['Property, Plant & Equipment', 'Intangible Assets', 
 const SUB_NOTES_REQUIRED = ['Property, Plant & Equipment', 'Intangible Assets', 'Investment Properties']
 
 const normalBalance = (type: string) => (type === 'asset' || type === 'expense' ? 'debit' : 'credit')
+type Classified = { level1: string; level2: string; level3: string; level4: string | null; level5: string | null; accountType: string; normalBalance: string }
+/** A sub-account always carries its parent's classification, so reports group it with the parent. */
+const inherit = (p: Classified): Classified => ({ level1: p.level1, level2: p.level2, level3: p.level3, level4: p.level4, level5: p.level5, accountType: p.accountType, normalBalance: p.normalBalance })
+// These use customers, vendors or deposits as their sub-ledger, and the books find them by classification
+const NO_SUB_ACCOUNTS = ['Accounts Receivable', 'Accounts Payable', 'Undeposited Funds']
 const n = (v: Prisma.Decimal | number | null | undefined) => Number(v ?? 0)
 const r2 = (v: number) => Math.round(v * 100) / 100
 /** A voucher amount in its own currency, in rupees (the ledger's currency). */
@@ -95,18 +100,63 @@ export class AccountingService {
   }
 
   async coaStore(b: Record<string, any>) {
+    const parentId = V.str(b.parentId, 'Parent account') ?? null
+    if (parentId) return this.subAccountStore(parentId, b)
     const data = this.readAccount(b)
     await this.assertCodeFree(data.accountCode)
-    const parentId = V.str(b.parentId, 'Parent account') ?? null
-    if (parentId && !(await this.prisma.account.findUnique({ where: { id: parentId }, select: { id: true } }))) fail('The selected parent account is invalid.')
-    return this.prisma.account.create({ data: { ...data, parentId, isActive: true } })
+    return this.prisma.account.create({ data: { ...data, isActive: true } })
+  }
+
+  /** A sub-account gets the code parent-1, parent-2… and the parent becomes a heading that only totals its sub-accounts. */
+  private async subAccountStore(parentId: string, b: Record<string, any>) {
+    const p = await this.prisma.account.findUnique({ where: { id: parentId } })
+    if (!p) fail('The selected parent account is invalid.')
+    if (p.parentId) fail('A sub-account cannot have sub-accounts of its own.')
+    if (NO_SUB_ACCOUNTS.includes(p.level3)) fail(`${p.level3} cannot have sub-accounts.`)
+    const kids = await this.prisma.account.findMany({ where: { parentId }, select: { accountCode: true } })
+    const next = Math.max(0, ...kids.map(k => Number(k.accountCode.split('-').pop()) || 0)) + 1
+    const accountCode = `${p.accountCode}-${next}`
+    await this.assertCodeFree(accountCode)
+    const [acc] = await this.prisma.$transaction([
+      this.prisma.account.create({
+        data: {
+          accountCode, ...inherit(p), parentId, isPosting: true, isActive: true,
+          accountName: V.str(b.accountName, 'Account name', { required: true, max: 255 })!,
+          currency:    V.oneOf(b.currency, 'Currency', CURRENCIES) ?? p.currency,
+          description: V.str(b.description, 'Description') ?? null,
+        },
+      }),
+      this.prisma.account.update({ where: { id: parentId }, data: { isPosting: false } }),
+    ])
+    return acc
   }
 
   async coaUpdate(id: string, b: Record<string, any>) {
-    await this.account(id)
+    const acc = await this.account(id)
+    const isActive = V.bool(b.isActive) ?? true
+    if (acc.parentId) {
+      // A sub-account keeps its code and its parent's classification: only its name, currency and notes change
+      const p = await this.account(acc.parentId)
+      return this.prisma.account.update({
+        where: { id },
+        data: {
+          ...inherit(p), isActive,
+          accountName: V.str(b.accountName, 'Account name', { required: true, max: 255 })!,
+          currency:    V.oneOf(b.currency, 'Currency', CURRENCIES, { required: true })!,
+          description: V.str(b.description, 'Description') ?? null,
+        },
+      })
+    }
     const data = this.readAccount(b)
     await this.assertCodeFree(data.accountCode, id)
-    return this.prisma.account.update({ where: { id }, data: { ...data, isActive: V.bool(b.isActive) ?? true } })
+    const kids = await this.prisma.account.findMany({ where: { parentId: id }, select: { id: true, accountCode: true } })
+    if (!kids.length) return this.prisma.account.update({ where: { id }, data: { ...data, isActive } })
+    // A heading stays non-posting, and its sub-accounts follow its classification and code
+    const [saved] = await this.prisma.$transaction([
+      this.prisma.account.update({ where: { id }, data: { ...data, isPosting: false, isActive } }),
+      ...kids.map(k => this.prisma.account.update({ where: { id: k.id }, data: { ...inherit(data), accountCode: `${data.accountCode}-${k.accountCode.split('-').pop()}` } })),
+    ])
+    return saved
   }
 
   private async account(id: string) {
@@ -144,13 +194,30 @@ export class AccountingService {
 
   async loadDefaults() {
     if (await this.prisma.account.count()) fail('Chart of Accounts already has entries.')
-    await this.prisma.account.createMany({
-      data: DEFAULT_COA.map(([accountCode, accountName, level1, level2, level3, accountType, level4, level5]) => ({
-        accountCode, accountName, level1, level2, level3, level4: level4 ?? null, level5: level5 ?? null,
-        accountType, normalBalance: normalBalance(accountType), currency: 'PKR', isPosting: true, isActive: true,
-      })),
+    await this.prisma.$transaction(async tx => {
+      // Classifications the chart uses that the standard list lacks; skipped when their parent is missing
+      const cls = await tx.coaClass.findMany()
+      for (const [level, name, codeDigit, path] of DEFAULT_EXTRA_CLASSES) {
+        let parent: (typeof cls)[number] | undefined
+        for (const [i, p] of path.entries()) parent = cls.find(c => c.level === level - path.length + i && c.name === p && (i === 0 || c.parentId === parent?.id))
+        if (parent && !cls.some(c => c.level === level && c.name === name && c.parentId === parent!.id)) {
+          await tx.coaClass.create({ data: { level, name, codeDigit, parentId: parent.id, isActive: true } })
+        }
+      }
+      await tx.account.createMany({
+        data: DEFAULT_COA.map(([accountCode, accountName, level1, level2, level3, accountType, level4, level5]) => ({
+          accountCode, accountName, level1, level2, level3, level4: level4 ?? null, level5: level5 ?? null,
+          accountType, normalBalance: normalBalance(accountType), currency: 'PKR', isPosting: !DEFAULT_SUBS[accountCode], isActive: true,
+        })),
+      })
+      for (const [code, names] of Object.entries(DEFAULT_SUBS)) {
+        const p = (await tx.account.findUnique({ where: { accountCode: code } }))!
+        await tx.account.createMany({
+          data: names.map((accountName, i) => ({ accountCode: `${code}-${i + 1}`, accountName, ...inherit(p), parentId: p.id, currency: 'PKR', isPosting: true, isActive: true })),
+        })
+      }
     })
-    return { message: `${DEFAULT_COA.length} default accounts loaded.` }
+    return { message: `${DEFAULT_COA.length} accounts and ${Object.values(DEFAULT_SUBS).flat().length} sub-accounts loaded.` }
   }
 
   // ══ CoA classifications ═════════════════════════════════════════════════════
@@ -388,8 +455,10 @@ export class AccountingService {
     if (lines.some(l => !l.accountId)) fail('Every line needs an account.')
 
     const accountIds = [...new Set([...lines.map(l => l.accountId!), ...(paymentAccountId ? [paymentAccountId] : [])])]
-    const found = await this.prisma.account.findMany({ where: { id: { in: accountIds } }, select: { id: true } })
+    const found = await this.prisma.account.findMany({ where: { id: { in: accountIds } }, select: { id: true, accountName: true, isPosting: true } })
     if (found.length !== accountIds.length) fail('One or more selected accounts are invalid.')
+    const heading = found.find(a => !a.isPosting)
+    if (heading) fail(`${heading.accountName} is a heading with sub-accounts. Pick one of its sub-accounts.`)
     const partyIds = [...new Set([partyId, ...lines.map(l => l.partyId)].filter((x): x is string => !!x))]
     if (partyIds.length && (await this.prisma.accountingParty.count({ where: { id: { in: partyIds } } })) !== partyIds.length) {
       fail('One or more selected parties are invalid.')
@@ -553,15 +622,19 @@ export class AccountingService {
     const perPage = Math.min(10_000, Math.max(1, parseInt(q.perPage ?? '100', 10) || 100))
     const { skip, take, page } = pageArgs(q.page, perPage)
 
+    // A heading's ledger is its own lines plus its sub-accounts' lines
+    const ids = accountId ? [accountId, ...(await this.prisma.account.findMany({ where: { parentId: accountId }, select: { id: true } })).map(a => a.id)] : []
+
     let opening = 0
     if (accountId && from) {
       const acc = await this.prisma.account.findUnique({ where: { id: accountId } })
-      const t = (await this.lineTotals({ accountId, voucher: { date: { lt: dateOnly(from) } } })).get(accountId) ?? { d: 0, c: 0 }
+      const t = [...(await this.lineTotals({ accountId: { in: ids }, voucher: { date: { lt: dateOnly(from) } } })).values()]
+        .reduce((s, x) => ({ d: s.d + x.d, c: s.c + x.c }), { d: 0, c: 0 })
       opening = acc?.normalBalance === 'debit' ? t.d - t.c : t.c - t.d
     }
 
     const where: Prisma.VoucherLineWhereInput = {
-      ...(accountId ? { accountId } : {}),
+      ...(accountId ? { accountId: { in: ids } } : {}),
       voucher: {
         ...POSTED,
         ...(q.voucherType ? { voucherType: q.voucherType } : {}),
@@ -619,7 +692,7 @@ export class AccountingService {
     const rows = []
     for (const a of accounts) {
       const o = ob.get(a.id), t = act.get(a.id)
-      if (!o && !t && hideZero) continue
+      if (!o && !t && (hideZero || !a.isPosting)) continue   // a heading shows only if something was posted to it before it got sub-accounts
       const obD = o?.d ?? 0, obC = o?.c ?? 0, actD = t?.d ?? 0, actC = t?.c ?? 0
       const clD = obD + actD, clC = obC + actC
       if (hideZero && Math.abs(clD - clC) < 0.01 && clD === 0) continue

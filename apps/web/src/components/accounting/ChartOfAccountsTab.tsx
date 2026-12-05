@@ -159,6 +159,7 @@ export function CoaTab() {
   const [ctxMenu, setCtxMenu] = useState(null)   // { x, y, acc }
   const [customL2, setCustomL2] = useState(false) // true when editing an account whose L2 is not in coa_classes
   const [classes, setClasses]   = useState([])    // coa_classes rows from API
+  const [subOf, setSubOf]       = useState(null)  // the parent account while adding or editing a sub-account
   // Quick-Add Classification mini-modal state
   const [quickAdd, setQuickAdd]         = useState(null)  // { level, parentId, fieldKey, needsType? }
   const [quickAddName, setQuickAddName] = useState('')
@@ -314,15 +315,23 @@ export function CoaTab() {
       }
     }
 
-    // Build 5-char prefix, find next available sequence (4 digits, zero-padded)
+    // Build 5-char prefix, find next available sequence (4 digits, zero-padded); sub-account codes (parent-1…) don't count
     const prefix = `${c1}${c2}${c3}${c4}${c5}`
-    const seq = accounts.filter(a => String(a.account_code ?? '').startsWith(prefix)).length + 1
+    const seq = Math.max(0, ...accounts.map(a => String(a.account_code ?? '')).filter(c => c.length === 9 && c.startsWith(prefix)).map(c => Number(c.slice(5)))) + 1
     return `${prefix}${String(seq).padStart(4, '0')}`
   }, [accounts])
 
   // Auto-regenerate code whenever classification fields change (add + edit mode)
   // In edit mode: only recompute if the classification actually changed from the saved account
   useEffect(() => {
+    if (subOf) {
+      // A sub-account's code is its parent's code plus -1, -2… (the API assigns the same)
+      if (editing) return
+      const n = Math.max(0, ...accounts.filter(a => a.parent_id === subOf.id).map(a => Number(a.account_code.split('-').pop()) || 0)) + 1
+      const code = `${subOf.account_code}-${n}`
+      setForm(p => p.account_code === code ? p : { ...p, account_code: code })
+      return
+    }
     if (editing) {
       const same =
         form.level_2 === (editing.level_2 ?? '') &&
@@ -334,7 +343,7 @@ export function CoaTab() {
     const newCode = computeAccountCode(form)
     setForm(p => p.account_code === newCode ? p : { ...p, account_code: newCode })
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [form.account_type, form.level_2, form.level_3, form.level_4, form.level_5, editing, computeAccountCode])
+  }, [form.account_type, form.level_2, form.level_3, form.level_4, form.level_5, editing, subOf, computeAccountCode])
 
   // Is the current level_2 a custom (non-predefined) value?
   const isPredefinedL2 = (v) => L1_OPTIONS.some(o => o.value === v)
@@ -342,11 +351,20 @@ export function CoaTab() {
   const openAdd  = () => {
     setEditing(null)
     setCustomL2(false)
+    setSubOf(null)
     setForm({ ...blankForm, account_code: '' })
+    setModal(true)
+  }
+  const openAddSub = (parent) => {
+    setEditing(null)
+    setCustomL2(false)
+    setSubOf(parent)
+    setForm({ ...blankForm, account_type: parent.account_type, level_2: parent.level_2, level_3: parent.level_3, level_4: parent.level_4 ?? '', level_5: parent.level_5 ?? '', currency: parent.currency })
     setModal(true)
   }
   const openEdit = (acc) => {
     setEditing(acc)
+    setSubOf(acc.parent_id ? accounts.find(a => a.id === acc.parent_id) ?? null : null)
     setCustomL2(!isPredefinedL2(acc.level_2))   // custom mode if level_2 not in predefined list
     setForm({
       account_code: acc.account_code,
@@ -379,6 +397,7 @@ export function CoaTab() {
         currency: form.currency,
         description: form.description,
         is_posting: true,
+        parent_id: subOf?.id ?? null,
       }
       let savedId = editing?.id
       if (editing) {
@@ -424,7 +443,7 @@ export function CoaTab() {
       // Auto-pair prompt: if new Cost account for PPE/Intangibles/Investment Properties (except Land)
       const PAIR_L2 = ['Property, Plant & Equipment', 'Intangible Assets', 'Investment Properties']
       const isLand  = (form.level_5 ?? '').toLowerCase().includes('land')
-      if (!editing && PAIR_L2.includes(form.level_3) && form.level_4 === 'Cost' && !isLand) {
+      if (!editing && !subOf && PAIR_L2.includes(form.level_3) && form.level_4 === 'Cost' && !isLand) {
         const pairedLabel = form.level_3 === 'Intangible Assets' ? 'Accumulated Amortization' : 'Accumulated Depreciation'
         const pairedCode  = computeAccountCode({ ...form, level_4: pairedLabel })
         setPairPrompt({
@@ -485,6 +504,15 @@ export function CoaTab() {
   }, [accounts, search, typeFilter])
 
   const toggle = (key) => setCollapsed(p => ({ ...p, [key]: !p[key] }))
+
+  // Sub-accounts by parent id, in -1, -2… -10 order
+  const kidsOf = useMemo(() => {
+    const m = {}
+    for (const a of accounts) if (a.parent_id) (m[a.parent_id] ??= []).push(a)
+    const n = a => Number(a.account_code.split('-').pop())
+    for (const k in m) m[k].sort((a, b) => n(a) - n(b))
+    return m
+  }, [accounts])
 
 
   const openCtx = (e, acc) => { e.preventDefault(); setCtxMenu({ x: e.clientX, y: e.clientY, acc }) }
@@ -583,24 +611,43 @@ export function CoaTab() {
         const visible = ALL_SECTIONS.filter(s => !!tree[s])
         const single  = visible.length === 1 || search.trim() !== ''
 
-        const renderAccRow = (acc, px = 'px-5') => (
+        const renderAccRow = (acc, px = 'px-5', isSub = false) => {
+          const kids = kidsOf[acc.id] ?? []
+          // A heading shows its own balance plus its sub-accounts'
+          const bal = kids.reduce((s, k) => s + (k.balance ?? 0), acc.balance ?? 0)
+          return (
           <div key={acc.id} className={`flex items-center ${px} py-1.5 border-b hover:bg-teal-50/40 transition-colors cursor-pointer select-none`}
-            style={{ borderColor: P.border + '40' }}
+            style={{ borderColor: P.border + '40', background: isSub ? '#FBFDFD' : undefined }}
             onDoubleClick={() => setLedger(acc)}
             onContextMenu={e => openCtx(e, acc)}>
-            <span className="text-xs w-20 shrink-0" style={{ color: P.tealGr, fontFamily: 'inherit', fontWeight: 600 }}>{acc.account_code}</span>
+            <span className="text-xs w-24 shrink-0" style={{ color: isSub ? P.tealGr + 'CC' : P.tealGr, fontFamily: 'inherit', fontWeight: 600 }}>{acc.account_code}</span>
             <span style={{ borderLeft: `1px solid ${P.border}`, height: 12, display: 'inline-block', marginRight: 6 }} />
-            <span className="flex-1 text-xs" style={{ color: P.text }}>{acc.account_name}</span>
-            {!acc.is_posting && <span className="text-xs mr-2 px-1.5 py-0.5 rounded" style={{ background: '#FFF8E1', color: P.amber }}>NP</span>}
+            <span className="flex-1 text-xs" style={{ color: P.text, paddingLeft: isSub ? 14 : 0, fontWeight: kids.length ? 700 : 400 }}>
+              {kids.length > 0 && (
+                <button type="button" className="mr-1" style={{ color: P.muted }} onClick={() => toggle('acc' + acc.id)}>{collapsed['acc' + acc.id] ? '▶' : '▼'}</button>
+              )}
+              {acc.account_name}
+            </span>
+            {!acc.is_posting && !kids.length && <span className="text-xs mr-2 px-1.5 py-0.5 rounded" style={{ background: '#FFF8E1', color: P.amber }}>NP</span>}
             <span className="flex items-center gap-2 shrink-0 w-36 justify-end">
               <span className="text-xs" style={{ color: P.muted }}>{acc.currency}</span>
               <span style={{ borderLeft: `1px solid ${P.border}`, height: 12, display: 'inline-block' }} />
-              <span className="text-xs w-20 text-right" style={{ color: acc.balance >= 0 ? P.tealGr : P.red, fontWeight: 700, fontFamily: 'inherit', letterSpacing: '0.01em' }}>
-                {acc.balance < 0 ? '(' : ''}{Math.abs(acc.balance ?? 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}{acc.balance < 0 ? ')' : ''}
+              <span className="text-xs w-20 text-right" style={{ color: bal >= 0 ? P.tealGr : P.red, fontWeight: 700, fontFamily: 'inherit', letterSpacing: '0.01em' }}>
+                {bal < 0 ? '(' : ''}{Math.abs(bal).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}{bal < 0 ? ')' : ''}
               </span>
             </span>
           </div>
-        )
+          )
+        }
+
+        // Each account, then its sub-accounts under it (a sub-account whose parent the search hides stands alone)
+        const renderAccs = (accs, px) => {
+          const shown = new Set(accs.map(a => a.id))
+          return accs.filter(a => !shown.has(a.parent_id)).flatMap(acc => [
+            renderAccRow(acc, px),
+            ...(collapsed['acc' + acc.id] ? [] : (kidsOf[acc.id] ?? []).filter(k => shown.has(k.id)).map(k => renderAccRow(k, px, true))),
+          ])
+        }
 
         const renderSection = (section) => {
           // section = level_1 key: Assets / Liabilities / Equity / Revenue / Expenses
@@ -658,7 +705,7 @@ export function CoaTab() {
                                 </div>
                               )}
                               {(l4 === '_direct' || !collapsed[section + l1 + l2 + l3 + l4]) &&
-                                accs.map(acc => renderAccRow(acc, l3 === '_direct' ? 'px-5' : l4 === '_direct' ? 'px-6' : 'px-7'))
+                                renderAccs(accs, l3 === '_direct' ? 'px-5' : l4 === '_direct' ? 'px-6' : 'px-7')
                               }
                             </div>
                           ))}
@@ -702,6 +749,15 @@ export function CoaTab() {
               onClick={() => { openEdit(ctxMenu.acc); closeCtx() }}>
               Edit Account
             </button>
+            {/* One level only; AR, AP and Undeposited Funds use customers, vendors and deposits instead */}
+            {!ctxMenu.acc.parent_id && !['Accounts Receivable', 'Accounts Payable', 'Undeposited Funds'].includes(ctxMenu.acc.level_3) && (
+              <button
+                className="w-full text-left px-3 py-2 text-xs font-bold hover:bg-gray-50 transition-colors"
+                style={{ color: P.navyGr }}
+                onClick={() => { openAddSub(ctxMenu.acc); closeCtx() }}>
+                Add Sub-account
+              </button>
+            )}
             <div style={{ height: 1, background: P.border }} />
             <button
               className="w-full text-left px-3 py-2 text-xs font-bold hover:bg-red-50 transition-colors"
@@ -761,7 +817,7 @@ export function CoaTab() {
       <Modal
         open={modal}
         onClose={() => setModal(false)}
-        title={editing ? 'Edit Account' : 'Add Account'}
+        title={editing ? 'Edit Account' : subOf ? 'Add Sub-account' : 'Add Account'}
         width="max-w-3xl"
         headerStyle={{ background: `linear-gradient(135deg, ${P.tealDk} 0%, ${P.tealGr} 100%)` }}>
         <form onSubmit={save} className="space-y-3">
@@ -779,7 +835,18 @@ export function CoaTab() {
           </div>
 
           {/* ── Classification Rows ── */}
-          {customL2 ? (
+          {subOf ? (
+            /* ── Sub-account: classification comes from the parent and cannot change ── */
+            <div className="rounded-lg border px-3 py-2.5 space-y-1" style={{ borderColor: P.tealGr + '50', background: P.tealGr + '05' }}>
+              <div className="text-xs" style={{ color: P.text }}>
+                <span className="font-black" style={{ color: P.tealDk }}>Sub-account of </span>
+                {subOf.account_code} · {subOf.account_name}
+              </div>
+              <div className="text-xs" style={{ color: P.muted }}>
+                {[subOf.level_2, subOf.level_3, subOf.level_4, subOf.level_5].filter(Boolean).join(' › ')}
+              </div>
+            </div>
+          ) : customL2 ? (
             /* ── Custom mode: editing an account whose L2 is not in coa_classes ── */
             <div className="rounded-lg border p-3 space-y-2" style={{ borderColor: P.tealGr + '50', background: P.tealGr + '05' }}>
               <div className="flex items-center justify-between mb-1">
