@@ -7,6 +7,7 @@ import { useSyncExternalStore } from 'react'
 
 export const ACCOUNTING_SECTIONS = [
   { key: 'home',            label: 'Home' },
+  { key: 'whatsapp',        label: 'WhatsApp Inbox' },
   { key: 'customers',       label: 'Customers' },
   { key: 'vendors',         label: 'Vendors' },
   { key: 'transactions',    label: 'Record Transaction' },

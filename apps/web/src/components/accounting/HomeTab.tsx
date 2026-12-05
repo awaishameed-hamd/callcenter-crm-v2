@@ -8,13 +8,25 @@
 import { useEffect, useState } from 'react'
 import { useAuth } from '@/contexts/AuthContext'
 import { P } from './shared'
-import { Hero } from './scenes'
+import { Hero, WaGlyph } from './scenes'
 import { get, whole, money, compact, fmtDate, TypeChip, Chip } from './arShared'
 
 const NAVY = P.navyGr, TEAL = P.tealGr, F = "'Aptos', sans-serif"
 
 // ── Module pills with hover-dropdown sub-items ────────────────────────────────
 const HOME_MODULES = [
+  {
+    key: 'whatsapp',
+    label: 'WhatsApp',
+    grad: 'linear-gradient(135deg, #075E54 0%, #25D366 100%)',
+    icon: <WaGlyph size={15} />,
+    items: [
+      { label: 'For review', tab: 'whatsapp', formType: 'review' },
+      { label: 'Drafts',     tab: 'whatsapp', formType: 'draft' },
+      { label: 'Posted',     tab: 'whatsapp', formType: 'posted' },
+      { label: 'Excluded',   tab: 'whatsapp', formType: 'excluded' },
+    ],
+  },
   {
     key: 'accounts',
     label: 'Accounts',

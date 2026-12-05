@@ -6,7 +6,8 @@ import { fileHref } from '@/lib/storage'
 import { P } from '@/lib/palette'
 import Toast from '@/components/ui/Toast'
 import DataTable, { type Column } from '@/components/ui/DataTable'
-import { PageShell, PageHeader, FilterBar, FilterPills, FilterSearch, FilterCount, SecondaryButton, Pager } from '@/components/ui/PageChrome'
+import { PageShell, FilterBar, FilterPills, FilterSearch, FilterCount, Pager } from '@/components/ui/PageChrome'
+import { Hero, WaGlyph } from '@/components/accounting/scenes'
 import { useAutoRefresh } from '@/hooks/useAutoRefresh'
 import { useAuth } from '@/contexts/AuthContext'
 import { Role } from '@crm/shared'
@@ -26,8 +27,13 @@ const F = "'Aptos', sans-serif"
 const chip = (bg: string, fg: string): React.CSSProperties => ({ display: 'inline-flex', alignItems: 'center', padding: '2px 8px', borderRadius: 20, fontSize: 11, fontWeight: 700, background: bg, color: fg, whiteSpace: 'nowrap' })
 const smallBtn = (bg: string, fg = '#fff', border = 'none'): React.CSSProperties => ({ padding: '3px 10px', borderRadius: 6, border, background: bg, color: fg, fontSize: 11.5, fontWeight: 700, cursor: 'pointer', fontFamily: F })
 
-export default function WhatsAppInboxPage() {
-  const [tab, setTab] = useState<Tab>('review')
+// WhatsApp's own greens, for the banner
+const WA = { dark: '#075E54', mid: '#128C7E', green: '#25D366' }
+const heroPill = (grad: string): React.CSSProperties => ({ display: 'inline-flex', alignItems: 'center', gap: 7, padding: '8px 16px', borderRadius: 30, border: 0, background: grad, color: '#fff', fontSize: 12, fontWeight: 600, letterSpacing: '0.02em', cursor: 'pointer', boxShadow: '0 1px 4px rgba(0,0,0,0.18)', fontFamily: F, whiteSpace: 'nowrap' })
+
+/** `embedded`: shown as a section of Accounting (Home button, no page wrapper). `initialTab`: the list to open on. */
+export default function WhatsAppInboxPage({ embedded = false, initialTab = null }: { embedded?: boolean; initialTab?: string | null }) {
+  const [tab, setTab] = useState<Tab>((['review', 'draft', 'posted', 'excluded'] as string[]).includes(initialTab ?? '') ? initialTab as Tab : 'review')
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
   const [data, setData] = useState<Page<InboxItem> | null>(null)
@@ -136,6 +142,11 @@ export default function WhatsAppInboxPage() {
     : wa.status !== 'connected' ? { bg: '#FEF3C7', fg: '#92400E', text: isAdmin ? 'WhatsApp is not connected. Open Settings to link the spare WhatsApp.' : 'WhatsApp is not connected. Ask the Admin to link it.' }
     : wa.chats.every(c => !c.linked) ? { bg: '#FEF3C7', fg: '#92400E', text: isAdmin ? 'WhatsApp is connected, but no chat is linked yet. Open Settings and link a group or chat.' : 'WhatsApp is connected, but no chat is linked yet. Ask the Admin to link one.' }
     : null
+  const linked = wa?.chats.filter(c => c.linked).length ?? 0
+  const line = counts?.review ? `${counts.review} item${counts.review === 1 ? '' : 's'} waiting for you. Check each one, Add it as a draft, then Post.`
+    : counts?.reading ? `Reading ${counts.reading} new item${counts.reading === 1 ? '' : 's'} from WhatsApp right now...`
+    : 'All caught up. New receipts from your WhatsApp chats land here, filled in and ready to check.'
+  const Wrap = embedded ? 'div' : PageShell
 
   return (
     <>
@@ -144,14 +155,40 @@ export default function WhatsAppInboxPage() {
       {isAdmin && showSettings && <InboxSettings onClose={() => { setShowSettings(false); fetchAll(true) }} notify={notify} />}
       {rulesOpen && opts && <InboxRules options={opts} start={rulesOpen.start} notify={notify} onClose={() => { setRulesOpen(null); fetchAll(true) }} />}
 
-      <PageShell>
-        <PageHeader title="WhatsApp Inbox" actions={<>
-          {wa && <span style={chip(wa.status === 'connected' ? '#DCFCE7' : '#F1F5F9', wa.status === 'connected' ? '#166534' : '#475569')}>
-            {wa.status === 'connected' ? `WhatsApp connected, ${wa.chats.filter(c => c.linked).length} linked` : 'WhatsApp not connected'}
-          </span>}
-          <SecondaryButton onClick={() => setRulesOpen({ start: null })}>Rules</SecondaryButton>
-          {isAdmin && <SecondaryButton onClick={() => setShowSettings(true)}>Settings</SecondaryButton>}
-        </>} />
+      {/* 16px/24px padding outside Accounting too, so the banner photo reaches the page corner the same way */}
+      <Wrap {...(embedded ? {} : { style: { padding: '16px 24px 20px' } })}>
+        {/* Banner like Accounting Home, with WhatsApp's greens (user, 2026-12-05) */}
+        <Hero scene="whatsapp" height={200} home={embedded} style={{ marginBottom: 6 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <span style={{ width: 36, height: 36, borderRadius: '50%', background: `linear-gradient(135deg, ${WA.green}, ${WA.mid})`, display: 'grid', placeItems: 'center', boxShadow: '0 3px 10px rgba(37,211,102,0.35)', flexShrink: 0 }}>
+              <WaGlyph size={20} />
+            </span>
+            <h1 style={{ margin: 0, fontFamily: "'Faster One', cursive", fontSize: 29, fontWeight: 400, textTransform: 'uppercase', color: P.teal, lineHeight: 1.15 }}>WhatsApp Inbox</h1>
+          </div>
+          {wa && (
+            <p style={{ margin: '6px 0 0', display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: P.textMuted, fontFamily: F }}>
+              <span style={{ width: 8, height: 8, borderRadius: '50%', background: wa.status === 'connected' ? WA.green : '#F59E0B', boxShadow: wa.status === 'connected' ? `0 0 0 3px ${WA.green}33` : 'none' }} />
+              {wa.status === 'connected' ? `WhatsApp connected, ${linked} chat${linked === 1 ? '' : 's'} linked` : 'WhatsApp not connected'}
+            </p>
+          )}
+          <p style={{ margin: '6px 0 14px', fontSize: 13.5, fontWeight: 600, color: P.navy, fontFamily: F, maxWidth: 560 }}>{line}</p>
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
+            <button type="button" onClick={() => setRulesOpen({ start: null })} style={heroPill(`linear-gradient(135deg, ${WA.dark} 0%, ${WA.mid} 100%)`)}>
+              <svg width={15} height={15} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}><path strokeLinecap="round" strokeLinejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25H12" /></svg>
+              Rules
+            </button>
+            {isAdmin && (
+              <button type="button" onClick={() => setShowSettings(true)} style={heroPill(`linear-gradient(135deg, ${WA.mid} 0%, ${WA.green} 100%)`)}>
+                <svg width={15} height={15} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}><path strokeLinecap="round" strokeLinejoin="round" d="M10.343 3.94c.09-.542.56-.94 1.11-.94h1.093c.55 0 1.02.398 1.11.94l.149.894c.07.424.384.764.78.93.398.164.855.142 1.205-.108l.737-.527a1.125 1.125 0 011.45.12l.773.774c.39.389.44 1.002.12 1.45l-.527.737c-.25.35-.272.806-.107 1.204.165.397.505.71.93.78l.893.15c.543.09.94.559.94 1.109v1.094c0 .55-.397 1.02-.94 1.11l-.894.149c-.424.07-.764.383-.929.78-.165.398-.143.854.107 1.204l.527.738c.32.447.269 1.06-.12 1.45l-.774.773a1.125 1.125 0 01-1.449.12l-.738-.527c-.35-.25-.806-.272-1.203-.107-.398.165-.71.505-.781.929l-.149.894c-.09.542-.56.94-1.11.94h-1.094c-.55 0-1.019-.398-1.11-.94l-.148-.894c-.071-.424-.384-.764-.781-.93-.398-.164-.854-.142-1.204.108l-.738.527c-.447.32-1.06.269-1.45-.12l-.773-.774a1.125 1.125 0 01-.12-1.45l.527-.737c.25-.35.272-.806.108-1.204-.165-.397-.506-.71-.93-.78l-.894-.15c-.542-.09-.94-.56-.94-1.109v-1.094c0-.55.398-1.02.94-1.11l.894-.149c.424-.07.765-.383.93-.78.165-.398.143-.854-.108-1.204l-.526-.738a1.125 1.125 0 01.12-1.45l.773-.773a1.125 1.125 0 011.45-.12l.737.527c.35.25.807.272 1.204.107.397-.165.71-.505.78-.929l.15-.894zM15 12a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
+                Settings
+              </button>
+            )}
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, padding: '7px 14px', borderRadius: 30, background: '#fff', border: `1px solid ${WA.green}55`, color: WA.dark, fontSize: 12, fontWeight: 600, fontFamily: F }}>
+              <WaGlyph size={14} color={WA.green} />
+              Send a photo, a PDF, or a message that starts with &ldquo;Meta&rdquo;
+            </span>
+          </div>
+        </Hero>
 
         {banner && <div style={{ background: banner.bg, color: banner.fg, borderRadius: 10, padding: '9px 14px', fontSize: 13, marginBottom: 8, fontFamily: F }}>{banner.text}</div>}
         {noKey && <div style={{ background: '#FEF3C7', color: '#92400E', borderRadius: 10, padding: '9px 14px', fontSize: 13, marginBottom: 8, fontFamily: F }}>No AI key yet: receipts arrive but must be filled in by hand. Add the free Gemini key in Settings.</div>}
@@ -196,7 +233,7 @@ export default function WhatsAppInboxPage() {
           columns={columns}
         />
         {data && <Pager page={data.currentPage} lastPage={data.lastPage} perPage={data.perPage} total={data.total} shown={rows.length} noun="items" onPage={setPage} />}
-      </PageShell>
+      </Wrap>
     </>
   )
 }

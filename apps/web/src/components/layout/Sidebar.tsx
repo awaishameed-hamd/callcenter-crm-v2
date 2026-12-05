@@ -70,8 +70,7 @@ function navFor(user: NonNullable<ReturnType<typeof useAuth>['user']>): NavItem[
       it('attApproval', 'Attendance Approval', `${b}/attendance/approval`),
       it('dailyAtt', 'Daily Attendance', `${b}/attendance/daily`),
       it('interviews', 'Interviews', `${b}/interviews`),
-      it('accounting', 'Accounting', `${b}/accounting`),
-      it('waInbox', 'WhatsApp Inbox', `${b}/whatsapp-inbox`),
+      it('accounting', 'Accounting', `${b}/accounting`),   // WhatsApp Inbox lives under Accounting now (user, 2026-12-05)
       it('invoicesDue', 'Invoices Due', `${b}/invoices-due`),
       it('ledgers', 'Clients Ledgers', `${b}/invoicing`),
       it('invDetails', 'Invoicing Details', `${b}/invoicing-details`),
@@ -90,7 +89,7 @@ function navFor(user: NonNullable<ReturnType<typeof useAuth>['user']>): NavItem[
       it('attApproval', 'Attendance Approval', `${b}/attendance/approval`),
       it('dailyAtt', 'Daily Attendance', `${b}/attendance/daily`),
       it('interviews', 'Interviews', `${b}/interviews`),
-      it('waInbox', 'WhatsApp Inbox', `${b}/whatsapp-inbox`),
+      it('waInbox', 'WhatsApp Inbox', `${b}/whatsapp-inbox`),   // Directors have no Accounting, so it stays here for them
       it('invoicesDue', 'Invoices Due', `${b}/invoices-due`),
       it('ledgers', 'Clients Ledgers', `${b}/invoicing`),
       it('invDetails', 'Invoicing Details', `${b}/invoicing-details`),
@@ -116,7 +115,6 @@ function navFor(user: NonNullable<ReturnType<typeof useAuth>['user']>): NavItem[
         it('team', 'My Team', `${b}/team`),
         it('reports', 'Sales Report', `${b}/reports`),
         it('accounting', 'Accounting', `${b}/accounting`),
-        it('waInbox', 'WhatsApp Inbox', `${b}/whatsapp-inbox`),
         it('messages', 'Chats', `${b}/messages`),
         it('profile', 'Profile', `${b}/profile`),
       ]
@@ -156,7 +154,7 @@ const groupOf = (key: string) => GROUPS.find(g => g.keys.includes(key))
 
 // Icons for the Accounting flyout, borrowed from the nav set
 const ACC_ICON: Record<string, string> = {
-  home: 'dashboard', customers: 'team', vendors: 'clients', transactions: 'invDetails', coa: 'ledgers',
+  home: 'dashboard', whatsapp: 'messages', customers: 'team', vendors: 'clients', transactions: 'invDetails', coa: 'ledgers',
   classifications: 'crm', gl: 'accounting', tb: 'approvals', reports: 'reports', dimensions: 'workingDays',
 }
 
@@ -328,7 +326,7 @@ export default function Sidebar({ collapsed, onToggle, compact = false }: Sideba
   const isActive = (href: string) => pathname === href || pathname.startsWith(href + '/')
   const exactActive = (item: NavItem) =>
     item.key === 'myAtt' ? pathname === item.href : isActive(item.href)
-  const itemBadge = (key: string) => key === 'attApproval' ? counts.attApproval : key === 'messages' ? counts.messages : key === 'approvals' ? counts.approvals : key === 'invoicesDue' ? counts.invoicesDue : key === 'waInbox' ? counts.waInbox : 0
+  const itemBadge = (key: string) => key === 'attApproval' ? counts.attApproval : key === 'messages' ? counts.messages : key === 'approvals' ? counts.approvals : key === 'invoicesDue' ? counts.invoicesDue : key === 'waInbox' || key === 'accounting' ? counts.waInbox : 0
 
   useLayoutEffect(() => {
     if (!openGroup) return
@@ -498,6 +496,7 @@ export default function Sidebar({ collapsed, onToggle, compact = false }: Sideba
                 onMouseLeave={e => { if (!on) { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = C.slate } }}>
                 <Icon d={ICONS[ACC_ICON[s.key]] ?? ICONS.accounting} active={on} size={16} />
                 <span style={{ flex: 1, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{s.label}</span>
+                {s.key === 'whatsapp' && <Badge n={counts.waInbox} active={on} />}
               </button>
             )
           })}

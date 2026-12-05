@@ -17,6 +17,7 @@ import { ReportsTab } from './ReportsTab'
 import { ClassificationsTab } from './ClassificationsTab'
 import { DimensionsTab } from './DimensionsTab'
 import { HomeTab } from './HomeTab'
+import WhatsAppInboxPage from '@/components/inbox/WhatsAppInboxPage'
 
 export default function AccountingPage() {
   const { tab, intent, n } = useAccountingNav()
@@ -27,6 +28,7 @@ export default function AccountingPage() {
     <div className="min-h-screen" style={{ background: P.bg }}>
       <div className="px-6 pt-4 pb-6">
         {tab === 'home'            && <HomeTab onNavigate={navigate} />}
+        {tab === 'whatsapp'        && <WhatsAppInboxPage key={`w${n}`} embedded initialTab={intent} />}
         {tab === 'customers'       && <PartyCentre key={`c${n}`} side="customer" initialPanel={intent} />}
         {tab === 'vendors'         && <PartyCentre key={`v${n}`} side="vendor" initialPanel={intent} />}
         {tab === 'coa'             && <CoaTab />}
