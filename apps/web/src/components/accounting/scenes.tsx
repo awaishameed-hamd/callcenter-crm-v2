@@ -7,14 +7,15 @@
 const NAVY = '#132E57'
 
 const PHOTOS = {
-  desk:      { id: 'photo-1763568258289-47ada8efe7ea', pos: 'center 62%' }, // wood desk: potted plant, white tea cup, white mouse, white headphones, laptop
+  desk:      { id: 'photo-1750337684539-0c58aa348a8b', pos: 'center 55%' }, // cream desk: potted plants, coffee cup, laptop with a spreadsheet
   city:      { id: 'photo-1501324682324-0d8d7c4b9706', pos: 'center 40%' }, // sunlit glass tower (customers)
   mountains: { id: 'photo-1580615527048-c8e3915b1bb7', pos: 'center 55%' }, // mountain at dusk over a lake (vendors)
   skyline:   { id: 'photo-1553567559-dc9e78245b21',    pos: 'center 60%' }, // city lights at blue hour (reports)
 }
 
-// Fades every edge of the desk photo into the page (two gradients, kept where both are solid)
-const MELT = 'linear-gradient(90deg, transparent 0%, #000 28%, #000 90%, transparent 100%), linear-gradient(180deg, transparent 0%, #000 16%, #000 84%, transparent 100%)'
+// Desk photo: solid at the right, fading away towards the left (user, 2026-12-05); top and bottom edges soften too.
+// Two gradients, kept where both are solid.
+const MELT = 'linear-gradient(90deg, transparent 0%, #000 70%, #000 96%, transparent 100%), linear-gradient(180deg, transparent 0%, #000 16%, #000 84%, transparent 100%)'
 
 export const photoUrl = (scene, w = 1800) => `https://images.unsplash.com/${PHOTOS[scene].id}?auto=format&fit=crop&w=${w}&q=75`
 
@@ -36,7 +37,7 @@ export function Hero({ scene, height = 200, radius = 18, children, style = {} })
     <div style={{ position: 'relative', minHeight: height, borderRadius: radius, boxShadow: light ? 'none' : '0 4px 16px rgba(19,46,87,0.06)', ...style }}>
       {light ? (
         // No box (user, 2026-12-05): the desk sits straight on the page at the right, its edges fading into it
-        <div aria-hidden style={{ position: 'absolute', top: 0, right: 0, bottom: 0, width: 'min(46%, 500px)', background: photo, WebkitMaskImage: MELT, maskImage: MELT, WebkitMaskComposite: 'source-in', maskComposite: 'intersect' }} />
+        <div aria-hidden style={{ position: 'absolute', top: 0, right: 0, bottom: 0, width: 'min(58%, 640px)', background: photo, WebkitMaskImage: MELT, maskImage: MELT, WebkitMaskComposite: 'source-in', maskComposite: 'intersect' }} />
       ) : (
         // The other pages keep their picture as a faint watermark on a light banner (user, 2026-12-04)
         <div aria-hidden style={{ position: 'absolute', inset: 0, borderRadius: radius, overflow: 'hidden', background: 'linear-gradient(120deg, #FFFFFF 0%, #F2F7F9 100%)', border: '1px solid #E6EAF0' }}>
