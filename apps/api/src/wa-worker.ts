@@ -187,20 +187,25 @@ async function onMessage(m: any) {
     named.add(jid); await saveChat(jid, null, isGroup)
   }
 
-  const since = linked.get(jid) ?? (m.key.remoteJidAlt ? linked.get(m.key.remoteJidAlt) : undefined)
-  if (since === undefined) return                                  // not a linked chat: dropped
+  // A person's message may come under their hidden LID (…@lid, often with no phone number on it) while
+  // the chat was linked by phone number: the session's LID-to-number map tells which chat it is
+  const pn = jid.endsWith('@lid') ? await sock?.signalRepository?.lidMapping?.getPNForLID(jid).catch(() => null) : null
+  const chatJid = [jid, m.key.remoteJidAlt, pn].map(j => (j ? B.jidNormalizedUser(j) : null)).find(j => j && linked.has(j))
+  if (!chatJid) return                                             // not a linked chat: dropped
+  const since = linked.get(chatJid)!
   const ts = Number(m.messageTimestamp ?? 0)
   if (ts && ts < since) return                                     // from before the chat was linked
 
   const c = B.normalizeMessageContent(m.message)
   if (!c) return
   const media = c.imageMessage ?? (c.documentMessage && /^(application\/pdf|image\/)/.test(c.documentMessage.mimetype ?? '') ? c.documentMessage : null)
-  const messageId = `${jid}/${m.key.id}`
+  const messageId = `${chatJid}/${m.key.id}`
   if (await prisma.inboxItem.findUnique({ where: { messageId }, select: { id: true } })) return
 
+  // Kept under the linked chat, so replies and "may this chat ask questions" use it
   const base = {
-    messageId, chatJid: jid, senderName: m.key.fromMe ? 'Me' : (m.pushName ?? null),
-    chatName: (await prisma.waChat.findUnique({ where: { jid }, select: { name: true } }))?.name ?? jid,
+    messageId, chatJid, senderName: m.key.fromMe ? 'Me' : (m.pushName ?? null),
+    chatName: (await prisma.waChat.findUnique({ where: { jid: chatJid }, select: { name: true } }))?.name ?? chatJid,
     receivedAt: new Date(ts ? ts * 1000 : Date.now()),
   }
 
