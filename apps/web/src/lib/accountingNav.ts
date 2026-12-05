@@ -19,18 +19,30 @@ export const ACCOUNTING_SECTIONS = [
   { key: 'dimensions',      label: 'Dimensions' },
 ]
 
-let state: { tab: string; intent: string | null; n: number } = { tab: 'home', intent: null, n: 0 }
+type Nav = { tab: string; intent: string | null; n: number }
+const START: Nav = { tab: 'home', intent: null, n: 0 }
+const KEY = 'accounting.section'   // per browser tab, like the login, so a refresh stays on the same section
+let state: Nav | null = null
 const listeners = new Set<() => void>()
 
+function current(): Nav {
+  if (state) return state
+  let saved: Partial<Nav> | null = null
+  try { saved = JSON.parse(sessionStorage.getItem(KEY) ?? 'null') } catch { /* nothing saved */ }
+  const known = !!saved && ACCOUNTING_SECTIONS.some(s => s.key === saved.tab)
+  return (state = known ? { tab: saved!.tab!, intent: saved!.intent ?? null, n: 0 } : START)
+}
+
 export function goAccounting(tab: string, intent: string | null = null) {
-  state = { tab, intent, n: state.n + 1 }
+  state = { tab, intent, n: current().n + 1 }
+  try { sessionStorage.setItem(KEY, JSON.stringify({ tab, intent })) } catch { /* storage off: just not remembered */ }
   listeners.forEach(l => l())
 }
 
 export function useAccountingNav() {
   return useSyncExternalStore(
     l => { listeners.add(l); return () => { listeners.delete(l) } },
-    () => state,
-    () => state,
+    current,
+    () => START,   // the server has no sessionStorage; the browser switches to the saved section right after
   )
 }
