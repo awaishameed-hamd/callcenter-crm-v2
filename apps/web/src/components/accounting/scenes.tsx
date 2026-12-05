@@ -7,7 +7,7 @@
 const NAVY = '#132E57'
 
 const PHOTOS = {
-  desk:      { id: 'photo-1750337684539-0c58aa348a8b', pos: 'center 55%' }, // cream desk: potted plants, coffee cup, laptop with a spreadsheet
+  desk:      { id: 'photo-1763568258289-47ada8efe7ea', pos: 'center 62%' }, // wood desk: potted plant, white tea cup, white mouse, white headphones, laptop
   city:      { id: 'photo-1501324682324-0d8d7c4b9706', pos: 'center 40%' }, // sunlit glass tower (customers)
   mountains: { id: 'photo-1580615527048-c8e3915b1bb7', pos: 'center 55%' }, // mountain at dusk over a lake (vendors)
   skyline:   { id: 'photo-1553567559-dc9e78245b21',    pos: 'center 60%' }, // city lights at blue hour (reports)
