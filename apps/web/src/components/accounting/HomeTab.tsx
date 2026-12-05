@@ -297,7 +297,7 @@ export function HomeTab({ onNavigate }) {
     <div className="pb-4" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
 
       {/* ── Welcome on the desk scene, with the module pills ── */}
-      <Hero scene="desk" height={280}>
+      <Hero scene="desk" height={240}>
         <h1 style={{ margin: 0, fontFamily: "'Faster One', cursive", fontSize: 29, fontWeight: 400, textTransform: 'uppercase', color: TEAL, lineHeight: 1.15 }}>
           Welcome, {firstName}!
         </h1>
