@@ -15,7 +15,7 @@ import {
 
 /** From the WhatsApp Inbox: the receipt, and a way back to Record Transaction when the suggestion was wrong. */
 const RecordBtn = ({ onRecord }) => onRecord
-  ? <button onClick={onRecord} style={{ ...btn('#fff', NAVY), border: `1px solid ${P.border}`, marginRight: 'auto' }}>Record Transaction</button>
+  ? <button onClick={onRecord} style={{ ...btn('#fff', NAVY), border: `1px solid ${P.border}` }}>Record Transaction</button>
   : null
 /**
  * The top of Pay Bills and Deposit (user, 2026-12-09): the fields two to a row, equal boxes, the memo

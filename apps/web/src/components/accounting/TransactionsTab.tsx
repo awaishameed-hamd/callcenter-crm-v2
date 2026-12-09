@@ -8,7 +8,7 @@ import api from './accApi'
 import DateInput from '@/components/ui/DateInput'
 import StyledSelect from '@/components/ui/StyledSelect'
 import { P, today, fmt, Btn, Select, Badge, TableSelect } from './shared'
-import { Panel } from './arShared'
+import { Panel, inputStyle, labelStyle } from './arShared'
 import { goAccounting } from '@/lib/accountingNav'
 import ReceiptThumb from '@/components/inbox/ReceiptThumb'
 // ══════════════════════════════════════════════════════════════════════════════
@@ -105,8 +105,7 @@ function LiveBalance({ accountId, accountCode }) {
     ? `${accountCode ?? ''} (${bal.currency}) ${fmt(bal.balance)}`
     : ''
   return (
-    <div className="w-full rounded border flex items-center"
-      style={{ fontSize: 11, padding: '3px 7px', height: 24, borderColor: '#E0DDD5', background: '#FFFFFF', color: '#132E57', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+    <div style={{ ...inputStyle, minHeight: 34, background: '#FFFFFF', color: '#132E57', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
       {text}
     </div>
   )
@@ -585,9 +584,9 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
     <Panel title={def.label} chip={def.voucher} onClose={inbox ? onClose : null}
       right={inbox && <span style={{ color: '#E2E8F0', fontSize: 12, fontWeight: 600 }}>From WhatsApp: {inbox.senderName ?? inbox.chatName}</span>}>
       <form ref={formRef}>
-      {/* The voucher pills and the fields, with the WhatsApp receipt on their right (user, 2026-12-09) */}
+      {/* The voucher pills and the fields, with the WhatsApp receipt right beside them (user, 2026-12-09) */}
       <div className="flex gap-5 items-start">
-      <div className="flex-1 min-w-0">
+      <div className="min-w-0">
       {/* ── Which voucher: one pill per type ── */}
       <div className="flex flex-wrap gap-2 mb-4">
         {FORM_TYPES.map(f => (
@@ -618,15 +617,13 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
 
         <div className="space-y-3">
 
-          {/* ── Uniform field style ── all boxes same width, compact */}
+          {/* ── Uniform field style ── all boxes the size of Pay Bills' and Deposit's (user, 2026-12-09) */}
           {(() => {
-            const BOX = { width: 210 }
-            const fieldCls = 'w-full rounded border outline-none'
-            const fieldStyle = { fontSize: 11, padding: '3px 7px', borderColor: P.border, background: P.white, color: P.text, height: 24 }
+            const BOX = { width: 290 }
+            const fieldCls = 'w-full outline-none'
+            const fieldStyle = { ...inputStyle, background: P.white, color: P.text }
             const lbl = (text, required) => (
-              <label className="block font-bold mb-0.5" style={{ fontSize: 10, color: P.navyGr }}>
-                {text}{required && ' *'}
-              </label>
+              <label style={labelStyle}>{text}{required && <span style={{ color: '#ef4444' }}> *</span>}</label>
             )
 
             return (
@@ -644,7 +641,7 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
                   {/* Currency */}
                   <div style={BOX}>
                     {lbl('Currency')}
-                    <StyledSelect compact value={currency} onChange={setCurrency}
+                    <StyledSelect value={currency} onChange={setCurrency}
                       options={['PKR','USD','GBP','EUR'].map(c => ({ value: c, label: c }))} />
                   </div>
 
@@ -652,7 +649,7 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
                   {showPayMethSelect && (
                     <div style={BOX}>
                       {lbl('Payment Method')}
-                      <StyledSelect compact value={paymentMethod} onChange={setPaymentMethod}
+                      <StyledSelect value={paymentMethod} onChange={setPaymentMethod}
                         options={[{ value: 'bank_transfer', label: 'Bank Transfer' }, { value: 'online', label: 'Online Transfer' }, { value: 'other', label: 'Other' }]} />
                     </div>
                   )}
@@ -676,12 +673,12 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
                       {lbl(def.party === 'customer' ? 'Deposit To Account' : 'Payment Account', true)}
                       {payAccMissing ? (
                         <div className="rounded border px-2 py-1 flex items-center gap-1.5"
-                          style={{ borderColor: '#FBC02D', background: '#FFFDE7', height: 24 }}>
+                          style={{ borderColor: '#FBC02D', background: '#FFFDE7', minHeight: 34 }}>
                           <span style={{ color: '#F9A825', fontSize: 11 }}>⚠</span>
                           <span className="text-xs truncate" style={{ color: '#795548' }}>{payAccMissingMsg}</span>
                         </div>
                       ) : (
-                        <StyledSelect compact required value={paymentAccId} onChange={setPaymentAccId} placeholder="Select"
+                        <StyledSelect required value={paymentAccId} onChange={setPaymentAccId} placeholder="Select"
                           options={paymentAccounts.map(a => ({ value: String(a.id), label: a.account_name }))} />
                       )}
                     </div>
@@ -714,7 +711,7 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
           })()}
         </div>
       </div>
-      {inbox && <ReceiptThumb item={inbox} height={180} />}
+      {inbox && <ReceiptThumb item={inbox} height={250} />}
       </div>
 
         <div className="space-y-3 mt-3">
