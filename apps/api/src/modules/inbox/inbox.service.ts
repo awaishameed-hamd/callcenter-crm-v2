@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client'
 import * as path from 'path'
 import { PrismaService } from '../prisma/prisma.service'
 import { AccountingService } from '../accounting/accounting.service'
+import { ArApService } from '../accounting/ar-ap.service'
 import { V, fail, pageArgs, toPage } from '../../common/utils/validate'
 import { dateOnly, fmtDateOnly } from '../../common/utils/time'
 import { payeeKey, voucherTypeOf, isCashOrBank, journalAsCash } from './inbox-core'
@@ -17,7 +18,7 @@ const num = (v: Prisma.Decimal | number | null | undefined) => Number(v ?? 0)
 
 @Injectable()
 export class InboxService {
-  constructor(private prisma: PrismaService, private acc: AccountingService) {}
+  constructor(private prisma: PrismaService, private acc: AccountingService, private arAp: ArApService) {}
 
   private async setting(key: string) { return (await this.prisma.appSetting.findUnique({ where: { key } }))?.value ?? null }
   private save(key: string, value: string) { return this.prisma.appSetting.upsert({ where: { key }, update: { value }, create: { key, value } }) }
@@ -175,16 +176,52 @@ export class InboxService {
       }
     }
     const voucher = await this.acc.vouchersStore(userId, body, { draft: true })
-    if (item.fileKey) {
-      await this.prisma.accountingAttachment.create({
-        data: {
-          attachableType: 'voucher', attachableId: voucher.id, filename: path.basename(item.fileKey),
-          originalName: item.fileName ?? `Receipt${path.extname(item.fileKey)}`, filePath: item.fileKey,
-          fileSize: item.fileSize ?? 0, mimeType: item.mimeType, uploadedById: userId,
-        },
-      })
-    }
+    await this.attach(item, [voucher.id], userId)
     await this.prisma.inboxItem.update({ where: { id }, data: { status: 'draft', voucherId: voucher.id, reviewedById: userId, error: null } })
+    return this.one(id)
+  }
+
+  /** The receipt goes with every voucher made from the item. */
+  private async attach(item: { fileKey: string | null; fileName: string | null; fileSize: number | null; mimeType: string | null }, voucherIds: string[], userId: string) {
+    if (!item.fileKey) return
+    await this.prisma.accountingAttachment.createMany({
+      data: voucherIds.map(attachableId => ({
+        attachableType: 'voucher', attachableId, filename: path.basename(item.fileKey!),
+        originalName: item.fileName ?? `Receipt${path.extname(item.fileKey!)}`, filePath: item.fileKey!,
+        fileSize: item.fileSize ?? 0, mimeType: item.mimeType, uploadedById: userId,
+      })),
+    })
+  }
+
+  /**
+   * Record (user, 2026-12-09): the item posted from the Accounting screens instead of the review form:
+   * Record Transaction (`voucher`, with cost centre, project, location and payee per line), Pay Bills or
+   * Deposit. The receipt is attached to what they made and the item links to it. What Record
+   * Transaction saved becomes the item's entry, so memory and rule suggestions learn the corrected accounts.
+   */
+  async record(id: string, userId: string, b: Record<string, any>) {
+    const item = await this.item(id)
+    if (item.status !== 'review' && item.status !== 'draft') fail('Only items waiting for review can be posted.')
+    const kind = V.oneOf(b.kind, 'Kind', ['voucher', 'pay-bills', 'deposit'] as const, { required: true })!
+    const body: Record<string, any> = b.body && typeof b.body === 'object' ? b.body : {}
+    const made: { id: string }[] = kind === 'voucher' ? [await this.acc.vouchersStore(userId, body)]
+      : kind === 'pay-bills' ? await this.arAp.payBills(userId, body)
+      : [await this.arAp.deposit(userId, body)]
+    if (item.status === 'draft') await this.dropDraft(id, 'review')   // an older draft gives way, once the new entry is in
+    await this.attach(item, made.map(v => v.id), userId)
+    const journal = body.formType === 'journal'
+    const learned = kind !== 'voucher' ? {} : {
+      direction: journal ? 'journal' : body.formType === 'expense' ? 'payment' : 'receipt',
+      paymentAccountId: journal ? null : body.paymentAccountId ?? null,
+      lines: {
+        deleteMany: {},
+        create: (body.lines as Record<string, any>[]).filter(l => l.accountId).map((l, i) => ({
+          accountId: l.accountId, amount: journal ? 0 : r2(Number(l.amount) || 0), debit: journal ? r2(Number(l.debit) || 0) : 0,
+          credit: journal ? r2(Number(l.credit) || 0) : 0, description: l.description || null, sort: i,
+        })),
+      },
+    }
+    await this.prisma.inboxItem.update({ where: { id }, data: { ...learned, status: 'posted', voucherId: made[0].id, reviewedById: userId, error: null } })
     return this.one(id)
   }
 

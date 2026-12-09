@@ -21,6 +21,7 @@ import { firstWord, askAi, applyProposal, RetryLater, MAX_FILE_BYTES } from './m
 import { answer, HELP } from './modules/inbox/inbox-ask'
 import { InboxService } from './modules/inbox/inbox.service'
 import { AccountingService } from './modules/accounting/accounting.service'
+import { ArApService } from './modules/accounting/ar-ap.service'
 import { applyEncryption } from './common/crypto/prisma-encryption'
 import { writeEncryptedFile, readDecryptedFile, assertEncryptionKey } from './common/crypto/crypto'
 
@@ -35,7 +36,8 @@ const GEMINI_GAP_MS = 6_500   // about 9 readings a minute, inside Gemini's free
 assertEncryptionKey()
 const prisma = applyEncryption(new PrismaClient())   // the same field encryption as the API
 // The same code the CRM uses to add a Draft, for rules set to add by themselves
-const inbox = new InboxService(prisma as any, new AccountingService(prisma as any))
+const acc = new AccountingService(prisma as any)
+const inbox = new InboxService(prisma as any, acc, new ArApService(prisma as any, acc))
 const get = async (key: string) => (await prisma.appSetting.findUnique({ where: { key } }))?.value ?? null
 const set = (key: string, value: string) => prisma.appSetting.upsert({ where: { key }, update: { value }, create: { key, value } })
 

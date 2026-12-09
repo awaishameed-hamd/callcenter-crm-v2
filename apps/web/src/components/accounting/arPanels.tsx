@@ -2,15 +2,27 @@
 'use client'
 
 // The QuickBooks-style screens of the Customers and Vendors centres, shown inline in the right pane:
-// invoice or bill, Receive Payment, Pay Bills, Bank Deposit and Apply Credit.
+// invoice or bill, Receive Payment, Pay Bills, Deposit and Apply Credit.
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import StyledSelect from '@/components/ui/StyledSelect'
 import { P } from '@/lib/palette'
+import ReceiptThumb from '@/components/inbox/ReceiptThumb'
 import {
-  NAVY, TEAL, F, fmtDate, inputStyle, get, post, errText, money, r2, todayPk, plusDays, savedRate,
-  METHODS, StatusChip, Panel, Field, Totals, Actions, cell, headCell, numIn, termsLabel,
+  NAVY, TEAL, F, fmtDate, inputStyle, get, post, saveVia, errText, money, r2, todayPk, plusDays, savedRate,
+  METHODS, StatusChip, Panel, Field, Totals, Actions, cell, headCell, numIn, termsLabel, btn,
 } from './arShared'
+
+/** From the WhatsApp Inbox: the receipt, and a way back to Record Transaction when the suggestion was wrong. */
+const RecordBtn = ({ onRecord }) => onRecord
+  ? <button onClick={onRecord} style={{ ...btn('#fff', NAVY), border: `1px solid ${P.border}`, marginRight: 'auto' }}>Record Transaction</button>
+  : null
+const Receipt = ({ inbox }) => (inbox ? <div style={{ marginTop: 14 }}><ReceiptThumb item={inbox} height={200} /></div> : null)
+/** Ticks the documents the amount pays, oldest first. */
+const pickFor = (amount, docs) => {
+  const amounts = spread(amount, docs, Object.fromEntries(docs.map(d => [d.id, true])))
+  return { amounts, picked: Object.fromEntries(Object.entries(amounts).map(([id, a]) => [id, !!a])) }
+}
 
 const sectionTitle = { fontSize: 10, fontWeight: 900, letterSpacing: '0.12em', color: '#94A3B8', fontFamily: F, margin: '18px 0 8px' }
 const box = { border: `1px solid ${P.border}`, borderRadius: 8, overflow: 'auto' }
@@ -183,7 +195,7 @@ export function ReceivePaymentPanel({ party, accounts, onClose, onSaved }) {
         <RateField currency={currency} rate={rate} setRate={setRate} />
         <Field label="Memo" style={{ gridColumn: currency === 'PKR' ? 'span 2' : 'span 1' }}><input value={memo} onChange={e => setMemo(e.target.value)} style={inputStyle} /></Field>
       </div>
-      {depositTo === accounts.uf?.id && <p style={{ margin: '8px 0 0', fontSize: 11.5, color: '#5B21B6', fontWeight: 600 }}>The payment waits in Undeposited Funds until you make a Bank Deposit, so several cheques can go to the bank as one deposit.</p>}
+      {depositTo === accounts.uf?.id && <p style={{ margin: '8px 0 0', fontSize: 11.5, color: '#5B21B6', fontWeight: 600 }}>The payment waits in Undeposited Funds until you make a Deposit, so several cheques can go to the bank as one deposit.</p>}
 
       <div style={sectionTitle}>OUTSTANDING INVOICES</div>
       {docs === null ? empty('Loading…') : !list.length ? empty('Nothing open. The whole amount stays as credit for future invoices.') : (
@@ -271,14 +283,20 @@ export function ApplyCreditPanel({ side, payment, onClose, onSaved }) {
 }
 
 // ── Pay Bills ─────────────────────────────────────────────────────────────────
-export function PayBillsPanel({ vendor, accounts, onClose, onSaved }) {
+/** `inbox`: a WhatsApp item paying this vendor: its date, account and memo, and the bills its amount pays, ticked. */
+export function PayBillsPanel({ vendor, accounts, onClose, onSaved, inbox = null, onRecord = null }) {
   const [bills, setBills] = useState(null), [allVendors, setAllVendors] = useState(!vendor)
   const [picked, setPicked] = useState({}), [amounts, setAmounts] = useState({})
-  const [account, setAccount] = useState(''), [date, setDate] = useState(todayPk()), [method, setMethod] = useState('Bank transfer')
-  const [reference, setReference] = useState(''), [memo, setMemo] = useState(''), [rate, setRate] = useState('')
+  const [account, setAccount] = useState(''), [date, setDate] = useState(inbox?.date ?? todayPk()), [method, setMethod] = useState('Bank transfer')
+  const [reference, setReference] = useState(inbox?.reference ?? ''), [memo, setMemo] = useState(inbox?.memo ?? ''), [rate, setRate] = useState('')
   const [saving, setSaving] = useState(false), [error, setError] = useState('')
-  useEffect(() => { get('/accounting/open-documents/vendors').then(setBills).catch(() => setBills([])) }, [])
-  useEffect(() => { if (!account && accounts.banks[0]) setAccount(accounts.banks[0].value) }, [accounts.banks])
+  useEffect(() => {
+    get('/accounting/open-documents/vendors').then(list => {
+      setBills(list)
+      if (inbox?.amount && vendor) { const p = pickFor(inbox.amount, list.filter(b => b.party?.id === vendor.id)); setPicked(p.picked); setAmounts(p.amounts) }
+    }).catch(() => setBills([]))
+  }, [])
+  useEffect(() => { if (!account && accounts.banks[0]) setAccount((accounts.banks.find(b => b.value === inbox?.paymentAccountId) ?? accounts.banks[0]).value) }, [accounts.banks])
 
   const shown = (bills ?? []).filter(b => allVendors || b.party?.id === vendor?.id)
   const chosen = (bills ?? []).filter(b => picked[b.id])
@@ -297,7 +315,7 @@ export function PayBillsPanel({ vendor, accounts, onClose, onSaved }) {
     if (currency !== 'PKR' && !(Number(rate) > 0)) { setError('Enter the exchange rate.'); return }
     setSaving(true); setError('')
     try {
-      onSaved(await post('/accounting/pay-bills', {
+      onSaved(await saveVia(inbox, 'pay-bills', '/accounting/pay-bills', {
         paymentAccountId: account, date, method, reference: reference || undefined, memo: memo || undefined,
         exchangeRate: currency === 'PKR' ? undefined : Number(rate),
         applications: chosen.map(b => ({ targetId: b.id, amount: r2(amounts[b.id]) })).filter(a => a.amount > 0),
@@ -316,6 +334,7 @@ export function PayBillsPanel({ vendor, accounts, onClose, onSaved }) {
         <RateField currency={currency} rate={rate} setRate={setRate} />
         <Field label="Memo" style={{ gridColumn: currency === 'PKR' ? 'span 3' : 'span 2' }}><input value={memo} onChange={e => setMemo(e.target.value)} style={inputStyle} /></Field>
       </div>
+      <Receipt inbox={inbox} />
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', margin: '18px 0 8px' }}>
         <span style={{ ...sectionTitle, margin: 0 }}>OPEN BILLS, OLDEST DUE FIRST</span>
         {vendor && <label style={{ fontSize: 12, color: NAVY, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
@@ -353,23 +372,33 @@ export function PayBillsPanel({ vendor, accounts, onClose, onSaved }) {
         vendors > 1 && ['Payments to be made', `${vendors}, one per vendor`],
         ['Total payment', money(total, currency), NAVY, true],
       ]} />
-      <Actions onClose={onClose} onSave={save} saving={saving} disabled={total <= 0} label={`Pay ${money(total, currency)}`} color="#16a34a" error={error} />
+      <Actions onClose={onClose} onSave={save} saving={saving} disabled={total <= 0} label={`Pay ${money(total, currency)}`} color="#16a34a" error={error} extra={<RecordBtn onRecord={onRecord} />} />
     </Panel>
   )
 }
 
-// ── Bank Deposit ──────────────────────────────────────────────────────────────
-export function DepositPanel({ accounts, parties, onClose, onSaved }) {
+// ── Deposit ───────────────────────────────────────────────────────────────────
+/** `inbox`: a WhatsApp item: its date, account and memo; its customer's waiting payment of that amount ticked, else the invoices it pays. */
+export function DepositPanel({ accounts, parties, onClose, onSaved, inbox = null, onRecord = null }) {
   const [payments, setPayments] = useState(null), [invoices, setInvoices] = useState(null)
   const [picked, setPicked] = useState({}), [invAmounts, setInvAmounts] = useState({})
   const [lines, setLines] = useState([])
-  const [bank, setBank] = useState(''), [date, setDate] = useState(todayPk()), [reference, setReference] = useState(''), [memo, setMemo] = useState(''), [rate, setRate] = useState('')
+  const [bank, setBank] = useState(''), [date, setDate] = useState(inbox?.date ?? todayPk()), [reference, setReference] = useState(inbox?.reference ?? ''), [memo, setMemo] = useState(inbox?.memo ?? ''), [rate, setRate] = useState('')
   const [saving, setSaving] = useState(false), [error, setError] = useState('')
+  const prefilled = useRef(!inbox?.partyId || !inbox?.amount)
   useEffect(() => {
     get('/accounting/undeposited').then(setPayments).catch(() => setPayments([]))
     get('/accounting/open-documents/customers').then(setInvoices).catch(() => setInvoices([]))
   }, [])
-  useEffect(() => { if (!bank && accounts.banks[0]) setBank(accounts.banks[0].value) }, [accounts.banks])
+  useEffect(() => {
+    if (prefilled.current || !payments || !invoices) return
+    prefilled.current = true
+    const same = payments.find(p => p.party?.id === inbox.partyId && Math.abs(p.total - inbox.amount) < 0.01)
+    if (same) { setPicked({ [same.id]: true }); return }
+    const p = pickFor(inbox.amount, invoices.filter(i => i.party?.id === inbox.partyId))
+    setPicked(p.picked); setInvAmounts(p.amounts)
+  }, [payments, invoices])
+  useEffect(() => { if (!bank && accounts.banks[0]) setBank((accounts.banks.find(b => b.value === inbox?.paymentAccountId) ?? accounts.banks[0]).value) }, [accounts.banks])
 
   const pays = (payments ?? []).filter(p => picked[p.id])
   const invs = (invoices ?? []).filter(i => picked[i.id])
@@ -387,7 +416,7 @@ export function DepositPanel({ accounts, parties, onClose, onSaved }) {
     if (needRate && !(Number(rate) > 0)) { setError('Enter the exchange rate.'); return }
     setSaving(true); setError('')
     try {
-      onSaved(await post('/accounting/deposits', {
+      onSaved(await saveVia(inbox, 'deposit', '/accounting/deposits', {
         bankAccountId: bank, date, reference: reference || undefined, memo: memo || undefined, currency,
         exchangeRate: currency === 'PKR' ? undefined : Number(rate) || undefined,
         paymentIds: pays.map(p => p.id),
@@ -398,7 +427,7 @@ export function DepositPanel({ accounts, parties, onClose, onSaved }) {
   }
 
   return (
-    <Panel title="Bank Deposit" onClose={onClose} right={<span style={{ fontWeight: 900, color: '#F1F5F9', fontSize: 15 }}>{money(total, currency)}</span>}>
+    <Panel title="Deposit" onClose={onClose} right={<span style={{ fontWeight: 900, color: '#F1F5F9', fontSize: 15 }}>{money(total, currency)}</span>}>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 14 }}>
         <Field label="Deposit to" required style={{ gridColumn: 'span 2' }}><StyledSelect value={bank} onChange={setBank} options={accounts.banks} placeholder="Bank account" /></Field>
         <Field label="Deposit date" required><input type="date" value={date} onChange={e => setDate(e.target.value)} style={inputStyle} /></Field>
@@ -406,6 +435,7 @@ export function DepositPanel({ accounts, parties, onClose, onSaved }) {
         {needRate && <RateField currency={currency} rate={rate} setRate={setRate} />}
         <Field label="Memo" style={{ gridColumn: needRate ? 'span 3' : 'span 4' }}><input value={memo} onChange={e => setMemo(e.target.value)} style={inputStyle} /></Field>
       </div>
+      <Receipt inbox={inbox} />
 
       <div style={sectionTitle}>1. PAYMENTS WAITING IN UNDEPOSITED FUNDS</div>
       {payments === null ? empty('Loading…') : !payments.length ? empty('No payments are waiting. Payments received into Undeposited Funds show here.') : (
@@ -478,7 +508,7 @@ export function DepositPanel({ accounts, parties, onClose, onSaved }) {
         lines.length > 0 && ['Other funds', money(lineTotal, currency)],
         ['Deposit total', money(total, currency), NAVY, true],
       ]} />
-      <Actions onClose={onClose} onSave={save} saving={saving} disabled={total <= 0} label={`Deposit ${money(total, currency)}`} error={error} />
+      <Actions onClose={onClose} onSave={save} saving={saving} disabled={total <= 0} label={`Deposit ${money(total, currency)}`} error={error} extra={<RecordBtn onRecord={onRecord} />} />
     </Panel>
   )
 }

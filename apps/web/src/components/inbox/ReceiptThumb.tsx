@@ -1,0 +1,50 @@
+'use client'
+
+import { useEffect, useState } from 'react'
+import { fileHref } from '@/lib/storage'
+import { P } from '@/lib/palette'
+import type { InboxItem } from './inboxShared'
+
+// The WhatsApp receipt beside an Accounting form (user, 2026-12-09): big enough to read, and a click
+// opens it full size, closed with the X in its corner (or Esc, or a click outside).
+
+const F = "'Aptos', sans-serif"
+
+export default function ReceiptThumb({ item, height = 240 }: { item: InboxItem; height?: number }) {
+  const [big, setBig] = useState(false)
+  useEffect(() => {
+    if (!big) return
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setBig(false) }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [big])
+
+  const src = item.fileKey ? fileHref(item.fileKey) : null
+  if (item.kind === 'text' || !src) {
+    return <div style={{ maxWidth: 380, maxHeight: height, overflow: 'auto', background: '#F1F5F9', borderRadius: 8, padding: 12, fontSize: 13, color: P.navy, whiteSpace: 'pre-wrap', fontFamily: F }}>{item.text}</div>
+  }
+  const image = item.kind === 'image'
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 4, maxWidth: 420 }}>
+      <button type="button" onClick={() => setBig(true)} title="Open full size"
+        style={{ height, padding: 0, border: `1px solid ${P.border}`, borderRadius: 8, background: '#F1F5F9', cursor: 'zoom-in', overflow: 'hidden', alignSelf: 'flex-start' }}>
+        {image
+          ? <img src={src} alt="Receipt" style={{ height: '100%', width: 'auto', maxWidth: 420, objectFit: 'contain', display: 'block' }} />
+          : <span style={{ display: 'grid', placeItems: 'center', height: '100%', width: 180, fontSize: 13, fontWeight: 700, color: '#991B1B', fontFamily: F }}>PDF receipt, click to open</span>}
+      </button>
+      {item.text && <span style={{ fontSize: 11.5, color: '#475569', fontFamily: F }}>Caption: {item.text}</span>}
+
+      {big && (
+        <div onClick={() => setBig(false)} style={{ position: 'fixed', inset: 0, zIndex: 90, background: 'rgba(6,19,33,0.82)', display: 'grid', placeItems: 'center', padding: 24 }}>
+          <div onClick={e => e.stopPropagation()} style={{ position: 'relative' }}>
+            {image
+              ? <img src={src} alt="Receipt" style={{ maxWidth: '94vw', maxHeight: '90vh', display: 'block', borderRadius: 8, background: '#fff' }} />
+              : <iframe src={src} title="Receipt PDF" style={{ width: '90vw', height: '90vh', border: 0, borderRadius: 8, background: '#fff' }} />}
+            <button type="button" onClick={() => setBig(false)} aria-label="Close"
+              style={{ position: 'absolute', top: -14, right: -14, width: 34, height: 34, borderRadius: '50%', border: 0, background: '#fff', color: '#0F172A', fontSize: 22, lineHeight: 1, fontWeight: 700, cursor: 'pointer', boxShadow: '0 2px 10px rgba(0,0,0,0.35)' }}>×</button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}

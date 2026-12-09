@@ -9,9 +9,56 @@ import DateInput from '@/components/ui/DateInput'
 import StyledSelect from '@/components/ui/StyledSelect'
 import { P, today, fmt, Btn, Select, Badge, TableSelect } from './shared'
 import { Panel } from './arShared'
+import { goAccounting } from '@/lib/accountingNav'
+import ReceiptThumb from '@/components/inbox/ReceiptThumb'
 // ══════════════════════════════════════════════════════════════════════════════
 // MODULE 2: RECORD TRANSACTIONS
 // ══════════════════════════════════════════════════════════════════════════════
+
+const LINE = () => ({ account_id: '', description: '', cost_centre_id: '', project_id: '', location_id: '', party_id: '', amount: '', is_billable: false })
+const JV   = () => ({ account_id: '', debit: '', credit: '', description: '', cost_centre_id: '', project_id: '', location_id: '', party_id: '' })
+const num  = (v) => parseFloat(v) || 0
+const amt  = (v) => (num(v) ? num(v).toFixed(2) : '')
+const MONEY_IN = ['cash_receipt', 'bank_receipt', 'invoice']
+
+/**
+ * The lines when the voucher type changes (user, 2026-12-09): nothing typed is lost. Payment and
+ * receipt types share the same lines; to a journal the lines go on one side and the payment account
+ * on the other; from a journal the lines of one side come back, and a single line on the other side
+ * becomes the payment account.
+ */
+function carry(from, to, s) {
+  if ((from === 'journal') === (to === 'journal')) return s
+  const moneyIn = MONEY_IN.includes(to === 'journal' ? from : to)
+  if (to === 'journal') {
+    const filled = s.lines.filter(l => l.account_id || num(l.amount))
+    const total = filled.reduce((t, l) => t + num(l.amount), 0)
+    const rest = filled.map(({ amount, is_billable, ...l }) => ({ ...JV(), ...l, ...(moneyIn ? { credit: amt(amount) } : { debit: amt(amount) }) }))
+    const pay = { ...JV(), account_id: s.paymentAccId ?? '', ...(moneyIn ? { debit: amt(total) } : { credit: amt(total) }) }
+    const jv = moneyIn ? [pay, ...rest] : [...rest, pay]
+    return { ...s, jvLines: jv.length > 1 ? jv : [...jv, JV()] }
+  }
+  const side = s.jvLines.filter(l => num(moneyIn ? l.credit : l.debit) > 0)
+  const other = s.jvLines.filter(l => num(moneyIn ? l.debit : l.credit) > 0)
+  const lines = side.map(({ debit, credit, ...l }) => ({ ...LINE(), ...l, amount: amt(moneyIn ? credit : debit) }))
+  return { ...s, lines: lines.length ? lines : [LINE()], paymentAccId: other.length === 1 ? other[0].account_id : s.paymentAccId }
+}
+
+/** A WhatsApp Inbox item as this form: the voucher type it would make, its lines and payee (user, 2026-12-09). */
+function fromInbox(item) {
+  const TYPE = { CPV: 'cash_payment', BPV: 'bank_payment', CRV: 'cash_receipt', BRV: 'bank_receipt', JV: 'journal' }
+  const receipt = item.direction === 'receipt', journal = item.direction === 'journal'
+  const type = TYPE[item.voucherType] ?? (journal ? 'journal' : receipt ? 'bank_receipt' : 'bank_payment')
+  const party = item.partyId ?? ''
+  const jv = item.lines.map(l => ({ ...JV(), account_id: l.accountId ?? '', debit: amt(l.debit), credit: amt(l.credit), description: l.description ?? '', party_id: party }))
+  const lines = item.lines.map(l => ({ ...LINE(), account_id: l.accountId ?? '', amount: amt(l.amount), description: l.description ?? '', party_id: party }))
+  const s = {
+    paymentAccId: item.paymentAccountId ?? '',
+    jvLines: journal ? [...jv, JV(), JV()].slice(0, Math.max(2, jv.length)) : [JV(), JV()],
+    lines: !journal && lines.length ? lines : [LINE()],
+  }
+  return { type, ...carry(journal ? 'journal' : receipt ? 'bank_receipt' : 'bank_payment', type, s) }
+}
 
 export function useAccounts() {
   const [accounts, setAccounts] = useState([])
@@ -350,7 +397,12 @@ function JournalGrid({ lines, setLines, parties = [], costCentres = [], projects
   )
 }
 
-export function TransactionsTab({ initialFormType = 'cash_payment', onClose }) {
+/**
+ * `inbox`: a WhatsApp Inbox item to record, prefilled from its suggestion; Save posts it through the
+ * inbox (receipt attached, item linked) and calls `onSaved`. `onPayBill` / `onDeposit` replace the
+ * Pay Bill and Deposit buttons' default (the Vendors and Customers screens).
+ */
+export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inbox = null, onSaved = null, onPayBill = null, onDeposit = null }) {
   // ── Form type definitions ─────────────────────────────────────────────────
   const FORM_TYPES = [
     { key: 'cash_payment',  label: 'Cash Payment',  voucher: 'CPV', payAccFilter: 'cash', party: 'supplier', lines: 'expense'  },
@@ -379,24 +431,22 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose }) {
   const projects    = useDimension('/accounting/dimensions/projects')
   const locations   = useDimension('/accounting/dimensions/locations')
 
-  const [formType, setFormType]             = useState(initialFormType)
+  const [start] = useState(() => (inbox ? fromInbox(inbox) : null))
+  const [formType, setFormType]             = useState(start?.type ?? initialFormType)
   const [saving, setSaving]                 = useState(false)
   const [successMsg, setSuccessMsg]         = useState(null)
   const [errorMsg, setErrorMsg]             = useState(null)
 
-  const [date, setDate]                 = useState(today())
-  const [memo, setMemo]                 = useState('')
-  const [currency, setCurrency]         = useState('PKR')
-  const [exchangeRate, setExchangeRate] = useState('1')
-  const [partyId, setPartyId]           = useState('')
-  const [paymentAccId, setPaymentAccId] = useState('')
+  const [date, setDate]                 = useState(inbox ? inbox.date ?? new Date(inbox.receivedAt).toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' }) : today())
+  const [memo, setMemo]                 = useState(inbox?.memo ?? '')
+  const [currency, setCurrency]         = useState(inbox?.currency ?? 'PKR')
+  const [exchangeRate, setExchangeRate] = useState(String(inbox?.exchangeRate ?? 1))
+  const [partyId, setPartyId]           = useState(inbox?.partyId ?? '')
+  const [paymentAccId, setPaymentAccId] = useState(start?.paymentAccId ?? '')
   const [paymentMethod, setPaymentMethod] = useState('bank_transfer')
-  const [refNumber, setRefNumber]       = useState('')
-  const [lines, setLines]               = useState([{ account_id: '', description: '', cost_centre_id: '', project_id: '', location_id: '', party_id: '', amount: '', is_billable: false }])
-  const [jvLines, setJvLines]           = useState([
-    { account_id: '', debit: '', credit: '', description: '', cost_centre_id: '', project_id: '', location_id: '', party_id: '' },
-    { account_id: '', debit: '', credit: '', description: '', cost_centre_id: '', project_id: '', location_id: '', party_id: '' },
-  ])
+  const [refNumber, setRefNumber]       = useState(inbox?.reference ?? '')
+  const [lines, setLines]               = useState(start?.lines ?? [LINE()])
+  const [jvLines, setJvLines]           = useState(start?.jvLines ?? [JV(), JV()])
   const [cashBackAccId, setCashBackAccId]     = useState('')
   const [cashBackAmount, setCashBackAmount]   = useState('')
   const formRef = useRef(null)
@@ -463,7 +513,12 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose }) {
     }
   }, []) // eslint-disable-line
 
-  useEffect(() => { fetchNextRef(formType) }, [formType]) // eslint-disable-line
+  useEffect(() => { if (!inbox?.reference) fetchNextRef(formType) }, [formType]) // eslint-disable-line   (a WhatsApp receipt keeps its own transaction number)
+
+  // A payment account that does not fit the type (a bank account on Cash Payment) is cleared; everything else stays
+  useEffect(() => {
+    if (showPayAcc && all.length && paymentAccId && !paymentAccounts.some(a => String(a.id) === String(paymentAccId))) setPaymentAccId('')
+  }, [all, formType, paymentAccId]) // eslint-disable-line
 
   const isCashType = formType === 'cash_payment' || formType === 'cash_receipt'
   // For bank types: show payment method; for cash: no choice needed (always cash)
@@ -483,7 +538,13 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose }) {
     // ref number refetched by useEffect on type change
   }
 
-  const switchType = (newType) => { setFormType(newType); reset(newType) }
+  // Changing the type keeps what is filled in (user, 2026-12-09): an AI suggestion is usually only partly wrong
+  const switchType = (newType) => {
+    const s = carry(formType, newType, { lines, jvLines, paymentAccId })
+    setLines(s.lines); setJvLines(s.jvLines); setPaymentAccId(s.paymentAccId)
+    setPaymentMethod(newType === 'cash_payment' || newType === 'cash_receipt' ? 'cash' : 'bank_transfer')
+    setFormType(newType)
+  }
 
   const save = async (action) => {
     // Trigger native HTML5 validation
@@ -502,6 +563,11 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose }) {
         cash_back_amount:       parseFloat(cashBackAmount) || 0,
         cash_back_account_id:   cashBackAccId || null,
       }
+      if (inbox) {   // posted through the inbox: the receipt goes with it and the item is linked
+        await api.post(`/inbox/${inbox.id}/record`, { kind: 'voucher', body: payload })
+        onSaved?.()
+        return
+      }
       const r = await api.post('/accounting/vouchers', payload)
       setSuccessMsg(`Posted: ${r.data.data.voucher_number}`)
       if (action === 'new') {
@@ -515,8 +581,9 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose }) {
   }
 
   return (
-    // Same teal heading band as Receive Payment and Bank Deposit, with Home in the corner
-    <Panel title={def.label} chip={def.voucher}>
+    // Same teal heading band as Receive Payment and Deposit, with Home in the corner; reaches down to the page bottom
+    <Panel title={def.label} chip={def.voucher} onClose={inbox ? onClose : null} style={{ minHeight: 'calc(100vh - 120px)' }}
+      right={inbox && <span style={{ color: '#E2E8F0', fontSize: 12, fontWeight: 600 }}>From WhatsApp: {inbox.senderName ?? inbox.chatName}</span>}>
       {/* ── Which voucher: one pill per type ── */}
       <div className="flex flex-wrap gap-2 mb-4">
         {FORM_TYPES.map(f => (
@@ -707,21 +774,28 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose }) {
             }
           </div>
 
-          {/* Memo */}
-          <div style={{ maxWidth: 300 }}>
-            <label className="block text-xs font-bold mb-1" style={{ color: P.navyGr }}>Memo</label>
-            <textarea value={memo} onChange={e => setMemo(e.target.value)} rows={2} placeholder="Memo"
-              className="w-full px-3 py-2 text-xs rounded-lg border outline-none resize-none"
-              style={{ borderColor: P.border, color: P.text }} />
+          {/* Memo, with the WhatsApp receipt on its right */}
+          <div className="flex flex-wrap gap-5 items-start">
+            <div style={{ width: 420, maxWidth: '100%' }}>
+              <label className="block text-xs font-bold mb-1" style={{ color: P.navyGr }}>Memo</label>
+              <textarea value={memo} onChange={e => setMemo(e.target.value)} rows={6} placeholder="Memo"
+                className="w-full px-3 py-2 text-xs rounded-lg border outline-none resize-none"
+                style={{ borderColor: P.border, color: P.text }} />
+            </div>
+            {inbox && <ReceiptThumb item={inbox} />}
           </div>
 
-          {/* Actions */}
+          {/* Actions: Pay Bill and Deposit open those screens (from WhatsApp, with the item) */}
           <div className="flex justify-end gap-2 pt-1">
+            <Btn variant="ghost" type="button" onClick={onPayBill ?? (() => goAccounting('vendors', 'pay'))}>Pay Bill</Btn>
+            <Btn variant="ghost" type="button" onClick={onDeposit ?? (() => goAccounting('customers', 'deposit'))}>Deposit</Btn>
             <Btn variant="ghost" type="button" onClick={() => reset()}>Clear</Btn>
-            <Btn variant="ghost" type="button" disabled={saving || payAccMissing}
-              onClick={() => save('new')}>
-              {saving ? 'Saving…' : 'Save & New'}
-            </Btn>
+            {!inbox && (
+              <Btn variant="ghost" type="button" disabled={saving || payAccMissing}
+                onClick={() => save('new')}>
+                {saving ? 'Saving…' : 'Save & New'}
+              </Btn>
+            )}
             <Btn type="button" disabled={saving || payAccMissing}
               onClick={() => save('close')}>
               {saving ? 'Saving…' : 'Save & Close'}

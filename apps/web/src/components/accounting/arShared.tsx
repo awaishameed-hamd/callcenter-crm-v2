@@ -19,6 +19,8 @@ export const get  = (url, params?) => api.get(url, { params }).then(r => r.data?
 export const post = (url, body?) => api.post(url, body).then(r => r.data?.data ?? r.data)
 export const put  = (url, body?) => api.put(url, body).then(r => r.data?.data ?? r.data)
 export const del  = (url) => api.delete(url).then(r => r.data?.data ?? r.data)
+/** Saves through the WhatsApp Inbox when the form came from an item there, so the item is linked and its receipt attached. */
+export const saveVia = (inbox, kind, url, body) => (inbox ? post(`/inbox/${inbox.id}/record`, { kind, body }) : post(url, body))
 export const errText = (e, fallback = 'Something went wrong.') => {
   const m = e?.response?.data?.message
   return Array.isArray(m) ? m.join(' ') : m || fallback
@@ -78,9 +80,9 @@ export async function savedRate(currency, date) {
 }
 
 /** Inline panel frame, like Billing's Receive Payment. Back shows when onClose is given; Home unless home={false} (pop-ups). */
-export function Panel({ title, chip = null, right = null, onClose = null, home = true, children }) {
+export function Panel({ title, chip = null, right = null, onClose = null, home = true, style = null, children }) {
   return (
-    <div style={{ background: '#fff', borderRadius: 12, border: `1px solid ${P.border}`, overflow: 'hidden', boxShadow: '0 2px 12px rgba(0,0,0,0.06)', fontFamily: F }}>
+    <div style={{ background: '#fff', borderRadius: 12, border: `1px solid ${P.border}`, overflow: 'hidden', boxShadow: '0 2px 12px rgba(0,0,0,0.06)', fontFamily: F, ...style }}>
       <div style={{ background: P.teal, color: '#fff', padding: '10px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           <h2 style={{ fontFamily: F, fontSize: 22, fontWeight: 800, color: '#F1F5F9', letterSpacing: '0.04em', margin: 0 }}>{title}</h2>
@@ -127,11 +129,13 @@ export function Totals({ rows }) {
   )
 }
 
-export function Actions({ onClose, onSave, saving, disabled, label, color = TEAL, error }) {
+/** `extra`: more buttons, on the left. */
+export function Actions({ onClose, onSave, saving, disabled, label, color = TEAL, error, extra = null }) {
   return (
     <>
       {error && <p style={{ fontSize: 12, color: '#ef4444', margin: '12px 0 0' }}>{error}</p>}
       <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 18 }}>
+        {extra}
         <button onClick={onClose} disabled={saving} style={{ ...btn('#fff', '#475569'), border: `1px solid ${P.border}` }}>Cancel</button>
         <button onClick={onSave} disabled={saving || disabled} style={{ ...btn(color), opacity: saving || disabled ? 0.6 : 1 }}>{saving ? 'Saving…' : label}</button>
       </div>

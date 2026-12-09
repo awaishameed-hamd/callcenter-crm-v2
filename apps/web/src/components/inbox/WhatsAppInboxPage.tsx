@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { apiGet, apiPost, errMsg } from '@/lib/api'
-import { fileHref } from '@/lib/storage'
 import { P } from '@/lib/palette'
+import { isAccountant } from '@/lib/roles'
 import Toast from '@/components/ui/Toast'
 import DataTable, { type Column } from '@/components/ui/DataTable'
 import { PageShell, FilterBar, FilterPills, FilterSearch, FilterCount, Pager } from '@/components/ui/PageChrome'
@@ -13,6 +13,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import { Role } from '@crm/shared'
 import type { Page } from '@/types'
 import InboxReview from './InboxReview'
+import InboxRecord from './InboxRecord'
 import InboxSettings from './InboxSettings'
 import InboxRules, { type RuleDraft } from './InboxRules'
 import { fmtDay, fmtMoney, type InboxItem, type InboxOptions, type InboxSettings as Settings, type RuleSuggestion, type WaState } from './inboxShared'
@@ -24,6 +25,7 @@ import { fmtDay, fmtMoney, type InboxItem, type InboxOptions, type InboxSettings
 type Tab = 'review' | 'posted' | 'excluded'   // no Drafts list (user, 2026-12-05): Post adds and posts in one step; leftover drafts show in For review
 type Counts = { review: number; reading: number; draft: number; posted: number; excluded: number }
 const F = "'Aptos', sans-serif"
+const OPEN_KEY = 'inbox.open'
 const chip = (bg: string, fg: string): React.CSSProperties => ({ display: 'inline-flex', alignItems: 'center', padding: '2px 8px', borderRadius: 20, fontSize: 11, fontWeight: 700, background: bg, color: fg, whiteSpace: 'nowrap' })
 const smallBtn = (bg: string, fg = '#fff', border = 'none'): React.CSSProperties => ({ padding: '3px 10px', borderRadius: 6, border, background: bg, color: fg, fontSize: 11.5, fontWeight: 700, cursor: 'pointer', fontFamily: F })
 
@@ -45,7 +47,15 @@ export default function WhatsAppInboxPage({ embedded = false, initialTab = null 
   const [settings, setSettings] = useState<Settings | null>(null)
   const [loading, setLoading] = useState(true)
   const [sel, setSel] = useState<Set<string>>(new Set())
-  const [open, setOpen] = useState<InboxItem | null>(null)
+  const [open, setOpenItem] = useState<InboxItem | null>(null)
+  // The open item survives a refresh (user, 2026-12-09)
+  const setOpen = (r: InboxItem | null) => {
+    setOpenItem(r)
+    try { if (r) sessionStorage.setItem(OPEN_KEY, r.id); else sessionStorage.removeItem(OPEN_KEY) } catch { /* storage blocked: just not kept */ }
+  }
+  // Waiting items open on the Accounting screens for those who use them; Directors (no Accounting) keep the review form
+  const canRecord = isAdmin || isAccountant(user)
+  const recording = !!open && !!opts && canRecord && (open.status === 'review' || open.status === 'draft')
   const [showSettings, setShowSettings] = useState(false)
   const [rulesOpen, setRulesOpen] = useState<{ start: RuleDraft | null } | null>(null)
   const [suggest, setSuggest] = useState<RuleSuggestion[]>([])
@@ -73,6 +83,12 @@ export default function WhatsAppInboxPage({ embedded = false, initialTab = null 
   useEffect(() => { apiGet<InboxOptions>('/inbox/options').then(setOpts).catch(() => {}) }, [])
   useEffect(() => { setSel(new Set()) }, [tab, page, search])
   useAutoRefresh(() => fetchAll(true))
+  useEffect(() => {
+    let id: string | null = null
+    try { id = sessionStorage.getItem(OPEN_KEY) } catch { /* storage blocked */ }
+    const r = id && !open ? data?.data.find(x => x.id === id) : null
+    if (r) setOpenItem(r)
+  }, [data]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const accName = useMemo(() => new Map((opts?.accounts ?? []).map(a => [a.id, a.accountName])), [opts])
   const rows = data?.data ?? []
@@ -98,9 +114,6 @@ export default function WhatsAppInboxPage({ embedded = false, initialTab = null 
   const columns: Column<InboxItem>[] = [
     { key: 'sel', label: '', width: 36, resizable: false, render: r => <input type="checkbox" checked={sel.has(r.id)} onClick={e => e.stopPropagation()} onChange={() => toggle(r.id)} style={{ accentColor: P.teal, cursor: 'pointer' }} /> },
     { key: 'date', label: 'Date', width: 100, render: r => <span style={{ color: '#475569' }}>{fmtDay(r.date ?? r.receivedAt)}</span> },
-    { key: 'file', label: 'Receipt', width: 70, align: 'center', render: r => r.kind === 'image' && r.fileKey
-      ? <img src={fileHref(r.fileKey)} alt="" style={{ width: 34, height: 34, objectFit: 'cover', borderRadius: 6, border: `1px solid ${P.border}` }} />
-      : <span style={chip(r.kind === 'pdf' ? '#FEE2E2' : '#E0F2F4', r.kind === 'pdf' ? '#991B1B' : '#0E5F6E')}>{r.kind === 'pdf' ? 'PDF' : 'Meta'}</span> },
     { key: 'from', label: 'From', width: 150, render: r => <div style={{ lineHeight: 1.25 }}><div style={{ fontWeight: 600, color: P.navy }}>{r.senderName ?? ''}</div><div style={{ fontSize: 11, color: P.textMuted }}>{r.chatName}</div></div> },
     { key: 'payee', label: 'Payee', width: 150, render: r => <span style={{ fontWeight: 600 }}>{r.payee ?? ''}</span> },
     { key: 'memo', label: 'Description', width: 220, render: r => <span style={{ color: '#334155' }}>{(r.memo ?? r.text ?? '').split('\n')[0]}</span> },
@@ -149,12 +162,16 @@ export default function WhatsAppInboxPage({ embedded = false, initialTab = null 
   return (
     <>
       {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
-      {open && opts && <InboxReview item={open} options={opts} onClose={() => setOpen(null)} onChanged={m => { notify(m); setOpen(null); fetchAll(true) }} />}
+      {open && opts && !recording && <InboxReview item={open} options={opts} onClose={() => setOpen(null)} onChanged={m => { notify(m); setOpen(null); fetchAll(true) }} />}
       {isAdmin && showSettings && <InboxSettings onClose={() => { setShowSettings(false); fetchAll(true) }} notify={notify} />}
       {rulesOpen && opts && <InboxRules options={opts} start={rulesOpen.start} notify={notify} onClose={() => { setRulesOpen(null); fetchAll(true) }} />}
 
       {/* 16px/24px padding outside Accounting too, so the banner photo reaches the page corner the same way */}
       <Wrap {...(embedded ? {} : { style: { padding: '16px 24px 20px' } })}>
+        {recording ? (
+          <InboxRecord key={open.id} item={open} parties={opts.parties} onClose={() => setOpen(null)}
+            onSaved={() => { notify('Posted to the books.'); setOpen(null); fetchAll(true) }} />
+        ) : <>
         {/* Banner like Accounting Home, with WhatsApp's greens (user, 2026-12-05) */}
         <Hero scene="whatsapp" height={180} home={embedded} style={{ marginBottom: 6 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -227,6 +244,7 @@ export default function WhatsAppInboxPage({ embedded = false, initialTab = null 
           columns={columns}
         />
         {data && <Pager page={data.currentPage} lastPage={data.lastPage} perPage={data.perPage} total={data.total} shown={rows.length} noun="items" onPage={setPage} />}
+        </>}
       </Wrap>
     </>
   )

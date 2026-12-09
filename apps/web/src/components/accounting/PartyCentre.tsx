@@ -213,7 +213,7 @@ function Overview({ S, isVendor, phone, parties, summary, docs, filter, setFilte
           </> : <>
             <button style={lightBtn(true)} onClick={() => onPanel({ kind: 'doc' })}><Ico d={I.doc} size={16} />New invoice</button>
             <button style={lightBtn(false)} onClick={() => onPanel({ kind: 'receive' })}><Ico d={I.cash} size={16} />Receive payment</button>
-            <button style={lightBtn(false)} onClick={() => onPanel({ kind: 'deposit' })}><Ico d={I.bank} size={16} />Bank deposit</button>
+            <button style={lightBtn(false)} onClick={() => onPanel({ kind: 'deposit' })}><Ico d={I.bank} size={16} />Deposit</button>
           </>}
           <button style={lightBtn(false)} onClick={onNewParty}><Ico d={I.userPlus} size={16} />New {S.who}</button>
         </div>

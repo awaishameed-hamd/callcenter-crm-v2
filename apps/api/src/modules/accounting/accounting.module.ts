@@ -8,6 +8,6 @@ import { ArApService } from './ar-ap.service'
 @Module({
   controllers: [DimensionsController, AccountingController],
   providers:   [AccountingService, DimensionsService, ArApService],
-  exports:     [AccountingService],   // the WhatsApp Inbox saves its vouchers through it
+  exports:     [AccountingService, ArApService],   // the WhatsApp Inbox saves its vouchers, bill payments and deposits through them
 })
 export class AccountingModule {}

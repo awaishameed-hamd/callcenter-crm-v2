@@ -67,7 +67,7 @@ const HOME_MODULES = [
       { label: 'Customers',       tab: 'customers' },
       { label: 'New Invoice',     tab: 'customers', formType: 'doc' },
       { label: 'Receive Payment', tab: 'customers', formType: 'receive' },
-      { label: 'Bank Deposit',    tab: 'customers', formType: 'deposit' },
+      { label: 'Deposit',         tab: 'customers', formType: 'deposit' },
       { label: 'Vendors',         tab: 'vendors' },
       { label: 'Enter Bill',      tab: 'vendors', formType: 'doc' },
       { label: 'Pay Bills',       tab: 'vendors', formType: 'pay' },
@@ -290,7 +290,7 @@ export function HomeTab({ onNavigate }) {
   // Every common job one click away, grouped by colour: customers, vendors, vouchers, ledgers and reports
   const SHORTCUTS = [
     ['New invoice', ICON.invoice, 'customers', 'doc', 0], ['Receive payment', ICON.receive, 'customers', 'receive', 0],
-    ['Bank deposit', ICON.deposit, 'customers', 'deposit', 0], ['Customers', ICON.people, 'customers', null, 0],
+    ['Deposit', ICON.deposit, 'customers', 'deposit', 0], ['Customers', ICON.people, 'customers', null, 0],
     ['Enter bill', ICON.bill, 'vendors', 'doc', 1], ['Pay bills', ICON.pay, 'vendors', 'pay', 1], ['Vendors', ICON.people, 'vendors', null, 1],
     ['Journal entry', ICON.journal, 'transactions', 'journal', 2], ['Cash payment', ICON.cash, 'transactions', 'cash_payment', 2],
     ['Bank payment', ICON.pay, 'transactions', 'bank_payment', 2], ['Cash receipt', ICON.cash, 'transactions', 'cash_receipt', 2],
