@@ -628,8 +628,25 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
 
             return (
               <>
-                {/* Row 1: Date | Currency | Payment Method (bank only, above Reference No.) | Exchange Rate */}
+                {/* Row 1: Payment Account | Date (user, 2026-12-09: three rows of two) */}
                 <div className="flex flex-wrap gap-3 items-end">
+
+                  {/* Payment Account */}
+                  {showPayAcc && (
+                    <div style={BOX}>
+                      {lbl(def.party === 'customer' ? 'Deposit To Account' : 'Payment Account', true)}
+                      {payAccMissing ? (
+                        <div className="rounded border px-2 py-1 flex items-center gap-1.5"
+                          style={{ borderColor: '#FBC02D', background: '#FFFDE7', minHeight: 34 }}>
+                          <span style={{ color: '#F9A825', fontSize: 11 }}>⚠</span>
+                          <span className="text-xs truncate" style={{ color: '#795548' }}>{payAccMissingMsg}</span>
+                        </div>
+                      ) : (
+                        <StyledSelect required value={paymentAccId} onChange={setPaymentAccId} placeholder="Select"
+                          options={paymentAccounts.map(a => ({ value: String(a.id), label: a.account_name }))} />
+                      )}
+                    </div>
+                  )}
 
                   {/* Date */}
                   <div style={BOX}>
@@ -637,6 +654,10 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
                     <DateInput value={date} onChange={e => setDate(e.target.value)} required
                       className={fieldCls} style={fieldStyle} />
                   </div>
+                </div>
+
+                {/* Row 2: Currency | Payment Method (bank only) | Exchange Rate (non-PKR) */}
+                <div className="flex flex-wrap gap-3 items-end">
 
                   {/* Currency */}
                   <div style={BOX}>
@@ -664,27 +685,10 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
                   )}
                 </div>
 
-                {/* Row 2: Payment Account | Balance | Reference No. */}
+                {/* Row 3: Balance | Reference No. */}
                 <div className="flex flex-wrap gap-3 items-end">
 
-                  {/* Payment Account */}
-                  {showPayAcc && (
-                    <div style={BOX}>
-                      {lbl(def.party === 'customer' ? 'Deposit To Account' : 'Payment Account', true)}
-                      {payAccMissing ? (
-                        <div className="rounded border px-2 py-1 flex items-center gap-1.5"
-                          style={{ borderColor: '#FBC02D', background: '#FFFDE7', minHeight: 34 }}>
-                          <span style={{ color: '#F9A825', fontSize: 11 }}>⚠</span>
-                          <span className="text-xs truncate" style={{ color: '#795548' }}>{payAccMissingMsg}</span>
-                        </div>
-                      ) : (
-                        <StyledSelect required value={paymentAccId} onChange={setPaymentAccId} placeholder="Select"
-                          options={paymentAccounts.map(a => ({ value: String(a.id), label: a.account_name }))} />
-                      )}
-                    </div>
-                  )}
-
-                  {/* Balance — always visible, 2nd position, same width as other boxes */}
+                  {/* Balance of the payment account */}
                   {showPayAcc && !payAccMissing && (
                     <div style={BOX}>
                       {lbl('Balance')}
@@ -695,7 +699,7 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
                     </div>
                   )}
 
-                  {/* Reference No. — 3rd position, read-only */}
+                  {/* Reference No., read-only */}
                   {formType !== 'journal' && (
                     <div style={BOX}>
                       {lbl('Reference No.')}
@@ -704,7 +708,6 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
                         style={{ ...fieldStyle, cursor: 'default' }} />
                     </div>
                   )}
-
                 </div>
               </>
             )
