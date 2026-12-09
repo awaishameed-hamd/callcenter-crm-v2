@@ -47,6 +47,12 @@ function Footer({ memo, setMemo, children }) {
     </div>
   )
 }
+/** The WhatsApp receipt's amount less the total being recorded: zero (green) when they agree. Only with a receipt amount. */
+const diffRow = (inbox, total, currency) => {
+  if (inbox?.amount == null) return false
+  const diff = r2(Number(inbox.amount) - total)
+  return ['Difference', money(diff, currency), Math.abs(diff) < 0.005 ? '#16a34a' : '#D62828']
+}
 /** Currency follows the bills or payments ticked, so it is shown, not chosen. */
 const CurrencyBox = ({ currency }) => <Field label="Currency"><input value={currency} readOnly style={{ ...inputStyle, background: '#F8FAFC', cursor: 'default' }} /></Field>
 /** The paying or receiving account's balance, the amount alone (user, 2026-12-09). */
@@ -372,7 +378,7 @@ export function PayBillsPanel({ vendor, accounts, onClose, onSaved, inbox = null
           </label>}
         </div>
       }>
-        <Field label="Pay from" required><StyledSelect value={account} onChange={setAccount} options={accounts.banks} placeholder="Bank or cash account" /></Field>
+        <Field label="Pay from" required><StyledSelect value={account} onChange={setAccount} options={accounts.bankNames} placeholder="Bank or cash account" /></Field>
         <Field label="Payment date" required><input type="date" value={date} onChange={e => setDate(e.target.value)} style={inputStyle} /></Field>
         <CurrencyBox currency={currency} />
         <Field label="Method"><StyledSelect value={method} onChange={setMethod} options={METHODS} /></Field>
@@ -411,6 +417,7 @@ export function PayBillsPanel({ vendor, accounts, onClose, onSaved, inbox = null
           ['Bills selected', String(chosen.length)],
           vendors > 1 && ['Payments to be made', `${vendors}, one per vendor`],
           ['Total payment', money(total, currency), NAVY, true],
+          diffRow(inbox, total, currency),
         ]} />
         <Actions onClose={onClose} onSave={save} saving={saving} disabled={total <= 0} label={`Pay ${money(total, currency)}`} color="#16a34a" error={error} extra={<RecordBtn onRecord={onRecord} />} />
       </Footer>
@@ -474,7 +481,7 @@ export function DepositPanel({ accounts, parties, onClose, onSaved, inbox = null
   return (
     <Panel title="Deposit" onClose={onClose} right={<span style={{ fontWeight: 900, color: '#F1F5F9', fontSize: 15 }}>{money(total, currency)}</span>}>
       <HeadFields inbox={inbox} below={<div style={{ ...sectionTitle, margin: '4px 0 0' }}>1. PAYMENTS WAITING IN UNDEPOSITED FUNDS</div>}>
-        <Field label="Deposit to" required><StyledSelect value={bank} onChange={setBank} options={accounts.banks} placeholder="Bank account" /></Field>
+        <Field label="Deposit to" required><StyledSelect value={bank} onChange={setBank} options={accounts.bankNames} placeholder="Bank account" /></Field>
         <Field label="Deposit date" required><input type="date" value={date} onChange={e => setDate(e.target.value)} style={inputStyle} /></Field>
         <CurrencyBox currency={currency} />
         <Field label="Method"><StyledSelect value={method} onChange={setMethod} options={METHODS} /></Field>
@@ -550,10 +557,10 @@ export function DepositPanel({ accounts, parties, onClose, onSaved, inbox = null
 
       <Footer memo={memo} setMemo={setMemo}>
         <Totals rows={[
-          pays.length > 0 && ['Payments', String(pays.length)],
-          invs.length > 0 && ['Invoices', String(invs.length)],
+          ['Payments and invoices selected', String(pays.length + invs.length)],
           lines.length > 0 && ['Other funds', money(lineTotal, currency)],
           ['Deposit total', money(total, currency), NAVY, true],
+          diffRow(inbox, total, currency),
         ]} />
         <Actions onClose={onClose} onSave={save} saving={saving} disabled={total <= 0} label={`Deposit ${money(total, currency)}`} error={error} extra={<RecordBtn onRecord={onRecord} />} />
       </Footer>

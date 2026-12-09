@@ -69,6 +69,7 @@ export function useAccounts() {
     income:  all.filter(a => a.accountType === 'revenue').map(opt),
     billable: all.filter(a => ['expense', 'asset'].includes(a.accountType) && !control(a) && !isCash(a)).map(opt),
     banks:   all.filter(isCash).map(opt),
+    bankNames: all.filter(isCash).map(a => ({ value: a.id, label: a.accountName })),   // name alone: Pay Bills, Deposit (user, 2026-12-09)
     others:  all.filter(a => !control(a) && !isCash(a)).map(opt),
   }
 }
