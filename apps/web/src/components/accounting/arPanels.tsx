@@ -23,8 +23,9 @@ const RecordBtn = ({ onRecord }) => onRecord
  */
 function HeadFields({ inbox, memo, setMemo, children }) {
   return (
-    <div style={{ display: 'flex', gap: 20, alignItems: 'stretch' }}>
-      <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 14 }}>
+    <div style={{ display: 'flex', gap: 20, alignItems: 'stretch', justifyContent: 'space-between' }}>
+      {/* Half the old width, open space between them and the receipt (user, 2026-12-09) */}
+      <div style={{ flex: '0 1 40%', minWidth: 480, display: 'flex', flexDirection: 'column', gap: 14 }}>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>{children}</div>
         <Field label="Memo" style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
           <textarea value={memo} onChange={e => setMemo(e.target.value)} rows={3} style={{ ...inputStyle, flex: 1, resize: 'none' }} />
