@@ -83,6 +83,8 @@ export default function WhatsAppInboxPage({ embedded = false, initialTab = null 
   useEffect(() => { apiGet<InboxOptions>('/inbox/options').then(setOpts).catch(() => {}) }, [])
   useEffect(() => { setSel(new Set()) }, [tab, page, search])
   useAutoRefresh(() => fetchAll(true))
+  // Kept for a hard refresh only: leaving the page (or clicking WhatsApp again) forgets it, so WhatsApp opens on the list
+  useEffect(() => () => { try { sessionStorage.removeItem(OPEN_KEY) } catch { /* storage blocked */ } }, [])
   useEffect(() => {
     let id: string | null = null
     try { id = sessionStorage.getItem(OPEN_KEY) } catch { /* storage blocked */ }

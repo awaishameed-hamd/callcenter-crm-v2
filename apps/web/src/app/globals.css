@@ -214,3 +214,7 @@ input[type="date"].date-input::-webkit-calendar-picker-indicator { opacity: 0; w
 /* Every table heading in the CRM is centred (user, 2026-11-14), whatever alignment a page gave
    its header cells inline or with a utility class; the cells below keep their own alignment. */
 thead th { text-align: center !important; }
+
+/* No floating Refresh button while a WhatsApp item is being recorded (user, 2026-12-09): it has
+   nothing to refresh there and sat on top of Save & Close. */
+body[data-recording] .app-refresh-btn { display: none !important; }

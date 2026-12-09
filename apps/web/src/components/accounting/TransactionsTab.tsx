@@ -775,7 +775,7 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
           </div>
 
           {/* Memo, the WhatsApp receipt on its right, and the buttons on the receipt's bottom line */}
-          <div className="flex flex-wrap gap-3 items-end">
+          <div className="flex flex-wrap gap-3 items-start">
             <div style={{ width: 336, maxWidth: '100%' }}>
               <label className="block text-xs font-bold mb-1" style={{ color: P.navyGr }}>Memo</label>
               <textarea value={memo} onChange={e => setMemo(e.target.value)} rows={6} placeholder="Memo"
@@ -785,7 +785,7 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
             {inbox && <ReceiptThumb item={inbox} />}
 
           {/* Actions: Pay Bill and Deposit open those screens (from WhatsApp, with the item) */}
-          <div className="flex justify-end gap-2 ml-auto">
+          <div className="flex justify-end gap-2 ml-auto self-end">
             <Btn variant="ghost" type="button" onClick={onPayBill ?? (() => goAccounting('vendors', 'pay'))}>Pay Bill</Btn>
             <Btn variant="ghost" type="button" onClick={onDeposit ?? (() => goAccounting('customers', 'deposit'))}>Deposit</Btn>
             <Btn variant="ghost" type="button" onClick={() => reset()}>Clear</Btn>

@@ -98,6 +98,7 @@ export default function RefreshButton({ compact }: { compact: boolean }) {
       onPointerUp={onPointerUp}
       title="Refresh (drag to move)"
       aria-label="Refresh this page"
+      className="app-refresh-btn"
       style={{
         position:       'fixed',
         ...placement,

@@ -15,6 +15,8 @@ import { P } from '@/lib/palette'
 export default function InboxRecord({ item, parties, onClose, onSaved }) {
   const accounts = useAccounts()
   const [view, setView] = useState(null)
+  // The floating Refresh button hides while this is open (globals.css)
+  useEffect(() => { document.body.dataset.recording = '1'; return () => { delete document.body.dataset.recording } }, [])
   useEffect(() => {
     const out = item.direction === 'payment'
     if (!item.partyId || item.direction === 'journal') { setView('record'); return }
