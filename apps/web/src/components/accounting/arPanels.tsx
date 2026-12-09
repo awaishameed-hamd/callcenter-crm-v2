@@ -17,7 +17,23 @@ import {
 const RecordBtn = ({ onRecord }) => onRecord
   ? <button onClick={onRecord} style={{ ...btn('#fff', NAVY), border: `1px solid ${P.border}`, marginRight: 'auto' }}>Record Transaction</button>
   : null
-const Receipt = ({ inbox }) => (inbox ? <div style={{ marginTop: 14 }}><ReceiptThumb item={inbox} height={200} /></div> : null)
+/**
+ * The top of Pay Bills and Deposit (user, 2026-12-09): the fields two to a row, equal boxes, the memo
+ * under them as wide as the rows and as tall as the receipt beside it, which sits on the right.
+ */
+function HeadFields({ inbox, memo, setMemo, children }) {
+  return (
+    <div style={{ display: 'flex', gap: 20, alignItems: 'stretch' }}>
+      <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>{children}</div>
+        <Field label="Memo" style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
+          <textarea value={memo} onChange={e => setMemo(e.target.value)} rows={3} style={{ ...inputStyle, flex: 1, resize: 'none' }} />
+        </Field>
+      </div>
+      {inbox && <ReceiptThumb item={inbox} height={250} />}
+    </div>
+  )
+}
 /** Ticks the documents the amount pays, oldest first. */
 const pickFor = (amount, docs) => {
   const amounts = spread(amount, docs, Object.fromEntries(docs.map(d => [d.id, true])))
@@ -326,15 +342,13 @@ export function PayBillsPanel({ vendor, accounts, onClose, onSaved, inbox = null
   return (
     <Panel title="Pay Bills" chip={vendor && !allVendors ? vendor.name : 'All vendors'} onClose={onClose}
       right={<span style={{ fontWeight: 900, color: '#F1F5F9', fontSize: 15 }}>{money(total, currency)}</span>}>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 14 }}>
-        <Field label="Pay from" required style={{ gridColumn: 'span 2' }}><StyledSelect value={account} onChange={setAccount} options={accounts.banks} placeholder="Bank or cash account" /></Field>
+      <HeadFields inbox={inbox} memo={memo} setMemo={setMemo}>
+        <Field label="Pay from" required><StyledSelect value={account} onChange={setAccount} options={accounts.banks} placeholder="Bank or cash account" /></Field>
         <Field label="Payment date" required><input type="date" value={date} onChange={e => setDate(e.target.value)} style={inputStyle} /></Field>
         <Field label="Method"><StyledSelect value={method} onChange={setMethod} options={METHODS} /></Field>
         <Field label="Reference"><input value={reference} onChange={e => setReference(e.target.value)} placeholder="Cheque or transfer no." style={inputStyle} /></Field>
         <RateField currency={currency} rate={rate} setRate={setRate} />
-        <Field label="Memo" style={{ gridColumn: currency === 'PKR' ? 'span 3' : 'span 2' }}><input value={memo} onChange={e => setMemo(e.target.value)} style={inputStyle} /></Field>
-      </div>
-      <Receipt inbox={inbox} />
+      </HeadFields>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', margin: '18px 0 8px' }}>
         <span style={{ ...sectionTitle, margin: 0 }}>OPEN BILLS, OLDEST DUE FIRST</span>
         {vendor && <label style={{ fontSize: 12, color: NAVY, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
@@ -384,6 +398,7 @@ export function DepositPanel({ accounts, parties, onClose, onSaved, inbox = null
   const [picked, setPicked] = useState({}), [invAmounts, setInvAmounts] = useState({})
   const [lines, setLines] = useState([])
   const [bank, setBank] = useState(''), [date, setDate] = useState(inbox?.date ?? todayPk()), [reference, setReference] = useState(inbox?.reference ?? ''), [memo, setMemo] = useState(inbox?.memo ?? ''), [rate, setRate] = useState('')
+  const [method, setMethod] = useState('Bank transfer')
   const [saving, setSaving] = useState(false), [error, setError] = useState('')
   const prefilled = useRef(!inbox?.partyId || !inbox?.amount)
   useEffect(() => {
@@ -417,7 +432,7 @@ export function DepositPanel({ accounts, parties, onClose, onSaved, inbox = null
     setSaving(true); setError('')
     try {
       onSaved(await saveVia(inbox, 'deposit', '/accounting/deposits', {
-        bankAccountId: bank, date, reference: reference || undefined, memo: memo || undefined, currency,
+        bankAccountId: bank, date, method, reference: reference || undefined, memo: memo || undefined, currency,
         exchangeRate: currency === 'PKR' ? undefined : Number(rate) || undefined,
         paymentIds: pays.map(p => p.id),
         invoices: invs.map(i => ({ targetId: i.id, amount: r2(invAmounts[i.id]) })).filter(i => i.amount > 0),
@@ -428,14 +443,13 @@ export function DepositPanel({ accounts, parties, onClose, onSaved, inbox = null
 
   return (
     <Panel title="Deposit" onClose={onClose} right={<span style={{ fontWeight: 900, color: '#F1F5F9', fontSize: 15 }}>{money(total, currency)}</span>}>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 14 }}>
-        <Field label="Deposit to" required style={{ gridColumn: 'span 2' }}><StyledSelect value={bank} onChange={setBank} options={accounts.banks} placeholder="Bank account" /></Field>
+      <HeadFields inbox={inbox} memo={memo} setMemo={setMemo}>
+        <Field label="Deposit to" required><StyledSelect value={bank} onChange={setBank} options={accounts.banks} placeholder="Bank account" /></Field>
         <Field label="Deposit date" required><input type="date" value={date} onChange={e => setDate(e.target.value)} style={inputStyle} /></Field>
+        <Field label="Method"><StyledSelect value={method} onChange={setMethod} options={METHODS} /></Field>
         <Field label="Deposit slip no."><input value={reference} onChange={e => setReference(e.target.value)} style={inputStyle} /></Field>
         {needRate && <RateField currency={currency} rate={rate} setRate={setRate} />}
-        <Field label="Memo" style={{ gridColumn: needRate ? 'span 3' : 'span 4' }}><input value={memo} onChange={e => setMemo(e.target.value)} style={inputStyle} /></Field>
-      </div>
-      <Receipt inbox={inbox} />
+      </HeadFields>
 
       <div style={sectionTitle}>1. PAYMENTS WAITING IN UNDEPOSITED FUNDS</div>
       {payments === null ? empty('Loading…') : !payments.length ? empty('No payments are waiting. Payments received into Undeposited Funds show here.') : (
