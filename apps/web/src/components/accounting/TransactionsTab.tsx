@@ -246,7 +246,7 @@ function LineItemsTable({ lines, setLines, accounts, parties = [], costCentres =
                 )}
                 <td className="px-2 py-1.5 text-center">
                   {lines.length > 1 && (
-                    <button onClick={() => removeLine(i)} className="text-red-400 hover:text-red-600 font-bold">×</button>
+                    <button type="button" onClick={() => removeLine(i)} className="text-red-400 hover:text-red-600 font-bold">×</button>
                   )}
                 </td>
               </tr>
@@ -255,7 +255,7 @@ function LineItemsTable({ lines, setLines, accounts, parties = [], costCentres =
           <tfoot>
             <tr style={{ background: P.navyGr + '08' }}>
               <td colSpan={4 + (showCostCentre?1:0) + (showProject?1:0) + (showLocation?1:0) + (showPayee?1:0)} className="px-3 py-2">
-                <button onClick={addLine} className="text-xs font-bold" style={{ color: P.tealGr }}>+ Add Line</button>
+                <button type="button" onClick={addLine} className="text-xs font-bold" style={{ color: P.tealGr }}>+ Add Line</button>
               </td>
               <td className="px-2 py-1.5">
                 <div className="rounded border font-bold"
@@ -584,6 +584,10 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
     // Same teal heading band as Receive Payment and Deposit, with Home in the corner
     <Panel title={def.label} chip={def.voucher} onClose={inbox ? onClose : null}
       right={inbox && <span style={{ color: '#E2E8F0', fontSize: 12, fontWeight: 600 }}>From WhatsApp: {inbox.senderName ?? inbox.chatName}</span>}>
+      <form ref={formRef}>
+      {/* The voucher pills and the fields, with the WhatsApp receipt on their right (user, 2026-12-09) */}
+      <div className="flex gap-5 items-start">
+      <div className="flex-1 min-w-0">
       {/* ── Which voucher: one pill per type ── */}
       <div className="flex flex-wrap gap-2 mb-4">
         {FORM_TYPES.map(f => (
@@ -601,18 +605,17 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
         <div className="mb-3 px-4 py-2.5 rounded-lg text-xs font-bold flex items-center justify-between"
           style={{ background: '#E8F5E9', color: P.tealGr, border: '1px solid #A5D6A7' }}>
           ✓ {successMsg}
-          <button onClick={() => setSuccessMsg(null)} className="opacity-60 hover:opacity-100">×</button>
+          <button type="button" onClick={() => setSuccessMsg(null)} className="opacity-60 hover:opacity-100">×</button>
         </div>
       )}
       {errorMsg && (
         <div className="mb-3 px-4 py-2.5 rounded-lg text-xs font-bold flex items-center justify-between"
           style={{ background: '#FFEBEE', color: P.red, border: '1px solid #FFCDD2' }}>
           ✕ {errorMsg}
-          <button onClick={() => setErrorMsg(null)} className="opacity-60 hover:opacity-100">×</button>
+          <button type="button" onClick={() => setErrorMsg(null)} className="opacity-60 hover:opacity-100">×</button>
         </div>
       )}
 
-      <form ref={formRef}>
         <div className="space-y-3">
 
           {/* ── Uniform field style ── all boxes same width, compact */}
@@ -628,7 +631,7 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
 
             return (
               <>
-                {/* Row 1: Date | Currency | Ref No. */}
+                {/* Row 1: Date | Currency | Payment Method (bank only, above Reference No.) | Exchange Rate */}
                 <div className="flex flex-wrap gap-3 items-end">
 
                   {/* Date */}
@@ -645,6 +648,15 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
                       options={['PKR','USD','GBP','EUR'].map(c => ({ value: c, label: c }))} />
                   </div>
 
+                  {/* Payment Method — bank types only */}
+                  {showPayMethSelect && (
+                    <div style={BOX}>
+                      {lbl('Payment Method')}
+                      <StyledSelect compact value={paymentMethod} onChange={setPaymentMethod}
+                        options={[{ value: 'bank_transfer', label: 'Bank Transfer' }, { value: 'online', label: 'Online Transfer' }, { value: 'other', label: 'Other' }]} />
+                    </div>
+                  )}
+
                   {/* Exchange Rate — only when non-PKR */}
                   {currency !== 'PKR' && (
                     <div style={BOX}>
@@ -655,7 +667,7 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
                   )}
                 </div>
 
-                {/* Row 2: Payment Account | Payment Method (bank only) */}
+                {/* Row 2: Payment Account | Balance | Reference No. */}
                 <div className="flex flex-wrap gap-3 items-end">
 
                   {/* Payment Account */}
@@ -696,18 +708,16 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
                     </div>
                   )}
 
-                  {/* Payment Method — bank types only */}
-                  {showPayMethSelect && (
-                    <div style={BOX}>
-                      {lbl('Payment Method')}
-                      <StyledSelect compact value={paymentMethod} onChange={setPaymentMethod}
-                        options={[{ value: 'bank_transfer', label: 'Bank Transfer' }, { value: 'online', label: 'Online Transfer' }, { value: 'other', label: 'Other' }]} />
-                    </div>
-                  )}
                 </div>
               </>
             )
           })()}
+        </div>
+      </div>
+      {inbox && <ReceiptThumb item={inbox} height={180} />}
+      </div>
+
+        <div className="space-y-3 mt-3">
 
 
           {/* Line Items */}
@@ -774,7 +784,7 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
             }
           </div>
 
-          {/* Memo, the WhatsApp receipt on its right, and the buttons on the receipt's bottom line */}
+          {/* Memo, and the buttons on its bottom line */}
           <div className="flex flex-wrap gap-3 items-start">
             <div style={{ width: 336, maxWidth: '100%' }}>
               <label className="block text-xs font-bold mb-1" style={{ color: P.navyGr }}>Memo</label>
@@ -782,8 +792,6 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
                 className="w-full px-3 py-2 text-xs rounded-lg border outline-none resize-none"
                 style={{ borderColor: P.border, color: P.text }} />
             </div>
-            {inbox && <ReceiptThumb item={inbox} />}
-
           {/* Actions: Pay Bill and Deposit open those screens (from WhatsApp, with the item) */}
           <div className="flex justify-end gap-2 ml-auto self-end">
             <Btn variant="ghost" type="button" onClick={onPayBill ?? (() => goAccounting('vendors', 'pay'))}>Pay Bill</Btn>
