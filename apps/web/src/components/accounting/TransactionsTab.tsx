@@ -581,8 +581,8 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
   }
 
   return (
-    // Same teal heading band as Receive Payment and Deposit, with Home in the corner; reaches down to the page bottom
-    <Panel title={def.label} chip={def.voucher} onClose={inbox ? onClose : null} style={{ minHeight: 'calc(100vh - 120px)' }}
+    // Same teal heading band as Receive Payment and Deposit, with Home in the corner
+    <Panel title={def.label} chip={def.voucher} onClose={inbox ? onClose : null}
       right={inbox && <span style={{ color: '#E2E8F0', fontSize: 12, fontWeight: 600 }}>From WhatsApp: {inbox.senderName ?? inbox.chatName}</span>}>
       {/* ── Which voucher: one pill per type ── */}
       <div className="flex flex-wrap gap-2 mb-4">
@@ -774,19 +774,18 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
             }
           </div>
 
-          {/* Memo, with the WhatsApp receipt on its right */}
-          <div className="flex flex-wrap gap-5 items-start">
-            <div style={{ width: 420, maxWidth: '100%' }}>
+          {/* Memo, the WhatsApp receipt on its right, and the buttons on the receipt's bottom line */}
+          <div className="flex flex-wrap gap-3 items-end">
+            <div style={{ width: 336, maxWidth: '100%' }}>
               <label className="block text-xs font-bold mb-1" style={{ color: P.navyGr }}>Memo</label>
               <textarea value={memo} onChange={e => setMemo(e.target.value)} rows={6} placeholder="Memo"
                 className="w-full px-3 py-2 text-xs rounded-lg border outline-none resize-none"
                 style={{ borderColor: P.border, color: P.text }} />
             </div>
             {inbox && <ReceiptThumb item={inbox} />}
-          </div>
 
           {/* Actions: Pay Bill and Deposit open those screens (from WhatsApp, with the item) */}
-          <div className="flex justify-end gap-2 pt-1">
+          <div className="flex justify-end gap-2 ml-auto">
             <Btn variant="ghost" type="button" onClick={onPayBill ?? (() => goAccounting('vendors', 'pay'))}>Pay Bill</Btn>
             <Btn variant="ghost" type="button" onClick={onDeposit ?? (() => goAccounting('customers', 'deposit'))}>Deposit</Btn>
             <Btn variant="ghost" type="button" onClick={() => reset()}>Clear</Btn>
@@ -800,6 +799,7 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
               onClick={() => save('close')}>
               {saving ? 'Saving…' : 'Save & Close'}
             </Btn>
+          </div>
           </div>
         </div>
       </form>

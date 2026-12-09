@@ -80,9 +80,9 @@ export async function savedRate(currency, date) {
 }
 
 /** Inline panel frame, like Billing's Receive Payment. Back shows when onClose is given; Home unless home={false} (pop-ups). */
-export function Panel({ title, chip = null, right = null, onClose = null, home = true, style = null, children }) {
+export function Panel({ title, chip = null, right = null, onClose = null, home = true, children }) {
   return (
-    <div style={{ background: '#fff', borderRadius: 12, border: `1px solid ${P.border}`, overflow: 'hidden', boxShadow: '0 2px 12px rgba(0,0,0,0.06)', fontFamily: F, ...style }}>
+    <div style={{ background: '#fff', borderRadius: 12, border: `1px solid ${P.border}`, overflow: 'hidden', boxShadow: '0 2px 12px rgba(0,0,0,0.06)', fontFamily: F }}>
       <div style={{ background: P.teal, color: '#fff', padding: '10px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           <h2 style={{ fontFamily: F, fontSize: 22, fontWeight: 800, color: '#F1F5F9', letterSpacing: '0.04em', margin: 0 }}>{title}</h2>
