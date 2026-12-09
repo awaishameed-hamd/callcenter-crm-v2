@@ -20,13 +20,20 @@ const RecordBtn = ({ onRecord }) => onRecord
 /**
  * The top of Pay Bills and Deposit (user, 2026-12-09): the fields two to a row in Record Transaction's
  * order (account and date, currency and method, balance and reference), the receipt right beside them.
+ * `below`: the first list's heading, under the fields on the receipt's bottom line.
  */
-function HeadFields({ inbox, children }) {
+function HeadFields({ inbox, below, children }) {
   return (
-    <div style={{ display: 'flex', gap: 20, alignItems: 'flex-start' }}>
-      <div style={{ flex: '0 1 40%', minWidth: 480, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>{children}</div>
-      {inbox && <ReceiptThumb item={inbox} height={250} />}
-    </div>
+    <>
+      <div style={{ display: 'flex', gap: 20, alignItems: 'stretch' }}>
+        <div style={{ flex: '0 1 40%', minWidth: 480, display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>{children}</div>
+          <div style={{ marginTop: 'auto' }}>{below}</div>
+        </div>
+        {inbox && <ReceiptThumb item={inbox} height={250} />}
+      </div>
+      <div style={{ height: 8 }} />
+    </>
   )
 }
 /** The bottom of Pay Bills and Deposit: the memo on the left as on Record Transaction, the totals and buttons on the right. */
@@ -34,7 +41,7 @@ function Footer({ memo, setMemo, children }) {
   return (
     <div style={{ display: 'flex', gap: 20, alignItems: 'flex-end', flexWrap: 'wrap' }}>
       <Field label="Memo" style={{ width: 336, maxWidth: '100%', marginTop: 14 }}>
-        <textarea value={memo} onChange={e => setMemo(e.target.value)} rows={6} style={{ ...inputStyle, resize: 'none' }} />
+        <textarea value={memo} onChange={e => setMemo(e.target.value)} rows={5} style={{ ...inputStyle, resize: 'none' }} />
       </Field>
       <div style={{ marginLeft: 'auto' }}>{children}</div>
     </div>
@@ -42,12 +49,11 @@ function Footer({ memo, setMemo, children }) {
 }
 /** Currency follows the bills or payments ticked, so it is shown, not chosen. */
 const CurrencyBox = ({ currency }) => <Field label="Currency"><input value={currency} readOnly style={{ ...inputStyle, background: '#F8FAFC', cursor: 'default' }} /></Field>
-/** The paying or receiving account's balance, as on Record Transaction. */
-function BalanceBox({ accountId, accounts }) {
+/** The paying or receiving account's balance, the amount alone (user, 2026-12-09). */
+function BalanceBox({ accountId }) {
   const [bal, setBal] = useState(null)
   useEffect(() => { setBal(null); if (accountId) get(`/accounting/accounts/${accountId}/balance`).then(setBal).catch(() => {}) }, [accountId])
-  const code = accounts.all.find(a => a.id === accountId)?.accountCode ?? ''
-  const text = bal ? `${code} (${bal.currency}) ${Number(bal.balance || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : ''
+  const text = bal ? Number(bal.balance || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : ''
   return <Field label="Balance"><div style={{ ...inputStyle, minHeight: 34, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{text}</div></Field>
 }
 /** Ticks the documents the amount pays, oldest first. */
@@ -358,21 +364,22 @@ export function PayBillsPanel({ vendor, accounts, onClose, onSaved, inbox = null
   return (
     <Panel title="Pay Bills" chip={vendor && !allVendors ? vendor.name : 'All vendors'} onClose={onClose}
       right={<span style={{ fontWeight: 900, color: '#F1F5F9', fontSize: 15 }}>{money(total, currency)}</span>}>
-      <HeadFields inbox={inbox}>
+      <HeadFields inbox={inbox} below={
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 4 }}>
+          <span style={{ ...sectionTitle, margin: 0 }}>OPEN BILLS, OLDEST DUE FIRST</span>
+          {vendor && <label style={{ fontSize: 12, color: NAVY, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
+            <input type="checkbox" checked={allVendors} onChange={() => setAllVendors(v => !v)} style={check} /> Show every vendor
+          </label>}
+        </div>
+      }>
         <Field label="Pay from" required><StyledSelect value={account} onChange={setAccount} options={accounts.banks} placeholder="Bank or cash account" /></Field>
         <Field label="Payment date" required><input type="date" value={date} onChange={e => setDate(e.target.value)} style={inputStyle} /></Field>
         <CurrencyBox currency={currency} />
         <Field label="Method"><StyledSelect value={method} onChange={setMethod} options={METHODS} /></Field>
-        <BalanceBox accountId={account} accounts={accounts} />
+        <BalanceBox accountId={account} />
         <Field label="Reference"><input value={reference} onChange={e => setReference(e.target.value)} placeholder="Cheque or transfer no." style={inputStyle} /></Field>
         <RateField currency={currency} rate={rate} setRate={setRate} />
       </HeadFields>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', margin: '18px 0 8px' }}>
-        <span style={{ ...sectionTitle, margin: 0 }}>OPEN BILLS, OLDEST DUE FIRST</span>
-        {vendor && <label style={{ fontSize: 12, color: NAVY, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
-          <input type="checkbox" checked={allVendors} onChange={() => setAllVendors(v => !v)} style={check} /> Show every vendor
-        </label>}
-      </div>
       {bills === null ? empty('Loading…') : !shown.length ? empty('No open bills.') : (
         <div style={box}>
           <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 0, minWidth: 700 }}>
@@ -445,6 +452,9 @@ export function DepositPanel({ accounts, parties, onClose, onSaved, inbox = null
   const needRate = currency !== 'PKR' && (invs.length > 0 || lines.length > 0)
   const toggleInv = (i) => { const on = !picked[i.id]; setPicked(p => ({ ...p, [i.id]: on })); setInvAmounts(a => ({ ...a, [i.id]: on ? String(i.open) : '' })) }
   const setLine = (i, k, v) => setLines(ls => ls.map((l, j) => (j === i ? { ...l, [k]: v } : l)))
+  // Other funds pick the account by code or by name, as on Record Transaction
+  const otherIds = new Set(accounts.others.map(o => o.value))
+  const otherAccs = accounts.all.filter(a => otherIds.has(a.id))
 
   async function save() {
     if (!bank) { setError('Choose the bank account the money went into.'); return }
@@ -463,17 +473,16 @@ export function DepositPanel({ accounts, parties, onClose, onSaved, inbox = null
 
   return (
     <Panel title="Deposit" onClose={onClose} right={<span style={{ fontWeight: 900, color: '#F1F5F9', fontSize: 15 }}>{money(total, currency)}</span>}>
-      <HeadFields inbox={inbox}>
+      <HeadFields inbox={inbox} below={<div style={{ ...sectionTitle, margin: '4px 0 0' }}>1. PAYMENTS WAITING IN UNDEPOSITED FUNDS</div>}>
         <Field label="Deposit to" required><StyledSelect value={bank} onChange={setBank} options={accounts.banks} placeholder="Bank account" /></Field>
         <Field label="Deposit date" required><input type="date" value={date} onChange={e => setDate(e.target.value)} style={inputStyle} /></Field>
         <CurrencyBox currency={currency} />
         <Field label="Method"><StyledSelect value={method} onChange={setMethod} options={METHODS} /></Field>
-        <BalanceBox accountId={bank} accounts={accounts} />
+        <BalanceBox accountId={bank} />
         <Field label="Deposit slip no."><input value={reference} onChange={e => setReference(e.target.value)} style={inputStyle} /></Field>
         {needRate && <RateField currency={currency} rate={rate} setRate={setRate} />}
       </HeadFields>
 
-      <div style={sectionTitle}>1. PAYMENTS WAITING IN UNDEPOSITED FUNDS</div>
       {payments === null ? empty('Loading…') : !payments.length ? empty('No payments are waiting. Payments received into Undeposited Funds show here.') : (
         <div style={box}>
           <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 0, minWidth: 620 }}>
@@ -519,13 +528,14 @@ export function DepositPanel({ accounts, parties, onClose, onSaved, inbox = null
       <div style={sectionTitle}>3. ADD OTHER FUNDS</div>
       {lines.length > 0 && (
         <div style={box}>
-          <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 0, minWidth: 680 }}>
-            <thead><tr><th style={{ ...headCell, width: '24%' }}>Received from</th><th style={{ ...headCell, width: '30%' }}>Account</th><th style={headCell}>Description</th><th style={{ ...headCell, width: 130 }}>Amount ({currency})</th><th style={{ ...headCell, width: 36 }} /></tr></thead>
+          <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 0, minWidth: 840 }}>
+            <thead><tr><th style={{ ...headCell, width: '22%' }}>Received from</th><th style={{ ...headCell, width: 140 }}>Acc code</th><th style={{ ...headCell, width: '20%' }}>Account</th><th style={headCell}>Description</th><th style={{ ...headCell, width: 190 }}>Amount ({currency})</th><th style={{ ...headCell, width: 36 }} /></tr></thead>
             <tbody>
               {lines.map((l, i) => (
                 <tr key={i}>
                   <td style={cell}><StyledSelect compact value={l.partyId} onChange={v => setLine(i, 'partyId', v)} placeholder="Optional" options={[{ value: '', label: 'Not linked' }, ...parties.map(p => ({ value: p.id, label: p.name }))]} /></td>
-                  <td style={cell}><StyledSelect compact value={l.accountId} onChange={v => setLine(i, 'accountId', v)} options={accounts.others} placeholder="Choose account" /></td>
+                  <td style={cell}><StyledSelect compact value={l.accountId} onChange={v => setLine(i, 'accountId', v)} options={otherAccs.map(a => ({ value: a.id, label: a.accountCode }))} placeholder="Code" /></td>
+                  <td style={cell}><StyledSelect compact value={l.accountId} onChange={v => setLine(i, 'accountId', v)} options={otherAccs.map(a => ({ value: a.id, label: a.accountName }))} placeholder="Choose account" /></td>
                   <td style={cell}><input value={l.description} onChange={e => setLine(i, 'description', e.target.value)} style={{ ...inputStyle, padding: '5px 8px', fontSize: 12 }} /></td>
                   <td style={cell}><input type="number" min={0} value={l.amount} onChange={e => setLine(i, 'amount', e.target.value)} placeholder="0" style={numIn} /></td>
                   <td style={{ ...cell, textAlign: 'center' }}><button onClick={() => setLines(ls => ls.filter((_, j) => j !== i))} title="Remove line" style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#94A3B8', fontSize: 16 }}>×</button></td>

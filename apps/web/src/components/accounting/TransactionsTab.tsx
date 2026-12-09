@@ -95,15 +95,13 @@ function AccountSelect({ label, value, onChange, filter, required, small, classN
   )
 }
 
-function LiveBalance({ accountId, accountCode }) {
+function LiveBalance({ accountId }) {
   const [bal, setBal] = useState(null)
   useEffect(() => {
     if (!accountId) { setBal(null); return }
     api.get(`/accounting/accounts/${accountId}/balance`).then(r => setBal(r.data))
   }, [accountId])
-  const text = bal
-    ? `${accountCode ?? ''} (${bal.currency}) ${fmt(bal.balance)}`
-    : ''
+  const text = bal ? fmt(bal.balance) : ''   // the amount alone (user, 2026-12-09)
   return (
     <div style={{ ...inputStyle, minHeight: 34, background: '#FFFFFF', color: '#132E57', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
       {text}
@@ -692,10 +690,7 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
                   {showPayAcc && !payAccMissing && (
                     <div style={BOX}>
                       {lbl('Balance')}
-                      <LiveBalance
-                        accountId={paymentAccId}
-                        accountCode={paymentAccounts.find(a => String(a.id) === String(paymentAccId))?.account_code}
-                      />
+                      <LiveBalance accountId={paymentAccId} />
                     </div>
                   )}
 
