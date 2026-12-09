@@ -46,7 +46,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             style={{ position: 'fixed', inset: 0, zIndex: 40, background: 'rgba(19,46,87,0.45)' }} />
         )}
 
-        <main style={{ flex: 1, overflowY: 'auto', overflowX: compact ? 'auto' : 'visible', position: 'relative', minWidth: 0, background: '#EDF0F3' }}>
+        {/* Gutter kept so a page growing a scrollbar (Journal Entry's taller form) does not narrow (user, 2026-12-09) */}
+        <main style={{ flex: 1, overflowY: 'auto', overflowX: compact ? 'auto' : 'visible', position: 'relative', minWidth: 0, background: '#EDF0F3', scrollbarGutter: 'stable' }}>
           {collapsed && (
             <button onClick={() => setCollapsed(false)} title="Expand sidebar" aria-label="Open menu"
               style={{
