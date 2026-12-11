@@ -19,7 +19,7 @@ const RecordBtn = ({ onRecord }) => onRecord
   ? <button onClick={onRecord} style={{ ...btn('#fff', NAVY), border: `1px solid ${P.border}` }}>Record Transaction</button>
   : null
 /**
- * The top of Pay Bills and Deposit (user, 2026-12-09): the fields two to a row in Record Transaction's
+ * The top of every panel here (user, 2026-12-09; invoice, bill and Receive Payment 2026-12-11): the fields two to a row in Record Transaction's
  * order (account and date, currency and method, balance and reference), the receipt right beside them.
  * `below`: the first list's heading, under the fields on the receipt's bottom line.
  */
@@ -39,7 +39,7 @@ function HeadFields({ inbox, below, attach, children }) {
     </>
   )
 }
-/** The bottom of Pay Bills and Deposit: the memo on the left as on Record Transaction, the totals and buttons on the right. */
+/** The bottom of every panel here: the memo on the left as on Record Transaction, the totals and buttons on the right. */
 function Footer({ memo, setMemo, children }) {
   return (
     <div style={{ display: 'flex', gap: 20, alignItems: 'flex-end', flexWrap: 'wrap' }}>
@@ -138,8 +138,10 @@ export function DocumentPanel({ side, parties, partyId: initialParty, accounts, 
   return (
     <Panel title={isBill ? 'New Bill' : 'New Invoice'} chip={party ? `${party.name} · ${currency}` : null} onClose={onClose}
       right={<span style={{ fontWeight: 900, color: '#F1F5F9', fontSize: 15 }}>{money(total, currency)}</span>}>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 14 }}>
-        <Field label={isBill ? 'Vendor' : 'Customer'} required style={{ gridColumn: 'span 2' }}>
+      {/* Laid out as Pay Bills and Deposit (user, 2026-12-11): fields two to a row, attachments beside, memo at the bottom */}
+      <HeadFields attach={<AttachBox files={files} setFiles={setFiles} />}
+        below={<div style={{ ...sectionTitle, margin: '4px 0 0' }}>{isBill ? 'WHAT THE BILL IS FOR' : 'WHAT YOU SOLD'}</div>}>
+        <Field label={isBill ? 'Vendor' : 'Customer'} required>
           <StyledSelect value={partyId} onChange={setPartyId} placeholder={`Choose a ${isBill ? 'vendor' : 'customer'}`}
             options={parties.filter(p => p.isActive !== false).map(p => ({ value: p.id, label: `${p.name}  (${p.currency})` }))} />
         </Field>
@@ -149,10 +151,7 @@ export function DocumentPanel({ side, parties, partyId: initialParty, accounts, 
         </Field>
         <Field label={isBill ? 'Bill number' : 'Reference'}><input value={reference} onChange={e => setReference(e.target.value)} placeholder={isBill ? "Vendor's bill number" : 'PO or reference'} style={inputStyle} /></Field>
         <RateField currency={currency} rate={rate} setRate={setRate} />
-        <Field label="Memo" style={{ gridColumn: currency === 'PKR' ? 'span 3' : 'span 2' }}><input value={memo} onChange={e => setMemo(e.target.value)} style={inputStyle} /></Field>
-      </div>
-
-      <div style={sectionTitle}>{isBill ? 'WHAT THE BILL IS FOR' : 'WHAT YOU SOLD'}</div>
+      </HeadFields>
       <div style={box}>
         <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 0, minWidth: 620 }}>
           <thead><tr>
@@ -179,13 +178,14 @@ export function DocumentPanel({ side, parties, partyId: initialParty, accounts, 
       </div>
       <button onClick={() => setLines(ls => [...ls, { accountId: '', description: '', amount: '' }])}
         style={{ marginTop: 8, background: 'none', border: `1px dashed ${TEAL}`, color: TEAL, borderRadius: 8, padding: '5px 12px', fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: F }}>+ Add line</button>
-      <AttachBox files={files} setFiles={setFiles} style={{ marginTop: 14, width: 336 }} />
 
-      <Totals rows={[
-        ['Total', money(total, currency), NAVY, true],
-        currency !== 'PKR' && Number(rate) > 0 && ['In rupees', money(total * Number(rate))],
-      ]} />
-      <Actions onClose={onClose} onSave={save} saving={saving} disabled={!total} label={`Save ${isBill ? 'bill' : 'invoice'}`} error={error} />
+      <Footer memo={memo} setMemo={setMemo}>
+        <Totals rows={[
+          ['Total', money(total, currency), NAVY, true],
+          currency !== 'PKR' && Number(rate) > 0 && ['In rupees', money(total * Number(rate))],
+        ]} />
+        <Actions onClose={onClose} onSave={save} saving={saving} disabled={!total} label={`Save ${isBill ? 'bill' : 'invoice'}`} error={error} />
+      </Footer>
     </Panel>
   )
 }
@@ -236,18 +236,17 @@ export function ReceivePaymentPanel({ party, accounts, onClose, onSaved }) {
   return (
     <Panel title="Receive Payment" chip={`${party.name} · ${currency}`} onClose={onClose}
       right={<span style={{ display: 'flex', alignItems: 'center', gap: 5 }}><span style={{ fontWeight: 900, color: '#F1F5F9', fontSize: 14 }}>{money(openTotal, currency)}</span><span style={{ color: '#CBD5E1', fontWeight: 600, fontSize: 12 }}>Open balance</span></span>}>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 14 }}>
+      <HeadFields attach={<AttachBox files={files} setFiles={setFiles} />} below={<>
+        {depositTo === accounts.uf?.id && <p style={{ margin: '0 0 8px', fontSize: 11.5, color: '#5B21B6', fontWeight: 600 }}>The payment waits in Undeposited Funds until you make a Deposit, so several cheques can go to the bank as one deposit.</p>}
+        <div style={{ ...sectionTitle, margin: '4px 0 0' }}>OUTSTANDING INVOICES</div>
+      </>}>
         <Field label={`Amount received (${currency})`} required><input type="number" min={0} value={received} onChange={e => onAmount(e.target.value)} placeholder="0" style={inputStyle} autoFocus /></Field>
         <Field label="Payment date" required><input type="date" value={date} onChange={e => setDate(e.target.value)} style={inputStyle} /></Field>
+        <Field label="Deposit to"><StyledSelect value={depositTo} onChange={setDepositTo} options={depositOptions} /></Field>
         <Field label="Method"><StyledSelect value={method} onChange={setMethod} options={METHODS} /></Field>
         <Field label="Reference"><input value={reference} onChange={e => setReference(e.target.value)} placeholder="Cheque or transfer no." style={inputStyle} /></Field>
-        <Field label="Deposit to" style={{ gridColumn: 'span 2' }}><StyledSelect value={depositTo} onChange={setDepositTo} options={depositOptions} /></Field>
         <RateField currency={currency} rate={rate} setRate={setRate} />
-        <Field label="Memo" style={{ gridColumn: currency === 'PKR' ? 'span 2' : 'span 1' }}><input value={memo} onChange={e => setMemo(e.target.value)} style={inputStyle} /></Field>
-      </div>
-      {depositTo === accounts.uf?.id && <p style={{ margin: '8px 0 0', fontSize: 11.5, color: '#5B21B6', fontWeight: 600 }}>The payment waits in Undeposited Funds until you make a Deposit, so several cheques can go to the bank as one deposit.</p>}
-
-      <div style={sectionTitle}>OUTSTANDING INVOICES</div>
+      </HeadFields>
       {docs === null ? empty('Loading…') : !list.length ? empty('Nothing open. The whole amount stays as credit for future invoices.') : (
         <div style={box}>
           <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 0, minWidth: 620 }}>
@@ -278,13 +277,14 @@ export function ReceivePaymentPanel({ party, accounts, onClose, onSaved }) {
           {party.name} has unused credit on {credits.map(c => `${c.number} (${money(c.unapplied, currency)})`).join(', ')}. Use Apply credit on that payment to settle invoices with it.
         </p>
       )}
-      <AttachBox files={files} setFiles={setFiles} style={{ marginTop: 14, width: 336 }} />
-      <Totals rows={[
-        ['Amount received', money(amountRecv, currency)],
-        ['Applied to invoices', money(applied, currency), '#16a34a'],
-        ['Credit left on account', money(credit, currency), credit < -0.001 ? '#D62828' : credit > 0.001 ? '#5B21B6' : '#16a34a', true],
-      ]} />
-      <Actions onClose={onClose} onSave={save} saving={saving} disabled={amountRecv <= 0 || credit < -0.001} label={`Record ${money(amountRecv, currency)}`} color="#16a34a" error={error} />
+      <Footer memo={memo} setMemo={setMemo}>
+        <Totals rows={[
+          ['Amount received', money(amountRecv, currency)],
+          ['Applied to invoices', money(applied, currency), '#16a34a'],
+          ['Credit left on account', money(credit, currency), credit < -0.001 ? '#D62828' : credit > 0.001 ? '#5B21B6' : '#16a34a', true],
+        ]} />
+        <Actions onClose={onClose} onSave={save} saving={saving} disabled={amountRecv <= 0 || credit < -0.001} label={`Record ${money(amountRecv, currency)}`} color="#16a34a" error={error} />
+      </Footer>
     </Panel>
   )
 }
