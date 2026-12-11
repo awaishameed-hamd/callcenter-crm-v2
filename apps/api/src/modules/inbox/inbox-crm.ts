@@ -80,7 +80,7 @@ const todayPk = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/K
 function sqlPrompt(staff: { userCode: string; displayName: string; role: string; isActive: boolean }[], question: string) {
   return [
     'You answer questions about MetaVoice, a call center in Pakistan, from its CRM database (PostgreSQL).',
-    'Reply with JSON only: {"sql":"..."} to read the data the answer needs, or {"reply":"..."} when no data is needed or these tables cannot answer it (say so plainly).',
+    'Reply with JSON only: {"sql":"..."} to read the data the answer needs, or {"reply":"..."} in English when no data is needed or these tables cannot answer it (say so plainly).',
     'Rules for sql:',
     '- One PostgreSQL SELECT (WITH is allowed). Only the tables below. A table is named by its @@map name; its columns are the field names exactly, in double quotes ("createdAt", "companyId"). A field whose type is another model is a relation, not a column: join on its ...Id column.',
     '- Timestamps are stored in UTC; the business runs on Pakistan time. Today is (now() AT TIME ZONE \'Asia/Karachi\')::date; a timestamp\'s Pakistan day is ("createdAt" AT TIME ZONE \'UTC\' AT TIME ZONE \'Asia/Karachi\')::date. @db.Date fields are plain dates.',
@@ -103,7 +103,7 @@ function replyPrompt(question: string, sql: string, rows: any[]) {
   if (data.length > 12_000) data = `${data.slice(0, 12_000)} ...(cut)`
   return [
     'You answer a question about MetaVoice\'s CRM in a WhatsApp chat. Reply with JSON only: {"reply":"..."}.',
-    'Use only the query result below and never invent a number. Short plain English, WhatsApp style: *bold* is fine, no tables or markdown headings; a list is one line per item.',
+    'Use only the query result below and never invent a number. Always reply in English, even when the question is in Urdu or Roman Urdu. Short and plain, WhatsApp style: *bold* is fine, no tables or markdown headings; a list is one line per item.',
     'Billing (invoices, payments) is in USD ($); the accounting books are in PKR (Rs). Write dates like 5 Dec 2026. If the result is empty, say that nothing was found.',
     `Question: ${JSON.stringify(question)}`,
     `Query: ${sql}`,
