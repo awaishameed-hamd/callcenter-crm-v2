@@ -10,6 +10,7 @@ import { useState, useEffect, useMemo, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { STANDARD_FIELD_KEYS, snakeToCamel } from '@crm/shared'
 import Toast from '@/components/ui/Toast'
+import { PageTitle } from '@/components/ui/PageChrome'
 import { Modal, SectionCard, DynamicField, LockedValue, DisplayNameInput, iStyle, labelStyle, readOnlyStyle, roleName } from '@/components/admin/userFormUi'
 import { Hero } from '@/components/accounting/scenes'
 import { useAuth } from '@/contexts/AuthContext'
@@ -50,6 +51,7 @@ const PENCIL    = 'm16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L6.832
 const BRIEFCASE = 'M20.25 14.15v4.25c0 1.094-.787 2.036-1.872 2.18-2.087.277-4.216.42-6.378.42s-4.291-.143-6.378-.42c-1.085-.144-1.872-1.086-1.872-2.18v-4.25m16.5 0a2.18 2.18 0 0 0 .75-1.661V8.706c0-1.081-.768-2.015-1.837-2.175a48.114 48.114 0 0 0-3.413-.387m4.5 8.006c-.194.165-.42.295-.673.38A23.978 23.978 0 0 1 12 15.75c-2.648 0-5.195-.429-7.577-1.22a2.016 2.016 0 0 1-.673-.38m0 0A2.18 2.18 0 0 1 3 12.489V8.706c0-1.081.768-2.015 1.837-2.175a48.111 48.111 0 0 1 3.413-.387m7.5 0V5.25A2.25 2.25 0 0 0 13.5 3h-3a2.25 2.25 0 0 0-2.25 2.25v.894m7.5 0a48.667 48.667 0 0 0-7.5 0M12 12.75h.008v.008H12v-.008Z'
 const CLOCK     = 'M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z'
 const CHECK     = 'M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z'
+const ALERT     = 'M12 9v3.75m9-.75a9 9 0 11-18 0 9 9 0 0118 0zm-9 3.75h.008v.008H12v-.008z'
 const COPY      = 'M15.75 17.25v3.375c0 .621-.504 1.125-1.125 1.125h-9.75a1.125 1.125 0 0 1-1.125-1.125V7.875c0-.621.504-1.125 1.125-1.125H6.75a9.06 9.06 0 0 1 1.5.124m7.5 10.376h3.375c.621 0 1.125-.504 1.125-1.125V11.25c0-4.46-3.243-8.161-7.5-8.876a9.06 9.06 0 0 0-1.5-.124H9.375c-.621 0-1.125.504-1.125 1.125v3.5m7.5 10.375H9.375a1.125 1.125 0 0 1-1.125-1.125v-9.25m12 6.625v-1.875a3.375 3.375 0 0 0-3.375-3.375h-1.5a1.125 1.125 0 0 1-1.125-1.125v-1.5a3.375 3.375 0 0 0-3.375-3.375H9.75'
 
 function formatCNIC(raw: string) {
@@ -93,13 +95,17 @@ const heroBtn: React.CSSProperties = {
 }
 const chip = (fg: string, bg: string): React.CSSProperties => ({ padding: '3px 10px', borderRadius: 99, fontSize: 11.5, fontWeight: 700, background: bg, color: fg, whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: 5 })
 
-function Card({ title, sub, right, children, style }: { title: string; sub?: string; right?: React.ReactNode; children: React.ReactNode; style?: React.CSSProperties }) {
+/** White card; the heading has a teal icon tile and a fine rule under it. */
+function Card({ title, sub, icon, right, children, style }: { title: string; sub?: string; icon: string; right?: React.ReactNode; children: React.ReactNode; style?: React.CSSProperties }) {
   return (
     <section style={{ ...CARD, padding: 18, minWidth: 0, ...style }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14, flexWrap: 'wrap' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14, paddingBottom: 12, borderBottom: '1px solid #EEF2F6', flexWrap: 'wrap' }}>
+        <span style={{ width: 36, height: 36, borderRadius: 11, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', background: `linear-gradient(135deg, ${P.teal}, #0E5F6E)`, boxShadow: '0 5px 12px rgba(30,132,150,0.30)' }}>
+          <Svg d={icon} size={18} />
+        </span>
         <div style={{ flex: 1, minWidth: 140 }}>
-          <h3 style={{ margin: 0, fontSize: 15.5, fontWeight: 800, color: P.navy, fontFamily: FONT }}>{title}</h3>
-          {sub && <p style={{ margin: '2px 0 0', fontSize: 11.5, color: '#64748B' }}>{sub}</p>}
+          <h3 style={{ margin: 0, fontFamily: OUTFIT, fontSize: 16.5, fontWeight: 700, color: P.navy, letterSpacing: '-0.01em', lineHeight: 1.2 }}>{title}</h3>
+          {sub && <p style={{ margin: '3px 0 0', fontSize: 11.5, color: '#64748B' }}>{sub}</p>}
         </div>
         {right}
       </div>
@@ -108,17 +114,20 @@ function Card({ title, sub, right, children, style }: { title: string; sub?: str
   )
 }
 
-/** A figure on a white card with a tinted icon; clicking opens the screen it names. */
+/** A figure on a white card: solid icon tile, an accent bar and a soft circle in the card's colour. Clicking opens the screen it names. */
 function Kpi({ icon, label, value, note, tone, onClick }: { icon: string; label: string; value: React.ReactNode; note?: React.ReactNode; tone: [string, string]; onClick?: () => void }) {
   const [fg, bg] = tone
   return (
     <button type="button" onClick={onClick} disabled={!onClick}
-      style={{ ...CARD, textAlign: 'left', padding: '14px 16px', cursor: onClick ? 'pointer' : 'default', fontFamily: FONT, display: 'flex', gap: 12, alignItems: 'center', minWidth: 0 }}>
-      <span style={{ width: 42, height: 42, borderRadius: 12, background: bg, color: fg, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}><Svg d={icon} size={21} /></span>
-      <span style={{ minWidth: 0 }}>
-        <span style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#64748B' }}>{label}</span>
-        <span style={{ display: 'block', fontSize: 17, fontWeight: 900, color: P.navy, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{value}</span>
-        {note && <span style={{ display: 'block', fontSize: 11, color: fg, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{note}</span>}
+      style={{ ...CARD, position: 'relative', overflow: 'hidden', textAlign: 'left', padding: '16px 18px 16px 20px', cursor: onClick ? 'pointer' : 'default', fontFamily: FONT, display: 'flex', gap: 14, alignItems: 'center', minWidth: 0 }}>
+      <span aria-hidden style={{ position: 'absolute', right: -28, top: -28, width: 100, height: 100, borderRadius: '50%', background: bg, opacity: 0.8 }} />
+      <span aria-hidden style={{ position: 'absolute', right: 26, bottom: -34, width: 60, height: 60, borderRadius: '50%', background: bg, opacity: 0.5 }} />
+      <span aria-hidden style={{ position: 'absolute', left: 0, top: 16, bottom: 16, width: 4, borderRadius: '0 4px 4px 0', background: fg }} />
+      <span style={{ position: 'relative', width: 46, height: 46, borderRadius: 14, background: `linear-gradient(135deg, ${fg}, ${fg}C0)`, color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, boxShadow: `0 6px 14px ${fg}45` }}><Svg d={icon} size={22} /></span>
+      <span style={{ position: 'relative', minWidth: 0 }}>
+        <span style={{ display: 'block', fontSize: 10.5, fontWeight: 700, color: '#8A97AB', letterSpacing: '0.08em', textTransform: 'uppercase' }}>{label}</span>
+        <span style={{ display: 'block', marginTop: 2, fontFamily: OUTFIT, fontSize: 21, fontWeight: 700, color: P.navy, letterSpacing: '-0.01em', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{value}</span>
+        {note && <span style={{ display: 'inline-block', marginTop: 4, padding: '2px 9px', borderRadius: 99, background: bg, color: fg, fontSize: 10.5, fontWeight: 700, maxWidth: '100%', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{note}</span>}
       </span>
     </button>
   )
@@ -129,8 +138,8 @@ const Empty = ({ text = 'Not added yet' }: { text?: string }) => <span style={{ 
 /** Icon, small label, value: one detail on the Personal Information card. */
 function Tile({ icon, label, span, children }: { icon: string; label: string; span?: number; children: React.ReactNode }) {
   return (
-    <div style={{ gridColumn: span ? `span ${span}` : undefined, display: 'flex', alignItems: 'center', gap: 11, padding: '10px 12px', borderRadius: 12, background: '#F6F8FB', minWidth: 0 }}>
-      <span style={{ width: 32, height: 32, borderRadius: 10, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#fff', color: P.teal, boxShadow: '0 1px 3px rgba(19,46,87,0.08)' }}>
+    <div style={{ gridColumn: span ? `span ${span}` : undefined, display: 'flex', alignItems: 'center', gap: 11, padding: '10px 12px', borderRadius: 12, background: '#F7F9FC', border: '1px solid #EDF1F6', minWidth: 0 }}>
+      <span style={{ width: 32, height: 32, borderRadius: 10, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#E0F2F4', color: P.teal }}>
         <Svg d={icon} size={15} />
       </span>
       <div style={{ minWidth: 0, flex: 1 }}>
@@ -280,9 +289,9 @@ export default function ProfilePage() {
 
   // ── Banner: the photo on the right, name and main actions on the left ─────
   const banner = (
-    <Hero scene="profile" height={compact ? 196 : 214}>
-      <span style={{ display: 'inline-block', fontSize: 10.5, fontWeight: 800, letterSpacing: '0.14em', textTransform: 'uppercase', padding: '4px 10px', borderRadius: 20, background: '#E0F2F4', color: '#0E5F6E' }}>Employee profile</span>
-      <h1 style={{ margin: '8px 0 12px', fontFamily: "'Faster One', cursive", fontSize: 29, fontWeight: 400, textTransform: 'uppercase', color: P.teal, lineHeight: 1.15 }}>My Profile</h1>
+    <Hero scene="profile" height={compact ? 160 : 170}>
+      {/* -32px cancels the page's and the banner's top padding: the title sits in the 52px header row like every other page's */}
+      <div style={{ display: 'flex', alignItems: 'center', minHeight: 52, margin: '-32px 0 8px' }}><PageTitle>My Profile</PageTitle></div>
 
       <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginBottom: 14, maxWidth: 620 }}>
         <input ref={fileRef} type="file" accept="image/*" onChange={pickPhoto} style={{ display: 'none' }} />
@@ -338,29 +347,34 @@ export default function ProfilePage() {
 
   // ── Personal information ──────────────────────────────────────────────────
   const fullName = [val('first_name'), val('mid_name'), val('last_name')].filter(Boolean).join(' ') || profile.displayName
+  // Span on a 6-column grid: short values 3 to a row, addresses 2 to a row, long text the full row
   const details = [
-    { key: 'full_name', icon: ICONS.person, label: 'Full name', value: fullName },
-    ...(shows('father_name') ? [{ key: 'father_name', icon: ICONS.person, label: labelOf('father_name', 'Father Name'), value: val('father_name') }] : []),
-    ...CONTACT_KEYS.filter(shows).map(k => ({ key: k, icon: EXTRA_ICONS[k], label: labelOf(k, k), value: k === 'date_of_birth' && val(k) ? fmtDay(val(k).slice(0, 10)) : val(k) })),
-    ...IDENTITY_KEYS.filter(shows).map(k => ({ key: k, icon: EXTRA_ICONS[k], label: labelOf(k, k), value: k === 'cnic' && val(k) ? formatCNIC(val(k)) : val(k) })),
-    ...moreFields.map(f => ({ key: f.fieldKey, icon: ICONS.tag, label: f.label, value: f.fieldType === 'date' && val(f.fieldKey) ? fmtDay(val(f.fieldKey).slice(0, 10)) : val(f.fieldKey) })),
-  ]
-  // The last tile stretches over what is left of its row, so the grid never has a hole
-  const cols = compact ? 1 : 3
-  const lastSpan = cols - ((details.length - 1) % cols)
+    { key: 'full_name', icon: ICONS.person, label: 'Full name', value: fullName, span: 2 },
+    ...(shows('father_name') ? [{ key: 'father_name', icon: ICONS.person, label: labelOf('father_name', 'Father Name'), value: val('father_name'), span: 2 }] : []),
+    ...CONTACT_KEYS.filter(shows).map(k => ({ key: k, icon: EXTRA_ICONS[k], label: labelOf(k, k), value: k === 'date_of_birth' && val(k) ? fmtDay(val(k).slice(0, 10)) : val(k), span: 2 })),
+    ...IDENTITY_KEYS.filter(shows).map(k => ({ key: k, icon: EXTRA_ICONS[k], label: labelOf(k, k), value: k === 'cnic' && val(k) ? formatCNIC(val(k)) : val(k), span: k === 'cnic' ? 2 : 3 })),
+    ...moreFields.map(f => ({ key: f.fieldKey, icon: ICONS.tag, label: f.label, value: f.fieldType === 'date' && val(f.fieldKey) ? fmtDay(val(f.fieldKey).slice(0, 10)) : val(f.fieldKey), span: f.fieldType === 'textarea' ? 6 : 2 })),
+  ].sort((a, b) => a.span - b.span).map(d => ({ ...d, span: compact ? 6 : d.span }))
+  // A tile that leaves a row unfinished (next tile does not fit, or is another size) stretches over the rest of it, so the grid never has a hole
+  let used = 0
+  details.forEach((d, i) => {
+    if (used && (used + d.span > 6 || d.span !== details[i - 1].span)) { details[i - 1].span += 6 - used; used = 0 }
+    used = (used + d.span) % 6
+  })
+  if (used) details[details.length - 1].span += 6 - used
   const personalCard = (
-    <Card title="Personal information" sub="Your contact, identity and address details" style={{ flex: 1, display: 'flex', flexDirection: 'column' }}
+    <Card title="Personal information" sub="Your contact, identity and address details" icon={ICONS.person} style={{ flex: 1, display: 'flex', flexDirection: 'column' }}
       right={!locked && <button type="button" style={btn(false)} onClick={openEdit}><Svg d={PENCIL} size={14} />Edit</button>}>
       {/* flex: 1 plus the grid's default stretch: rows grow evenly to fill the card when the right column is taller */}
-      <div style={{ flex: 1, display: 'grid', gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gap: 10 }}>
-        {details.map((d, i) => <Tile key={d.key} icon={d.icon} label={d.label} span={i === details.length - 1 && lastSpan > 1 ? lastSpan : undefined}>{d.value || <Empty />}</Tile>)}
+      <div style={{ flex: 1, display: 'grid', gridTemplateColumns: 'repeat(6, minmax(0, 1fr))', gap: 10 }}>
+        {details.map(d => <Tile key={d.key} icon={d.icon} label={d.label} span={d.span}>{d.value || <Empty />}</Tile>)}
       </div>
     </Card>
   )
 
   // ── Needs attention ───────────────────────────────────────────────────────
   const attentionCard = (
-    <Card title="Needs attention" style={BANK_KEYS.some(shows) ? undefined : { flex: 1 }} sub={attention.length ? `${attention.length} detail${attention.length === 1 ? '' : 's'} to update` : 'Your profile is complete'}
+    <Card title="Needs attention" icon={ALERT} style={BANK_KEYS.some(shows) ? undefined : { flex: 1 }} sub={attention.length ? `${attention.length} detail${attention.length === 1 ? '' : 's'} to update` : 'Your profile is complete'}
       right={attention.length > 0 && !locked && <button type="button" style={{ ...btn(true), padding: '6px 12px', fontSize: 12 }} onClick={fixIssues}>Update now</button>}>
       {attention.length === 0 ? (
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '2px', color: '#15803D' }}>
@@ -414,7 +428,7 @@ export default function ProfilePage() {
   // ── Monthly salary ────────────────────────────────────────────────────────
   // Hidden while HR has not set it: the Monthly salary figure card already says "Not set"
   const salaryCard = salaryTotal > 0 && (
-    <Card title="Monthly salary" sub="Set by HR" style={{ marginTop: 16 }}>
+    <Card title="Monthly salary" sub="Set by HR" icon={ICONS.cash} style={{ marginTop: 16 }}>
       {(
         <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '14px 28px' }}>
           <div style={{ flexShrink: 0 }}>
@@ -446,7 +460,7 @@ export default function ProfilePage() {
 
   // ── Security ──────────────────────────────────────────────────────────────
   const securityCard = (
-    <Card title="Security" sub="Change your password"
+    <Card title="Security" sub="Change your password" icon={ICONS.lock}
       right={
         <button type="submit" form="mv-password" disabled={pwLoading} style={{ ...btn(true), padding: '6px 12px', fontSize: 12, opacity: pwLoading ? 0.65 : 1 }}>
           <Svg d={ICONS.lock} size={13} /> {pwLoading ? 'Updating...' : 'Update password'}
