@@ -57,7 +57,7 @@ function FieldRow({ field, index, count, onChange, onEditOptions, onDelete, onEd
           <ArrowBtn dir="up" disabled={index === 0} onClick={onMoveUp} />
           <ArrowBtn dir="down" disabled={index === count - 1} onClick={onMoveDown} />
         </div>
-        <div className="flex-shrink-0 text-xs font-mono text-right" style={{ width: W.num, color: '#94A3B8' }}>{String(index + 1).padStart(2, '0')}</div>
+        <div className="flex-shrink-0 text-xs text-right" style={{ width: W.num, color: '#94A3B8' }}>{String(index + 1).padStart(2, '0')}</div>
         <div className="flex-shrink-0 space-y-1.5" style={{ width: W.label }}>
           <input type="text" value={field.label} onChange={e => onChange({ label: e.target.value })} placeholder="Field label"
             className="w-full rounded-lg border px-2.5 py-1.5 text-sm focus:outline-none focus:ring-1 transition-colors"

@@ -519,7 +519,7 @@ export default function InvoicingPage() {
                       columns={[
                         { key: 'name', label: 'Customer', width: 170, cellStyle: { color: NAVY } },
                         ...(manyLines ? [{ key: 'line', label: 'Line', width: 120, render: (s: any) => s.line }] : []),
-                        { key: 'phone', label: 'Phone', width: 120, cellStyle: { fontWeight: 400, fontFamily: 'ui-monospace, Consolas, monospace' } },
+                        { key: 'phone', label: 'Phone', width: 120, cellStyle: { fontWeight: 400, fontFamily: "'Aptos', sans-serif" } },
                         { key: 'saleDate', label: 'Sale Date', width: 104, cellStyle: { color: '#64748B' }, render: (s: any) => fmtDate(s.saleDate) },
                         { key: 'agent', label: 'Agent', width: 150, cellStyle: { fontWeight: 400 } },
                         { key: 'rate', label: 'Rate', width: 90, align: 'right', render: (s: any) => money(s.rate) },

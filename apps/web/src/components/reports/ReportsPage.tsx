@@ -72,11 +72,11 @@ function RateTypePill({ v }: { v?: string | null }) {
 function cell(col: Col, c: Customer) {
   switch (col.key) {
     case 'name':     return <span style={{ fontWeight: 600, color: P.textHeading }}>{c.firstName} {c.lastName}</span>
-    case 'phone':    return <span className="font-mono text-xs text-gray-700 whitespace-nowrap">{c.phone || 'N/A'}</span>
+    case 'phone':    return <span className="text-xs text-gray-700 whitespace-nowrap">{c.phone || 'N/A'}</span>
     case 'status':   return <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium whitespace-nowrap ${STATUS_BADGE[c.status] ?? 'bg-gray-100 text-gray-600'}`}>{STATUS_LABEL[c.status] ?? c.status}</span>
     case 'vertical': return <span className="truncate block text-xs text-gray-600">{c.verticalType ?? 'N/A'}</span>
     case 'agent':    return <span className="truncate block text-xs font-bold text-gray-700" title={fullName(c.agent)}>{fullName(c.agent) || 'N/A'}</span>
-    case 'did':      return <span className="font-mono text-xs text-gray-700">{snapDid(c) ?? 'N/A'}</span>
+    case 'did':      return <span className="text-xs text-gray-700">{snapDid(c) ?? 'N/A'}</span>
     case 'saleType': return <SaleTypePill v={c.client?.saleType} />
     case 'client':   return <span className="truncate block text-xs text-gray-700">{snapCompany(c) ?? 'N/A'}</span>
     case 'rateType': return <RateTypePill v={snapRateType(c)} />
@@ -85,8 +85,8 @@ function cell(col: Col, c: Customer) {
       const r = rejectionReason(c)
       return <span className={`truncate block text-xs font-medium ${r !== 'N/A' ? 'text-red-600' : 'text-gray-400'}`}>{r}</span>
     }
-    case 'pakTime':  return <span className="font-mono text-xs text-gray-600 whitespace-nowrap">{stampTime(c.submittedAtPak)}</span>
-    case 'estTime':  return <span className="font-mono text-xs text-gray-600 whitespace-nowrap">{stampTime(c.submittedAtEst)}</span>
+    case 'pakTime':  return <span className="text-xs text-gray-600 whitespace-nowrap">{stampTime(c.submittedAtPak)}</span>
+    case 'estTime':  return <span className="text-xs text-gray-600 whitespace-nowrap">{stampTime(c.submittedAtEst)}</span>
     case 'date':     return <span className="text-xs text-gray-600 whitespace-nowrap">{new Date(c.createdAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: '2-digit', timeZone: BUSINESS_TZ })}</span>
     default:         return null
   }

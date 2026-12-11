@@ -6,8 +6,8 @@ import { useState, useCallback } from 'react'
 import StyledSelect from '@/components/ui/StyledSelect'
 import type { FormField } from '@/types'
 import { NAVY, TEAL, WHITE, GRAD, FIELD_TYPES, WIDTH_OPTS, NO_PLACEHOLDER, FieldDraft, Toggle, Label } from './shared'
-function ModalShell({ title, subtitle, mono, width = 'max-w-md', onClose, children, footer }: {
-  title: string; subtitle?: string; mono?: boolean; width?: string; onClose: () => void; children: React.ReactNode; footer: React.ReactNode
+function ModalShell({ title, subtitle, width = 'max-w-md', onClose, children, footer }: {
+  title: string; subtitle?: string; width?: string; onClose: () => void; children: React.ReactNode; footer: React.ReactNode
 }) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center px-4" style={{ background: 'rgba(0,0,0,0.4)' }}>
@@ -15,7 +15,7 @@ function ModalShell({ title, subtitle, mono, width = 'max-w-md', onClose, childr
         <div className="px-6 py-4 flex items-center justify-between" style={{ background: GRAD }}>
           <div>
             <h3 className="text-lg font-black text-white" style={{ fontFamily: "'Aptos', sans-serif", letterSpacing: '0.04em' }}>{title}</h3>
-            {subtitle && <p className={`text-xs text-white/60 mt-0.5 ${mono ? 'font-mono' : ''}`}>{subtitle}</p>}
+            {subtitle && <p className={`text-xs text-white/60 mt-0.5`}>{subtitle}</p>}
           </div>
           <button onClick={onClose} className="text-white/70 hover:text-white text-2xl leading-none">×</button>
         </div>
@@ -196,7 +196,7 @@ export function AddFieldModal({ defaultSection, sections, onAdd, onClose }: {
       <Label req>Field Key / ID</Label>
       <input type="text" value={form.fieldKey}
         onChange={e => { setKeyEdited(true); setF('fieldKey', e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 50)); setErrors(er => ({ ...er, fieldKey: undefined })) }}
-        placeholder="e.g. customer_id" className="w-full rounded-lg border px-3 py-2 text-sm font-mono focus:outline-none"
+        placeholder="e.g. customer_id" className="w-full rounded-lg border px-3 py-2 text-sm focus:outline-none"
         style={{ borderColor: errors.fieldKey ? '#ef4444' : '#CBD5E1', color: '#475569' }} />
       {errors.fieldKey
         ? <p className="text-xs text-red-500 mt-1">{errors.fieldKey}</p>
@@ -236,7 +236,7 @@ export function EditFieldModal({ field, sections, onSave, onClose }: {
   }
 
   return (
-    <ModalShell title="Edit Field" subtitle={field.fieldKey} mono onClose={onClose} footer={<FooterButtons onClose={onClose} onSubmit={submit} saving={saving} label="Save Changes" busy="Saving..." />}>
+    <ModalShell title="Edit Field" subtitle={field.fieldKey} onClose={onClose} footer={<FooterButtons onClose={onClose} onSubmit={submit} saving={saving} label="Save Changes" busy="Saving..." />}>
       <FieldFormBody form={form} setF={setF} sections={sections} errors={errors} optionsFromVerticals={field.optionsFromVerticals} />
     </ModalShell>
   )

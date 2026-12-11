@@ -421,7 +421,7 @@ export default function InvoiceView({ inv: initialInv, onClose, onDeleted, onEdi
                         <tr key={it.id} style={{ background: i % 2 ? '#F8FAFC' : '#fff', borderBottom: `1px solid ${P.gridLine}` }}>
                           <td style={{ padding: '6px 10px', fontSize: 12, color: '#94A3B8', textAlign: 'center', width: 30 }}>{i + 1}</td>
                           <td style={{ padding: '6px 10px', fontSize: 12, fontWeight: 700, color: NAVY }}>{it.customer?.name}</td>
-                          <td style={{ padding: '6px 10px', fontSize: 12, fontFamily: 'ui-monospace, Consolas, monospace', color: '#334155' }}>{it.customer?.phone ?? ''}</td>
+                          <td style={{ padding: '6px 10px', fontSize: 12, fontFamily: "'Aptos', sans-serif", color: '#334155' }}>{it.customer?.phone ?? ''}</td>
                           <td style={{ padding: '6px 10px', fontSize: 12, color: '#64748B' }}>{fmtDate(it.customer?.saleDate)}</td>
                           <td style={{ padding: '6px 10px', fontSize: 12, color: '#64748B' }}>{it.customer?.state ?? ''}</td>
                           <td style={{ padding: '6px 10px', fontSize: 12, color: '#334155' }}>{it.customer?.verticalType ?? ''}</td>

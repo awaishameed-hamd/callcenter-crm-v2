@@ -136,7 +136,7 @@ export default function BatchReject({ onClose, onChanged }: { onClose: () => voi
                       <input type="checkbox" checked={on} onChange={() => toggle(r.id)} onClick={e => e.stopPropagation()} style={{ accentColor: RED, cursor: 'pointer' }} />
                     </td>
                     <td style={{ ...td, fontWeight: 700, color: P.navy }}>{r.name}</td>
-                    <td style={{ ...td, fontFamily: 'ui-monospace, Consolas, monospace' }}>{r.phone || 'N/A'}</td>
+                    <td style={{ ...td, fontFamily: "'Aptos', sans-serif" }}>{r.phone || 'N/A'}</td>
                     <td style={td}>{r.agent}</td>
                     <td style={td}>{r.verticalType ?? 'N/A'}</td>
                     <td style={td}>{fmtDay(r.saleDate)}</td>

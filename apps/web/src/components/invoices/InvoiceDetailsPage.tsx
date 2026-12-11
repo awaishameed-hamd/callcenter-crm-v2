@@ -174,7 +174,7 @@ function InvoiceDetail({ id, onBack }: { id: string; onBack: () => void }) {
                 {inv.items.map((it: any) => (
                   <tr key={it.id} style={{ borderTop: `1px solid ${P.gridLine}` }}>
                     <td style={{ padding: '6px 10px', fontSize: 12.5, fontWeight: 700, color: NAVY }}>{it.customer?.name}</td>
-                    <td style={{ padding: '6px 10px', fontSize: 12, fontFamily: 'ui-monospace, Consolas, monospace' }}>{it.customer?.phone ?? ''}</td>
+                    <td style={{ padding: '6px 10px', fontSize: 12, fontFamily: "'Aptos', sans-serif" }}>{it.customer?.phone ?? ''}</td>
                     <td style={{ padding: '6px 10px', fontSize: 12, color: '#64748B' }}>{fmtDate(it.customer?.saleDate)}</td>
                     <td style={{ padding: '6px 10px', fontSize: 12 }}>{it.customer?.verticalType ?? ''}</td>
                     <td style={{ padding: '6px 10px', fontSize: 12, color: '#475569' }}>{it.customer?.agent ?? ''}</td>

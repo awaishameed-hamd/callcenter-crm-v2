@@ -335,7 +335,7 @@ export default function BatchApprove({ onClose, onChanged }: { onClose: () => vo
                     {r.x.cells.map((c, j) => {
                       const phoneCell = j === map.phone
                       const bad = phoneCell && (r.state === 'not_found' || r.state === 'invalid_phone')
-                      return <td key={j} title={c} style={{ ...cellBase, color: bad ? RED : undefined, fontWeight: phoneCell ? 700 : undefined, fontFamily: phoneCell ? 'ui-monospace, Consolas, monospace' : undefined }}>{c}</td>
+                      return <td key={j} title={c} style={{ ...cellBase, color: bad ? RED : undefined, fontWeight: phoneCell ? 700 : undefined, fontFamily: phoneCell ? "'Aptos', sans-serif" : undefined }}>{c}</td>
                     })}
                     <td style={{ ...cellBase, position: 'sticky', right: 0, background: look.bg, maxWidth: RESULT_W, overflow: 'visible', boxShadow: '-6px 0 10px -6px rgba(19,46,87,0.25)' }}>
                       <ResultGrid

@@ -244,7 +244,7 @@ export default function InvoiceFormPanel({ clientId: givenClient, lineId: givenL
                     </td>
                   )}
                   <td style={{ ...td, fontWeight: 700, color: NAVY }}>{r.name}</td>
-                  <td style={{ ...td, fontFamily: 'ui-monospace, Consolas, monospace' }}>{r.phone ?? ''}</td>
+                  <td style={{ ...td, fontFamily: "'Aptos', sans-serif" }}>{r.phone ?? ''}</td>
                   <td style={{ ...td, color: '#64748B' }}>{fmtDate(r.saleDate)}</td>
                   <td style={{ ...td, color: '#64748B' }}>{fmtDate(approvedDay(r.finalApprovedAt))}</td>
                   <td style={td}>{r.verticalType ?? ''}</td>

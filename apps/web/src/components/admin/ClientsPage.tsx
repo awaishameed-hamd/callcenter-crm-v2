@@ -268,7 +268,7 @@ function DidPoolModal({ onClose, setToast }: { onClose: () => void; setToast: (t
           <tbody className="divide-y divide-gray-100">
             {rows.map(d => (
               <tr key={d.id} className={d.isActive ? '' : 'opacity-50'}>
-                <td className="px-3 py-2 font-mono font-semibold">{d.didCode}</td>
+                <td className="px-3 py-2 font-semibold">{d.didCode}</td>
                 <td className="px-3 py-2 text-xs"><span style={verticalBadgeStyle(colorOf(verticals, d.campaign))}>{d.campaign}</span></td>
                 <td className="px-3 py-2 text-xs text-gray-600">{d.assignedTo ?? 'Available'}</td>
                 <td className="px-3 py-2 text-xs">{d.isActive ? 'Active' : 'Inactive'}</td>
