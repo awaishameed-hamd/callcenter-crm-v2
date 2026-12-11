@@ -9,11 +9,12 @@ type Db = PrismaClient | Prisma.TransactionClient
 
 // Every free text model the key may use, each with its own free limit (user, 2026-12-11; each tested with
 // JSON and a picture): the best first, then the Flash Lites (500 a day each), then Gemma (14,400 a day
-// each, slower). Gemini 2.5 Flash Lite is closed to new keys. The -latest aliases are left out: they
-// point at models already listed, and would spend the same limit twice.
+// each, slower). Only models for reading and writing: no robotics, speech, image or agent models (user).
+// Gemini 2.5 Flash Lite is closed to new keys. The -latest aliases are left out: they point at models
+// already listed, and would spend the same limit twice.
 export const GEMINI_MODELS = (process.env.GEMINI_MODELS ?? [
   'gemini-3.8-flash', 'gemini-4-hydrogen', 'gemini-3.6-flash', 'gemini-3-flash-preview',
-  'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-robotics-er-2-preview',
+  'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite',
   'gemma-4-31b-it', 'gemma-4-26b-a4b-it',
 ].join(',')).split(',').map(s => s.trim()).filter(Boolean)
 /** A model whose limit ran out is skipped until this time, so later calls don't ask it again first. */
