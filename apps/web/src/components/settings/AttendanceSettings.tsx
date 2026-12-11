@@ -4,9 +4,39 @@ import PillSelect from '@/components/ui/PillSelect'
 import { useState, useEffect } from 'react'
 import api from '@/lib/api'
 import { P } from '@/lib/palette'
+import { GRAD, Toggle } from '@/components/crm/shared'
+import { FilterBar, FilterPills } from '@/components/ui/PageChrome'
 
 const NAVY = P.navy
 const TEAL = P.teal
+
+// The CRM's primary button (Form Management's Save All)
+const saveBtn = (saving: boolean): React.CSSProperties => ({
+  padding: '10px 24px', borderRadius: 12, border: 'none', background: GRAD, color: '#fff',
+  fontFamily: '"Aptos", sans-serif', fontSize: 14, fontWeight: 700, letterSpacing: '0.05em',
+  boxShadow: '0 2px 8px rgba(30,132,150,0.25)', cursor: saving ? 'not-allowed' : 'pointer', opacity: saving ? 0.65 : 1,
+})
+
+/** White card with the Form Management section header: light navy band, teal icon tile, navy title. */
+function CardShell({ icon, title, subtitle, right, children, style }: {
+  icon: React.ReactNode; title: string; subtitle: string; right?: React.ReactNode; children?: React.ReactNode; style?: React.CSSProperties
+}) {
+  return (
+    <div style={{ background: '#fff', border: `1px solid ${P.border}`, borderRadius: 12, overflow: 'hidden', ...style }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 20px', background: P.fillNavy, borderBottom: children ? `1px solid ${P.border}` : undefined }}>
+        <div style={{ width: 34, height: 34, borderRadius: 10, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: GRAD, boxShadow: '0 3px 8px rgba(30,132,150,0.3)' }}>
+          {icon}
+        </div>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <h2 style={{ margin: 0, fontFamily: '"Aptos", sans-serif', fontSize: 14.5, fontWeight: 800, color: NAVY }}>{title}</h2>
+          <p style={{ margin: '2px 0 0', fontSize: 12, color: '#64748B' }}>{subtitle}</p>
+        </div>
+        {right}
+      </div>
+      {children}
+    </div>
+  )
+}
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
 function to12hr(val: string) {
@@ -79,26 +109,11 @@ function TimeCard({
   }
 
   return (
-    <div className="rounded-2xl overflow-hidden" style={{ background: '#fff', boxShadow: '0 1px 6px rgba(0,0,0,0.08)' }}>
-      {/* Header */}
-      <div className="px-6 py-4 border-b border-gray-100 flex items-center gap-3">
-        <div className="w-9 h-9 rounded-lg flex items-center justify-center flex-shrink-0"
-          style={{ background: `linear-gradient(135deg, ${NAVY}, ${TEAL})` }}>
-          {icon}
-        </div>
-        <div>
-          <h2 className="font-bold text-sm" style={{ fontFamily: '"Aptos", sans-serif', color: NAVY, letterSpacing: '0.04em' }}>
-            {title}
-          </h2>
-          <p className="text-xs" style={{ color: '#64748B' }}>{subtitle}</p>
-        </div>
-      </div>
-
-      {/* Body */}
-      <div className="px-6 py-6 space-y-5">
+    <CardShell icon={icon} title={title} subtitle={subtitle}>
+      <div className="px-5 py-5 space-y-5">
         {/* Current value */}
         <div className="rounded-xl px-4 py-3 flex items-center gap-3"
-          style={{ background: '#F0F9FA', border: '1px solid #C8E8ED' }}>
+          style={{ background: P.fillTeal, border: `1px solid ${TEAL}33` }}>
           <svg viewBox="0 0 24 24" fill="none" stroke={TEAL} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" style={{ width: 16, height: 16, flexShrink: 0 }}>
             <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
           </svg>
@@ -109,7 +124,7 @@ function TimeCard({
 
         {/* Picker */}
         <div>
-          <label className="block text-xs font-bold mb-3 uppercase tracking-wide" style={{ color: '#64748B' }}>
+          <label className="block text-xs font-bold mb-3 uppercase tracking-wide" style={{ color: TEAL }}>
             New Time
           </label>
           <div className="flex items-center gap-3 flex-wrap">
@@ -142,7 +157,7 @@ function TimeCard({
                       onClick={() => updateDisplay(getH(), getM(), ap)}
                       className="px-4 py-2.5 text-sm font-bold transition-all"
                       style={{
-                        background: active ? `linear-gradient(135deg, ${NAVY}, ${TEAL})` : '#fff',
+                        background: active ? GRAD : '#fff',
                         color: active ? '#fff' : '#94A3B8',
                         fontFamily: '"Aptos", sans-serif', letterSpacing: '0.05em',
                         border: 'none', cursor: 'pointer', minWidth: 52,
@@ -157,20 +172,14 @@ function TimeCard({
             {/* Save */}
             <div className="flex flex-col items-center gap-1">
               <span className="text-xs font-semibold opacity-0">Save</span>
-              <button onClick={handleSave} disabled={saving}
-                className="px-6 py-2.5 rounded-lg text-sm font-bold transition-all"
-                style={{
-                  background: `linear-gradient(90deg, ${NAVY}, ${TEAL})`, color: '#fff',
-                  fontFamily: '"Aptos", sans-serif', letterSpacing: '0.05em',
-                  border: 'none', cursor: saving ? 'not-allowed' : 'pointer', opacity: saving ? 0.7 : 1,
-                }}>
-                {saving ? 'Saving…' : 'Save'}
+              <button onClick={handleSave} disabled={saving} style={saveBtn(saving)}>
+                {saving ? 'Saving...' : 'Save'}
               </button>
             </div>
           </div>
         </div>
       </div>
-    </div>
+    </CardShell>
   )
 }
 
@@ -199,25 +208,13 @@ function GraceCard({
   }
 
   return (
-    <div className="rounded-2xl overflow-hidden mt-4" style={{ background: '#fff', boxShadow: '0 1px 6px rgba(0,0,0,0.08)' }}>
-      <div className="px-6 py-4 border-b border-gray-100 flex items-center gap-3">
-        <div className="w-9 h-9 rounded-lg flex items-center justify-center flex-shrink-0"
-          style={{ background: `linear-gradient(135deg, ${NAVY}, ${TEAL})` }}>
-          <svg viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" style={{ width: 18, height: 18 }}>
-            <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
-          </svg>
-        </div>
-        <div>
-          <h2 className="font-bold text-sm" style={{ fontFamily: '"Aptos", sans-serif', color: NAVY, letterSpacing: '0.04em' }}>
-            GRACE PERIOD (LATE MARGIN)
-          </h2>
-          <p className="text-xs" style={{ color: '#64748B' }}>
-            Minutes after reporting time before marking attendance as late
-          </p>
-        </div>
-      </div>
-
-      <div className="px-6 py-6">
+    <CardShell style={{ marginTop: 16 }} title="Grace Period (Late Margin)" subtitle="Minutes after reporting time before marking attendance as late"
+      icon={
+        <svg viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" style={{ width: 18, height: 18 }}>
+          <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
+        </svg>
+      }>
+      <div className="px-5 py-5">
         <div className="flex items-center gap-3 flex-wrap">
           <div className="flex flex-col items-center gap-1">
             <span className="text-xs font-semibold" style={{ color: '#94A3B8' }}>Minutes</span>
@@ -236,19 +233,13 @@ function GraceCard({
           </div>
           <div className="flex flex-col items-center gap-1">
             <span className="text-xs font-semibold opacity-0">Save</span>
-            <button onClick={handleSave} disabled={saving}
-              className="px-6 py-2.5 rounded-lg text-sm font-bold transition-all"
-              style={{
-                background: `linear-gradient(90deg, ${NAVY}, ${TEAL})`, color: '#fff',
-                fontFamily: '"Aptos", sans-serif', letterSpacing: '0.05em',
-                border: 'none', cursor: saving ? 'not-allowed' : 'pointer', opacity: saving ? 0.7 : 1,
-              }}>
-              {saving ? 'Saving…' : 'Save'}
+            <button onClick={handleSave} disabled={saving} style={saveBtn(saving)}>
+              {saving ? 'Saving...' : 'Save'}
             </button>
           </div>
         </div>
       </div>
-    </div>
+    </CardShell>
   )
 }
 
@@ -300,11 +291,11 @@ export default function AttendanceSettings() {
 
   const SectionLabel = ({ children }: { children: string }) => (
     <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 16 }}>
-      <div style={{ flex: 1, height: 1, background: '#E2E8F0' }} />
-      <span style={{ fontFamily: '"Aptos", sans-serif', fontSize: 11, fontWeight: 700, letterSpacing: '0.1em', color: '#94A3B8', textTransform: 'uppercase', whiteSpace: 'nowrap' }}>
+      <div style={{ flex: 1, height: 1, background: `${TEAL}40` }} />
+      <span style={{ fontFamily: '"Aptos", sans-serif', fontSize: 11.5, fontWeight: 800, letterSpacing: '0.12em', color: TEAL, textTransform: 'uppercase', whiteSpace: 'nowrap', padding: '4px 12px', borderRadius: 20, background: P.fillTeal }}>
         {children}
       </span>
-      <div style={{ flex: 1, height: 1, background: '#E2E8F0' }} />
+      <div style={{ flex: 1, height: 1, background: `${TEAL}40` }} />
     </div>
   )
 
@@ -325,7 +316,7 @@ export default function AttendanceSettings() {
           <TimeCard
             settingKey="reporting_time"
             initVal={settings.reporting_time ?? '09:00'}
-            title="ATTENDANCE TIME"
+            title="Attendance Time"
             subtitle="Attendance is only marked on logins at or after this time (window start)"
             icon={clockIcon}
             onSave={handleSave}
@@ -334,7 +325,7 @@ export default function AttendanceSettings() {
             <TimeCard
               settingKey="login_time"
               initVal={settings.login_time ?? '10:00'}
-              title="LOGIN TIME"
+              title="Login Time"
               subtitle="Official office hours start, late minutes are calculated from this time"
               icon={calIcon}
               onSave={handleSave}
@@ -350,55 +341,15 @@ export default function AttendanceSettings() {
         <div>
           <SectionLabel>Weekend Settings</SectionLabel>
 
-          {/* Day selector */}
-          <div style={{ display: 'flex', gap: 8, marginBottom: 16 }}>
-            {(['saturday', 'sunday'] as const).map(day => {
-              const active = weekendDay === day
-              return (
-                <button key={day} onClick={() => setWeekendDay(day)}
-                  style={{
-                    padding: '7px 20px', borderRadius: 8, border: 'none', cursor: 'pointer',
-                    fontFamily: '"Aptos", sans-serif', fontSize: 13, fontWeight: 700, letterSpacing: '0.04em',
-                    textTransform: 'capitalize',
-                    background: active ? `linear-gradient(135deg, ${NAVY}, ${TEAL})` : '#fff',
-                    color: active ? '#fff' : '#64748B',
-                    boxShadow: active ? '0 2px 8px rgba(30,132,150,0.3)' : '0 1px 4px rgba(0,0,0,0.08)',
-                    transition: 'all 0.15s',
-                  }}>
-                  {day.charAt(0).toUpperCase() + day.slice(1)}
-                </button>
-              )
-            })}
-          </div>
+          {/* Day selector: the CRM's teal pill bar */}
+          <FilterBar style={{ display: 'inline-flex', marginBottom: 16 }}>
+            <FilterPills value={weekendDay} onChange={setWeekendDay} options={[['saturday', 'Saturday'], ['sunday', 'Sunday']]} />
+          </FilterBar>
 
           {/* Enable/disable toggle card */}
-          <div className="rounded-2xl overflow-hidden mb-4" style={{ background: '#fff', boxShadow: '0 1px 6px rgba(0,0,0,0.08)' }}>
-            <div style={{ padding: '16px 24px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16 }}>
-              <div>
-                <div style={{ fontFamily: '"Aptos", sans-serif', fontWeight: 700, fontSize: 13, color: NAVY, letterSpacing: '0.04em', textTransform: 'uppercase' }}>
-                  {dayLabel} Attendance
-                </div>
-                <div style={{ fontSize: 12, color: '#64748B', marginTop: 2 }}>
-                  {isEnabled
-                    ? `Tracked on ${dayLabel}s, login time and late marking active`
-                    : `${dayLabel} is a day off, no attendance marked`}
-                </div>
-              </div>
-              <button
-                onClick={async () => { await handleSave(enableKey, isEnabled ? 'false' : 'true') }}
-                style={{
-                  width: 48, height: 26, borderRadius: 13, border: 'none', cursor: 'pointer',
-                  background: isEnabled ? TEAL : '#CBD5E1',
-                  position: 'relative', transition: 'background 0.2s', flexShrink: 0, padding: 0,
-                }}>
-                <span style={{
-                  position: 'absolute', top: 3, left: isEnabled ? 25 : 3,
-                  width: 20, height: 20, borderRadius: '50%', background: '#fff',
-                  boxShadow: '0 1px 3px rgba(0,0,0,0.2)', transition: 'left 0.2s', display: 'block',
-                }} />
-              </button>
-            </div>
-          </div>
+          <CardShell style={{ marginBottom: 16 }} icon={calIcon} title={`${dayLabel} Attendance`}
+            subtitle={isEnabled ? `Tracked on ${dayLabel}s, login time and late marking active` : `${dayLabel} is a day off, no attendance marked`}
+            right={<Toggle checked={isEnabled} onChange={v => handleSave(enableKey, v ? 'true' : 'false')} />} />
 
           {/* Time settings, only when enabled */}
           {isEnabled && (
@@ -407,7 +358,7 @@ export default function AttendanceSettings() {
                 key={`${dayPrefix}_reporting_time`}
                 settingKey={`${dayPrefix}_reporting_time`}
                 initVal={settings[`${dayPrefix}_reporting_time`] ?? settings.reporting_time ?? '09:00'}
-                title="ATTENDANCE TIME"
+                title="Attendance Time"
                 subtitle={`Window start for ${dayLabel}s`}
                 icon={clockIcon}
                 onSave={handleSave}
@@ -417,7 +368,7 @@ export default function AttendanceSettings() {
                   key={`${dayPrefix}_login_time`}
                   settingKey={`${dayPrefix}_login_time`}
                   initVal={settings[`${dayPrefix}_login_time`] ?? settings.login_time ?? '10:00'}
-                  title="LOGIN TIME"
+                  title="Login Time"
                   subtitle={`Official start for ${dayLabel}s, late calculated from here`}
                   icon={calIcon}
                   onSave={handleSave}
