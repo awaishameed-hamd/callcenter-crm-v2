@@ -104,9 +104,8 @@ export default function AttendanceApplicabilitySettings() {
     { key: 'userCode', label: 'User ID', width: 90, cellStyle: { fontWeight: 600, color: '#475569' } },
     { key: 'displayName', label: 'Name', width: 170, cellStyle: { fontWeight: 600, color: P.navy } },
     { key: 'fatherName', label: 'Father Name', width: 160 },
-    { key: 'type', label: 'Type', width: 120, render: u => (u.managerType ?? u.agentType)
-        ? <span style={{ padding: '2px 9px', borderRadius: 99, background: P.fillTeal, color: TEAL, fontSize: 11, fontWeight: 700 }}>{u.managerType ?? u.agentType}</span>
-        : ROLE_LABEL[u.role] ?? u.role },
+    { key: 'type', label: 'Type', width: 120, render: u =>
+        <span style={{ padding: '2px 9px', borderRadius: 99, background: P.fillTeal, color: TEAL, fontSize: 11, fontWeight: 700 }}>{typeOf(u)}</span> },
     { key: 'department', label: 'Department', width: 120 },
     { key: 'att', label: 'Attendance', width: 110, align: 'center', resizable: false, render: u => (
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, verticalAlign: 'middle' }}>
