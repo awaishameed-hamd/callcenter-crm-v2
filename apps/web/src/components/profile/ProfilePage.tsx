@@ -136,16 +136,17 @@ function Kpi({ icon, label, value, note, tone, onClick }: { icon: string; label:
 
 const Empty = ({ text = 'Not added yet' }: { text?: string }) => <span style={{ color: '#A3ADBB', fontStyle: 'italic', fontWeight: 400 }}>{text}</span>
 
-/** Icon, small label, value: one detail on the Personal Information card. */
-function Tile({ icon, label, span, children }: { icon: string; label: string; span?: number; children: React.ReactNode }) {
+/** Icon, small label, value: one detail on the Personal Information card. Fixed height: a long value is cut with "..." (full text on hover). */
+function Tile({ icon, label, span, title, children }: { icon: string; label: string; span?: number; title?: string; children: React.ReactNode }) {
+  const line: React.CSSProperties = { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }
   return (
-    <div style={{ gridColumn: span ? `span ${span}` : undefined, display: 'flex', alignItems: 'center', gap: 11, padding: '10px 12px', borderRadius: 12, background: '#F7F9FC', border: '1px solid #EDF1F6', minWidth: 0 }}>
+    <div title={title} style={{ gridColumn: span ? `span ${span}` : undefined, height: 62, display: 'flex', alignItems: 'center', gap: 11, padding: '0 12px', borderRadius: 12, background: '#F7F9FC', border: '1px solid #EDF1F6', minWidth: 0 }}>
       <span style={{ width: 32, height: 32, borderRadius: 10, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#E0F2F4', color: P.teal }}>
         <Svg d={icon} size={15} />
       </span>
       <div style={{ minWidth: 0, flex: 1 }}>
-        <div style={{ fontSize: 10.5, fontWeight: 700, color: '#8A97AB', letterSpacing: '0.06em', textTransform: 'uppercase' }}>{label}</div>
-        <div style={{ marginTop: 2, fontSize: 13.5, fontWeight: 600, color: P.navy, wordBreak: 'break-word', lineHeight: 1.4 }}>{children}</div>
+        <div style={{ ...line, fontSize: 10.5, fontWeight: 700, color: '#8A97AB', letterSpacing: '0.06em', textTransform: 'uppercase' }}>{label}</div>
+        <div style={{ ...line, marginTop: 2, fontSize: 13.5, fontWeight: 600, color: P.navy, lineHeight: 1.4 }}>{children}</div>
       </div>
     </div>
   )
@@ -348,35 +349,35 @@ export default function ProfilePage() {
 
   // ── Personal information ──────────────────────────────────────────────────
   const fullName = [val('first_name'), val('mid_name'), val('last_name')].filter(Boolean).join(' ') || profile.displayName
-  // Span on a 6-column grid: short values 3 to a row, addresses and long text the full row
+  // Three columns, the third wider (email, CNIC): short values one cell, addresses and long text the full row
+  const COLS = compact ? 1 : 3
   const details = [
-    { key: 'full_name', icon: ICONS.person, label: 'Full name', value: fullName, span: 2 },
-    ...(shows('father_name') ? [{ key: 'father_name', icon: ICONS.person, label: labelOf('father_name', 'Father Name'), value: val('father_name'), span: 2 }] : []),
-    ...CONTACT_KEYS.filter(shows).map(k => ({ key: k, icon: EXTRA_ICONS[k], label: labelOf(k, k), value: k === 'date_of_birth' && val(k) ? fmtDay(val(k).slice(0, 10)) : val(k), span: 2 })),
-    ...IDENTITY_KEYS.filter(shows).map(k => ({ key: k, icon: EXTRA_ICONS[k], label: labelOf(k, k), value: k === 'cnic' && val(k) ? formatCNIC(val(k)) : val(k), span: k === 'cnic' ? 2 : 6 })),
-    ...moreFields.map(f => ({ key: f.fieldKey, icon: ICONS.tag, label: f.label, value: f.fieldType === 'date' && val(f.fieldKey) ? fmtDay(val(f.fieldKey).slice(0, 10)) : val(f.fieldKey), span: f.fieldType === 'textarea' ? 6 : 2 })),
-  ].sort((a, b) => a.span - b.span).map(d => ({ ...d, span: compact ? 6 : d.span }))
+    { key: 'full_name', icon: ICONS.person, label: 'Full name', value: fullName, span: 1 },
+    ...(shows('father_name') ? [{ key: 'father_name', icon: ICONS.person, label: labelOf('father_name', 'Father Name'), value: val('father_name'), span: 1 }] : []),
+    ...CONTACT_KEYS.filter(shows).map(k => ({ key: k, icon: EXTRA_ICONS[k], label: labelOf(k, k), value: k === 'date_of_birth' && val(k) ? fmtDay(val(k).slice(0, 10)) : val(k), span: 1 })),
+    ...IDENTITY_KEYS.filter(shows).map(k => ({ key: k, icon: EXTRA_ICONS[k], label: labelOf(k, k), value: k === 'cnic' && val(k) ? formatCNIC(val(k)) : val(k), span: k === 'cnic' ? 1 : 3 })),
+    ...moreFields.map(f => ({ key: f.fieldKey, icon: ICONS.tag, label: f.label, value: f.fieldType === 'date' && val(f.fieldKey) ? fmtDay(val(f.fieldKey).slice(0, 10)) : val(f.fieldKey), span: f.fieldType === 'textarea' ? 3 : 1 })),
+  ].sort((a, b) => a.span - b.span).map(d => ({ ...d, span: Math.min(d.span, COLS) }))
   // A tile that leaves a row unfinished (next tile does not fit, or is another size) stretches over the rest of it, so the grid never has a hole
   let used = 0
   details.forEach((d, i) => {
-    if (used && (used + d.span > 6 || d.span !== details[i - 1].span)) { details[i - 1].span += 6 - used; used = 0 }
-    used = (used + d.span) % 6
+    if (used && (used + d.span > COLS || d.span !== details[i - 1].span)) { details[i - 1].span += COLS - used; used = 0 }
+    used = (used + d.span) % COLS
   })
-  if (used) details[details.length - 1].span += 6 - used
+  if (used) details[details.length - 1].span += COLS - used
   const personalCard = (
-    <Card title="Personal information" sub="Your contact, identity and address details" icon={ICONS.person} style={{ flex: 1, display: 'flex', flexDirection: 'column' }}
+    <Card title="Personal information" sub="Your contact, identity and address details" icon={ICONS.person}
       right={!locked && <button type="button" style={btn(false)} onClick={openEdit}><Svg d={PENCIL} size={14} />Edit</button>}>
-      {/* flex: 1 plus the grid's default stretch: rows grow evenly to fill the card when the right column is taller */}
-      <div style={{ flex: 1, display: 'grid', gridTemplateColumns: 'repeat(6, minmax(0, 1fr))', gap: 10 }}>
-        {details.map(d => <Tile key={d.key} icon={d.icon} label={d.label} span={d.span}>{d.value || <Empty />}</Tile>)}
+      <div style={{ display: 'grid', gridTemplateColumns: compact ? 'minmax(0, 1fr)' : 'minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.45fr)', gap: 10 }}>
+        {details.map(d => <Tile key={d.key} icon={d.icon} label={d.label} span={d.span > 1 ? d.span : undefined} title={d.value || undefined}>{d.value || <Empty />}</Tile>)}
       </div>
     </Card>
   )
 
   // ── Needs attention ───────────────────────────────────────────────────────
   const attentionCard = (
-    // Stretches to fill the right column (the teal card keeps its own height), so it lists up to 9 points
-    <Card title="Needs attention" icon={ALERT} style={{ flex: 1, display: 'flex', flexDirection: 'column' }} sub={attention.length ? `${attention.length} detail${attention.length === 1 ? '' : 's'} to update` : 'Your profile is complete'}
+    // Fills the right column under the teal card; a longer list scrolls inside the card
+    <Card title="Needs attention" icon={ALERT} style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }} sub={attention.length ? `${attention.length} detail${attention.length === 1 ? '' : 's'} to update` : 'Your profile is complete'}
       right={attention.length > 0 && !locked && <button type="button" style={{ ...btn(true), padding: '6px 12px', fontSize: 12 }} onClick={fixIssues}>Update now</button>}>
       {attention.length === 0 ? (
         <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 10, color: '#15803D' }}>
@@ -385,13 +386,14 @@ export default function ProfilePage() {
         </div>
       ) : (
         <>
-          {attention.slice(0, 9).map(a => (
-            <div key={a.key} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '7px 0', borderTop: '1px solid #F1F4F8' }}>
-              <span style={{ width: 4, alignSelf: 'stretch', borderRadius: 2, background: a.red ? '#E57373' : '#F2AC18' }} />
-              <span style={{ fontSize: 12.5, fontWeight: 600, color: a.red ? '#B91C1C' : P.navy }}>{a.text}</span>
-            </div>
-          ))}
-          {attention.length > 9 && <p style={{ margin: '6px 0 0', fontSize: 11.5, color: '#64748B' }}>and {attention.length - 9} more</p>}
+          <div style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
+            {attention.map(a => (
+              <div key={a.key} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '7px 0', borderTop: '1px solid #F1F4F8' }}>
+                <span style={{ width: 4, alignSelf: 'stretch', borderRadius: 2, background: a.red ? '#E57373' : '#F2AC18' }} />
+                <span style={{ fontSize: 12.5, fontWeight: 600, color: a.red ? '#B91C1C' : P.navy }}>{a.text}</span>
+              </div>
+            ))}
+          </div>
           {locked && <p style={{ margin: '8px 0 0', fontSize: 11.5, color: '#64748B' }}>Your profile is locked. Ask an admin to update these.</p>}
         </>
       )}
@@ -410,7 +412,7 @@ export default function ProfilePage() {
     </div>
   )
   const bankCard = BANK_KEYS.some(shows) && (
-    <section style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', borderRadius: 16, padding: 18, color: '#fff', background: `linear-gradient(135deg, ${P.teal} 0%, #0E5F6E 60%, ${P.navy} 100%)`, boxShadow: '0 8px 22px rgba(30,132,150,0.28)', position: 'relative', overflow: 'hidden' }}>
+    <section style={{ flexShrink: 0, display: 'flex', flexDirection: 'column', alignItems: 'flex-start', borderRadius: 16, padding: 18, color: '#fff', background: `linear-gradient(135deg, ${P.teal} 0%, #0E5F6E 60%, ${P.navy} 100%)`, boxShadow: '0 8px 22px rgba(30,132,150,0.28)', position: 'relative', overflow: 'hidden' }}>
       <span aria-hidden style={{ position: 'absolute', right: -30, top: -30, width: 130, height: 130, borderRadius: '50%', background: 'rgba(255,255,255,0.08)' }} />
       <span aria-hidden style={{ position: 'absolute', right: 40, bottom: -50, width: 100, height: 100, borderRadius: '50%', background: 'rgba(255,255,255,0.06)' }} />
       <p style={{ margin: 0, fontSize: 11.5, fontWeight: 700, opacity: 0.8 }}>Salary account</p>
@@ -569,15 +571,16 @@ export default function ProfilePage() {
       <div style={{ height: compact ? 'auto' : '100vh', overflowY: 'auto', padding: '16px 24px 20px', fontFamily: FONT, background: P.bgMain }}>
         {banner}
         {kpis}
-        {/* Both columns end level: Personal information (left) and Needs attention (right) stretch to fill */}
+        {/* The left column sets the height. contain: size keeps the right column out of that sum, so it
+            stretches to the same height and Needs attention fills (or scrolls in) what the teal card leaves */}
         <div style={{ display: 'grid', gridTemplateColumns: compact ? '1fr' : 'minmax(0, 1.55fr) minmax(0, 1fr)', gap: 16, marginTop: 18, alignItems: 'stretch' }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0 }}>
             {personalCard}
             {securityCard}
           </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0 }}>
-            {attentionCard}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0, contain: compact ? undefined : 'size' }}>
             {bankCard}
+            {attentionCard}
           </div>
         </div>
         {salaryCard}
