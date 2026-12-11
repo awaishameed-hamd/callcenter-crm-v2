@@ -10,7 +10,7 @@ import StyledSelect from '@/components/ui/StyledSelect'
 import { P, today, fmt, Btn, Select, Badge, TableSelect } from './shared'
 import { Panel, inputStyle, labelStyle } from './arShared'
 import { goAccounting } from '@/lib/accountingNav'
-import ReceiptThumb from '@/components/inbox/ReceiptThumb'
+import ReceiptThumb, { receiptFrom, RECEIPT_PREFIX } from '@/components/inbox/ReceiptThumb'
 import AttachBox, { attachments } from './AttachBox'
 // ══════════════════════════════════════════════════════════════════════════════
 // MODULE 2: RECORD TRANSACTIONS
@@ -480,8 +480,9 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
   // A posted entry opens read-only; the Edit button unlocks it (user, 2026-12-11)
   const [locked, setLocked]                   = useState(!!voucher)
   const lockBox = { border: 0, padding: 0, margin: 0, minWidth: 0, pointerEvents: locked ? 'none' : undefined }
-  // Files attached before; from WhatsApp the receipt shows beside the form instead
-  const savedFiles = (voucher?.attachments ?? []).filter(a => !inbox || a.filePath.startsWith('accounting/'))
+  // Files attached before; the WhatsApp receipt shows as the picture beside the form instead, from the GL too
+  const savedFiles = (voucher?.attachments ?? []).filter(a => !a.filePath.startsWith(RECEIPT_PREFIX))
+  const receipt = inbox ?? receiptFrom(voucher?.attachments)
   const formRef = useRef(null)
 
   // ── Optional column visibility ────────────────────────────────────────────
@@ -760,7 +761,7 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
           })()}
         </div>
       </fieldset>
-      {inbox && <ReceiptThumb item={inbox} height={250} />}
+      {receipt && <ReceiptThumb item={receipt} height={250} />}
       <AttachBox files={files} setFiles={setFiles} saved={savedFiles} disabled={locked} />
       </div>
 

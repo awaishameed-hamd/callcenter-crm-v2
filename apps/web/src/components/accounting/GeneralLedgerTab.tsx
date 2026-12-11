@@ -10,6 +10,7 @@ import { useState, useEffect, useCallback } from 'react'
 import PillSelect from '@/components/ui/PillSelect'
 import { FilterBar, FilterSep, FilterSearch, FilterCount, ColumnPicker } from '@/components/ui/PageChrome'
 import { fileHref } from '@/lib/storage'
+import ReceiptThumb, { receiptFrom, RECEIPT_PREFIX } from '@/components/inbox/ReceiptThumb'
 import { P, usePeriod, PeriodPicker, fmt, makePDF, makeXLSX, ExportBtn, AccHeader, Badge } from './shared'
 import { get, errText } from './arShared'
 import { useAccounts, TransactionsTab, FORM_OF } from './TransactionsTab'
@@ -201,6 +202,8 @@ function VoucherView({ v, onClose }) {
     ['Reference', v.referenceNumber], ['Currency', pkr ? null : `${v.currency} at ${Number(v.exchangeRate)}`], ['Status', v.status === 'reversed' ? 'Reversed' : null], ['Memo', v.memo],
   ].filter(([, x]) => x)
   const tdv = { ...td, fontSize: 11.5 }
+  const receipt = receiptFrom(v.attachments)
+  const others = (v.attachments ?? []).filter(a => !a.filePath.startsWith(RECEIPT_PREFIX))
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45" onClick={onClose}>
       <div onClick={e => e.stopPropagation()} style={{ background: '#fff', borderRadius: 14, width: '100%', maxWidth: 860, maxHeight: 'calc(100vh - 32px)', overflow: 'auto', boxShadow: '0 30px 60px -20px rgba(19,46,87,0.45)' }}>
@@ -209,8 +212,11 @@ function VoucherView({ v, onClose }) {
           <button type="button" onClick={onClose} style={{ marginLeft: 'auto', background: 'rgba(255,255,255,0.15)', border: '1px solid rgba(255,255,255,0.3)', color: '#fff', borderRadius: 8, padding: '4px 12px', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>Close</button>
         </div>
         <div style={{ padding: 18 }}>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '6px 24px', fontSize: 12, marginBottom: 14 }}>
-            {fields.map(([k, x]) => <div key={k}><span style={{ color: P.muted, fontWeight: 700 }}>{k}: </span><span style={{ color: P.navyGr, whiteSpace: 'pre-wrap' }}>{x}</span></div>)}
+          <div style={{ display: 'flex', gap: 18, alignItems: 'flex-start', marginBottom: 14 }}>
+            <div style={{ flex: 1, display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '6px 24px', fontSize: 12 }}>
+              {fields.map(([k, x]) => <div key={k}><span style={{ color: P.muted, fontWeight: 700 }}>{k}: </span><span style={{ color: P.navyGr, whiteSpace: 'pre-wrap' }}>{x}</span></div>)}
+            </div>
+            {receipt && <ReceiptThumb item={receipt} height={200} />}
           </div>
           <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 0, border: `1px solid ${P.border}`, borderRadius: 8 }}>
             <thead><tr style={{ background: '#F2AC18' }}><th style={th}>Account</th><th style={th}>Party</th><th style={th}>Description</th><th style={th}>Debit</th><th style={th}>Credit</th></tr></thead>
@@ -226,10 +232,10 @@ function VoucherView({ v, onClose }) {
               ))}
             </tbody>
           </table>
-          {v.attachments?.length > 0 && (
+          {others.length > 0 && (
             <div style={{ marginTop: 14, display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
               <span style={{ fontSize: 11, fontWeight: 800, color: P.muted, letterSpacing: '0.06em' }}>ATTACHMENTS</span>
-              {v.attachments.map(a => (
+              {others.map(a => (
                 <a key={a.id} href={fileHref(a.filePath, { name: a.originalName })} target="_blank" rel="noreferrer"
                   style={{ padding: '3px 10px', borderRadius: 20, background: '#F1F5F9', border: `1px solid ${P.border}`, fontSize: 11.5, color: P.navyGr, textDecoration: 'none' }}>{a.originalName}</a>
               ))}

@@ -9,8 +9,17 @@ import type { InboxItem } from './inboxShared'
 // opens it full size, closed with the X in its corner (or Esc, or a click outside).
 
 const F = "'Aptos', sans-serif"
+type Receipt = Pick<InboxItem, 'kind' | 'fileKey' | 'text'>
 
-export default function ReceiptThumb({ item, height = 240 }: { item: InboxItem; height?: number }) {
+/** The WhatsApp receipt among a voucher's files (the worker stores it under accounting-inbox/), so an entry
+ *  opened from the General Ledger shows the picture as it does from the WhatsApp screens (user, 2026-12-11). */
+export const RECEIPT_PREFIX = 'accounting-inbox/'
+export function receiptFrom(files: { filePath: string; mimeType?: string | null }[] = []): Receipt | null {
+  const a = files.find(f => f.filePath.startsWith(RECEIPT_PREFIX))
+  return a ? { kind: a.mimeType === 'application/pdf' || /\.pdf$/i.test(a.filePath) ? 'pdf' : 'image', fileKey: a.filePath, text: null } : null
+}
+
+export default function ReceiptThumb({ item, height = 240 }: { item: Receipt; height?: number }) {
   const [big, setBig] = useState(false)
   useEffect(() => {
     if (!big) return
