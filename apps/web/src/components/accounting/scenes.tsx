@@ -14,6 +14,7 @@ const PHOTOS = {
   customers: { id: 'photo-1631557777232-a2632ae3c67d', pos: 'center 30%' }, // laptop, coffee and client forms on a wooden desk (customers)
   vendors:   { id: 'photo-1625225233840-695456021cde', pos: 'center 50%' }, // bills, calculator, pen and a plant on a white desk (vendors)
   reports:   { id: 'photo-1781246435700-afec19012b45', pos: 'center 60%' }, // laptop with charts on a desk by a sunny window (reports)
+  profile:   { src: '/scenes/profile-desk.jpg', pos: 'right top' },         // white desk: plant, notebook, laptop, pen, cup (My Profile; picked by the user)
 }
 
 // WhatsApp's logo mark (Simple Icons, CC0) on a 24 by 24 grid
@@ -89,7 +90,7 @@ const MELT = 'linear-gradient(90deg, transparent 0%, #000 70%), linear-gradient(
 // The solid teal WhatsApp banner showed a line at the bottom with the short fade, so it fades out slowly instead (user, 2026-12-05)
 const MELT_SOFT = 'linear-gradient(90deg, transparent 0%, #000 70%), linear-gradient(180deg, #000 62%, rgba(0,0,0,0.7) 76%, rgba(0,0,0,0.35) 88%, rgba(0,0,0,0.1) 95%, transparent 100%)'
 
-export const photoUrl = (scene, w = 1800) => `https://images.unsplash.com/${PHOTOS[scene].id}?auto=format&fit=crop&w=${w}&q=75`
+export const photoUrl = (scene, w = 1800) => PHOTOS[scene].src ?? `https://images.unsplash.com/${PHOTOS[scene].id}?auto=format&fit=crop&w=${w}&q=75`
 
 /** White pill that takes you back to the accounting home from any screen. */
 export function HomeButton({ style = {} }) {

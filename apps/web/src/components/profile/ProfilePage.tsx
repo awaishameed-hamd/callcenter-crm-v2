@@ -1,17 +1,17 @@
 'use client'
 
-// My Profile: a modern profile view on one screen. Header card with a cover banner, photo (shared
-// with the sidebar), name, role and quick facts; below it Contact, Salary, Identity & Address, a
-// bank-card style Bank Details and Security (change password). "Edit Profile" opens the same popup as My Team's Edit User
-// with the form from CRM Management > User Form; HR-only values (joining date, department,
-// salary) stay read-only.
+// My Profile, in the Customers / Vendors look: a photo banner with the photo, name and main actions, figure
+// cards (salary, department, time with us, leave), Personal Information beside "Needs attention" and the
+// salary account on a teal card, then Monthly Salary and Security (change password). "Edit Profile" opens
+// the same popup as My Team's Edit User with the form from CRM Management > User Form; HR-only values
+// (joining date, department, salary) stay read-only.
 
 import { useState, useEffect, useMemo, useRef } from 'react'
+import { useRouter } from 'next/navigation'
 import { STANDARD_FIELD_KEYS, snakeToCamel } from '@crm/shared'
 import Toast from '@/components/ui/Toast'
-import DateInput from '@/components/ui/DateInput'
-import StyledSelect from '@/components/ui/StyledSelect'
 import { Modal, SectionCard, DynamicField, LockedValue, DisplayNameInput, iStyle, labelStyle, readOnlyStyle, roleName } from '@/components/admin/userFormUi'
+import { Hero } from '@/components/accounting/scenes'
 import { useAuth } from '@/contexts/AuthContext'
 import { useCompact } from '@/hooks/useMediaQuery'
 import { apiGet, apiPut, errMsg, errFields } from '@/lib/api'
@@ -19,7 +19,7 @@ import { useAvatar } from '@/lib/avatar'
 import { fmtDay } from '@/lib/format'
 import { roleLabel } from '@/lib/roles'
 import { P } from '@/lib/palette'
-import { inputCls, withAlpha, ICONS, Svg, Field } from '@/components/sales/saleUi'
+import { inputCls, ICONS, Svg, Field } from '@/components/sales/saleUi'
 import type { FormField, User } from '@/types'
 
 const OUTFIT = "'Outfit', 'Aptos', sans-serif"
@@ -37,12 +37,20 @@ const IDENTITY_KEYS = ['cnic', 'permanent_address', 'current_address']
 const BANK_KEYS     = ['bank', 'account_title', 'bank_account_no', 'iban_no']
 const HEADER_KEYS   = ['first_name', 'mid_name', 'last_name', 'father_name', 'date_of_joining', 'department']
 const PLACED        = new Set([...CONTACT_KEYS, ...IDENTITY_KEYS, ...BANK_KEYS, ...SALARY_KEYS, ...HEADER_KEYS])
-const COL_SPAN: Record<string, number> = { full: 6, two_thirds: 4, half: 3, third: 2 }
+// Listed under "Needs attention" while empty
+const MUST_HAVE     = ['email', 'phone', 'date_of_birth', ...IDENTITY_KEYS, ...BANK_KEYS]
+// Only these roles have a My Leaves page
+const LEAVE_ROLES   = new Set(['AGENT', 'MANAGER'])
 
 const EXTRA_ICONS: Record<string, string> = {
   email: ICONS.mail, phone: ICONS.phone, date_of_birth: ICONS.calendar, experience: ICONS.tag,
   cnic: ICONS.id, permanent_address: ICONS.address, current_address: ICONS.address,
 }
+const PENCIL    = 'm16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L6.832 19.82a4.5 4.5 0 0 1-1.897 1.13l-2.685.8.8-2.685a4.5 4.5 0 0 1 1.13-1.897L16.863 4.487Z'
+const BRIEFCASE = 'M20.25 14.15v4.25c0 1.094-.787 2.036-1.872 2.18-2.087.277-4.216.42-6.378.42s-4.291-.143-6.378-.42c-1.085-.144-1.872-1.086-1.872-2.18v-4.25m16.5 0a2.18 2.18 0 0 0 .75-1.661V8.706c0-1.081-.768-2.015-1.837-2.175a48.114 48.114 0 0 0-3.413-.387m4.5 8.006c-.194.165-.42.295-.673.38A23.978 23.978 0 0 1 12 15.75c-2.648 0-5.195-.429-7.577-1.22a2.016 2.016 0 0 1-.673-.38m0 0A2.18 2.18 0 0 1 3 12.489V8.706c0-1.081.768-2.015 1.837-2.175a48.111 48.111 0 0 1 3.413-.387m7.5 0V5.25A2.25 2.25 0 0 0 13.5 3h-3a2.25 2.25 0 0 0-2.25 2.25v.894m7.5 0a48.667 48.667 0 0 0-7.5 0M12 12.75h.008v.008H12v-.008Z'
+const CLOCK     = 'M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z'
+const CHECK     = 'M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z'
+const COPY      = 'M15.75 17.25v3.375c0 .621-.504 1.125-1.125 1.125h-9.75a1.125 1.125 0 0 1-1.125-1.125V7.875c0-.621.504-1.125 1.125-1.125H6.75a9.06 9.06 0 0 1 1.5.124m7.5 10.376h3.375c.621 0 1.125-.504 1.125-1.125V11.25c0-4.46-3.243-8.161-7.5-8.876a9.06 9.06 0 0 0-1.5-.124H9.375c-.621 0-1.125.504-1.125 1.125v3.5m7.5 10.375H9.375a1.125 1.125 0 0 1-1.125-1.125v-9.25m12 6.625v-1.875a3.375 3.375 0 0 0-3.375-3.375h-1.5a1.125 1.125 0 0 1-1.125-1.125v-1.5a3.375 3.375 0 0 0-3.375-3.375H9.75'
 
 function formatCNIC(raw: string) {
   const d = raw.replace(/\D/g, '').slice(0, 13)
@@ -71,64 +79,86 @@ function strength(pw: string) {
   return [pw.length >= 8, /[A-Z]/.test(pw) && /[a-z]/.test(pw), /\d/.test(pw), /[^A-Za-z0-9]/.test(pw)].filter(Boolean).length
 }
 
-// ── Building blocks ──────────────────────────────────────────────────────────
+// ── Building blocks (the Customers / Vendors cards) ──────────────────────────
 
-function Card({ title, icon, action, children, style }: { title: string; icon: string; action?: React.ReactNode; children: React.ReactNode; style?: React.CSSProperties }) {
+const CARD: React.CSSProperties = { background: '#fff', borderRadius: 16, border: '1px solid #E6EAF0', boxShadow: '0 4px 16px rgba(19,46,87,0.06)' }
+const btn = (primary: boolean): React.CSSProperties => ({
+  display: 'inline-flex', alignItems: 'center', gap: 6, padding: '8px 14px', borderRadius: 11, cursor: 'pointer', fontSize: 12.5, fontWeight: 700, fontFamily: FONT, whiteSpace: 'nowrap',
+  ...(primary ? { background: `linear-gradient(135deg, ${P.teal}, #0E5F6E)`, color: '#fff', border: 'none', boxShadow: '0 4px 12px rgba(30,132,150,0.28)' } : { background: '#fff', color: P.navy, border: '1px solid #DCE2EA' }),
+})
+// White button on the teal card
+const heroBtn: React.CSSProperties = {
+  display: 'inline-flex', alignItems: 'center', gap: 7, padding: '9px 16px', borderRadius: 12, cursor: 'pointer', fontSize: 12.5, fontWeight: 700, fontFamily: FONT, whiteSpace: 'nowrap',
+  background: '#fff', color: P.navy, border: '1px solid #fff', boxShadow: '0 4px 14px rgba(0,0,0,0.18)',
+}
+const chip = (fg: string, bg: string): React.CSSProperties => ({ padding: '3px 10px', borderRadius: 99, fontSize: 11.5, fontWeight: 700, background: bg, color: fg, whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: 5 })
+
+function Card({ title, sub, right, children, style }: { title: string; sub?: string; right?: React.ReactNode; children: React.ReactNode; style?: React.CSSProperties }) {
   return (
-    <section style={{ flex: 1, background: '#fff', borderRadius: 18, border: `1px solid ${withAlpha(P.navy, 0.07)}`, boxShadow: '0 10px 30px -22px rgba(19,46,87,0.45)', padding: '12px 16px', display: 'flex', flexDirection: 'column', minHeight: 0, minWidth: 0, ...style }}>
-      <header style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8, flexShrink: 0 }}>
-        <span style={{ width: 30, height: 30, borderRadius: 10, display: 'flex', alignItems: 'center', justifyContent: 'center', background: withAlpha(P.teal, 0.1), color: P.teal }}>
-          <Svg d={icon} size={15} />
-        </span>
-        <h2 style={{ margin: 0, fontFamily: OUTFIT, fontSize: 15, fontWeight: 600, color: P.navy, letterSpacing: '-0.01em' }}>{title}</h2>
-        {action && <div style={{ marginLeft: 'auto' }}>{action}</div>}
-      </header>
-      <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>{children}</div>
+    <section style={{ ...CARD, padding: 18, minWidth: 0, ...style }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14, flexWrap: 'wrap' }}>
+        <div style={{ flex: 1, minWidth: 140 }}>
+          <h3 style={{ margin: 0, fontSize: 15.5, fontWeight: 800, color: P.navy, fontFamily: FONT }}>{title}</h3>
+          {sub && <p style={{ margin: '2px 0 0', fontSize: 11.5, color: '#64748B' }}>{sub}</p>}
+        </div>
+        {right}
+      </div>
+      {children}
     </section>
+  )
+}
+
+/** A figure on a white card with a tinted icon; clicking opens the screen it names. */
+function Kpi({ icon, label, value, note, tone, onClick }: { icon: string; label: string; value: React.ReactNode; note?: React.ReactNode; tone: [string, string]; onClick?: () => void }) {
+  const [fg, bg] = tone
+  return (
+    <button type="button" onClick={onClick} disabled={!onClick}
+      style={{ ...CARD, textAlign: 'left', padding: '14px 16px', cursor: onClick ? 'pointer' : 'default', fontFamily: FONT, display: 'flex', gap: 12, alignItems: 'center', minWidth: 0 }}>
+      <span style={{ width: 42, height: 42, borderRadius: 12, background: bg, color: fg, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}><Svg d={icon} size={21} /></span>
+      <span style={{ minWidth: 0 }}>
+        <span style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#64748B' }}>{label}</span>
+        <span style={{ display: 'block', fontSize: 17, fontWeight: 900, color: P.navy, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{value}</span>
+        {note && <span style={{ display: 'block', fontSize: 11, color: fg, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{note}</span>}
+      </span>
+    </button>
   )
 }
 
 const Empty = ({ text = 'Not added yet' }: { text?: string }) => <span style={{ color: '#A3ADBB', fontStyle: 'italic', fontWeight: 400 }}>{text}</span>
 
-/** Icon bubble, small label, value: one line of the Contact / Identity cards. */
-function InfoRow({ icon, label, children }: { icon: string; label: string; children: React.ReactNode }) {
+/** Icon, small label, value: one detail on the Personal Information card. */
+function Tile({ icon, label, wide, children }: { icon: string; label: string; wide?: boolean; children: React.ReactNode }) {
   return (
-    <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, padding: '7px 0', borderBottom: `1px dashed ${withAlpha(P.navy, 0.08)}` }}>
-      <span style={{ width: 30, height: 30, borderRadius: 10, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#F3F6F9', color: P.slate }}>
+    <div style={{ gridColumn: wide ? '1 / -1' : undefined, display: 'flex', alignItems: 'flex-start', gap: 11, padding: '10px 12px', borderRadius: 12, background: '#F6F8FB', minWidth: 0 }}>
+      <span style={{ width: 32, height: 32, borderRadius: 10, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#fff', color: P.teal, boxShadow: '0 1px 3px rgba(19,46,87,0.08)' }}>
         <Svg d={icon} size={15} />
       </span>
       <div style={{ minWidth: 0, flex: 1 }}>
-        <div style={{ fontSize: 11, fontWeight: 600, color: '#8A97AB', letterSpacing: '0.04em', textTransform: 'uppercase' }}>{label}</div>
-        <div style={{ marginTop: 1, fontSize: 13.5, fontWeight: 600, color: P.navy, wordBreak: 'break-word', lineHeight: 1.45 }}>{children}</div>
+        <div style={{ fontSize: 10.5, fontWeight: 700, color: '#8A97AB', letterSpacing: '0.06em', textTransform: 'uppercase' }}>{label}</div>
+        <div style={{ marginTop: 2, fontSize: 13.5, fontWeight: 600, color: P.navy, wordBreak: 'break-word', lineHeight: 1.4 }}>{children}</div>
       </div>
     </div>
   )
 }
 
-/** Quick fact in the header strip. */
-function Fact({ label, value }: { label: string; value: React.ReactNode }) {
-  return (
-    <div style={{ padding: '0 18px', borderLeft: `1px solid ${withAlpha(P.navy, 0.08)}`, minWidth: 0 }}>
-      <div style={{ fontSize: 11, fontWeight: 600, color: '#8A97AB', letterSpacing: '0.04em', textTransform: 'uppercase', whiteSpace: 'nowrap' }}>{label}</div>
-      <div style={{ marginTop: 2, fontFamily: OUTFIT, fontSize: 16, fontWeight: 600, color: P.navy, whiteSpace: 'nowrap' }}>{value}</div>
-    </div>
-  )
-}
-
+type Leave = { status: string; days: number; fromDate: string }
 
 // ── Page ─────────────────────────────────────────────────────────────────────
 
 export default function ProfilePage() {
-  const { user: me, updateUser } = useAuth()
+  const { updateUser } = useAuth()
+  const router = useRouter()
   const compact = useCompact()
   const { avatar, save: saveAvatar, remove: removeAvatar } = useAvatar()
   const fileRef = useRef<HTMLInputElement>(null)
+  const pwRef = useRef<HTMLInputElement>(null)
 
   const [profile, setProfile] = useState<User | null>(null)
   const [editing, setEditing] = useState(false)
   const [form, setForm]       = useState<Record<string, string>>({})
   const [extra, setExtra]     = useState<Record<string, string>>({})
   const [fields, setFields]   = useState<FormField[]>([])
+  const [leaves, setLeaves]   = useState<Leave[] | null>(null)
   const [pw, setPw]           = useState({ currentPassword: '', newPassword: '', newPasswordConfirmation: '' })
   const [errors, setErrors]   = useState<Record<string, string[]>>({})
   const [pwError, setPwError] = useState('')
@@ -149,6 +179,7 @@ export default function ProfilePage() {
   useEffect(() => { loadIssues() }, [])
   const fixIssues = () => { setErrors(Object.fromEntries(issues.map(i => [snakeToCamel(i.field), [i.message]]))); setEditing(true) }
   useEffect(() => { apiGet<FormField[]>('/crm/form-fields/public', { formType: 'user' }).then(setFields).catch(() => {}) }, [])
+  useEffect(() => { apiGet<Leave[]>('/leaves/my').then(setLeaves).catch(() => setLeaves([])) }, [])
 
   const byKey    = useMemo(() => Object.fromEntries(fields.map(f => [f.fieldKey, f])), [fields])
   const sections = useMemo(() => {
@@ -210,11 +241,12 @@ export default function ProfilePage() {
 
   if (!profile) {
     return (
-      <div style={{ padding: 16, display: 'grid', gap: 14 }}>
-        <div className="animate-pulse" style={{ height: 190, borderRadius: 18, background: '#fff' }} />
-        <div style={{ display: 'grid', gridTemplateColumns: compact ? '1fr' : 'repeat(3, 1fr)', gap: 14 }}>
-          {[1, 2, 3].map(i => <div key={i} className="animate-pulse" style={{ height: 300, borderRadius: 18, background: '#fff' }} />)}
+      <div style={{ padding: '16px 24px', display: 'grid', gap: 14 }}>
+        <div className="animate-pulse" style={{ height: 210, borderRadius: 16, background: '#fff' }} />
+        <div style={{ display: 'grid', gridTemplateColumns: compact ? '1fr' : 'repeat(4, 1fr)', gap: 14 }}>
+          {[1, 2, 3, 4].map(i => <div key={i} className="animate-pulse" style={{ height: 72, borderRadius: 16, background: '#fff' }} />)}
         </div>
+        <div className="animate-pulse" style={{ height: 320, borderRadius: 16, background: '#fff' }} />
       </div>
     )
   }
@@ -225,109 +257,162 @@ export default function ProfilePage() {
   const val      = (k: string) => (CORE_KEYS.has(k) ? valueOf(profile, k) : (extra[k] ?? ''))
   const labelOf  = (k: string, fallback: string) => byKey[k]?.label ?? fallback
   const err      = (k: string) => errors[snakeToCamel(k)]?.[0]
+  const openEdit = () => { setErrors({}); setEditing(true) }
+  const goPassword = () => { pwRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }); pwRef.current?.focus({ preventScroll: true }) }
 
   const salary      = SALARY_KEYS.filter(shows).map((k, i) => ({ key: k, label: labelOf(k, k), value: parseFloat(valueOf(profile, k)) || 0, color: SALARY_COLORS[i % SALARY_COLORS.length] }))
   const salaryTotal = salary.reduce((s, x) => s + x.value, 0)
   const moreFields  = fields.filter(f => !PLACED.has(f.fieldKey))
   const pwScore     = strength(pw.newPassword)
-  const btnPrimary: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 8, padding: '9px 18px', borderRadius: 12, border: 0, cursor: 'pointer', background: `linear-gradient(135deg, ${P.teal} 0%, #0E5F6E 100%)`, color: '#fff', fontFamily: OUTFIT, fontSize: 13.5, fontWeight: 600, boxShadow: '0 10px 22px -12px rgba(30,132,150,0.9)', whiteSpace: 'nowrap' }
+  const joined      = profile.dateOfJoining ? fmtDay(profile.dateOfJoining.slice(0, 10)) : null
 
-  // ── Header: cover banner, photo, name, quick facts ─────────────────────────
-  const header = (
-    <section style={{ background: '#fff', borderRadius: 20, overflow: 'hidden', flexShrink: 0, border: `1px solid ${withAlpha(P.navy, 0.07)}`, boxShadow: '0 14px 34px -24px rgba(19,46,87,0.55)' }}>
-      <div style={{ position: 'relative', height: 74,
-        background: `radial-gradient(420px 160px at 88% 10%, ${withAlpha('#F2AC18', 0.38)}, transparent 70%), radial-gradient(520px 220px at 6% 120%, ${withAlpha('#2BB3C8', 0.55)}, transparent 70%), linear-gradient(120deg, ${P.navy} 0%, #1A4672 48%, ${P.teal} 100%)` }}>
-        {/* fine diagonal texture */}
-        <div style={{ position: 'absolute', inset: 0, opacity: 0.12, background: 'repeating-linear-gradient(135deg, #fff 0 1px, transparent 1px 14px)' }} />
-        <div style={{ position: 'absolute', right: 20, top: 14, display: 'flex', alignItems: 'center', gap: 8 }}>
-          {locked ? (
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, padding: '8px 14px', borderRadius: 12, background: 'rgba(255,255,255,0.16)', border: '1px solid rgba(255,255,255,0.35)', color: '#fff', fontFamily: OUTFIT, fontSize: 13, fontWeight: 600, backdropFilter: 'blur(6px)' }}>
-              <Svg d={ICONS.lock} size={14} /> Profile locked by admin
-            </span>
-          ) : (
-            <button type="button" onClick={() => { setErrors({}); setEditing(true) }}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '8px 16px', borderRadius: 12, cursor: 'pointer', background: 'rgba(255,255,255,0.16)', border: '1px solid rgba(255,255,255,0.4)', color: '#fff', fontFamily: OUTFIT, fontSize: 13.5, fontWeight: 600, backdropFilter: 'blur(6px)' }}>
-              <Svg d="m16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L6.832 19.82a4.5 4.5 0 0 1-1.897 1.13l-2.685.8.8-2.685a4.5 4.5 0 0 1 1.13-1.897L16.863 4.487Z" size={14} /> Edit Profile
-            </button>
-          )}
-        </div>
-      </div>
+  // Leave taken this year (approved), and how many applications still wait
+  const year    = new Date().getFullYear()
+  const taken   = (leaves ?? []).filter(l => l.status === 'approved' && l.fromDate?.startsWith(String(year))).reduce((s, l) => s + l.days, 0)
+  const waiting = (leaves ?? []).filter(l => l.status === 'pending').length
+  const hasLeavePage = LEAVE_ROLES.has(String(profile.role))
 
-      <div style={{ display: 'flex', alignItems: 'flex-end', flexWrap: compact ? 'wrap' : 'nowrap', gap: 16, padding: '0 22px 12px' }}>
+  // What is still missing, with the server's own complaints first
+  const attention = [
+    ...issues.map(i => ({ key: `i-${i.field}-${i.message}`, text: i.message, red: true })),
+    ...MUST_HAVE.filter(k => shows(k) && !val(k) && !issues.some(i => i.field === k)).map(k => ({ key: k, text: `${labelOf(k, k)} not added`, red: false })),
+  ]
+
+  // ── Banner: the photo on the right, name and main actions on the left ─────
+  const banner = (
+    <Hero scene="profile" height={compact ? 196 : 214}>
+      <span style={{ display: 'inline-block', fontSize: 10.5, fontWeight: 800, letterSpacing: '0.14em', textTransform: 'uppercase', padding: '4px 10px', borderRadius: 20, background: '#E0F2F4', color: '#0E5F6E' }}>Employee profile</span>
+      <h1 style={{ margin: '8px 0 12px', fontFamily: "'Faster One', cursive", fontSize: 29, fontWeight: 400, textTransform: 'uppercase', color: P.teal, lineHeight: 1.15 }}>My Profile</h1>
+
+      <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginBottom: 14, maxWidth: 620 }}>
         <input ref={fileRef} type="file" accept="image/*" onChange={pickPhoto} style={{ display: 'none' }} />
-        <div style={{ position: 'relative', marginTop: -40, flexShrink: 0, padding: 3, borderRadius: '50%', background: `conic-gradient(from 210deg, ${P.teal}, #F2AC18, ${P.teal}, #2BB3C8, ${P.teal})`, boxShadow: '0 14px 28px -12px rgba(19,46,87,0.55)' }}>
+        <div style={{ position: 'relative', flexShrink: 0 }}>
           <button type="button" onClick={() => fileRef.current?.click()} title="Change profile photo"
-            style={{ width: 88, height: 88, borderRadius: '50%', padding: 0, cursor: 'pointer', border: '4px solid #fff', background: `linear-gradient(135deg, ${P.teal}, ${P.navy})`, boxShadow: '0 14px 28px -12px rgba(19,46,87,0.55)', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            style={{ width: 64, height: 64, borderRadius: '50%', padding: 0, cursor: 'pointer', border: '3px solid #fff', background: `linear-gradient(135deg, ${P.teal}, ${P.navy})`, boxShadow: '0 6px 18px rgba(19,46,87,0.18)', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             {avatar
               // eslint-disable-next-line @next/next/no-img-element
               ? <img src={avatar} alt="Profile" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
-              : <span style={{ fontFamily: OUTFIT, fontSize: 40, fontWeight: 700, color: '#fff' }}>{profile.displayName?.charAt(0)?.toUpperCase() ?? '?'}</span>}
+              : <span style={{ fontFamily: OUTFIT, fontSize: 28, fontWeight: 700, color: '#fff' }}>{profile.displayName?.charAt(0)?.toUpperCase() ?? '?'}</span>}
           </button>
           <button type="button" onClick={() => fileRef.current?.click()} title="Change profile photo"
-            style={{ position: 'absolute', right: 0, bottom: 2, width: 28, height: 28, borderRadius: '50%', border: '3px solid #fff', background: P.teal, color: '#fff', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 4px 10px rgba(0,0,0,0.2)' }}>
-            <Svg d={ICONS.camera} size={13} />
+            style={{ position: 'absolute', right: -2, bottom: -2, width: 24, height: 24, borderRadius: '50%', border: '2px solid #fff', background: P.teal, color: '#fff', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 3px 8px rgba(0,0,0,0.2)' }}>
+            <Svg d={ICONS.camera} size={12} />
           </button>
         </div>
-
-        <div style={{ minWidth: 0, flex: '1 1 260px', paddingBottom: 2 }}>
-          <h1 style={{ margin: 0, fontFamily: OUTFIT, fontSize: 25, fontWeight: 700, color: P.navy, letterSpacing: '-0.02em', lineHeight: 1.15, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{profile.displayName}</h1>
-          <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
-            <span style={{ padding: '3px 11px', borderRadius: 99, fontSize: 12, fontWeight: 600, background: withAlpha(P.teal, 0.12), color: '#0E6A79' }}>{roleLabel(profile)}</span>
-            {roleType && roleType !== roleLabel(profile) && <span style={{ padding: '3px 11px', borderRadius: 99, fontSize: 12, fontWeight: 600, background: withAlpha('#F2AC18', 0.18), color: '#8A5A00' }}>{roleType}</span>}
-            <span style={{ padding: '3px 11px', borderRadius: 99, fontSize: 12, fontWeight: 600, background: profile.isActive ? '#E8F7EE' : '#FDECEC', color: profile.isActive ? '#15803D' : '#B91C1C', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+        <div style={{ minWidth: 0 }}>
+          <div style={{ fontSize: 19, fontWeight: 800, color: P.navy, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{profile.displayName}</div>
+          <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginTop: 5 }}>
+            <span style={chip('#0E6A79', '#E0F2F4')}>{roleLabel(profile)}</span>
+            {roleType && roleType !== roleLabel(profile) && <span style={chip('#8A5A00', '#FBF0D6')}>{roleType}</span>}
+            <span style={chip(profile.isActive ? '#15803D' : '#B91C1C', profile.isActive ? '#DCF5E5' : '#FDECEC')}>
               <span style={{ width: 6, height: 6, borderRadius: '50%', background: 'currentColor' }} />{profile.isActive ? 'Active' : 'Inactive'}
             </span>
-            {avatar && <button type="button" onClick={() => removeAvatar().catch(() => setToast({ message: 'Could not remove the photo.', type: 'error' }))} style={{ marginLeft: 4, padding: 0, border: 0, background: 'none', color: '#8A97AB', fontSize: 12, textDecoration: 'underline', cursor: 'pointer' }}>Remove photo</button>}
+            <span style={chip(P.navy, '#E3E9F3')}>ID {profile.userCode}</span>
           </div>
-        </div>
-
-        <div style={{ display: 'flex', alignItems: 'center', paddingBottom: 4, flexShrink: 0 }}>
-          <Fact label="User ID" value={profile.userCode} />
-          {shows('department') && <Fact label={labelOf('department', 'Department')} value={val('department') || <Empty text="Not set" />} />}
-          <Fact label="Joined" value={profile.dateOfJoining ? fmtDay(profile.dateOfJoining.slice(0, 10)) : <Empty text="Not set" />} />
-          {profile.dateOfJoining && <Fact label="With us" value={<span style={{ color: P.teal }}>{tenure(profile.dateOfJoining)}</span>} />}
         </div>
       </div>
-    </section>
+
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        {locked
+          ? <span style={{ ...btn(false), cursor: 'default', color: '#64748B' }}><Svg d={ICONS.lock} size={15} />Profile locked by admin</span>
+          : <button type="button" style={btn(true)} onClick={openEdit}><Svg d={PENCIL} size={15} />Edit profile</button>}
+        <button type="button" style={btn(false)} onClick={goPassword}><Svg d={ICONS.lock} size={15} />Change password</button>
+        {avatar && <button type="button" style={btn(false)} onClick={() => removeAvatar().catch(() => setToast({ message: 'Could not remove the photo.', type: 'error' }))}><Svg d={ICONS.camera} size={15} />Remove photo</button>}
+      </div>
+    </Hero>
   )
 
-  // ── Cards ──────────────────────────────────────────────────────────────────
-  const personalRows = [
-    ...CONTACT_KEYS.filter(shows).map(k => ({ key: k, label: labelOf(k, k), value: k === 'date_of_birth' && val(k) ? fmtDay(val(k).slice(0, 10)) : val(k), wide: k === 'email' || k === 'experience' })),
-    ...moreFields.map(f => ({ key: f.fieldKey, label: f.label, value: f.fieldType === 'date' && val(f.fieldKey) ? fmtDay(val(f.fieldKey).slice(0, 10)) : val(f.fieldKey), wide: f.fieldType === 'textarea' })),
-  ]
+  // ── Figure cards ──────────────────────────────────────────────────────────
+  const kpis = (
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 14, marginTop: 14, position: 'relative' }}>
+      {salary.length > 0 && <Kpi icon={ICONS.cash} label="Monthly salary" value={salaryTotal ? pkr(salaryTotal) : 'Not set'} note={salaryTotal ? 'Basic plus allowances' : 'HR adds it'} tone={[P.teal, '#E0F2F4']} />}
+      <Kpi icon={BRIEFCASE} label={labelOf('department', 'Department')} value={val('department') || 'Not set'} note={roleType ?? roleLabel(profile)} tone={[P.navy, '#E3E9F3']} />
+      <Kpi icon={CLOCK} label="With us" value={tenure(profile.dateOfJoining) ?? 'Not set'} note={joined ? `Joined ${joined}` : undefined} tone={['#B7791F', '#FBF0D6']} />
+      {hasLeavePage && (
+        <Kpi icon={ICONS.calendar} label={`Leave taken in ${year}`} value={leaves === null ? '...' : `${taken} day${taken === 1 ? '' : 's'}`}
+          note={waiting ? `${waiting} waiting for approval` : 'Open My Leaves'} tone={['#7B2D8E', '#F1E4F5']}
+          onClick={() => router.push(`/${String(profile.role).toLowerCase()}/leaves`)} />
+      )}
+    </div>
+  )
+
+  // ── Personal information ──────────────────────────────────────────────────
   const fullName = [val('first_name'), val('mid_name'), val('last_name')].filter(Boolean).join(' ') || profile.displayName
+  const details = [
+    ...CONTACT_KEYS.filter(shows).map(k => ({ key: k, icon: EXTRA_ICONS[k], label: labelOf(k, k), value: k === 'date_of_birth' && val(k) ? fmtDay(val(k).slice(0, 10)) : val(k), wide: false })),
+    ...IDENTITY_KEYS.filter(shows).map(k => ({ key: k, icon: EXTRA_ICONS[k], label: labelOf(k, k), value: k === 'cnic' && val(k) ? formatCNIC(val(k)) : val(k), wide: k !== 'cnic' })),
+    ...moreFields.map(f => ({ key: f.fieldKey, icon: ICONS.tag, label: f.label, value: f.fieldType === 'date' && val(f.fieldKey) ? fmtDay(val(f.fieldKey).slice(0, 10)) : val(f.fieldKey), wide: f.fieldType === 'textarea' })),
+  ]
+  // Full-width rows last, so the two-column grid has no holes
+  const ordered = [...details.filter(d => !d.wide), ...details.filter(d => d.wide)]
   const personalCard = (
-    <Card title="Personal Information" icon={ICONS.person}>
-      {/* Laid out like a national ID card: soft tinted card, fine pattern, name on top, number at the foot */}
-      <div style={{ position: 'relative', borderRadius: 14, overflow: 'hidden', padding: '11px 16px 12px 20px',
-        background: `repeating-radial-gradient(circle at 88% 18%, ${withAlpha(P.teal, 0.055)} 0 1px, transparent 1px 9px), linear-gradient(135deg, #EDF7F4 0%, #F8FCFB 55%, #E4F2EE 100%)`,
-        border: `1px solid ${withAlpha(P.teal, 0.22)}`, boxShadow: '0 16px 28px -24px rgba(19,46,87,0.6)' }}>
-        <div style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: 5, background: `linear-gradient(180deg, ${P.teal}, ${P.navy})` }} />
-        <div style={{ fontSize: 10.5, fontWeight: 700, color: '#6B8A86', letterSpacing: '0.08em', textTransform: 'uppercase' }}>Name</div>
-        <div style={{ fontFamily: OUTFIT, fontSize: 19, fontWeight: 700, color: P.navy, letterSpacing: '-0.01em', marginTop: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{fullName}</div>
-        {shows('father_name') && (
-          <div style={{ marginTop: 6 }}>
-            <div style={{ fontSize: 10.5, fontWeight: 700, color: '#6B8A86', letterSpacing: '0.08em', textTransform: 'uppercase' }}>{labelOf('father_name', 'Father Name')}</div>
-            <div style={{ fontSize: 15, fontWeight: 600, color: P.navy, marginTop: 1 }}>{val('father_name') || <Empty />}</div>
-          </div>
-        )}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '8px 16px', marginTop: 8 }}>
-          {personalRows.map(r => (
-            <div key={r.key} style={{ gridColumn: r.wide ? '1 / -1' : undefined, minWidth: 0 }}>
-              <div style={{ fontSize: 10.5, fontWeight: 700, color: '#6B8A86', letterSpacing: '0.08em', textTransform: 'uppercase' }}>{r.label}</div>
-              <div style={{ marginTop: 1, fontSize: 14, fontWeight: 600, color: P.navy, wordBreak: 'break-word' }}>{r.value || <Empty />}</div>
-            </div>
-          ))}
-        </div>
+    <Card title="Personal information" sub="Your contact, identity and address details"
+      right={!locked && <button type="button" style={btn(false)} onClick={openEdit}><Svg d={PENCIL} size={14} />Edit</button>}>
+      <div style={{ display: 'grid', gridTemplateColumns: compact ? '1fr' : 'repeat(2, minmax(0, 1fr))', gap: 10 }}>
+        <Tile icon={ICONS.person} label="Full name">{fullName}</Tile>
+        {shows('father_name') && <Tile icon={ICONS.person} label={labelOf('father_name', 'Father Name')}>{val('father_name') || <Empty />}</Tile>}
+        {ordered.map(d => <Tile key={d.key} icon={d.icon} label={d.label} wide={d.wide}>{d.value || <Empty />}</Tile>)}
       </div>
     </Card>
   )
 
+  // ── Needs attention ───────────────────────────────────────────────────────
+  const attentionCard = (
+    <Card title="Needs attention" sub={attention.length ? `${attention.length} detail${attention.length === 1 ? '' : 's'} to update` : 'Your profile is complete'}
+      right={attention.length > 0 && !locked && <button type="button" style={{ ...btn(true), padding: '6px 12px', fontSize: 12 }} onClick={fixIssues}>Update now</button>}>
+      {attention.length === 0 ? (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '2px', color: '#15803D' }}>
+          <span style={{ width: 36, height: 36, borderRadius: 12, background: '#DCF5E5', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Svg d={CHECK} size={20} /></span>
+          <span style={{ fontSize: 12.5, fontWeight: 600 }}>Every detail is filled in.</span>
+        </div>
+      ) : (
+        <>
+          {attention.slice(0, 6).map(a => (
+            <div key={a.key} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '7px 0', borderTop: '1px solid #F1F4F8' }}>
+              <span style={{ width: 4, alignSelf: 'stretch', borderRadius: 2, background: a.red ? '#E57373' : '#F2AC18' }} />
+              <span style={{ fontSize: 12.5, fontWeight: 600, color: a.red ? '#B91C1C' : P.navy }}>{a.text}</span>
+            </div>
+          ))}
+          {attention.length > 6 && <p style={{ margin: '6px 0 0', fontSize: 11.5, color: '#64748B' }}>and {attention.length - 6} more</p>}
+          {locked && <p style={{ margin: '8px 0 0', fontSize: 11.5, color: '#64748B' }}>Your profile is locked. Ask an admin to update these.</p>}
+        </>
+      )}
+    </Card>
+  )
+
+  // ── Salary account, on the teal card ──────────────────────────────────────
+  const iban = val('iban_no').replace(/\s/g, '')
+  const copyIban = () => navigator.clipboard.writeText(iban)
+    .then(() => setToast({ message: 'IBAN copied.', type: 'success' }))
+    .catch(() => setToast({ message: 'Could not copy the IBAN.', type: 'error' }))
+  const bankLine = (label: string, value: string) => (
+    <div style={{ display: 'flex', alignItems: 'baseline', gap: 10 }}>
+      <span style={{ width: 84, flexShrink: 0, fontSize: 10.5, fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', opacity: 0.75 }}>{label}</span>
+      <span style={{ fontFamily: OUTFIT, fontSize: 13.5, fontWeight: 600, letterSpacing: '0.05em', wordBreak: 'break-all' }}>{value || 'Not added'}</span>
+    </div>
+  )
+  const bankCard = BANK_KEYS.some(shows) && (
+    <section style={{ borderRadius: 16, padding: 18, color: '#fff', background: `linear-gradient(135deg, ${P.teal} 0%, #0E5F6E 60%, ${P.navy} 100%)`, boxShadow: '0 8px 22px rgba(30,132,150,0.28)', position: 'relative', overflow: 'hidden' }}>
+      <span aria-hidden style={{ position: 'absolute', right: -30, top: -30, width: 130, height: 130, borderRadius: '50%', background: 'rgba(255,255,255,0.08)' }} />
+      <span aria-hidden style={{ position: 'absolute', right: 40, bottom: -50, width: 100, height: 100, borderRadius: '50%', background: 'rgba(255,255,255,0.06)' }} />
+      <p style={{ margin: 0, fontSize: 11.5, fontWeight: 700, opacity: 0.8 }}>Salary account</p>
+      <p style={{ margin: '4px 0 2px', fontSize: 22, fontWeight: 900, position: 'relative' }}>{val('bank') || 'Bank not added'}</p>
+      {shows('account_title') && <p style={{ margin: 0, fontSize: 12.5, opacity: 0.85 }}>{val('account_title') || 'Account title not added'}</p>}
+      <div style={{ display: 'grid', gap: 6, margin: '12px 0 14px', position: 'relative' }}>
+        {shows('bank_account_no') && bankLine(labelOf('bank_account_no', 'Account No'), val('bank_account_no'))}
+        {shows('iban_no') && bankLine('IBAN', iban.replace(/(.{4})/g, '$1 ').trim())}
+      </div>
+      {iban
+        ? <button type="button" style={heroBtn} onClick={copyIban}><Svg d={COPY} size={15} />Copy IBAN</button>
+        : !locked && <button type="button" style={heroBtn} onClick={openEdit}><Svg d={PENCIL} size={15} />Add bank details</button>}
+    </section>
+  )
+
+  // ── Monthly salary ────────────────────────────────────────────────────────
   const salaryCard = salary.length > 0 && (
-    <Card title="Monthly Salary" icon={ICONS.cash}>
+    <Card title="Monthly salary" sub="Set by HR">
       {salaryTotal === 0 ? (
-        <div style={{ margin: 'auto', textAlign: 'center', color: '#8A97AB', fontSize: 13 }}>Salary details are not set yet.<br />HR adds them.</div>
+        <div style={{ padding: '18px 0', textAlign: 'center', color: '#8A97AB', fontSize: 13 }}>Salary details are not set yet. HR adds them.</div>
       ) : (
         <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '14px 28px' }}>
           <div style={{ flexShrink: 0 }}>
@@ -357,62 +442,18 @@ export default function ProfilePage() {
     </Card>
   )
 
-  const identityCard = (
-    <Card title="Identity & Address" icon={ICONS.id}>
-      <div style={{ overflowY: 'auto', minHeight: 0 }}>
-        {IDENTITY_KEYS.filter(shows).map(k => (
-          <InfoRow key={k} icon={EXTRA_ICONS[k]} label={labelOf(k, k)}>
-            {val(k) ? (k === 'cnic' ? <span style={{ fontFamily: OUTFIT, letterSpacing: '0.06em' }}>{val(k)}</span> : val(k)) : <Empty />}
-          </InfoRow>
-        ))}
-      </div>
-    </Card>
-  )
-
-  const acct = val('bank_account_no').replace(/\s/g, '')
-  const bankCard = BANK_KEYS.some(shows) && (
-    <Card title="Bank Details" icon={ICONS.bank}>
-      <div style={{ position: 'relative', borderRadius: 16, padding: '16px 18px', color: '#fff', overflow: 'hidden', minHeight: 136, display: 'flex', flexDirection: 'column',
-        background: `radial-gradient(260px 140px at 100% 0%, ${withAlpha('#F2AC18', 0.35)}, transparent 70%), linear-gradient(135deg, ${P.navy} 0%, #1B4F7E 55%, ${P.teal} 100%)`, boxShadow: '0 18px 30px -20px rgba(19,46,87,0.9)' }}>
-        <div style={{ position: 'absolute', right: -40, bottom: -60, width: 180, height: 180, borderRadius: '50%', border: '24px solid rgba(255,255,255,0.06)' }} />
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <span style={{ minWidth: 0 }}>
-            <span style={{ display: 'block', fontFamily: OUTFIT, fontSize: 15, fontWeight: 600, letterSpacing: '0.02em' }}>{val('bank') || 'Bank not added'}</span>
-          </span>
-          {/* card chip */}
-          <span style={{ width: 34, height: 26, borderRadius: 6, background: 'linear-gradient(135deg, #F7D58B, #C8902A)', boxShadow: 'inset 0 0 0 1px rgba(0,0,0,0.12)' }} />
-        </div>
-        <div style={{ marginTop: 'auto', fontFamily: OUTFIT, fontSize: 18, fontWeight: 500, letterSpacing: '0.14em' }}>
-          {acct ? `•••• •••• ${acct.slice(-4)}` : '•••• •••• ••••'}
-        </div>
-        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, marginTop: 10 }}>
-          <div style={{ minWidth: 0 }}>
-            <div style={{ fontSize: 10, opacity: 0.7, letterSpacing: '0.08em', textTransform: 'uppercase' }}>{labelOf('account_title', 'Account Title')}</div>
-            <div style={{ fontSize: 13, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{val('account_title') || 'Not added'}</div>
-          </div>
-        </div>
-      </div>
-      {shows('iban_no') && (
-        <div style={{ marginTop: 10, display: 'flex', alignItems: 'center', gap: 10, padding: '8px 12px', borderRadius: 12, background: '#F3F6F9' }}>
-          <span style={{ fontSize: 11, fontWeight: 700, color: '#8A97AB', letterSpacing: '0.06em' }}>IBAN</span>
-          <span style={{ fontFamily: OUTFIT, fontSize: 13, fontWeight: 500, color: P.navy, letterSpacing: '0.05em', wordBreak: 'break-all' }}>
-            {val('iban_no') ? val('iban_no').replace(/\s/g, '').replace(/(.{4})/g, '$1 ').trim() : <Empty />}
-          </span>
-        </div>
-      )}
-    </Card>
-  )
-
+  // ── Security ──────────────────────────────────────────────────────────────
   const securityCard = (
-    <Card title="Security" icon={ICONS.lock} action={
-      <button type="submit" form="mv-password" disabled={pwLoading} style={{ ...btnPrimary, padding: '6px 14px', fontSize: 12.5, borderRadius: 10, opacity: pwLoading ? 0.65 : 1 }}>
-        <Svg d={ICONS.lock} size={13} /> {pwLoading ? 'Updating...' : 'Update Password'}
-      </button>
-    }>
+    <Card title="Security" sub="Change your password"
+      right={
+        <button type="submit" form="mv-password" disabled={pwLoading} style={{ ...btn(true), padding: '6px 12px', fontSize: 12, opacity: pwLoading ? 0.65 : 1 }}>
+          <Svg d={ICONS.lock} size={13} /> {pwLoading ? 'Updating...' : 'Update password'}
+        </button>
+      }>
       <form id="mv-password" onSubmit={changePassword} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8 }}>
           <Field label="Current">
-            <input type="password" value={pw.currentPassword} onChange={e => setPw(p => ({ ...p, currentPassword: e.target.value }))} placeholder="Current" required className={inputCls} />
+            <input ref={pwRef} type="password" value={pw.currentPassword} onChange={e => setPw(p => ({ ...p, currentPassword: e.target.value }))} placeholder="Current" required className={inputCls} />
           </Field>
           <Field label="New">
             <input type="password" value={pw.newPassword} onChange={e => setPw(p => ({ ...p, newPassword: e.target.value }))} placeholder="Min 8 chars" minLength={8} required className={inputCls} />
@@ -507,26 +548,20 @@ export default function ProfilePage() {
         .mv-grow { transform-origin: left; animation: mvGrow .9s cubic-bezier(.2,.8,.2,1) both }
         @media (prefers-reduced-motion: reduce) { .mv-grow { animation: none } }
       `}</style>
-      <div style={{ height: compact ? 'auto' : '100vh', display: 'flex', flexDirection: 'column', gap: 12, padding: '10px 18px 7px', overflowY: 'auto', fontFamily: FONT, background: P.bgMain }}>
-        {issues.length > 0 && (
-          <div role="alert" style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '12px 16px', borderRadius: 14, background: '#FEF2F2', border: '1px solid #FECACA', flexShrink: 0 }}>
-            <span style={{ width: 34, height: 34, borderRadius: 10, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#FEE2E2', color: '#DC2626', fontWeight: 900, fontSize: 18 }}>!</span>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontSize: 14, fontWeight: 800, color: '#991B1B' }}>Please update your profile</div>
-              <ul style={{ margin: '3px 0 0', paddingLeft: 18, fontSize: 12.5, color: '#B91C1C', lineHeight: 1.5 }}>
-                {issues.map(i => <li key={i.field + i.message}>{i.message}</li>)}
-              </ul>
-            </div>
-            <button type="button" onClick={fixIssues} style={{ padding: '8px 16px', borderRadius: 9, border: 0, background: '#DC2626', color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer', flexShrink: 0 }}>Update Now</button>
+      {/* 16px / 24px padding: the banner photo cancels it to sit in the page's top-right corner */}
+      <div style={{ height: compact ? 'auto' : '100vh', overflowY: 'auto', padding: '16px 24px 20px', fontFamily: FONT, background: P.bgMain }}>
+        {banner}
+        {kpis}
+        <div style={{ display: 'grid', gridTemplateColumns: compact ? '1fr' : 'minmax(0, 1.55fr) minmax(0, 1fr)', gap: 16, marginTop: 18, alignItems: 'start' }}>
+          {personalCard}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0 }}>
+            {attentionCard}
+            {bankCard}
           </div>
-        )}
-        {header}
-        <div style={{ display: 'grid', gap: 12, gridTemplateColumns: compact ? '1fr' : 'repeat(3, minmax(0, 1fr))', alignContent: 'start' }}>
-          <div style={{ display: 'flex', minWidth: 0 }}>{personalCard}</div>
-          <div style={{ display: 'flex', minWidth: 0 }}>{identityCard}</div>
-          {bankCard && <div style={{ display: 'flex', minWidth: 0 }}>{bankCard}</div>}
-          {salaryCard && <div style={{ display: 'flex', minWidth: 0, gridColumn: compact ? undefined : 'span 2' }}>{salaryCard}</div>}
-          <div style={{ display: 'flex', minWidth: 0 }}>{securityCard}</div>
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: compact || !salaryCard ? '1fr' : 'minmax(0, 1.2fr) minmax(0, 1fr)', gap: 16, marginTop: 18, alignItems: 'start' }}>
+          {salaryCard}
+          {securityCard}
         </div>
       </div>
     </>
