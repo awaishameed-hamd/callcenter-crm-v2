@@ -1,5 +1,4 @@
 'use client'
-import PillSelect from '@/components/ui/PillSelect'
 
 import { useState, useEffect } from 'react'
 import api from '@/lib/api'
@@ -85,28 +84,34 @@ function TimeCard({
   initVal: string
   onSave: (key: string, val: string) => Promise<void>
 }) {
-  const [display, setDisplay] = useState(to12hr(initVal) || '09:00 AM')
-  const [saving,  setSaving]  = useState(false)
+  // Hour and minute are typed; to12hr gives "HH:MM AM"
+  const start = to12hr(initVal) || '09:00 AM'
+  const [h,  setH]  = useState(start.slice(0, 2))
+  const [m,  setM]  = useState(start.slice(3, 5))
+  const [ap, setAp] = useState(start.slice(6, 8))
+  const [err, setErr]       = useState('')
+  const [saving, setSaving] = useState(false)
 
   useEffect(() => {
-    if (initVal) setDisplay(to12hr(initVal))
+    if (!initVal) return
+    const t = to12hr(initVal)
+    setH(t.slice(0, 2)); setM(t.slice(3, 5)); setAp(t.slice(6, 8))
   }, [initVal])
 
-  function getH()  { return display.match(/^(\d{2})/)?.[1] || '09' }
-  function getM()  { return display.match(/^(\d{2}):(\d{2})/)?.[2] || '00' }
-  function getAP() { return display.match(/(AM|PM)$/i)?.[1]?.toUpperCase() || 'AM' }
-
-  function updateDisplay(h: string, m: string, ap: string) {
-    setDisplay(`${h}:${m} ${ap}`)
-  }
-
   async function handleSave() {
-    const val = to24hr(display)
+    const hh = parseInt(h, 10), mm = parseInt(m, 10)
+    if (!(hh >= 1 && hh <= 12 && mm >= 0 && mm <= 59)) { setErr('Enter an hour from 1 to 12 and minutes from 0 to 59.'); return }
+    setErr('')
+    const val = to24hr(`${hh}:${String(mm).padStart(2, '0')} ${ap}`)
     if (!val) return
     setSaving(true)
     try { await onSave(settingKey, val) }
     finally { setSaving(false) }
   }
+
+  const digits = (v: string) => v.replace(/\D/g, '').slice(0, 2)
+  const pad = (v: string) => (v ? v.padStart(2, '0') : v)
+  const box: React.CSSProperties = { width: 74, height: 40, borderRadius: 8, border: '1.5px solid #CBD5E1', background: '#fff', color: NAVY, fontFamily: '"Aptos", sans-serif', fontSize: '1.05rem', fontWeight: 700, textAlign: 'center', outline: 'none' }
 
   return (
     <CardShell icon={icon} title={title} subtitle={subtitle}>
@@ -131,9 +136,8 @@ function TimeCard({
             {/* Hour */}
             <div className="flex flex-col items-center gap-1">
               <span className="text-xs font-semibold" style={{ color: '#94A3B8' }}>Hour</span>
-              <PillSelect value={getH()} onChange={v => updateDisplay(v, getM(), getAP())} minWidth={74}
-                options={Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, '0')).map(h => ({ value: h, label: h }))}
-                triggerStyle={{ border: '1.5px solid #CBD5E1', color: NAVY, fontFamily: '\"Aptos\", sans-serif', fontSize: '1.05rem', fontWeight: 700, width: 74, height: 40, borderRadius: 8, background: '#fff', justifyContent: 'center', gap: 3 }} />
+              <input value={h} onChange={e => setH(digits(e.target.value))} onBlur={() => setH(pad(h))} onKeyDown={e => e.key === 'Enter' && handleSave()}
+                inputMode="numeric" placeholder="HH" aria-label="Hour" style={box} />
             </div>
 
             <span className="font-black text-2xl pb-0.5" style={{ color: NAVY }}>:</span>
@@ -141,20 +145,19 @@ function TimeCard({
             {/* Minute */}
             <div className="flex flex-col items-center gap-1">
               <span className="text-xs font-semibold" style={{ color: '#94A3B8' }}>Minute</span>
-              <PillSelect value={getM()} onChange={v => updateDisplay(getH(), v, getAP())} minWidth={74}
-                options={['00','05','10','15','20','25','30','35','40','45','50','55'].map(m => ({ value: m, label: m }))}
-                triggerStyle={{ border: '1.5px solid #CBD5E1', color: NAVY, fontFamily: '\"Aptos\", sans-serif', fontSize: '1.05rem', fontWeight: 700, width: 74, height: 40, borderRadius: 8, background: '#fff', justifyContent: 'center', gap: 3 }} />
+              <input value={m} onChange={e => setM(digits(e.target.value))} onBlur={() => setM(pad(m))} onKeyDown={e => e.key === 'Enter' && handleSave()}
+                inputMode="numeric" placeholder="MM" aria-label="Minute" style={box} />
             </div>
 
             {/* AM/PM */}
             <div className="flex flex-col items-center gap-1">
               <span className="text-xs font-semibold" style={{ color: '#94A3B8' }}>AM/PM</span>
               <div className="flex rounded-lg overflow-hidden" style={{ border: '1.5px solid #CBD5E1' }}>
-                {['AM', 'PM'].map(ap => {
-                  const active = getAP() === ap
+                {['AM', 'PM'].map(x => {
+                  const active = ap === x
                   return (
-                    <button key={ap} type="button"
-                      onClick={() => updateDisplay(getH(), getM(), ap)}
+                    <button key={x} type="button"
+                      onClick={() => setAp(x)}
                       className="px-4 py-2.5 text-sm font-bold transition-all"
                       style={{
                         background: active ? GRAD : '#fff',
@@ -162,7 +165,7 @@ function TimeCard({
                         fontFamily: '"Aptos", sans-serif', letterSpacing: '0.05em',
                         border: 'none', cursor: 'pointer', minWidth: 52,
                       }}>
-                      {ap}
+                      {x}
                     </button>
                   )
                 })}
@@ -177,6 +180,7 @@ function TimeCard({
               </button>
             </div>
           </div>
+          {err && <p style={{ margin: '8px 0 0', fontSize: 12, color: '#DC2626' }}>{err}</p>}
         </div>
       </div>
     </CardShell>
