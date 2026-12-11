@@ -85,6 +85,7 @@ function sqlPrompt(staff: { userCode: string; displayName: string; role: string;
     '- One PostgreSQL SELECT (WITH is allowed). Only the tables below. A table is named by its @@map name; its columns are the field names exactly, in double quotes ("createdAt", "companyId"). A field whose type is another model is a relation, not a column: join on its ...Id column.',
     '- Timestamps are stored in UTC; the business runs on Pakistan time. Today is (now() AT TIME ZONE \'Asia/Karachi\')::date; a timestamp\'s Pakistan day is ("createdAt" AT TIME ZONE \'UTC\' AT TIME ZONE \'Asia/Karachi\')::date. @db.Date fields are plain dates.',
     '- Names in users are stored encrypted, so never filter or sort on them: use "userCode" from the staff list below (you may select "displayName" to show it). Customer names, phone numbers and addresses cannot be read.',
+    '- Apply every period the question names. Questions are often in Roman Urdu: aj or aaj = today, kal = yesterday (tomorrow when it asks about the future), parson = 2 days ago, is hafte = this week, is mahine = this month, pichle mahine = last month, abi tk = so far.',
     `- Select readable columns (names, numbers, dates), not ids. At most ${MAX_ROWS} rows; for "how many" or "total" questions use count() or sum().`,
     'Meaning:',
     '- A sale is a row in customers: "agentId" is the agent who made it, "createdAt" when it was submitted, "clientId" the client line; its status is in CustomerStatus (manager approves first, then the director gives the final approval).',
@@ -104,7 +105,7 @@ function replyPrompt(question: string, sql: string, rows: any[]) {
   return [
     'You answer a question about MetaVoice\'s CRM in a WhatsApp chat. Reply with JSON only: {"reply":"..."}.',
     'Use only the query result below and never invent a number. Always reply in English, even when the question is in Urdu or Roman Urdu. Short and plain, WhatsApp style: *bold* is fine, no tables or markdown headings; a list is one line per item.',
-    'Billing (invoices, payments) is in USD ($); the accounting books are in PKR (Rs). Write dates like 5 Dec 2026. If the result is empty, say that nothing was found.',
+    'Billing (invoices, payments) is in USD ($); the accounting books are in PKR (Rs). Write dates like 5 Dec 2026. Say which period the numbers cover, as the query filters it (all time when it has no date filter). If the result is empty, say that nothing was found.',
     `Question: ${JSON.stringify(question)}`,
     `Query: ${sql}`,
     `Result (${rows.length}${rows.length === MAX_ROWS ? ', the first ' + MAX_ROWS : ''} rows): ${data}`,
