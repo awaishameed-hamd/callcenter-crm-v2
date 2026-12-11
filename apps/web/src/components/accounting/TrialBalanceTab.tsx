@@ -3,11 +3,11 @@
 
 // Trial Balance.
 
-import { useState, useEffect, useCallback, useMemo } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import api from './accApi'
 import DataTable from '@/components/ui/DataTable'
 import PillSelect from '@/components/ui/PillSelect'
-import { FilterBar, FilterSep, FilterSearch, FilterPills, FilterCount } from '@/components/ui/PageChrome'
+import { FilterBar, FilterSep, FilterSearch, FilterPills, FilterCount, ColumnPicker } from '@/components/ui/PageChrome'
 import { P, usePeriod, PeriodPicker, fmt, makePDF, makeXLSX, ExportBtn, AccHeader } from './shared'
 // ══════════════════════════════════════════════════════════════════════════════
 // MODULE 5: TRIAL BALANCE
@@ -19,7 +19,6 @@ export function TBTab() {
   const [hideZero, setHideZero] = useState(true)
   const [data, setData]       = useState(null)
   const [loading, setLoading] = useState(false)
-  const [collapsed, setCollapsed] = useState({})
 
   const fetch = useCallback(async () => {
     setLoading(true)
@@ -41,53 +40,38 @@ export function TBTab() {
     && (!q || r.account_name?.toLowerCase().includes(q) || String(r.account_code ?? '').includes(q)))
   const l1s = [...new Set(all.map(r => r.level_1).filter(Boolean))]
   const l2s = [...new Set(all.filter(r => !l1 || r.level_1 === l1).map(r => r.level_2).filter(Boolean))]
-  const toggle = (k) => setCollapsed(p => ({ ...p, [k]: !p[k] }))
-
-  // Group rows by L1, then L2
-  const tree = useMemo(() => {
-    const g = {}
-    for (const r of rows) {
-      if (!g[r.level_1]) g[r.level_1] = {}
-      if (!g[r.level_1][r.level_2]) g[r.level_1][r.level_2] = []
-      g[r.level_1][r.level_2].push(r)
-    }
-    return g
-  }, [rows])
-
-  // One flat list for DataTable: class and group heading rows, the accounts, then each group's subtotal
+  // One row per account, its classifications as columns; no heading or subtotal rows (user, 2026-12-11)
   const sum = (list, k) => list.reduce((s, r) => s + (r[k] || 0), 0)
-  const sums = (list) => Object.fromEntries(['ob', 'act', 'cl'].flatMap(c => [[`${c}_debit`, sum(list, `${c}_debit`)], [`${c}_credit`, sum(list, `${c}_credit`)]]))
-  const flat = []
-  for (const [k1, l2Map] of Object.entries(tree)) {
-    flat.push({ kind: 'l1', key: k1, label: k1 })
-    if (collapsed[k1]) continue
-    for (const [k2, subRows] of Object.entries(l2Map)) {
-      flat.push({ kind: 'l2', key: k1 + k2, label: k2 })
-      if (collapsed[k1 + k2]) continue
-      for (const r of subRows) flat.push({ kind: 'acc', key: String(r.account_id), ...r })
-      flat.push({ kind: 'sub', key: k1 + k2 + '_total', label: `Subtotal: ${k2}`, ...sums(subRows) })
-    }
-  }
-
   const cols = ['ob', 'act', 'cl']
   const colLabels = {
     ob: 'Opening', act: 'Activity', cl: 'Closing'
   }
+  const LEVELS = [['level_1', 'Class'], ['level_2', 'Main Classification'], ['level_3', 'Sub Classification'], ['level_4', 'Notes Classification']]
+  const levelsOf = (r) => LEVELS.map(([k]) => r[k] ?? '')
+  // Rows as low as the General Ledger's; the heading and total rows keep their size
+  const row = { padding: '4px 10px', fontSize: 11 }
+  // Columns picker as on the General Ledger (user, 2026-12-11): the classifications and each Dr/Cr pair; code and account always show
+  const OPTIONAL = [...LEVELS.map(([key, label]) => ({ key, label })), ...cols.map(c => ({ key: c, label: colLabels[c] }))]
+  const [shown, setShown] = useState(() => { try { return JSON.parse(localStorage.getItem('acc-tb-cols')) ?? OPTIONAL.map(c => c.key) } catch { return OPTIONAL.map(c => c.key) } })
+  useEffect(() => { try { localStorage.setItem('acc-tb-cols', JSON.stringify(shown)) } catch { /* storage blocked: not kept */ } }, [shown])
+  const levelsShown = LEVELS.filter(([k]) => shown.includes(k))
+  const colsShown = cols.filter(c => shown.includes(c))
 
   const doExportPDF = () => {
     if (!rows.length) return
     const pdfCols = [
-      { label: 'Code',         width: 20 },
-      { label: 'Account Name', width: 54 },
-      { label: 'OB Debit',    width: 28, right: true },
-      { label: 'OB Credit',   width: 28, right: true },
-      { label: 'Activity Dr', width: 28, right: true },
-      { label: 'Activity Cr', width: 28, right: true },
-      { label: 'Closing Dr',  width: 28, right: true },
-      { label: 'Closing Cr',  width: 28, right: true },
+      { label: 'Code',         width: 18 },
+      { label: 'Account Name', width: 44 },
+      ...LEVELS.map(([, label], i) => ({ label, width: [16, 26, 30, 27][i] })),
+      { label: 'OB Debit',    width: 19, right: true },
+      { label: 'OB Credit',   width: 19, right: true },
+      { label: 'Activity Dr', width: 19, right: true },
+      { label: 'Activity Cr', width: 19, right: true },
+      { label: 'Closing Dr',  width: 19, right: true },
+      { label: 'Closing Cr',  width: 19, right: true },
     ]
     const body = rows.map(r => [
-      r.account_code, r.account_name,
+      r.account_code, r.account_name, ...levelsOf(r),
       r.ob_debit  > 0 ? fmt(r.ob_debit)  : '',
       r.ob_credit > 0 ? fmt(r.ob_credit) : '',
       r.act_debit  > 0 ? fmt(r.act_debit)  : '',
@@ -96,7 +80,7 @@ export function TBTab() {
       r.cl_credit > 0 ? fmt(r.cl_credit) : '',
     ])
     const footerRow = [
-      '', 'TOTAL',
+      '', 'TOTAL', '', '', '', '',
       fmt(rows.reduce((s, r) => s + (r.ob_debit  || 0), 0)),
       fmt(rows.reduce((s, r) => s + (r.ob_credit || 0), 0)),
       fmt(rows.reduce((s, r) => s + (r.act_debit  || 0), 0)),
@@ -104,7 +88,7 @@ export function TBTab() {
       fmt(rows.reduce((s, r) => s + (r.cl_debit  || 0), 0)),
       fmt(rows.reduce((s, r) => s + (r.cl_credit || 0), 0)),
     ]
-    makePDF({ title: 'Trial Balance', subtitle: `From: ${from}  |  As Of: ${asOf}`, cols: pdfCols, body, footerRow, orientation: 'landscape' })
+    makePDF({ title: 'Trial Balance', subtitle: `From: ${from}  |  As Of: ${asOf}`, cols: pdfCols, body, footerRow, orientation: 'landscape', fontSize: 6.5 })
   }
 
   const doExportXLSX = () => {
@@ -114,15 +98,15 @@ export function TBTab() {
       sheetName: 'Trial Balance',
       title: 'Trial Balance',
       subtitle: `From: ${from}  |  As Of: ${asOf}`,
-      headers: ['Code', 'Account Name', 'OB Debit', 'OB Credit', 'Activity Dr', 'Activity Cr', 'Closing Dr', 'Closing Cr'],
+      headers: ['Code', 'Account Name', ...LEVELS.map(([, label]) => label), 'OB Debit', 'OB Credit', 'Activity Dr', 'Activity Cr', 'Closing Dr', 'Closing Cr'],
       rows: rows.map(r => [
-        r.account_code, r.account_name,
+        r.account_code, r.account_name, ...levelsOf(r),
         r.ob_debit  || 0, r.ob_credit || 0,
         r.act_debit || 0, r.act_credit || 0,
         r.cl_debit  || 0, r.cl_credit || 0,
       ]),
       footerRow: [
-        '', 'TOTAL',
+        '', 'TOTAL', '', '', '', '',
         rows.reduce((s, r) => s + (r.ob_debit  || 0), 0),
         rows.reduce((s, r) => s + (r.ob_credit || 0), 0),
         rows.reduce((s, r) => s + (r.act_debit  || 0), 0),
@@ -130,7 +114,7 @@ export function TBTab() {
         rows.reduce((s, r) => s + (r.cl_debit  || 0), 0),
         rows.reduce((s, r) => s + (r.cl_credit || 0), 0),
       ],
-      colWidths: [14, 40, 16, 16, 16, 16, 16, 16],
+      colWidths: [14, 40, 12, 22, 26, 24, 16, 16, 16, 16, 16, 16],
     })
   }
 
@@ -150,30 +134,26 @@ export function TBTab() {
         <PeriodPicker p={period} />
         <FilterSep />
         <FilterPills value={hideZero ? 'hide' : 'all'} onChange={v => setHideZero(v === 'hide')} options={[['hide', 'Hide zero'], ['all', 'Show all']]} />
+        <ColumnPicker columns={OPTIONAL} visible={shown} onChange={setShown} />
         <FilterCount>{rows.length} account{rows.length !== 1 ? 's' : ''}</FilterCount>
       </FilterBar>
 
-      <DataTable id="acc-tb" minWidth={1100} rows={flat} rowKey={r => r.key} loading={loading}
+      <DataTable id="acc-tb-2" minWidth={330 + levelsShown.length * 150 + colsShown.length * 240} rows={rows} rowKey={r => String(r.account_id)} loading={loading}
         emptyText={q || l1 || l2 ? 'No account matches these filters.' : 'No balances for this period.'}
-        onRowClick={r => (r.kind === 'l1' || r.kind === 'l2') && toggle(r.key)}
-        rowStyle={r => r.kind === 'l1' ? { background: '#E3E9F3', fontWeight: 800 } : r.kind === 'l2' ? { background: '#EEF6F7' } : r.kind === 'sub' ? { background: '#FDF6E3' } : { cursor: 'default' }}
         columns={[
-          { key: 'account_code', label: 'Code', width: 110, render: r => r.kind === 'acc'
-            ? <span style={{ color: P.tealGr, fontWeight: 600 }}>{r.account_code}</span>
-            : (r.kind === 'l1' || r.kind === 'l2') ? <span style={{ color: P.tealDk }}>{collapsed[r.key] ? '▶' : '▼'}</span> : '' },
-          { key: 'account_name', label: 'Account', width: 260, render: r => r.kind === 'acc' ? r.account_name
-            : <span style={{ fontWeight: 800, color: r.kind === 'l2' ? P.tealDk : P.navyGr, paddingLeft: r.kind === 'l2' ? 10 : 0 }}>{r.label}</span> },
-          ...cols.flatMap(c => ['debit', 'credit'].map(side => ({
-            key: `${c}_${side}`, label: `${colLabels[c]} ${side === 'debit' ? 'Dr' : 'Cr'}`, width: 130, align: 'right',
-            render: r => (r.kind === 'acc' || r.kind === 'sub') && r[`${c}_${side}`] > 0
-              ? <span style={r.kind === 'sub' ? { fontWeight: 800, color: P.navyGr } : undefined}>{fmt(r[`${c}_${side}`])}</span> : '',
+          { key: 'account_code', label: 'Code', width: 100, cellStyle: { ...row, color: P.tealGr, fontWeight: 600 } },
+          { key: 'account_name', label: 'Account', width: 230, cellStyle: row },
+          ...levelsShown.map(([key, label]) => ({ key, label, width: { level_1: 90, level_2: 150, level_3: 180, level_4: 170 }[key], cellStyle: { ...row, color: P.muted } })),
+          ...colsShown.flatMap(c => ['debit', 'credit'].map(side => ({
+            key: `${c}_${side}`, label: `${colLabels[c]} ${side === 'debit' ? 'Dr' : 'Cr'}`, width: 120, align: 'right', cellStyle: row,
+            render: r => (r[`${c}_${side}`] > 0 ? fmt(r[`${c}_${side}`]) : ''),
           }))),
         ]}
         footer={data && rows.length > 0 && (
           <tfoot>
             <tr style={{ background: '#E0F2F4' }}>
-              <td colSpan={2} style={{ padding: '8px 12px', fontSize: 12, fontWeight: 800, color: P.tealDk, borderTop: `2px solid ${P.tealGr}` }}>TOTAL</td>
-              {cols.flatMap(c => ['debit', 'credit'].map(side => (
+              <td colSpan={2 + levelsShown.length} style={{ padding: '8px 12px', fontSize: 12, fontWeight: 800, color: P.tealDk, borderTop: `2px solid ${P.tealGr}` }}>TOTAL</td>
+              {colsShown.flatMap(c => ['debit', 'credit'].map(side => (
                 <td key={c + side} style={{ padding: '8px 12px', fontSize: 12, fontWeight: 800, color: P.tealDk, textAlign: 'right', borderTop: `2px solid ${P.tealGr}` }}>{fmt(sum(rows, `${c}_${side}`))}</td>
               )))}
             </tr>
