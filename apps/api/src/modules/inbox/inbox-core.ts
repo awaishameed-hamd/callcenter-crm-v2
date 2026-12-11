@@ -27,7 +27,10 @@ function rest(model: string, body: string) {
 }
 // A free model on Groq that reads pictures and text (Llama 4 Scout was withdrawn; Qwen tested 2026-12-11)
 export const GROQ_MODEL = process.env.GROQ_MODEL ?? 'qwen/qwen3.8-27b'
-export const GROQ_WHISPER = process.env.GROQ_WHISPER ?? 'whisper-large-v3-turbo'   // Groq's free speech to text, for voice notes
+// Groq's free speech to text, for voice notes: Turbo first, then the full model (its own limit). The other
+// Groq models were left out (2026-12-11): GPT-OSS and Allam take no pictures, Orpheus speaks, Prompt Guard
+// and Safeguard only filter.
+export const GROQ_WHISPER = (process.env.GROQ_WHISPER ?? 'whisper-large-v3-turbo,whisper-large-v3').split(',').map(s => s.trim()).filter(Boolean)
 export const MAX_FILE_BYTES = 15 * 1024 * 1024
 
 /** The first word of a message (lowercased, punctuation and WhatsApp bold/italic marks off) and the rest. */
@@ -182,11 +185,16 @@ export async function callAi(keys: AiKeys, ask: string, file: { data: Buffer; mi
   if (keys.groq && (!file || audio || (image && file.data.length <= 4 * 1024 * 1024))) {
     let text: string | null = ask
     if (audio) {   // Groq's free Whisper writes the voice note out; the chat model then reads it like typed text
-      const form = new FormData()
-      form.append('file', new Blob([new Uint8Array(file.data)], { type: file.mimeType }), `voice.${file.mimeType.split('/')[1].replace('mpeg', 'mp3').replace('mp4', 'm4a')}`)
-      form.append('model', GROQ_WHISPER)
-      const t = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', { method: 'POST', headers: { Authorization: `Bearer ${keys.groq}` }, body: form, signal: AbortSignal.timeout(90_000) })
-      text = t.ok ? `${ask}\nThe voice note, written out (fill heard and saidMeta from it): ${JSON.stringify(String(((await t.json()) as any)?.text ?? ''))}` : null
+      text = null
+      for (const model of GROQ_WHISPER) {
+        const form = new FormData()
+        form.append('file', new Blob([new Uint8Array(file.data)], { type: file.mimeType }), `voice.${file.mimeType.split('/')[1].replace('mpeg', 'mp3').replace('mp4', 'm4a')}`)
+        form.append('model', model)
+        const t = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', { method: 'POST', headers: { Authorization: `Bearer ${keys.groq}` }, body: form, signal: AbortSignal.timeout(90_000) })
+        if (!t.ok) continue   // this model's limit: the next has its own
+        text = `${ask}\nThe voice note, written out (fill heard and saidMeta from it): ${JSON.stringify(String(((await t.json()) as any)?.text ?? ''))}`
+        break
+      }
     }
     const content: object[] = [{ type: 'text', text: text ?? '' }]
     if (image) content.push({ type: 'image_url', image_url: { url: `data:${file.mimeType};base64,${file.data.toString('base64')}` } })
