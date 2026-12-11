@@ -220,21 +220,33 @@ function Columns({ items, departments, flash, onChanged }) {
 
       {edit && <ColumnForm item={edit} departments={departments} accounts={others} onCancel={() => setEdit(null)} onSaved={() => { setEdit(null); onChanged() }} flash={flash} />}
 
-      {!settings ? <p style={{ margin: 0, fontSize: 13, color: '#94A3B8' }}>Loading the columns…</p> : Object.entries(KIND).map(([kind, k]) => {
-        const list = cards.filter(c => c.kind === kind)
-        if (!list.length) return null
-        return (
-          <div key={kind}>
-            <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 10 }}>
-              <h4 style={{ margin: 0, fontSize: 14, fontWeight: 800, color: NAVY }}>{k.label}</h4>
-              <span style={{ fontSize: 11.5, color: '#94A3B8' }}>{k.sub}</span>
-            </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(270px, 1fr))', gap: 12 }}>
-              {list.map(c => <ColumnCard key={c.key} c={c} tone={k.tone} icon={k.icon} asking={removing === c.key} onAsk={() => setRemoving(c.key)} onCancel={() => setRemoving(null)} onEdit={c.item ? () => setEdit(c.item) : null} />)}
-            </div>
-          </div>
-        )
-      })}
+      {!settings ? <p style={{ margin: 0, fontSize: 13, color: '#94A3B8' }}>Loading the columns…</p> : (
+        <MiniTable heads={['#', 'Column', 'Type', 'Amount', 'Applies to', 'Entries', 'On', '']}>
+          {Object.keys(KIND).flatMap(kind => cards.filter(c => c.kind === kind)).map((c, n) => {
+            const k = KIND[c.kind]
+            return (
+              <tr key={c.key} style={{ background: n % 2 ? '#FAFCFC' : '#fff', opacity: c.on ? 1 : 0.6 }}>
+                <td style={td({ textAlign: 'center', color: '#94A3B8', width: 44 })}>{n + 1}</td>
+                <td style={td({ fontWeight: 800, color: NAVY })}>{c.label}</td>
+                <td style={td({ textAlign: 'center' })}><Chip tone={k.tone}>{c.kind === 'earning' ? 'Earning' : c.kind === 'deduction' ? 'Deduction' : 'Detail'}</Chip></td>
+                <td style={td()}>{c.item ? how(c.item) : c.sub}{c.item?.accountId ? <span style={{ color: '#94A3B8' }}>, own account</span> : ''}</td>
+                <td style={td()}>{c.item ? who(c.item) : 'Everyone'}</td>
+                <td style={td({ textAlign: 'center' })}>{c.item ? c.item._count?.entries ?? 0 : ''}</td>
+                <td style={td({ textAlign: 'center' })}><Toggle checked={c.on} onChange={c.onToggle} /></td>
+                <td style={td({ textAlign: 'right', whiteSpace: 'nowrap' })}>
+                  {removing === c.key ? <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center', fontSize: 12, color: '#991B1B' }}>
+                    {c.item?._count?.entries ? 'Delete? Past payrolls keep its amounts.' : 'Delete it?'}
+                    <Btn kind="red" style={{ padding: '4px 10px' }} onClick={c.onDelete}>Yes</Btn><Btn style={{ padding: '4px 10px' }} onClick={() => setRemoving(null)}>No</Btn>
+                  </span> : <span style={{ display: 'inline-flex', gap: 6 }}>
+                    {c.item && <Btn style={{ padding: '4px 11px' }} onClick={() => setEdit(c.item)}>Edit</Btn>}
+                    <Btn kind="red" style={{ padding: '4px 11px' }} onClick={() => setRemoving(c.key)}>Delete</Btn>
+                  </span>}
+                </td>
+              </tr>
+            )
+          })}
+        </MiniTable>
+      )}
 
       {removed.length > 0 && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: 12.5, color: '#64748B', paddingTop: 12, borderTop: `1px solid ${P.border}` }}>
@@ -249,36 +261,6 @@ function Columns({ items, departments, flash, onChanged }) {
     </div>
   )
 }
-
-/** One column: icon tile in its kind's colour, name, what it does, on/off, edit and delete. */
-function ColumnCard({ c, tone, icon, asking, onAsk, onCancel, onEdit }) {
-  const [fg, bg] = tone
-  return (
-    <div style={{ background: '#fff', borderRadius: 14, border: '1px solid #E6EAF0', boxShadow: '0 3px 12px rgba(19,46,87,0.05)', position: 'relative', overflow: 'hidden', opacity: c.on ? 1 : 0.62, transition: 'opacity .2s' }}>
-      <span aria-hidden style={{ position: 'absolute', left: 0, top: 14, bottom: 14, width: 4, borderRadius: '0 4px 4px 0', background: c.on ? fg : '#CBD5E1' }} />
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '13px 14px 11px 18px' }}>
-        <span style={{ width: 36, height: 36, borderRadius: 11, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: bg, color: fg }}><Icon d={icon} size={17} stroke={2.2} /></span>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontSize: 13.5, fontWeight: 800, color: NAVY, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.label}</div>
-          <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={c.sub}>{c.sub}</div>
-        </div>
-        <Toggle checked={c.on} onChange={c.onToggle} />
-      </div>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '8px 14px 10px 18px', borderTop: '1px solid #F1F4F8', fontSize: 12 }}>
-        {asking ? <>
-          <span style={{ flex: 1, color: '#991B1B', fontWeight: 600 }}>{c.item?._count?.entries ? 'Delete it? Its amounts stay in past payrolls.' : 'Delete this column?'}</span>
-          <Btn kind="red" style={{ padding: '3px 10px' }} onClick={c.onDelete}>Yes</Btn>
-          <Btn style={{ padding: '3px 10px' }} onClick={onCancel}>No</Btn>
-        </> : <>
-          <span style={{ flex: 1, fontSize: 11, fontWeight: 700, color: c.on ? '#15803D' : '#94A3B8' }}>{c.on ? 'On' : 'Off'}{c.item?._count?.entries ? `, ${c.item._count.entries} entries` : ''}</span>
-          {onEdit && <button onClick={onEdit} style={linkBtn(NAVY)}>Edit</button>}
-          <button onClick={onAsk} style={linkBtn('#B91C1C')}>Delete</button>
-        </>}
-      </div>
-    </div>
-  )
-}
-const linkBtn = (color) => ({ background: 'none', border: 'none', padding: '2px 6px', cursor: 'pointer', color, fontSize: 12, fontWeight: 700, fontFamily: F })
 
 function ColumnForm({ item, departments, accounts, onCancel, onSaved, flash }) {
   const [f, setF] = useState({

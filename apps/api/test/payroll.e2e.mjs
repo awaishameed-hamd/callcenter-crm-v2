@@ -33,6 +33,7 @@ const bank = (await payroll.paymentAccounts())[0]
 check('a bank or cash account to pay from', !!bank)
 
 const bonus = await db.payrollItem.findUnique({ where: { id: 'payroll_item_bonus' } })
+await db.payrollItem.update({ where: { id: 'payroll_item_fine' }, data: { isActive: true } })   // off by default since 2026-12-12
 const fine = await db.payrollItem.findUnique({ where: { id: 'payroll_item_fine' } })
 await payroll.addEntry(accountant, { month: MONTH, userIds: [agent.id], itemId: bonus.id, amount: 4000, note: 'Target' })
 await payroll.addEntry(accountant, { month: MONTH, userId: agent.id, itemId: fine.id, amount: 500, note: 'Late report' })

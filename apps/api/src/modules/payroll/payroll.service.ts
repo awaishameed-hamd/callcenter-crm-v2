@@ -256,7 +256,8 @@ export class PayrollService {
     const loginAt = setting('login_time', '10:00'), grace = parseInt(setting('grace_period_minutes', '15'), 10) || 15
     const toMin = (hhmm: string) => { const [h, mi] = hhmm.split(':').map(Number); return h * 60 + mi }
     const atts = await this.prisma.attendance.findMany({
-      where: { userId: { in: ids }, date: { gte: dateOnly(from), lte: dateOnly(to) } },
+      // Only approved attendance counts (user, 2026-12-12): a day still pending or rejected is paid as absent
+      where: { userId: { in: ids }, date: { gte: dateOnly(from), lte: dateOnly(to) }, approvalStatus: 'approved' },
       select: { userId: true, date: true, status: true, loginTime: true, lateMinutes: true },
     })
     const days = new Map<string, Map<string, DayIn>>()
