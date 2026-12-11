@@ -46,7 +46,8 @@ export function TBTab() {
   const colLabels = {
     ob: 'Opening', act: 'Activity', cl: 'Closing'
   }
-  const LEVELS = [['level_1', 'Class'], ['level_2', 'Main Classification'], ['level_3', 'Sub Classification'], ['level_4', 'Notes Classification']]
+  // Named as on the Classifications screen: Assets is a Main Classification, Current Assets a Sub Classification
+  const LEVELS = [['level_1', 'Main Classification'], ['level_2', 'Sub Classification'], ['level_3', 'Notes Classification'], ['level_4', 'Sub Notes Classification']]
   const levelsOf = (r) => LEVELS.map(([k]) => r[k] ?? '')
   // Rows as low as the General Ledger's; the heading and total rows keep their size
   const row = { padding: '4px 10px', fontSize: 11 }
@@ -62,7 +63,7 @@ export function TBTab() {
     const pdfCols = [
       { label: 'Code',         width: 18 },
       { label: 'Account Name', width: 44 },
-      ...LEVELS.map(([, label], i) => ({ label, width: [16, 26, 30, 27][i] })),
+      ...LEVELS.map(([, label], i) => ({ label, width: [22, 24, 27, 26][i] })),
       { label: 'OB Debit',    width: 19, right: true },
       { label: 'OB Credit',   width: 19, right: true },
       { label: 'Activity Dr', width: 19, right: true },
@@ -114,7 +115,7 @@ export function TBTab() {
         rows.reduce((s, r) => s + (r.cl_debit  || 0), 0),
         rows.reduce((s, r) => s + (r.cl_credit || 0), 0),
       ],
-      colWidths: [14, 40, 12, 22, 26, 24, 16, 16, 16, 16, 16, 16],
+      colWidths: [14, 40, 20, 22, 24, 24, 16, 16, 16, 16, 16, 16],
     })
   }
 
@@ -127,9 +128,9 @@ export function TBTab() {
       <FilterBar>
         <FilterSearch value={search} onChange={setSearch} placeholder="Account name or code" width={200} />
         <PillSelect value={l1} onChange={v => { setL1(v); setL2('') }} dimValue="" minWidth={150} searchable={false}
-          options={[{ value: '', label: 'All classes' }, ...l1s.map(v => ({ value: v, label: v }))]} />
+          options={[{ value: '', label: 'All main classifications' }, ...l1s.map(v => ({ value: v, label: v }))]} />
         <PillSelect value={l2} onChange={setL2} dimValue="" minWidth={190} searchable
-          options={[{ value: '', label: 'All groups' }, ...l2s.map(v => ({ value: v, label: v }))]} />
+          options={[{ value: '', label: 'All sub classifications' }, ...l2s.map(v => ({ value: v, label: v }))]} />
         <FilterSep />
         <PeriodPicker p={period} />
         <FilterSep />
@@ -138,12 +139,12 @@ export function TBTab() {
         <FilterCount>{rows.length} account{rows.length !== 1 ? 's' : ''}</FilterCount>
       </FilterBar>
 
-      <DataTable id="acc-tb-2" minWidth={330 + levelsShown.length * 150 + colsShown.length * 240} rows={rows} rowKey={r => String(r.account_id)} loading={loading}
+      <DataTable id="acc-tb-3" minWidth={330 + levelsShown.length * 178 + colsShown.length * 240} rows={rows} rowKey={r => String(r.account_id)} loading={loading}
         emptyText={q || l1 || l2 ? 'No account matches these filters.' : 'No balances for this period.'}
         columns={[
           { key: 'account_code', label: 'Code', width: 100, cellStyle: { ...row, color: P.tealGr, fontWeight: 600 } },
           { key: 'account_name', label: 'Account', width: 230, cellStyle: row },
-          ...levelsShown.map(([key, label]) => ({ key, label, width: { level_1: 90, level_2: 150, level_3: 180, level_4: 170 }[key], cellStyle: { ...row, color: P.muted } })),
+          ...levelsShown.map(([key, label]) => ({ key, label, width: { level_1: 160, level_2: 165, level_3: 185, level_4: 200 }[key], cellStyle: { ...row, color: P.muted } })),
           ...colsShown.flatMap(c => ['debit', 'credit'].map(side => ({
             key: `${c}_${side}`, label: `${colLabels[c]} ${side === 'debit' ? 'Dr' : 'Cr'}`, width: 120, align: 'right', cellStyle: row,
             render: r => (r[`${c}_${side}`] > 0 ? fmt(r[`${c}_${side}`]) : ''),
