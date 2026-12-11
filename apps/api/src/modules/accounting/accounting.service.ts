@@ -732,6 +732,67 @@ export class AccountingService {
     return { openingBalance: r2(opening), data, meta: { currentPage: page, lastPage: Math.max(1, Math.ceil(total / perPage)), total } }
   }
 
+  /**
+   * The General Ledger screen (user, 2026-12-11), QuickBooks' layout: account by account, each with its
+   * balance brought forward, its lines (every field the entry screens fill) with a running balance, and
+   * its totals. Balances are debit minus credit (Dr positive, Cr negative), whatever the account's side.
+   */
+  async generalLedgerByAccount(q: Record<string, string | undefined>) {
+    const accountId = q.accountId || undefined
+    const from = V.date(q.from, 'From') ?? undefined
+    const to   = V.date(q.to, 'To') ?? undefined
+    const ids = accountId ? [accountId, ...(await this.prisma.account.findMany({ where: { parentId: accountId }, select: { id: true } })).map(a => a.id)] : null
+    const onAccounts = ids ? { accountId: { in: ids } } : {}
+    // shortcut: the whole period loads at once (search and totals run on it), page by account if a period passes this
+    const MAX = 20_000
+    const [lines, before] = await Promise.all([
+      this.prisma.voucherLine.findMany({
+        where: {
+          ...onAccounts,
+          voucher: { ...POSTED, ...(q.voucherType ? { voucherType: q.voucherType } : {}), ...(from || to ? { date: { ...(from ? { gte: dateOnly(from) } : {}), ...(to ? { lte: dateOnly(to) } : {}) } } : {}) },
+        },
+        orderBy: [{ voucher: { date: 'asc' } }, { voucher: { createdAt: 'asc' } }, { createdAt: 'asc' }, { id: 'asc' }],
+        take: MAX + 1,
+        include: {
+          voucher: { select: { id: true, date: true, voucherType: true, voucherNumber: true, referenceNumber: true, memo: true, paymentMethod: true } },
+          party: { select: { name: true } },
+        },
+      }),
+      from ? this.lineTotals({ ...onAccounts, voucher: { date: { lt: dateOnly(from) } } }) : Promise.resolve(new Map<string, { d: number; c: number }>()),
+    ])
+    if (lines.length > MAX) fail('Too many lines for one page. Pick an account or a shorter period.')
+
+    const dimIds = (k: 'costCentreId' | 'projectId' | 'locationId') => [...new Set(lines.map(l => l[k]).filter((x): x is string => !!x))]
+    const named = (rows: { id: string; code: string; name: string }[]) => new Map(rows.map(r => [r.id, `${r.code} ${r.name}`]))
+    const accIds = [...new Set([...lines.map(l => l.accountId), ...(ids && !lines.length ? [accountId!] : [])])]
+    const [accounts, centres, projects, locations] = await Promise.all([
+      this.prisma.account.findMany({ where: { id: { in: accIds } }, select: { id: true, accountCode: true, accountName: true } }),
+      this.prisma.costCentre.findMany({ where: { id: { in: dimIds('costCentreId') } }, select: { id: true, code: true, name: true } }).then(named),
+      this.prisma.project.findMany({ where: { id: { in: dimIds('projectId') } }, select: { id: true, code: true, name: true } }).then(named),
+      this.prisma.location.findMany({ where: { id: { in: dimIds('locationId') } }, select: { id: true, code: true, name: true } }).then(named),
+    ])
+
+    const groups = accounts.sort((a, b) => a.accountCode.localeCompare(b.accountCode)).map(a => {
+      const o = before.get(a.id)
+      const opening = r2((o?.d ?? 0) - (o?.c ?? 0))
+      let balance = opening, debit = 0, credit = 0
+      const rows = lines.filter(l => l.accountId === a.id).map(l => {
+        const d = n(l.debitPkr), c = n(l.creditPkr)
+        balance = r2(balance + d - c); debit += d; credit += c
+        return {
+          id: l.id, voucherId: l.voucher.id, date: fmtDateOnly(l.voucher.date), voucherType: l.voucher.voucherType, voucherNumber: l.voucher.voucherNumber,
+          reference: l.voucher.referenceNumber, memo: l.voucher.memo, method: l.voucher.paymentMethod, party: l.party?.name ?? null, description: l.description,
+          costCentre: l.costCentreId ? centres.get(l.costCentreId) ?? null : null, project: (l.projectId && projects.get(l.projectId)) || l.project || null,
+          location: l.locationId ? locations.get(l.locationId) ?? null : null, billable: l.isBillable,
+          currency: l.currency, foreign: l.currency !== 'PKR' ? n(l.foreignDebit) || n(l.foreignCredit) : null,
+          debit: d, credit: c, balance,
+        }
+      })
+      return { accountId: a.id, accountCode: a.accountCode, accountName: a.accountName, opening, rows, debit: r2(debit), credit: r2(credit), closing: balance }
+    })
+    return { groups, lines: lines.length }
+  }
+
   // ══ Trial balance ═══════════════════════════════════════════════════════════
 
   async trialBalance(q: Record<string, string | undefined>) {

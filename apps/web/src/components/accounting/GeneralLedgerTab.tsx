@@ -1,157 +1,235 @@
 // @ts-nocheck
 'use client'
 
-// General Ledger: every posted line for an account and period.
+// General Ledger (user, 2026-12-11), as QuickBooks lays it out: account by account, each with its balance
+// brought forward, its lines with a running balance and every field the entry screens fill (type, reference,
+// party, cost centre, project, location, memo), then its total. Columns can be hidden; a click on a line opens
+// its entry: Record Transaction to edit it, or the voucher itself for entries made on other screens.
 
 import { useState, useEffect, useCallback } from 'react'
-import api from './accApi'
-import DataTable from '@/components/ui/DataTable'
 import PillSelect from '@/components/ui/PillSelect'
-import { FilterBar, FilterSep, FilterSearch, FilterCount, Pager } from '@/components/ui/PageChrome'
-import { P, usePeriod, PeriodPicker, pkr, fmt, makePDF, makeXLSX, ExportBtn, AccHeader, Badge } from './shared'
+import { FilterBar, FilterSep, FilterSearch, FilterCount, ColumnPicker } from '@/components/ui/PageChrome'
+import { fileHref } from '@/lib/storage'
+import { P, usePeriod, PeriodPicker, fmt, makePDF, makeXLSX, ExportBtn, AccHeader, Badge } from './shared'
+import { get, errText } from './arShared'
+import { useAccounts, TransactionsTab, FORM_OF } from './TransactionsTab'
 
 // Voucher types for the filter, "All" first (PillSelect keeps it on top while searching)
 const VOUCHER_TYPES = [
   ['', 'All types'], ['BPV', 'BPV, Bank payment'], ['CPV', 'CPV, Cash payment'], ['BRV', 'BRV, Bank receipt'], ['CRV', 'CRV, Cash receipt'],
   ['JV', 'JV, Journal'], ['INV', 'INV, Invoice'], ['BILL', 'BILL, Bill'], ['RP', 'RP, Receive payment'], ['BP', 'BP, Bill payment'], ['DEP', 'DEP, Deposit'],
 ].map(([value, label]) => ({ value, label }))
-import { useAccounts } from './TransactionsTab'
-// ══════════════════════════════════════════════════════════════════════════════
-// MODULE 4: GENERAL LEDGER
-// ══════════════════════════════════════════════════════════════════════════════
+
+/** The columns that can be hidden; date, voucher, debit, credit and balance always show. */
+const OPTIONAL = [
+  { key: 'type', label: 'Type', width: 58 }, { key: 'reference', label: 'Reference', width: 110 }, { key: 'party', label: 'Party', width: 140 },
+  { key: 'description', label: 'Description', width: 220 }, { key: 'memo', label: 'Memo', width: 200 }, { key: 'costCentre', label: 'Cost Centre', width: 130 },
+  { key: 'project', label: 'Project', width: 130 }, { key: 'location', label: 'Location', width: 130 },
+]
+const COLS_KEY = 'acc-gl-cols'
+const bal = (v) => (Math.abs(v) < 0.005 ? '0.00' : `${fmt(Math.abs(v))} ${v > 0 ? 'Dr' : 'Cr'}`)
+
+// Rows 20% lower than the other tables, the font with them (user, 2026-12-11)
+const th = { padding: '5px 10px', fontSize: 10, fontWeight: 700, textTransform: 'uppercase', color: '#1a1a1a', fontFamily: "'Aptos', sans-serif", letterSpacing: '0.07em', whiteSpace: 'nowrap', textAlign: 'center' }
+const td = { padding: '4px 10px', fontSize: 11, fontFamily: "'Aptos', sans-serif", color: '#1a1a1a', borderBottom: `1px solid ${P.border}50`, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }
 
 export function GLTab() {
   const all = useAccounts()
   const [accountId, setAccountId] = useState('')
   const period = usePeriod('last30')
   const { from, to } = period
-  const [vType, setVType]         = useState('')
-  const [data, setData]           = useState(null)
-  const [loading, setLoading]     = useState(false)
-  const [page, setPage]           = useState(1)
-  useEffect(() => { setPage(1) }, [from, to])
-
-  const fetch = useCallback(async () => {
-    setLoading(true)
-    try {
-      const r = await api.get('/accounting/gl', { params: { account_id: accountId, from, to, voucher_type: vType, page, per_page: 100 } })
-      setData(r.data)
-    } finally { setLoading(false) }
-  }, [accountId, from, to, vType, page])
-
-  useEffect(() => { fetch() }, [fetch])
-
+  const [vType, setVType] = useState('')
+  const [data, setData] = useState(null), [loading, setLoading] = useState(false), [error, setError] = useState('')
   const [search, setSearch] = useState('')
-  // shortcut: search filters the page already loaded (100 lines), add an API search param if ledgers outgrow one page
-  const q = search.trim().toLowerCase()
-  const rows = (data?.data ?? []).filter(r => !q || [r.voucher_number, r.account_code, r.party_name, r.description, r.voucher_memo].some(v => String(v ?? '').toLowerCase().includes(q)))
-
+  const [shown, setShown] = useState(() => { try { return JSON.parse(localStorage.getItem(COLS_KEY)) ?? OPTIONAL.map(c => c.key) } catch { return OPTIONAL.map(c => c.key) } })
+  useEffect(() => { try { localStorage.setItem(COLS_KEY, JSON.stringify(shown)) } catch { /* storage blocked: not kept */ } }, [shown])
+  const [entry, setEntry] = useState(null)   // { edit } or { view }: the voucher a click opened
   const [exporting, setExporting] = useState(false)
 
-  const fetchAllGL = async () => {
-    const r = await api.get('/accounting/gl', { params: { account_id: accountId, from, to, voucher_type: vType, page: 1, per_page: 9999 } })
-    return r.data.data ?? []
+  const load = useCallback(async () => {
+    setLoading(true); setError('')
+    try { setData(await get('/accounting/gl/accounts', { accountId: accountId || undefined, from, to, voucherType: vType || undefined })) }
+    catch (e) { setError(errText(e, 'Could not load the ledger.')); setData(null) }
+    finally { setLoading(false) }
+  }, [accountId, from, to, vType])
+  useEffect(() => { load() }, [load])
+
+  async function open(voucherId) {
+    try {
+      const v = await get(`/accounting/vouchers/${voucherId}`)
+      setEntry(FORM_OF[v.voucherType] && v.status === 'posted' && !v.reversalOfId && !v.linkedVoucherId ? { edit: v } : { view: v })
+    } catch (e) { setError(errText(e, 'Could not open the entry.')) }
   }
 
-  const doExportPDF = async () => {
+  const q = search.trim().toLowerCase()
+  const match = (r) => !q || [r.voucherNumber, r.voucherType, r.reference, r.party, r.description, r.memo, r.costCentre, r.project, r.location].some(v => String(v ?? '').toLowerCase().includes(q))
+  const groups = (data?.groups ?? []).map(g => ({ ...g, list: g.rows.filter(match) })).filter(g => !q || g.list.length)
+  const cols = OPTIONAL.filter(c => shown.includes(c.key))
+  const span = 2 + cols.length   // the columns before Debit
+  const totalD = groups.reduce((s, g) => s + g.debit, 0), totalC = groups.reduce((s, g) => s + g.credit, 0)
+  const lineCount = groups.reduce((s, g) => s + g.list.length, 0)
+  const cell = (r, k) => (k === 'type' ? <Badge type={r.voucherType} short /> : k === 'description' ? (r.description ?? '') : (r[k] ?? ''))
+
+  // Exports: the same layout, every column
+  const exportRows = () => groups.flatMap(g => [
+    [`${g.accountCode}  ${g.accountName}`, '', '', '', '', '', '', '', '', '', '', ''],
+    ['', '', '', '', '', 'Balance brought forward', '', '', '', '', '', bal(g.opening)],
+    ...g.list.map(r => [r.date, r.voucherNumber, r.voucherType, r.reference ?? '', r.party ?? '', r.description ?? r.memo ?? '', r.costCentre ?? '', r.project ?? '', r.location ?? '', r.debit ? fmt(r.debit) : '', r.credit ? fmt(r.credit) : '', bal(r.balance)]),
+    ['', '', '', '', '', `Total for ${g.accountName}`, '', '', '', fmt(g.debit), fmt(g.credit), bal(g.closing)],
+  ])
+  const subtitle = () => `Account: ${accountId ? all.find(a => String(a.id) === String(accountId))?.account_name ?? 'Selected' : 'All accounts'}  |  Period: ${from} to ${to}`
+  async function doPDF() {
     setExporting(true)
     try {
-      const allRows = await fetchAllGL()
-      const accountName = accountId
-        ? (all.find(a => String(a.id) === String(accountId))?.account_name ?? 'Selected Account')
-        : 'All Accounts'
-      const cols = [
-        { label: 'Date',         width: 20 },
-        { label: 'Voucher #',    width: 24, bold: true },
-        { label: 'Type',         width: 13 },
-        { label: 'Account',      width: 20 },
-        { label: 'Party',        width: 28 },
-        { label: 'Description',  width: 58 },
-        { label: 'Debit (PKR)',  width: 26, right: true },
-        { label: 'Credit (PKR)', width: 26, right: true },
-        { label: 'Balance',      width: 26, right: true },
-      ]
-      const body = allRows.map(r => [
-        r.date,
-        r.voucher_number,
-        r.voucher_type,
-        r.account_code,
-        r.party_name ?? '',
-        r.description ?? r.voucher_memo ?? '',
-        r.debit_pkr > 0  ? fmt(r.debit_pkr)  : '',
-        r.credit_pkr > 0 ? fmt(r.credit_pkr) : '',
-        fmt(Math.abs(r.running_balance)) + (r.running_balance < 0 ? ' Cr' : ' Dr'),
-      ])
-      makePDF({ title: 'General Ledger', subtitle: `Account: ${accountName}  |  Period: ${from} → ${to}`, cols, body, orientation: 'landscape' })
+      makePDF({
+        title: 'General Ledger', subtitle: subtitle(), orientation: 'landscape', body: exportRows(),
+        cols: [['Date', 18], ['Voucher #', 24, true], ['Type', 10], ['Reference', 18], ['Party', 24], ['Description', 50], ['Cost Centre', 20], ['Project', 20], ['Location', 20], ['Debit', 22, false, true], ['Credit', 22, false, true], ['Balance', 27, false, true]]
+          .map(([label, width, bold, right]) => ({ label, width, bold, right })),
+        footerRow: ['', '', '', '', '', 'Total', '', '', '', fmt(totalD), fmt(totalC), ''],
+      })
     } finally { setExporting(false) }
   }
-
-  const doExportXLSX = async () => {
+  async function doXLSX() {
     setExporting(true)
     try {
-      const allRows = await fetchAllGL()
-      const accountName = accountId
-        ? (all.find(a => String(a.id) === String(accountId))?.account_name ?? 'Selected Account')
-        : 'All Accounts'
       makeXLSX({
-        filename: `General_Ledger_${from}_to_${to}.xlsx`,
-        sheetName: 'General Ledger',
-        title: 'General Ledger',
-        subtitle: `Account: ${accountName}  |  Period: ${from} → ${to}`,
-        headers: ['Date', 'Voucher #', 'Type', 'Account Code', 'Party', 'Description', 'Debit (PKR)', 'Credit (PKR)', 'Balance'],
-        rows: allRows.map(r => [
-          r.date, r.voucher_number, r.voucher_type, r.account_code,
-          r.party_name ?? '', r.description ?? r.voucher_memo ?? '',
-          r.debit_pkr > 0  ? r.debit_pkr  : '',
-          r.credit_pkr > 0 ? r.credit_pkr : '',
-          fmt(Math.abs(r.running_balance)) + (r.running_balance < 0 ? ' Cr' : ' Dr'),
-        ]),
-        colWidths: [12, 16, 10, 14, 20, 40, 16, 16, 18],
+        filename: `General_Ledger_${from}_to_${to}.xlsx`, sheetName: 'General Ledger', title: 'General Ledger', subtitle: subtitle(),
+        headers: ['Date', 'Voucher #', 'Type', 'Reference', 'Party', 'Description', 'Cost Centre', 'Project', 'Location', 'Debit (PKR)', 'Credit (PKR)', 'Balance'],
+        rows: exportRows(), footerRow: ['', '', '', '', '', 'Total', '', '', '', fmt(totalD), fmt(totalC), ''],
+        colWidths: [12, 16, 8, 14, 20, 40, 18, 18, 18, 16, 16, 18],
       })
     } finally { setExporting(false) }
   }
 
+  if (entry?.edit) {
+    return <TransactionsTab voucher={entry.edit} onClose={() => setEntry(null)} onSaved={() => { setEntry(null); load() }} />
+  }
+
   return (
     <div>
-      <AccHeader title="General Ledger" note="Every posted line with its running balance"
-        actions={<ExportBtn onPDF={doExportPDF} onXLSX={doExportXLSX} disabled={exporting} />} />
+      <AccHeader title="General Ledger" note="Account by account, every posted line with its running balance"
+        actions={<ExportBtn onPDF={doPDF} onXLSX={doXLSX} disabled={exporting || !groups.length} />} />
 
-      {/* Same teal filter bar as the rest of the CRM */}
       <FilterBar>
-        <FilterSearch value={search} onChange={setSearch} placeholder="Voucher, party or description" width={220} />
-        <PillSelect value={accountId} onChange={v => { setAccountId(v); setPage(1) }} dimValue="" minWidth={260} searchable
+        <FilterSearch value={search} onChange={setSearch} placeholder="Voucher, party, project or description" width={240} />
+        <PillSelect value={accountId} onChange={setAccountId} dimValue="" minWidth={260} searchable
           options={[{ value: '', label: 'All accounts' }, ...all.map(a => ({ value: String(a.id), label: `${a.account_code}  ${a.account_name}` }))]} />
-        <PillSelect value={vType} onChange={v => { setVType(v); setPage(1) }} dimValue="" minWidth={200} searchable options={VOUCHER_TYPES} />
+        <PillSelect value={vType} onChange={setVType} dimValue="" minWidth={200} searchable options={VOUCHER_TYPES} />
         <FilterSep />
         <PeriodPicker p={period} />
-        {data?.meta && <FilterCount>{data.meta.total} entr{data.meta.total === 1 ? 'y' : 'ies'}</FilterCount>}
+        <ColumnPicker columns={OPTIONAL} visible={shown} onChange={setShown} />
+        {data && <FilterCount>{groups.length} account{groups.length === 1 ? '' : 's'}, {lineCount} line{lineCount === 1 ? '' : 's'}</FilterCount>}
       </FilterBar>
+      {error && <div className="mb-2 px-4 py-2 rounded-lg text-xs font-bold" style={{ background: '#FFEBEE', color: P.red, border: '1px solid #FFCDD2' }}>{error}</div>}
 
-      {data?.opening_balance !== undefined && data.opening_balance !== 0 && (
-        <div className="mb-2 px-4 py-2 rounded-lg text-xs font-bold" style={{ background: P.tealGr + '12', color: P.tealDk, border: `1px solid ${P.tealGr}30` }}>
-          Opening Balance: {pkr(data.opening_balance)}
+      <div style={{ background: '#fff', borderRadius: 12, border: `1px solid ${P.border}`, overflowX: 'auto' }}>
+        <table style={{ width: '100%', minWidth: 560 + cols.reduce((s, c) => s + c.width, 0), borderCollapse: 'separate', borderSpacing: 0, tableLayout: 'fixed' }}>
+          <colgroup>
+            <col style={{ width: 84 }} /><col style={{ width: 118 }} />
+            {cols.map(c => <col key={c.key} style={{ width: c.width }} />)}
+            <col style={{ width: 106 }} /><col style={{ width: 106 }} /><col style={{ width: 130 }} />
+          </colgroup>
+          <thead style={{ position: 'sticky', top: 0, zIndex: 5 }}>
+            <tr style={{ background: '#F2AC18' }}>
+              <th style={th}>Date</th><th style={th}>Voucher #</th>
+              {cols.map(c => <th key={c.key} style={th}>{c.label}</th>)}
+              <th style={th}>Debit</th><th style={th}>Credit</th><th style={th}>Balance</th>
+            </tr>
+          </thead>
+          <tbody>
+            {loading ? (
+              <tr><td colSpan={span + 3} style={{ ...td, padding: '40px 16px', textAlign: 'center', color: P.muted }}>Loading…</td></tr>
+            ) : !groups.length ? (
+              <tr><td colSpan={span + 3} style={{ ...td, padding: '40px 16px', textAlign: 'center', color: P.muted }}>{q ? `No line matches "${search}".` : 'No entries in this period.'}</td></tr>
+            ) : groups.map(g => [
+              <tr key={`${g.accountId}-h`} style={{ background: P.tealGr + '14' }}>
+                <td colSpan={span + 3} style={{ ...td, fontWeight: 800, color: P.navyGr, fontSize: 11.5 }}>{g.accountCode}<span style={{ marginLeft: 10 }}>{g.accountName}</span></td>
+              </tr>,
+              <tr key={`${g.accountId}-o`}>
+                <td colSpan={span + 2} style={{ ...td, color: P.muted, fontStyle: 'italic' }}>Balance brought forward</td>
+                <td style={{ ...td, textAlign: 'right', fontWeight: 700 }}>{bal(g.opening)}</td>
+              </tr>,
+              ...g.list.map((r, i) => (
+                <tr key={r.id} onClick={() => open(r.voucherId)} title="Open this entry"
+                  style={{ background: i % 2 ? '#FAFCFC' : '#fff', cursor: 'pointer' }}
+                  onMouseEnter={e => { e.currentTarget.style.background = P.tealGr + '10' }} onMouseLeave={e => { e.currentTarget.style.background = i % 2 ? '#FAFCFC' : '#fff' }}>
+                  <td style={{ ...td, color: '#64748B' }}>{r.date}</td>
+                  <td style={{ ...td, color: P.tealGr, fontWeight: 700 }}>{r.voucherNumber}</td>
+                  {cols.map(c => <td key={c.key} style={{ ...td, textAlign: c.key === 'type' ? 'center' : 'left', color: ['description', 'memo'].includes(c.key) ? P.muted : td.color }} title={typeof cell(r, c.key) === 'string' ? cell(r, c.key) : undefined}>{cell(r, c.key)}</td>)}
+                  <td style={{ ...td, textAlign: 'right' }}>{r.debit ? fmt(r.debit) : ''}</td>
+                  <td style={{ ...td, textAlign: 'right' }}>{r.credit ? fmt(r.credit) : ''}</td>
+                  <td style={{ ...td, textAlign: 'right', fontWeight: 700, color: r.balance < 0 ? P.red : P.tealGr }}>{bal(r.balance)}</td>
+                </tr>
+              )),
+              <tr key={`${g.accountId}-t`}>
+                <td colSpan={span} style={{ ...td, fontWeight: 800, color: P.navyGr, borderTop: `1px solid ${P.navyGr}55` }}>Total for {g.accountName}</td>
+                <td style={{ ...td, textAlign: 'right', fontWeight: 800, borderTop: `1px solid ${P.navyGr}55` }}>{fmt(g.debit)}</td>
+                <td style={{ ...td, textAlign: 'right', fontWeight: 800, borderTop: `1px solid ${P.navyGr}55` }}>{fmt(g.credit)}</td>
+                <td style={{ ...td, textAlign: 'right', fontWeight: 800, borderTop: `1px solid ${P.navyGr}55`, color: g.closing < 0 ? P.red : P.tealGr }}>{bal(g.closing)}</td>
+              </tr>,
+            ])}
+          </tbody>
+          {!loading && groups.length > 0 && (
+            <tfoot>
+              <tr style={{ background: '#F8FAFC' }}>
+                <td colSpan={span} style={{ ...td, fontWeight: 900, color: P.navyGr, fontSize: 12 }}>Total</td>
+                <td style={{ ...td, textAlign: 'right', fontWeight: 900, fontSize: 12 }}>{fmt(totalD)}</td>
+                <td style={{ ...td, textAlign: 'right', fontWeight: 900, fontSize: 12 }}>{fmt(totalC)}</td>
+                <td style={td} />
+              </tr>
+            </tfoot>
+          )}
+        </table>
+      </div>
+      {entry?.view && <VoucherView v={entry.view} onClose={() => setEntry(null)} />}
+    </div>
+  )
+}
+
+/** An entry made on Receive Payment, Pay Bills, Deposit, the bill form, or a reversal: shown as it is. */
+function VoucherView({ v, onClose }) {
+  const pkr = v.currency === 'PKR'
+  const fields = [
+    ['Date', String(v.date).slice(0, 10)], ['Party', v.party?.name], ['Paid from or into', v.paymentAccount?.accountName], ['Method', v.paymentMethod],
+    ['Reference', v.referenceNumber], ['Currency', pkr ? null : `${v.currency} at ${Number(v.exchangeRate)}`], ['Status', v.status === 'reversed' ? 'Reversed' : null], ['Memo', v.memo],
+  ].filter(([, x]) => x)
+  const tdv = { ...td, fontSize: 11.5 }
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45" onClick={onClose}>
+      <div onClick={e => e.stopPropagation()} style={{ background: '#fff', borderRadius: 14, width: '100%', maxWidth: 860, maxHeight: 'calc(100vh - 32px)', overflow: 'auto', boxShadow: '0 30px 60px -20px rgba(19,46,87,0.45)' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '12px 18px', background: P.tealGr, color: '#fff' }}>
+          <span style={{ fontWeight: 800, fontSize: 15 }}>{v.voucherNumber}</span><Badge type={v.voucherType} />
+          <button type="button" onClick={onClose} style={{ marginLeft: 'auto', background: 'rgba(255,255,255,0.15)', border: '1px solid rgba(255,255,255,0.3)', color: '#fff', borderRadius: 8, padding: '4px 12px', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>Close</button>
         </div>
-      )}
-
-      <DataTable id="acc-gl" minWidth={960} rows={rows} rowKey={r => String(r.id)} loading={loading}
-        emptyText={q ? `No line matches "${search}" on this page.` : 'No entries found.'}
-        columns={[
-          { key: 'date', label: 'Date', width: 96, cellStyle: { color: '#64748B' } },
-          { key: 'voucher_number', label: 'Voucher #', width: 120, cellStyle: { color: P.tealGr, fontWeight: 700 } },
-          { key: 'voucher_type', label: 'Type', width: 150, render: r => <Badge type={r.voucher_type} /> },
-          { key: 'account_code', label: 'Account', width: 100, cellStyle: { color: P.muted } },
-          { key: 'party_name', label: 'Party', width: 150 },
-          { key: 'description', label: 'Description', width: 240, cellStyle: { color: P.muted }, render: r => r.description ?? r.voucher_memo ?? '' },
-          { key: 'debit', label: 'Debit', width: 116, align: 'right', render: r => (r.debit_pkr > 0 ? fmt(r.debit_pkr) : '') },
-          { key: 'credit', label: 'Credit', width: 116, align: 'right', render: r => (r.credit_pkr > 0 ? fmt(r.credit_pkr) : '') },
-          { key: 'balance', label: 'Balance', width: 136, align: 'right', render: r => (
-            <span style={{ color: r.running_balance >= 0 ? P.tealGr : P.red, fontWeight: 700 }}>{fmt(Math.abs(r.running_balance))} {r.running_balance < 0 ? 'Cr' : 'Dr'}</span>
-          ) },
-        ]} />
-      {data?.meta && (
-        <Pager page={data.meta.current_page} lastPage={data.meta.last_page} perPage={100} total={data.meta.total}
-          shown={(data.data ?? []).length} noun="entries" onPage={setPage} />
-      )}
+        <div style={{ padding: 18 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '6px 24px', fontSize: 12, marginBottom: 14 }}>
+            {fields.map(([k, x]) => <div key={k}><span style={{ color: P.muted, fontWeight: 700 }}>{k}: </span><span style={{ color: P.navyGr, whiteSpace: 'pre-wrap' }}>{x}</span></div>)}
+          </div>
+          <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 0, border: `1px solid ${P.border}`, borderRadius: 8 }}>
+            <thead><tr style={{ background: '#F2AC18' }}><th style={th}>Account</th><th style={th}>Party</th><th style={th}>Description</th><th style={th}>Debit</th><th style={th}>Credit</th></tr></thead>
+            <tbody>
+              {v.lines.map(l => (
+                <tr key={l.id}>
+                  <td style={tdv}>{l.account?.accountCode}  {l.account?.accountName}</td>
+                  <td style={tdv}>{l.party?.name ?? ''}</td>
+                  <td style={{ ...tdv, color: P.muted }}>{l.description ?? ''}</td>
+                  <td style={{ ...tdv, textAlign: 'right' }}>{Number(l.debitPkr) ? fmt(l.debitPkr) : ''}</td>
+                  <td style={{ ...tdv, textAlign: 'right' }}>{Number(l.creditPkr) ? fmt(l.creditPkr) : ''}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {v.attachments?.length > 0 && (
+            <div style={{ marginTop: 14, display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+              <span style={{ fontSize: 11, fontWeight: 800, color: P.muted, letterSpacing: '0.06em' }}>ATTACHMENTS</span>
+              {v.attachments.map(a => (
+                <a key={a.id} href={fileHref(a.filePath, { name: a.originalName })} target="_blank" rel="noreferrer"
+                  style={{ padding: '3px 10px', borderRadius: 20, background: '#F1F5F9', border: `1px solid ${P.border}`, fontSize: 11.5, color: P.navyGr, textDecoration: 'none' }}>{a.originalName}</a>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
     </div>
   )
 }

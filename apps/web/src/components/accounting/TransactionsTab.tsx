@@ -477,8 +477,8 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
   const [cashBackAccId, setCashBackAccId]     = useState(head?.cashBackAccId ?? '')
   const [cashBackAmount, setCashBackAmount]   = useState(head?.cashBackAmount ?? '')
   const [files, setFiles]                     = useState([])
-  // Files attached on this screen before; the WhatsApp receipt shows beside the form instead
-  const savedFiles = (voucher?.attachments ?? []).filter(a => a.filePath.startsWith('accounting/'))
+  // Files attached before; from WhatsApp the receipt shows beside the form instead
+  const savedFiles = (voucher?.attachments ?? []).filter(a => !inbox || a.filePath.startsWith('accounting/'))
   const formRef = useRef(null)
 
   // ── Optional column visibility ────────────────────────────────────────────
@@ -599,6 +599,11 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
         onSaved?.()
         return
       }
+      if (voucher) {   // opened from the General Ledger: changed in place
+        await api.put(`/accounting/vouchers/${voucher.id}`, payload)
+        onSaved?.()
+        return
+      }
       const r = await api.post('/accounting/vouchers', payload)
       setSuccessMsg(`Posted: ${r.data.data.voucher_number}`)
       if (action === 'new') {
@@ -613,7 +618,7 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
 
   return (
     // Same teal heading band as Receive Payment and Deposit, with Home in the corner
-    <Panel title={voucher ? `Edit ${def.label}` : def.label} chip={voucher && FORM_OF[voucher.voucherType] === formType ? voucher.voucherNumber : def.voucher} onClose={inbox ? onClose : null}
+    <Panel title={voucher ? `Edit ${def.label}` : def.label} chip={voucher && FORM_OF[voucher.voucherType] === formType ? voucher.voucherNumber : def.voucher} onClose={inbox || voucher ? onClose : null}
       right={inbox && <span style={{ color: '#E2E8F0', fontSize: 12, fontWeight: 600 }}>From WhatsApp: {inbox.senderName ?? inbox.chatName}</span>}>
       <form ref={formRef}>
       {/* The voucher pills and the fields, with the WhatsApp receipt right beside them (user, 2026-12-09) */}

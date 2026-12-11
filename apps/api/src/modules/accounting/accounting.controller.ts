@@ -66,9 +66,12 @@ export class AccountingController {
   @Post('vouchers')             async vouchersStore(@CurrentUser() u: any, @Body() b: Record<string, any>) { const v = await this.acc.vouchersStore(u.id, b); await this.acc.attachFiles([v.id], b.attachments, u.id); return v }
   @Get('vouchers/:id')          vouchersShow(@Param('id') id: string) { return this.acc.vouchersShow(id) }
   @Post('vouchers/:id/reverse') vouchersReverse(@CurrentUser() u: any, @Param('id') id: string) { return this.acc.vouchersReverse(u.id, id) }
+  // Opened from the General Ledger on its entry screen and saved there (user, 2026-12-11)
+  @Put('vouchers/:id')          async vouchersUpdate(@CurrentUser() u: any, @Param('id') id: string, @Body() b: Record<string, any>) { const v = await this.acc.vouchersUpdate(u.id, id, b); await this.acc.attachFiles([v.id], b.attachments, u.id); return v }
 
   // Ledgers
   @Get('gl') generalLedger(@Query() q: Record<string, string>) { return this.acc.generalLedger(q) }
+  @Get('gl/accounts') generalLedgerByAccount(@Query() q: Record<string, string>) { return this.acc.generalLedgerByAccount(q) }
   @Get('tb') trialBalance(@Query() q: Record<string, string>) { return this.acc.trialBalance(q) }
 
   // Reports

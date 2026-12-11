@@ -64,6 +64,20 @@ try { await acc.attachFiles([bpv.id], [{ key: 'accounting-inbox/../secret', name
 check('  a key from anywhere else is refused', /not a file uploaded here/.test(String(bad)), bad)
 await db.$transaction(tx => acc.vouchersDeleteIn(tx, [bpv.id]))
 
+// General Ledger by account: a payment of 700 then a receipt of 200 into the same bank, on a day of their own
+const day = '2031-01-15'
+const p1 = await acc.vouchersStore(user.id, form(700, { date: day }))
+const r1 = await acc.vouchersStore(user.id, { formType: 'bank_deposit', date: day, currency: 'PKR', paymentAccountId: bank.id, lines: [{ accountId: exp.id, amount: 200 }] })
+const before = await acc.generalLedgerByAccount({ accountId: bank.id, to: '2031-01-14' })
+const opening = before.groups[0]?.closing ?? 0
+const gl = await acc.generalLedgerByAccount({ accountId: bank.id, from: day, to: day })
+const g = gl.groups.find(x => x.accountId === bank.id)
+check('the ledger brings the balance forward from before the period', g && Math.abs(g.opening - opening) < 0.01, JSON.stringify({ opening, got: g?.opening }))
+check('  a bank paid out runs into credit, then back with the receipt', g && Math.abs(g.rows[0].balance - (opening - 700)) < 0.01 && Math.abs(g.rows[1].balance - (opening - 500)) < 0.01, JSON.stringify(g?.rows.map(r => r.balance)))
+check('  its totals add up', g && g.debit === 200 && g.credit === 700 && Math.abs(g.closing - (opening - 500)) < 0.01, JSON.stringify({ d: g?.debit, c: g?.credit, closing: g?.closing }))
+check('  each line names its voucher and type', g && g.rows[0].voucherNumber === p1.voucherNumber && g.rows[0].voucherType === p1.voucherType)
+await db.$transaction(tx => acc.vouchersDeleteIn(tx, [p1.id, r1.id]))
+
 await db.$disconnect()
 console.log(`\n${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)

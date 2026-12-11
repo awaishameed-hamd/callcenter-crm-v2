@@ -577,11 +577,11 @@ export function Modal({ open, onClose, title, width = 'max-w-2xl', headerStyle, 
   )
 }
 
-export function Badge({ type }) {
+export function Badge({ type, short = false }) {
   const t = VOUCHER_TYPE_LABELS[type] ?? { label: type, color: P.muted }
   return (
-    <span className="px-1.5 rounded font-black" style={{ fontSize: 10, lineHeight: '18px', background: t.color + '18', color: t.color, border: `1px solid ${t.color}40` }}>
-      {t.label}
+    <span className="px-1.5 rounded font-black" title={t.label} style={{ fontSize: 10, lineHeight: short ? '15px' : '18px', background: t.color + '18', color: t.color, border: `1px solid ${t.color}40` }}>
+      {short ? type : t.label}
     </span>
   )
 }
