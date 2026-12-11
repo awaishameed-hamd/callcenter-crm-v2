@@ -25,7 +25,8 @@ function rest(model: string, body: string) {
   const wait = /PerDay/i.test(body) ? 3_600_000 : (Number(/"retryDelay":\s*"(\d+)/.exec(body)?.[1]) || 60) * 1000
   resting.set(model, Date.now() + wait)
 }
-export const GROQ_MODEL = process.env.GROQ_MODEL ?? 'meta-llama/llama-4-scout-17b-16e-instruct'   // a free vision model on Groq
+// A free model on Groq that reads pictures and text (Llama 4 Scout was withdrawn; Qwen tested 2026-12-11)
+export const GROQ_MODEL = process.env.GROQ_MODEL ?? 'qwen/qwen3.8-27b'
 export const GROQ_WHISPER = process.env.GROQ_WHISPER ?? 'whisper-large-v3-turbo'   // Groq's free speech to text, for voice notes
 export const MAX_FILE_BYTES = 15 * 1024 * 1024
 
