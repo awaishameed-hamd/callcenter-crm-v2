@@ -7,7 +7,7 @@ import { Actor } from '../../common/utils/staff-policy'
 import { PKT_TZ, addDays, dateOnly, fmtDateOnly, todayIn, zonedParts } from '../../common/utils/time'
 import { byDisplayName } from '../../common/crypto/prisma-encryption'
 import { dayTypeFor, partialHoliday } from '../../common/day-type'
-import { DEFAULT_SETTINGS, SLAB_TYPES, computeLine, periodOf, type DayIn, type ItemIn, type Line, type PayrollSettings } from './payroll-calc'
+import { BUILTIN_COLUMNS, CORE_ITEMS, DEFAULT_SETTINGS, SLAB_TYPES, computeLine, periodOf, type DayIn, type ItemIn, type Line, type PayrollSettings } from './payroll-calc'
 
 const SETTINGS_KEY = 'payroll_settings'
 const KINDS   = ['earning', 'deduction'] as const
@@ -48,11 +48,12 @@ export class PayrollService {
     try { saved = row ? JSON.parse(row.value) : {} } catch { /* a broken value falls back to the defaults */ }
     const { defaultAmount, defaultRoles, ...punctuality } = saved.punctuality ?? {}   // older saves had a default amount; it is gone
     void defaultAmount; void defaultRoles
-    return { ...DEFAULT_SETTINGS, ...saved, punctuality: { ...DEFAULT_SETTINGS.punctuality, ...punctuality }, late: { ...DEFAULT_SETTINGS.late, ...saved.late } }
+    return { ...DEFAULT_SETTINGS, ...saved, punctuality: { ...DEFAULT_SETTINGS.punctuality, ...punctuality }, late: { ...DEFAULT_SETTINGS.late, ...saved.late }, columns: { ...DEFAULT_SETTINGS.columns, ...saved.columns } }
   }
 
   async saveSettings(b: Record<string, any>) {
     const p = b.punctuality ?? {}, l = b.late ?? {}
+    const current = await this.settings()
     const int = (v: unknown, label: string, min: number, max: number) => V.int(v, label, { required: true, min, max })!
     const optInt = (v: unknown, label: string, min: number, max: number) => (v === null || v === '' || v === undefined ? null : int(v, label, min, max))
     const slabs = (Array.isArray(l.slabs) ? l.slabs : []).map((x: any, i: number) => {
@@ -81,6 +82,7 @@ export class PayrollService {
         every: int(l.every ?? 0, 'Late days count', 0, 31),
         everyDays: V.num(l.everyDays ?? 1, 'Days cut', { required: true, min: 0, max: 31 })!,
       },
+      columns: Object.fromEntries(BUILTIN_COLUMNS.map(k => [k, V.oneOf(b.columns?.[k] ?? current.columns[k], 'Column', ['on', 'off', 'removed'], { required: true })!])) as PayrollSettings['columns'],
     }
     const value = JSON.stringify(s)
     await this.prisma.appSetting.upsert({ where: { key: SETTINGS_KEY }, update: { value }, create: { key: SETTINGS_KEY, value } })
@@ -90,7 +92,7 @@ export class PayrollService {
   // ── Columns ────────────────────────────────────────────────────────────────
 
   items() {
-    return this.prisma.payrollItem.findMany({ orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }], include: { _count: { select: { entries: true } } } })
+    return this.prisma.payrollItem.findMany({ where: { deletedAt: null }, orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }], include: { _count: { select: { entries: true } } } })
   }
 
   private async readItem(b: Record<string, any>, current?: { kind: string; isSystem: boolean; _count?: { entries: number } }) {
@@ -112,13 +114,16 @@ export class PayrollService {
   }
 
   private async uniqueName(name: string, exceptId?: string) {
-    const clash = await this.prisma.payrollItem.findFirst({ where: { name: { equals: name, mode: 'insensitive' }, ...(exceptId ? { id: { not: exceptId } } : {}) } })
+    const clash = await this.prisma.payrollItem.findFirst({ where: { deletedAt: null, name: { equals: name, mode: 'insensitive' }, ...(exceptId ? { id: { not: exceptId } } : {}) } })
     if (clash) fail(`A column called "${clash.name}" already exists.`)
   }
 
   async createItem(b: Record<string, any>) {
     const data = await this.readItem(b)
     await this.uniqueName(data.name)
+    // Adding back a deleted column's name brings that column back, with its past amounts
+    const deleted = await this.prisma.payrollItem.findFirst({ where: { deletedAt: { not: null }, name: { equals: data.name, mode: 'insensitive' } } })
+    if (deleted) return this.prisma.payrollItem.update({ where: { id: deleted.id }, data: { ...data, deletedAt: null } })
     const last = await this.prisma.payrollItem.aggregate({ _max: { sortOrder: true } })
     return this.prisma.payrollItem.create({ data: { ...data, sortOrder: (last._max.sortOrder ?? 0) + 1 } })
   }
@@ -127,6 +132,7 @@ export class PayrollService {
     const cur = await this.prisma.payrollItem.findUnique({ where: { id }, include: { _count: { select: { entries: true } } } })
     if (!cur) throw new NotFoundException('Column not found.')
     const data = await this.readItem(b, cur)
+    if (CORE_ITEMS.includes(id)) data.isActive = true   // core: always on
     await this.uniqueName(data.name, id)
     return this.prisma.payrollItem.update({ where: { id }, data })
   }
@@ -134,9 +140,10 @@ export class PayrollService {
   async deleteItem(id: string) {
     const cur = await this.prisma.payrollItem.findUnique({ where: { id }, include: { _count: { select: { entries: true } } } })
     if (!cur) throw new NotFoundException('Column not found.')
-    if (cur.isSystem) fail(`${cur.name} is a built-in column. Turn it off instead.`)
-    if (cur._count.entries) fail(`${cur.name} has amounts entered. Turn it off instead, so past payrolls keep them.`)
-    await this.prisma.payrollItem.delete({ where: { id } })
+    if (CORE_ITEMS.includes(id)) fail(`${cur.name} is a core column and stays on the sheet.`)
+    // With amounts entered it is hidden rather than removed, so past payrolls and those amounts stay intact
+    if (cur._count.entries) await this.prisma.payrollItem.update({ where: { id }, data: { deletedAt: new Date(), isActive: false } })
+    else await this.prisma.payrollItem.delete({ where: { id } })
     return { ok: true }
   }
 
@@ -164,7 +171,7 @@ export class PayrollService {
     const found = await this.prisma.user.count({ where: { id: { in: userIds }, role: { in: STAFF_ROLES } } })
     if (found !== new Set(userIds).size) fail('One of the employees picked is not on the payroll.')
     const itemId = V.str(b.itemId, 'Type', { required: true })!
-    const item = await this.prisma.payrollItem.findUnique({ where: { id: itemId }, select: { isActive: true } })
+    const item = await this.prisma.payrollItem.findUnique({ where: { id: itemId }, select: { isActive: true, deletedAt: true } })
     if (!item?.isActive) fail('Pick a type that is turned on.')
     const amount = V.num(b.amount, 'Amount', { required: true, min: 0.01 })!
     const note = V.str(b.note, 'Note', { max: 255 }) ?? null
@@ -269,12 +276,14 @@ export class PayrollService {
     const allItems = await this.items()
     const sums = await this.prisma.payrollEntry.groupBy({ by: ['userId', 'itemId'], where: { month }, _sum: { amount: true } })
     const entriesOf = new Map<string, Record<string, number>>()
+    // A column switched off or deleted in Settings is neither shown nor counted
+    const live = new Set(allItems.filter(i => i.isActive).map(i => i.id))
     for (const s of sums) {
+      if (!live.has(s.itemId)) continue
       if (!entriesOf.has(s.userId)) entriesOf.set(s.userId, {})
       entriesOf.get(s.userId)![s.itemId] = num(s._sum.amount)
     }
-    const used = new Set(sums.map(s => s.itemId))
-    const columns: Column[] = allItems.filter(i => i.isActive || used.has(i.id))
+    const columns: Column[] = allItems.filter(i => i.isActive)
       .map(i => ({ id: i.id, name: i.name, kind: i.kind, method: i.method, amount: num(i.amount), accountId: i.accountId, isActive: i.isActive }))
     const itemsIn: ItemIn[] = allItems.filter(i => i.isActive).map(i => ({ id: i.id, kind: i.kind as ItemIn['kind'], method: i.method, amount: num(i.amount), roles: i.roles, departments: i.departments }))
     const overrides = (run?.overrides ?? {}) as Record<string, Override>

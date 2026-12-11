@@ -176,20 +176,23 @@ function sheetColumns(sheet) {
   const m = (key, label, get, tone = null) => ({ key, label, get, money: true, tone })
   const d = (key, label, get) => ({ key, label, get, days: true })
   const s = (key, label, get) => ({ key, label, get })
+  // Built-in columns switched off or deleted in Settings stay off the sheet (months saved before had no switches: all on)
+  const on = (k) => (sheet.settings?.columns?.[k] ?? 'on') === 'on'
+  const only = (k, col) => (on(k) ? [col] : [])
   return [
     s('code', 'ID', l => l.userCode), s('name', 'Name', l => l.name), s('department', 'Campaign', l => l.department ?? ''), s('designation', 'Designation', l => l.designation ?? ''),
     m('basic', 'Basic Salary', l => l.basic),
     d('working', 'Working Days', l => l.workingDays), d('present', 'Present', l => l.present + l.upcoming), d('leave', 'Paid Leave', l => l.paidLeave),
     d('unpaid', 'Unpaid Leave', l => l.leave - l.paidLeave), d('absent', 'Absent', l => l.absent + l.notEmployed), d('lateDays', 'Late Days', l => l.lateDays), d('lateMin', 'Late Minutes', l => l.lateMinutes),
-    m('bfm', 'Basic for Month', l => l.basicForMonth), m('punct', 'Punctuality', l => l.punctuality), m('travel', 'Travelling', l => l.travelling), m('other', 'Other Allowance', l => l.other),
+    m('bfm', 'Basic for Month', l => l.basicForMonth), m('punct', 'Punctuality', l => l.punctuality), ...only('travelling', m('travel', 'Travelling', l => l.travelling)), ...only('other', m('other', 'Other Allowance', l => l.other)),
     ...earn.map(c => m(`i_${c.id}`, c.name, l => l.items[c.id] ?? 0, 'earn')),
     m('gross', 'Gross Salary', l => l.gross, 'bold'),
-    m('lateDock', 'Late Dock', l => l.lateDock, 'ded'),
+    ...only('lateDock', m('lateDock', 'Late Dock', l => l.lateDock, 'ded')),
     ...ded.map(c => m(`i_${c.id}`, c.name, l => l.items[c.id] ?? 0, 'ded')),
     m('ded', 'Total Deductions', l => l.deductions, 'ded'),
     m('net', 'Net Payable', l => l.net, 'net'),
-    m('paid', 'Paid', l => l.paid), m('balance', 'Balance', l => l.balance, 'bold'),
-    s('bank', 'Bank', l => l.bank ?? ''), s('title', 'Account Title', l => l.accountTitle ?? ''), s('acc', 'Account No', l => l.accountNo ?? l.iban ?? ''),
+    ...only('paid', m('paid', 'Paid', l => l.paid)), ...only('balance', m('balance', 'Balance', l => l.balance, 'bold')),
+    ...only('bank', s('bank', 'Bank', l => l.bank ?? '')), ...only('accountTitle', s('title', 'Account Title', l => l.accountTitle ?? '')), ...only('accountNo', s('acc', 'Account No', l => l.accountNo ?? l.iban ?? '')),
   ]
 }
 

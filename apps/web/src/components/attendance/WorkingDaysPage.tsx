@@ -6,6 +6,7 @@ import { P } from '@/lib/palette'
 import PillSelect from '@/components/ui/PillSelect'
 import { useColumnWidths } from '@/components/ui/useColumnWidths'
 import { useVerticals } from '@/lib/verticals'
+import MultiSelect from '@/components/ui/MultiSelect'
 
 const MONTH_NAMES = ['January','February','March','April','May','June','July','August','September','October','November','December']
 const DAY_NAMES   = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday']
@@ -70,7 +71,7 @@ export default function WorkingDaysPage() {
   const [sunEnabled,   setSunEnabled]   = useState(false)
   const [satLoginTime, setSatLoginTime] = useState('10:00')
   const [sunLoginTime, setSunLoginTime] = useState('10:00')
-  const cw = useColumnWidths('working-days', [120, 110, 160, 240, 330, 130])
+  const cw = useColumnWidths('working-days', [120, 110, 160, 260, 220, 130])
   // Who a holiday is for: every department, or only some (the rest come to the office as usual)
   const { verticals } = useVerticals()
   const departments = useMemo(() => [...verticals.filter(v => v.isActive && !v.isOther).map(v => v.name), 'Management'], [verticals])
@@ -302,23 +303,9 @@ export default function WorkingDaysPage() {
                             ? <span style={{ color: P.textMuted, fontSize: 12 }}>N/A</span>
                             : (() => {
                                 const forList: string[] = row.holiday_for ?? []
-                                const opts = ['Everyone', ...departments, ...forList.filter(d => !departments.includes(d))]
+                                const opts = [...departments, ...forList.filter(d => !departments.includes(d))]
                                 if (isLocked) return <span style={{ fontSize: 12, color: '#49311E', fontWeight: 600 }}>{forList.length ? forList.join(', ') : 'Everyone'}</span>
-                                return (
-                                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
-                                    {opts.map(d => {
-                                      const on = d === 'Everyone' ? forList.length === 0 : forList.includes(d)
-                                      return (
-                                        <button key={d} type="button"
-                                          onClick={() => setDayField(idx, 'holiday_for', d === 'Everyone' ? [] : on ? forList.filter(x => x !== d) : [...forList, d])}
-                                          style={{ padding: '1px 9px', borderRadius: 99, fontSize: 11, fontWeight: 700, cursor: 'pointer', fontFamily: '"Aptos", sans-serif', lineHeight: '18px',
-                                            border: `1px solid ${on ? P.teal : P.border}`, background: on ? P.teal : '#fff', color: on ? '#fff' : P.textMuted }}>
-                                          {d}
-                                        </button>
-                                      )
-                                    })}
-                                  </div>
-                                )
+                                return <MultiSelect compact value={forList} onChange={v => setDayField(idx, 'holiday_for', v)} allLabel="Everyone" options={opts.map(d => ({ value: d, label: d }))} />
                               })()}
                         </td>
                         <td style={{ ...CELL, borderBottom: `1px solid ${P.gridLine}` }}>

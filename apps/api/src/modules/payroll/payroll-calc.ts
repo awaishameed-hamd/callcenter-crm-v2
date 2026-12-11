@@ -8,6 +8,14 @@ export type SlabType = (typeof SLAB_TYPES)[number]
 /** A late-coming rule for a range of minutes late: from..to inclusive, to null = no upper end. */
 export interface LateSlab { from: number; to: number | null; type: SlabType; value: number }
 
+/** Sheet columns that are not fines or bonuses but can still be switched on or off (or removed) in Settings.
+ *  Off for an amount means it is not paid or cut; off for a detail means it is not shown. */
+export const BUILTIN_COLUMNS = ['travelling', 'other', 'lateDock', 'paid', 'balance', 'bank', 'accountTitle', 'accountNo'] as const
+export type BuiltinColumn = (typeof BUILTIN_COLUMNS)[number]
+export type ColumnState = 'on' | 'off' | 'removed'
+/** Arrears and Bonus are core: always on the sheet, so Settings does not list them. */
+export const CORE_ITEMS = ['payroll_item_arrears', 'payroll_item_bonus']
+
 export interface PayrollSettings {
   cycleStartDay: number            // 1 = calendar month; 10 = 10th of last month to 9th of this one
   paidLeavesPerMonth: number       // approved leave days paid for everyone each month
@@ -24,6 +32,7 @@ export interface PayrollSettings {
     every: number                  // every N late days ...
     everyDays: number              // ... cut this many days of basic (0 = off)
   }
+  columns: Record<BuiltinColumn, ColumnState>
 }
 
 export const DEFAULT_SETTINGS: PayrollSettings = {
@@ -32,7 +41,12 @@ export const DEFAULT_SETTINGS: PayrollSettings = {
   quotaCoversAbsents: false,
   punctuality: { maxAbsents: 0, maxLateDays: null, leaveKeepsIt: false },
   late: { spareMinutes: 15, shiftHours: 8, slabs: [], every: 0, everyDays: 1 },
+  // Travelling and other allowance start switched off (user, 2026-12-12)
+  columns: { travelling: 'off', other: 'off', lateDock: 'on', paid: 'on', balance: 'on', bank: 'on', accountTitle: 'on', accountNo: 'on' },
 }
+
+/** Whether a built-in column counts, for settings saved before the column existed too. */
+export const columnOn = (S: PayrollSettings, k: BuiltinColumn) => (S.columns?.[k] ?? DEFAULT_SETTINGS.columns[k]) === 'on'
 
 const r2 = (n: number) => Math.round(n * 100) / 100
 
@@ -132,14 +146,15 @@ export function computeLine(a: {
   // Earnings first, so a percent-of-gross deduction sees the full gross
   for (const it of own.filter(i => i.kind === 'earning')) items[it.id] = valueOf(it, 0)
   const earnings = Object.values(items).reduce((s, v) => s + v, 0)
-  const gross = r2(basicForMonth + punctuality + staff.travelling + staff.other + earnings)
+  const travelling = columnOn(S, 'travelling') ? staff.travelling : 0, other = columnOn(S, 'other') ? staff.other : 0
+  const gross = r2(basicForMonth + punctuality + travelling + other + earnings)
   for (const it of own.filter(i => i.kind === 'deduction')) items[it.id] = valueOf(it, gross)
   // Entries for a column that no longer applies to this person still count, so nothing typed is lost
   for (const [id, v] of Object.entries(a.entries)) if (!(id in items)) items[id] = r2(v)
 
   const kindOf = (id: string) => a.items.find(i => i.id === id)?.kind ?? 'deduction'
   const countDock = S.late.every > 0 ? Math.floor(lateDays / S.late.every) * S.late.everyDays * perDay : 0
-  const lateDock_ = r2(lateList.reduce((s, l) => s + l.dock, 0) + countDock)
+  const lateDock_ = columnOn(S, 'lateDock') ? r2(lateList.reduce((s, l) => s + l.dock, 0) + countDock) : 0
   const deductionItems = Object.entries(items).filter(([id]) => kindOf(id) === 'deduction').reduce((s, [, v]) => s + v, 0)
   const extraEarnings = Object.entries(items).filter(([id]) => kindOf(id) === 'earning' && !own.some(o => o.id === id)).reduce((s, [, v]) => s + v, 0)
   const grossAll = r2(gross + extraEarnings)
@@ -148,7 +163,7 @@ export function computeLine(a: {
   return {
     userId: staff.id, workingDays, present, upcoming, leave, paidLeave, absent, coveredAbsent, notEmployed, paidDays,
     lateDays, lateMinutes: lateList.reduce((s, l) => s + l.minutes, 0), lateList,
-    basic: staff.basic, perDay: r2(perDay), basicForMonth, punctuality, travelling: staff.travelling, other: staff.other,
+    basic: staff.basic, perDay: r2(perDay), basicForMonth, punctuality, travelling, other,
     items, lateDock: lateDock_, gross: grossAll, deductions, net: Math.round(grossAll - deductions),
     extraPaidLeaves, excluded: !!a.override?.excluded, salaryMissing: staff.basic <= 0,
   }

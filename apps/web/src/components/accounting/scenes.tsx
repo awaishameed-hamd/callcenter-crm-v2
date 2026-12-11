@@ -87,7 +87,9 @@ const ART = { whatsapp: WhatsAppArt }
 
 // The photo is solid at the right and top, fading away towards the left and softly at the bottom (user, 2026-12-05).
 // Two gradients, kept where both are solid.
-const MELT = 'linear-gradient(90deg, transparent 0%, #000 70%), linear-gradient(180deg, #000 84%, transparent 100%)'
+// Photos melt into the page at the bottom over a long, eased fade: the short one left a visible line where the
+// picture ended on Payroll, Vendors and Customers (user, 2026-12-12)
+const MELT = 'linear-gradient(90deg, transparent 0%, #000 70%), linear-gradient(180deg, #000 45%, rgba(0,0,0,0.8) 60%, rgba(0,0,0,0.5) 74%, rgba(0,0,0,0.22) 86%, rgba(0,0,0,0.06) 95%, transparent 100%)'
 // The solid teal WhatsApp banner showed a line at the bottom with the short fade, so it fades out slowly instead (user, 2026-12-05)
 const MELT_SOFT = 'linear-gradient(90deg, transparent 0%, #000 70%), linear-gradient(180deg, #000 62%, rgba(0,0,0,0.7) 76%, rgba(0,0,0,0.35) 88%, rgba(0,0,0,0.1) 95%, transparent 100%)'
 

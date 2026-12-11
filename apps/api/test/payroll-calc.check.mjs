@@ -81,6 +81,11 @@ l = line({ staff: { joined: working[11] } })
 check('joined on the 12th working day', [l.notEmployed, l.paidDays, l.basicForMonth, l.punctuality], [11, 11, 33000, 0])
 // No attendance kept: every working day paid
 check('attendance not applicable: full basic', line({ staff: { attendance: false }, days: new Map() }).basicForMonth, 66000)
+// Built-in columns switched off in Settings are not paid or cut
+check('travelling off by default: not paid', line({ staff: { travelling: 3000 } }).gross, 71000)
+check('travelling on: paid', line({ staff: { travelling: 3000 }, settings: { columns: { ...DEFAULT_SETTINGS.columns, travelling: 'on' } } }).gross, 74000)
+check('late coming off: nothing cut', line({ days: days({ [working[0]]: { status: 'LATE', minutes: 90 } }), settings: { late: { slabs: [{ from: 16, to: null, type: 'fixed', value: 500 }] }, columns: { ...DEFAULT_SETTINGS.columns, lateDock: 'off' } } }).lateDock, 0)
+
 // Days still to come are paid
 check('upcoming days count as paid', computeLine({ staff: staff(), workingDates: working, days: new Map(), today: '2026-09-30', settings: S(), items: [], entries: {} }).paidDays, 22)
 

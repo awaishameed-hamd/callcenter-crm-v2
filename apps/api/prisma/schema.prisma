@@ -1177,7 +1177,8 @@ model PayrollItem {
   departments String[] @default([])
   accountId String? // deduction posts here (e.g. Advances to Employees); null = reduces salary expense
   isActive  Boolean  @default(true)
-  isSystem  Boolean  @default(false) // the five seeded columns: can be renamed or turned off, not deleted
+  isSystem  Boolean  @default(false) // the five seeded columns (Arrears and Bonus are core: always on, never deleted)
+  deletedAt DateTime? // deleted in Settings while it had amounts: hidden and not counted, kept for past payrolls
   sortOrder Int      @default(0)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
