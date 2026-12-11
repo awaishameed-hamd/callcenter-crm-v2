@@ -15,6 +15,7 @@ const PHOTOS = {
   vendors:   { id: 'photo-1625225233840-695456021cde', pos: 'center 50%' }, // bills, calculator, pen and a plant on a white desk (vendors)
   reports:   { id: 'photo-1781246435700-afec19012b45', pos: 'center 60%' }, // laptop with charts on a desk by a sunny window (reports)
   profile:   { src: '/scenes/profile-desk.jpg', pos: 'right top' },         // white desk: plant, notebook, laptop, pen, cup (My Profile; picked by the user)
+  payroll:   { src: '/scenes/payroll-desk.jpg', pos: 'right center' },      // oak desk: cheque book, cash, paid salary slip, calculator (Payroll; picked by the user)
 }
 
 // WhatsApp's logo mark (Simple Icons, CC0) on a 24 by 24 grid

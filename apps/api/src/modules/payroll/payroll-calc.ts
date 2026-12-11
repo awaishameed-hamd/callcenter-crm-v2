@@ -1,0 +1,157 @@
+// Payroll arithmetic, kept free of the database so it can be checked on its own (test/payroll-calc.check.mjs).
+// Follows the Excel payroll it replaces: Basic for month = Basic x paid days / working days,
+// Gross = that + punctuality + allowances + earning columns, Payable = Gross - deductions, rounded.
+import { addMonths, monthEnd, parseYmd, ymd } from '../../common/utils/time'
+
+export const SLAB_TYPES = ['per_minute', 'per_minute_salary', 'fixed', 'day_fraction'] as const
+export type SlabType = (typeof SLAB_TYPES)[number]
+/** A late-coming rule for a range of minutes late: from..to inclusive, to null = no upper end. */
+export interface LateSlab { from: number; to: number | null; type: SlabType; value: number }
+
+export interface PayrollSettings {
+  cycleStartDay: number            // 1 = calendar month; 10 = 10th of last month to 9th of this one
+  paidLeavesPerMonth: number       // approved leave days paid for everyone each month
+  quotaCoversAbsents: boolean      // unused paid leaves also cover unapproved absents
+  punctuality: {
+    defaultAmount: number          // for staff whose profile has no punctuality allowance
+    defaultRoles: string[]         // who gets the default amount (the Excel paid it to agents)
+    maxAbsents: number             // missed days allowed before it is lost
+    maxLateDays: number | null     // late days allowed before it is lost; null = lates never cost it
+    leaveKeepsIt: boolean          // paid leave days do not count as missed days
+  }
+  late: {
+    spareMinutes: number           // minutes late that are always forgiven
+    shiftHours: number             // for the per-minute-of-salary rate
+    slabs: LateSlab[]
+    every: number                  // every N late days ...
+    everyDays: number              // ... cut this many days of basic (0 = off)
+  }
+}
+
+export const DEFAULT_SETTINGS: PayrollSettings = {
+  cycleStartDay: 1,
+  paidLeavesPerMonth: 0,
+  quotaCoversAbsents: false,
+  punctuality: { defaultAmount: 5000, defaultRoles: ['AGENT'], maxAbsents: 0, maxLateDays: null, leaveKeepsIt: false },
+  late: { spareMinutes: 15, shiftHours: 8, slabs: [], every: 0, everyDays: 1 },
+}
+
+const r2 = (n: number) => Math.round(n * 100) / 100
+
+/** The dates a payroll month covers. It is named after the month it ends in. */
+export function periodOf(month: string, startDay: number): { from: string; to: string } {
+  const first = `${month}-01`
+  if (startDay <= 1) return { from: first, to: monthEnd(first) }
+  const prev = parseYmd(addMonths(first, -1)), cur = parseYmd(first)
+  return { from: ymd(prev.y, prev.m, startDay), to: ymd(cur.y, cur.m, startDay - 1) }
+}
+
+/** Deduction for one late day, by the first slab that covers the minutes. */
+export function lateDock(minutes: number, perDay: number, late: PayrollSettings['late']): number {
+  if (minutes <= late.spareMinutes) return 0
+  const slab = late.slabs.find(s => minutes >= s.from && (s.to == null || minutes <= s.to))
+  if (!slab) return 0
+  const counted = minutes - late.spareMinutes   // the spare minutes are never charged
+  switch (slab.type) {
+    case 'per_minute':        return r2(counted * slab.value)
+    case 'per_minute_salary': return r2(counted * (perDay / (Math.max(late.shiftHours, 1) * 60)) * (slab.value || 1))
+    case 'fixed':             return r2(slab.value)
+    case 'day_fraction':      return r2(perDay * slab.value)
+  }
+}
+
+export interface ItemIn { id: string; kind: 'earning' | 'deduction'; method: string; amount: number; roles: string[]; departments: string[] }
+export interface StaffIn {
+  id: string; role: string; department: string | null
+  basic: number; punctuality: number | null; travelling: number; other: number
+  attendance: boolean               // false = no attendance kept: every working day is paid
+  joined: string | null; left: string | null
+}
+/** One day's attendance; minutes = minutes after the official login time. */
+export interface DayIn { status: string; minutes: number | null }
+
+export interface Line {
+  userId: string
+  workingDays: number; present: number; upcoming: number; leave: number; paidLeave: number
+  absent: number; coveredAbsent: number; notEmployed: number; paidDays: number
+  lateDays: number; lateMinutes: number; lateList: { date: string; minutes: number; dock: number }[]
+  basic: number; perDay: number; basicForMonth: number
+  punctuality: number; travelling: number; other: number
+  items: Record<string, number>
+  lateDock: number; gross: number; deductions: number; net: number
+  extraPaidLeaves: number; excluded: boolean; salaryMissing: boolean
+}
+
+export const applies = (it: ItemIn, s: StaffIn) =>
+  (!it.roles.length || it.roles.includes(s.role)) && (!it.departments.length || (!!s.department && it.departments.includes(s.department)))
+
+export function computeLine(a: {
+  staff: StaffIn; workingDates: string[]; days: Map<string, DayIn>; today: string
+  settings: PayrollSettings; items: ItemIn[]; entries: Record<string, number>
+  override?: { extraPaidLeaves?: number; excluded?: boolean }
+}): Line {
+  const { staff, settings: S } = a
+  let present = 0, upcoming = 0, leave = 0, absent = 0, notEmployed = 0
+  const lateList: Line['lateList'] = []
+  const workingDays = a.workingDates.length
+  const perDay = workingDays ? staff.basic / workingDays : 0
+
+  for (const d of a.workingDates) {
+    if ((staff.joined && d < staff.joined) || (staff.left && d > staff.left)) { notEmployed++; continue }
+    if (!staff.attendance) { present++; continue }
+    if (d > a.today) { upcoming++; continue }   // not happened yet: paid as if present
+    const day = a.days.get(d)
+    if (!day || day.status === 'ABSENT') { absent++; continue }
+    if (day.status === 'LEAVE') { leave++; continue }
+    present++
+    const m = day.minutes ?? 0
+    if (m > S.late.spareMinutes) lateList.push({ date: d, minutes: m, dock: lateDock(m, perDay, S.late) })
+  }
+
+  const extraPaidLeaves = Math.max(0, a.override?.extraPaidLeaves ?? 0)
+  const quota = S.paidLeavesPerMonth + extraPaidLeaves
+  const paidLeave = Math.min(leave, quota)
+  const coveredAbsent = S.quotaCoversAbsents ? Math.min(absent, quota - paidLeave) : 0
+  const paidDays = present + upcoming + paidLeave + coveredAbsent
+  const basicForMonth = r2(perDay * paidDays)
+
+  const lateDays = lateList.length
+  const misses = notEmployed + absent + leave - (S.punctuality.leaveKeepsIt ? paidLeave + coveredAbsent : 0)
+  const P = S.punctuality
+  const punctualityRate = staff.punctuality ?? (P.defaultRoles.includes(staff.role) ? P.defaultAmount : 0)
+  const keepsPunctuality = misses <= P.maxAbsents && (P.maxLateDays == null || lateDays <= P.maxLateDays)
+  const punctuality = staff.basic > 0 && keepsPunctuality ? r2(punctualityRate) : 0
+
+  const items: Record<string, number> = {}
+  const own = a.items.filter(it => applies(it, staff))
+  const valueOf = (it: ItemIn, gross: number) => {
+    const auto = staff.basic <= 0 ? 0
+      : it.method === 'fixed' ? it.amount
+      : it.method === 'percent_basic' ? staff.basic * it.amount / 100
+      : it.method === 'percent_gross' ? gross * it.amount / 100 : 0
+    return r2(auto + (a.entries[it.id] ?? 0))
+  }
+  // Earnings first, so a percent-of-gross deduction sees the full gross
+  for (const it of own.filter(i => i.kind === 'earning')) items[it.id] = valueOf(it, 0)
+  const earnings = Object.values(items).reduce((s, v) => s + v, 0)
+  const gross = r2(basicForMonth + punctuality + staff.travelling + staff.other + earnings)
+  for (const it of own.filter(i => i.kind === 'deduction')) items[it.id] = valueOf(it, gross)
+  // Entries for a column that no longer applies to this person still count, so nothing typed is lost
+  for (const [id, v] of Object.entries(a.entries)) if (!(id in items)) items[id] = r2(v)
+
+  const kindOf = (id: string) => a.items.find(i => i.id === id)?.kind ?? 'deduction'
+  const countDock = S.late.every > 0 ? Math.floor(lateDays / S.late.every) * S.late.everyDays * perDay : 0
+  const lateDock_ = r2(lateList.reduce((s, l) => s + l.dock, 0) + countDock)
+  const deductionItems = Object.entries(items).filter(([id]) => kindOf(id) === 'deduction').reduce((s, [, v]) => s + v, 0)
+  const extraEarnings = Object.entries(items).filter(([id]) => kindOf(id) === 'earning' && !own.some(o => o.id === id)).reduce((s, [, v]) => s + v, 0)
+  const grossAll = r2(gross + extraEarnings)
+  const deductions = r2(lateDock_ + deductionItems)
+
+  return {
+    userId: staff.id, workingDays, present, upcoming, leave, paidLeave, absent, coveredAbsent, notEmployed, paidDays,
+    lateDays, lateMinutes: lateList.reduce((s, l) => s + l.minutes, 0), lateList,
+    basic: staff.basic, perDay: r2(perDay), basicForMonth, punctuality, travelling: staff.travelling, other: staff.other,
+    items, lateDock: lateDock_, gross: grossAll, deductions, net: Math.round(grossAll - deductions),
+    extraPaidLeaves, excluded: !!a.override?.excluded, salaryMissing: staff.basic <= 0,
+  }
+}

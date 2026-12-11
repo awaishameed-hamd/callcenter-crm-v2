@@ -1,0 +1,37 @@
+import { Body, Controller, Delete, Get, Param, Post, Put, Query, UseGuards } from '@nestjs/common'
+import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard'
+import { CurrentUser } from '../../common/decorators/current-user.decorator'
+import { AccountantGuard } from '../accounting/accounting.controller'
+import { PayrollService } from './payroll.service'
+
+// Payroll: Accountant, Director and Admin, as Accounting. Approving or sending back is the director's (checked in the service).
+@UseGuards(JwtAuthGuard, AccountantGuard)
+@Controller('payroll')
+export class PayrollController {
+  constructor(private payroll: PayrollService) {}
+
+  @Get('settings')        settings() { return this.payroll.settings() }
+  @Put('settings')        saveSettings(@Body() b: Record<string, any>) { return this.payroll.saveSettings(b) }
+
+  @Get('items')           items() { return this.payroll.items() }
+  @Post('items')          createItem(@Body() b: Record<string, any>) { return this.payroll.createItem(b) }
+  @Put('items/:id')       updateItem(@Param('id') id: string, @Body() b: Record<string, any>) { return this.payroll.updateItem(id, b) }
+  @Delete('items/:id')    deleteItem(@Param('id') id: string) { return this.payroll.deleteItem(id) }
+
+  @Get('entries')         entries(@Query('month') month: string) { return this.payroll.entries(month) }
+  @Post('entries')        addEntry(@CurrentUser() u: any, @Body() b: Record<string, any>) { return this.payroll.addEntry(u, b) }
+  @Delete('entries/:id')  deleteEntry(@Param('id') id: string) { return this.payroll.deleteEntry(id) }
+
+  @Get('history')         history() { return this.payroll.history() }
+  @Get('payment-accounts') paymentAccounts() { return this.payroll.paymentAccounts() }
+
+  @Get('runs/:month')                       sheet(@Param('month') month: string) { return this.payroll.sheet(month) }
+  @Put('runs/:month/staff/:userId')         setOverride(@Param('month') month: string, @Param('userId') userId: string, @Body() b: Record<string, any>) { return this.payroll.setOverride(month, userId, b) }
+  @Post('runs/:month/submit')               submit(@CurrentUser() u: any, @Param('month') month: string) { return this.payroll.submit(u, month) }
+  @Post('runs/:month/send-back')            sendBack(@CurrentUser() u: any, @Param('month') month: string, @Body('note') note: unknown) { return this.payroll.sendBack(u, month, note) }
+  @Post('runs/:month/approve')              approve(@CurrentUser() u: any, @Param('month') month: string) { return this.payroll.approve(u, month) }
+  @Post('runs/:month/pay')                  pay(@CurrentUser() u: any, @Param('month') month: string, @Body() b: Record<string, any>) { return this.payroll.pay(u, month, b) }
+
+  @Post('payments/:id/attachments')         attach(@CurrentUser() u: any, @Param('id') id: string, @Body('attachments') files: unknown) { return this.payroll.attach(u, id, files) }
+  @Delete('payments/:id')                   undoPayment(@CurrentUser() u: any, @Param('id') id: string) { return this.payroll.undoPayment(u, id) }
+}

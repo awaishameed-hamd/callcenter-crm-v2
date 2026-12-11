@@ -148,6 +148,8 @@ model User {
   interviewsCreated Interview[]      @relation("InterviewCreator")
   interviewEvents   InterviewEvent[] @relation("InterviewEventActor")
 
+  payrollEntries PayrollEntry[] @relation("PayrollEntryEmployee")
+
   @@index([role])
   @@index([isActive])
   @@index([searchIdx], type: Gin)
@@ -1159,4 +1161,107 @@ model InboxRule {
 
   @@index([isActive, priority])
   @@map("inbox_rules")
+}
+
+// ── Payroll ─────────────────────────────────────────────────────────────────
+// A payroll column besides the built-in ones (basic, punctuality, late dock): Arrears, Bonus, Fine,
+// EOBI, Provident Fund... Amounts are entered each month (manual), fixed, or a percent of basic/gross.
+model PayrollItem {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  kind      String // earning | deduction
+  method    String   @default("manual") // manual | fixed | percent_basic | percent_gross
+  amount    Decimal? @db.Decimal(12, 2) // the fixed amount, or the percent for percent_*
+  roles     String[] @default([]) // who it applies to; empty = everyone
+  departments String[] @default([])
+  accountId String? // deduction posts here (e.g. Advances to Employees); null = reduces salary expense
+  isActive  Boolean  @default(true)
+  isSystem  Boolean  @default(false) // the five seeded columns: can be renamed or turned off, not deleted
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  entries PayrollEntry[]
+
+  @@map("payroll_items")
+}
+
+// One bonus, fine, arrears... for one employee in one payroll month
+model PayrollEntry {
+  id          String      @id @default(cuid())
+  month       String // YYYY-MM, the payroll it lands in
+  userId      String
+  user        User        @relation("PayrollEntryEmployee", fields: [userId], references: [id], onDelete: Restrict)
+  itemId      String
+  item        PayrollItem @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  amount      Decimal     @db.Decimal(12, 2)
+  note        String?
+  createdById String
+  createdAt   DateTime    @default(now())
+
+  @@index([month])
+  @@index([userId, month])
+  @@map("payroll_entries")
+}
+
+// A month's payroll: draft (worked out live) -> submitted (frozen, waiting for the director) -> approved (posted)
+model PayrollRun {
+  id            String    @id @default(cuid())
+  month         String    @unique // YYYY-MM
+  status        String    @default("draft") // draft | submitted | approved
+  overrides     Json? // { [userId]: { extraPaidLeaves?: number, excluded?: boolean } }
+  settings      Json? // the rules in force, frozen at submit
+  columns       Json? // the item columns, frozen at submit
+  totals        Json?
+  returnNote    String? // why the director sent it back
+  submittedById String?
+  submittedAt   DateTime?
+  approvedById  String?
+  approvedAt    DateTime?
+  voucherId     String? // the journal posted on approval
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  lines    PayrollLine[]
+  payments PayrollPayment[]
+
+  @@map("payroll_runs")
+}
+
+// An employee's frozen row. Numbers only: names and bank details stay encrypted on the user.
+model PayrollLine {
+  id     String     @id @default(cuid())
+  runId  String
+  run    PayrollRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+  userId    String
+  data      Json
+  net       Decimal         @db.Decimal(12, 2)
+  paymentId String? // set once this person is paid
+  payment   PayrollPayment? @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+
+  @@unique([runId, userId])
+  @@index([paymentId])
+  @@map("payroll_lines")
+}
+
+// Salary paid out, to one person or many at once. Posts a payment voucher (Salaries Payable out of the
+// bank or cash account); the payment slips are attached to that voucher, so Accounting shows them too.
+model PayrollPayment {
+  id               String     @id @default(cuid())
+  runId            String
+  run              PayrollRun @relation(fields: [runId], references: [id], onDelete: Restrict)
+  date             DateTime   @db.Date
+  method           String // online_transfer | cheque | cash | pay_order
+  paymentAccountId String
+  reference        String? // cheque number, transaction id
+  amount           Decimal    @db.Decimal(12, 2)
+  note             String?
+  voucherId        String?
+  createdById      String
+  createdAt        DateTime   @default(now())
+
+  lines PayrollLine[]
+
+  @@index([runId])
+  @@map("payroll_payments")
 }
