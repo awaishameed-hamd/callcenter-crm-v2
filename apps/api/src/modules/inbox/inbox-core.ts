@@ -7,7 +7,21 @@ import { Prisma, PrismaClient } from '@prisma/client'
 
 type Db = PrismaClient | Prisma.TransactionClient
 
-export const GEMINI_MODELS = (process.env.GEMINI_MODELS ?? 'gemini-flash-latest,gemini-flash-lite-latest').split(',').map(s => s.trim()).filter(Boolean)
+// Every free text model the key may use, each with its own free limit (user, 2026-12-11; each tested with
+// JSON and a picture): the best first, then the Flash Lites (500 a day each), then Gemma (14,400 a day
+// each, slower). Gemini 2.5 Flash Lite is closed to new keys. The -latest aliases are left out: they
+// point at models already listed, and would spend the same limit twice.
+export const GEMINI_MODELS = (process.env.GEMINI_MODELS ?? [
+  'gemini-3.8-flash', 'gemini-4-hydrogen', 'gemini-3.6-flash', 'gemini-3-flash-preview',
+  'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-robotics-er-2-preview',
+  'gemma-4-31b-it', 'gemma-4-26b-a4b-it',
+].join(',')).split(',').map(s => s.trim()).filter(Boolean)
+/** A model whose limit ran out is skipped until this time, so later calls don't ask it again first. */
+const resting = new Map<string, number>()
+function rest(model: string, body: string) {
+  const wait = /PerDay/i.test(body) ? 3_600_000 : (Number(/"retryDelay":\s*"(\d+)/.exec(body)?.[1]) || 60) * 1000
+  resting.set(model, Date.now() + wait)
+}
 export const GROQ_MODEL = process.env.GROQ_MODEL ?? 'meta-llama/llama-4-scout-17b-16e-instruct'   // a free vision model on Groq
 export const MAX_FILE_BYTES = 15 * 1024 * 1024
 
@@ -99,12 +113,14 @@ function prompt(accounts: Acc[], parties: string[], text: string | null, receive
 }
 
 const parseJson = (out: string, who: string): any => {
-  try {
-    const parsed = JSON.parse(out.replace(/^```(?:json)?\s*|\s*```$/g, ''))
-    return Array.isArray(parsed) ? parsed[0] ?? {} : parsed
-  } catch {
-    throw new Error(`${who} did not return readable JSON.`)
+  const s = out.replace(/^```(?:json)?\s*|\s*```$/g, '')
+  for (const text of [s, s.slice(s.indexOf('{'), s.lastIndexOf('}') + 1)]) {   // the second: JSON with words around it
+    try {
+      const parsed = JSON.parse(text)
+      return Array.isArray(parsed) ? parsed[0] ?? {} : parsed
+    } catch { /* try the next */ }
   }
+  throw new Error(`${who} did not return readable JSON.`)
 }
 
 export type AiKeys = { gemini?: string | null; groq?: string | null }
@@ -124,27 +140,31 @@ export async function askAi(keys: AiKeys, file: { data: Buffer; mimeType: string
  * Groq key is set (pictures and text; it cannot read PDFs). All used up: RetryLater, asked again later.
  */
 export async function callAi(keys: AiKeys, ask: string, file: { data: Buffer; mimeType: string } | null = null): Promise<any> {
-  let limited = false
+  let limited = false, refused = ''
 
   if (keys.gemini) {
     const parts: object[] = [{ text: ask }]
     if (file) parts.push({ inline_data: { mime_type: file.mimeType, data: file.data.toString('base64') } })
     for (const model of GEMINI_MODELS) {
+      if ((resting.get(model) ?? 0) > Date.now()) { limited = true; continue }
       const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-goog-api-key': keys.gemini },
         body: JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig: { responseMimeType: 'application/json', temperature: 0.1 } }),
         signal: AbortSignal.timeout(90_000),
       })
-      if (res.status === 429 || res.status === 503) { limited = true; continue }   // this model's free limit: try the next
       if (!res.ok) {
         const body = await res.text().catch(() => '')
-        if (res.status === 400 || res.status === 403) throw new Error(`Gemini refused the request (${res.status}): ${body.slice(0, 200)}`)
-        limited = true
+        if (res.status === 403) throw new Error(`Gemini refused the key (403): ${body.slice(0, 200)}`)   // no model will take it
+        if (res.status === 429) rest(model, body)   // this model's free limit: the next has its own
+        // 400 or 404: this model can't take this request (a PDF, or it is gone); the next may
+        if (res.status === 400 || res.status === 404) refused ||= `Gemini refused the request (${res.status}): ${body.slice(0, 200)}`
+        else limited = true
         continue
       }
       const json: any = await res.json()
-      return parseJson((json?.candidates?.[0]?.content?.parts ?? []).map((p: any) => p.text ?? '').join(''), 'Gemini')
+      // Gemma sends its reasoning as "thought" parts before the answer: only the answer is read
+      return parseJson((json?.candidates?.[0]?.content?.parts ?? []).filter((p: any) => !p.thought).map((p: any) => p.text ?? '').join(''), 'Gemini')
     }
   }
 
@@ -164,6 +184,7 @@ export async function callAi(keys: AiKeys, ask: string, file: { data: Buffer; mi
     }
     limited = true
   }
+  if (!limited && refused) throw new Error(refused)
   throw new RetryLater(limited ? 'The free AI limits are used up for now; it will be read when they reset.' : 'No AI key yet.')
 }
 
