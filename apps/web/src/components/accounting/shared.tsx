@@ -120,8 +120,7 @@ export async function makePDF({ title, subtitle, cols, body, footerRow = null, o
       const kind = rowKinds?.[d.row.index]
       if (kind) {
         d.cell.styles.fillColor = KIND_FILL[kind]
-        if (kind === 'opening') { d.cell.styles.fontStyle = 'italic'; d.cell.styles.textColor = [100, 116, 139] }
-        else { d.cell.styles.fontStyle = 'bold'; d.cell.styles.textColor = PDF_NAV }
+        if (kind !== 'opening') { d.cell.styles.fontStyle = 'bold'; d.cell.styles.textColor = PDF_NAV }   // Balance BF: plain, not italic (user, 2026-12-11)
       }
       const drcr = DRCR(d.cell.raw)
       if (drcr) d.cell.styles.textColor = drcr === 'cr' ? [214, 40, 40] : [14, 116, 130]
@@ -184,7 +183,7 @@ export async function makeXLSX({ filename, sheetName = 'Report', title, subtitle
       cell.border = { top: line, bottom: line, left: line, right: line }
       const drcr = DRCR(v)
       cell.font = {
-        ...(kind === 'opening' ? { italic: true, color: { argb: 'FF64748B' } } : kind ? { bold: true, color: { argb: 'FF132E57' } } : {}),
+        ...(kind && kind !== 'opening' ? { bold: true, color: { argb: 'FF132E57' } } : {}),
         ...(drcr ? { color: { argb: drcr === 'cr' ? 'FFD62828' : 'FF0E7482' } } : {}),
       }
       if (typeof v === 'number' || NUMERIC.test(String(v ?? ''))) cell.alignment = { horizontal: 'right' }

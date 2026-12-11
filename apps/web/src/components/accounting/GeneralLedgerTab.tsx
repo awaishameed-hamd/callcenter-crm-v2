@@ -22,8 +22,9 @@ const VOUCHER_TYPES = [
 
 /** The columns that can be hidden; date, voucher, debit, credit and balance always show. */
 const OPTIONAL = [
+  { key: 'type', label: 'Type', width: 58 },   // first, so it sits right after Voucher # (user, 2026-12-11)
   { key: 'accountCode', label: 'Acc Code', width: 100 }, { key: 'accountName', label: 'Account', width: 170 },
-  { key: 'type', label: 'Type', width: 58 }, { key: 'reference', label: 'Reference', width: 110 }, { key: 'party', label: 'Party', width: 140 },
+  { key: 'reference', label: 'Reference', width: 110 }, { key: 'party', label: 'Party', width: 140 },
   { key: 'description', label: 'Description', width: 220 }, { key: 'memo', label: 'Memo', width: 200 }, { key: 'costCentre', label: 'Cost Centre', width: 130 },
   { key: 'project', label: 'Project', width: 130 }, { key: 'location', label: 'Location', width: 130 },
 ]
@@ -77,18 +78,18 @@ export function GLTab() {
   const blank = (n) => Array(n).fill('')
   const exportRows = () => groups.flatMap(g => [
     [`${g.accountCode}  ${g.accountName}`, ...blank(13)],
-    [...blank(7), 'Balance brought forward', ...blank(5), bal(g.opening)],
-    ...g.list.map(r => [r.date, r.voucherNumber, r.accountCode, r.accountName, r.voucherType, r.reference ?? '', r.party ?? '', r.description ?? r.memo ?? '', r.costCentre ?? '', r.project ?? '', r.location ?? '', r.debit ? fmt(r.debit) : '', r.credit ? fmt(r.credit) : '', bal(r.balance)]),
+    [...blank(7), 'Balance BF', ...blank(5), bal(g.opening)],
+    ...g.list.map(r => [r.date, r.voucherNumber, r.voucherType, r.accountCode, r.accountName, r.reference ?? '', r.party ?? '', r.description ?? r.memo ?? '', r.costCentre ?? '', r.project ?? '', r.location ?? '', r.debit ? fmt(r.debit) : '', r.credit ? fmt(r.credit) : '', bal(r.balance)]),
     [...blank(7), `Total for ${g.accountName}`, ...blank(3), fmt(g.debit), fmt(g.credit), bal(g.closing)],
   ])
   const exportKinds = () => groups.flatMap(g => ['group', 'opening', ...g.list.map(() => null), 'total'])
   const exportFoot = () => [...blank(7), 'Total', ...blank(3), fmt(totalD), fmt(totalC), '']
-  const HEADERS = ['Date', 'Voucher #', 'Acc Code', 'Account', 'Type', 'Reference', 'Party', 'Description', 'Cost Centre', 'Project', 'Location', 'Debit (PKR)', 'Credit (PKR)', 'Balance']
+  const HEADERS = ['Date', 'Voucher #', 'Type', 'Acc Code', 'Account', 'Reference', 'Party', 'Description', 'Cost Centre', 'Project', 'Location', 'Debit (PKR)', 'Credit (PKR)', 'Balance']
   const subtitle = () => `Account: ${accountId ? all.find(a => String(a.id) === String(accountId))?.account_name ?? 'Selected' : 'All accounts'}  |  Period: ${from} to ${to}`
   async function doPDF() {
     setExporting(true)
     try {
-      const widths = [17, 22, 18, 26, 9, 16, 20, 34, 17, 17, 17, 20, 20, 24]   // 277 mm, the landscape page less its margins
+      const widths = [17, 22, 9, 18, 26, 16, 20, 34, 17, 17, 17, 20, 20, 24]   // 277 mm, the landscape page less its margins
       makePDF({
         title: 'General Ledger', subtitle: subtitle(), orientation: 'landscape', body: exportRows(), rowKinds: exportKinds(), fontSize: 6.5,
         cols: HEADERS.map((label, i) => ({ label: label.replace(' (PKR)', ''), width: widths[i], bold: i === 1, right: i >= 11 })),
@@ -102,7 +103,7 @@ export function GLTab() {
       makeXLSX({
         filename: `General_Ledger_${from}_to_${to}.xlsx`, sheetName: 'General Ledger', title: 'General Ledger', subtitle: subtitle(),
         headers: HEADERS, rows: exportRows(), rowKinds: exportKinds(), footerRow: exportFoot(),
-        colWidths: [12, 16, 13, 26, 8, 14, 20, 40, 18, 18, 18, 16, 16, 18],
+        colWidths: [12, 16, 8, 13, 26, 14, 20, 40, 18, 18, 18, 16, 16, 18],
       })
     } finally { setExporting(false) }
   }
@@ -152,7 +153,7 @@ export function GLTab() {
                 <td colSpan={span + 3} style={{ ...td, fontWeight: 800, color: P.navyGr, fontSize: 11.5 }}>{g.accountCode}<span style={{ marginLeft: 10 }}>{g.accountName}</span></td>
               </tr>,
               <tr key={`${g.accountId}-o`}>
-                <td colSpan={span + 2} style={{ ...td, color: P.muted, fontStyle: 'italic' }}>Balance brought forward</td>
+                <td colSpan={span + 2} style={{ ...td, fontWeight: 600 }}>Balance BF</td>
                 <td style={{ ...td, textAlign: 'right', fontWeight: 700 }}>{bal(g.opening)}</td>
               </tr>,
               ...g.list.map((r, i) => (
