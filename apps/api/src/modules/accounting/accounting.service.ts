@@ -587,6 +587,28 @@ export class AccountingService {
     })
   }
 
+  /**
+   * Deletes vouchers for good (user, 2026-12-11: a WhatsApp entry deleted takes its voucher out of the
+   * books): their lines, applications (what they paid is open again), receipts, exchange-difference
+   * journals and reversals go too; a deleted deposit's payments go back to Undeposited Funds. Refused
+   * while a document outside them still depends on one, as reversing is.
+   */
+  async vouchersDeleteIn(tx: Tx, ids: string[]) {
+    const vs = await tx.voucher.findMany({ where: { id: { in: ids } }, select: { id: true, voucherNumber: true, voucherType: true, deposit: { select: { id: true, voucherNumber: true, status: true } } } })
+    for (const v of vs) {
+      if (['INV', 'BILL'].includes(v.voucherType) && (await tx.voucherApplication.count({ where: { targetId: v.id, paymentId: { notIn: ids }, payment: { status: 'posted' } } }))) {
+        fail(`Payments are applied to ${v.voucherNumber}. Reverse those payments (or remove them from it) first.`)
+      }
+      if (v.deposit?.status === 'posted' && !ids.includes(v.deposit.id)) fail(`${v.voucherNumber} is in deposit ${v.deposit.voucherNumber}. Reverse the deposit first.`)
+    }
+    const tied = await tx.voucher.findMany({ where: { OR: [{ linkedVoucherId: { in: ids }, voucherType: 'JV' }, { reversalOfId: { in: ids } }] }, select: { id: true } })
+    const all = [...new Set([...ids, ...tied.map(t => t.id)])]
+    await tx.voucher.updateMany({ where: { depositId: { in: all } }, data: { depositId: null } })
+    await tx.accountingAttachment.deleteMany({ where: { attachableType: 'voucher', attachableId: { in: all } } })
+    await tx.voucher.deleteMany({ where: { id: { in: all } } })   // lines and applications go with them (cascade)
+    return vs.map(v => v.voucherNumber)
+  }
+
   private async reverseIn(tx: Tx, actorId: string, v: Prisma.VoucherGetPayload<{ include: { lines: true } }>) {
     const today = todayIn(PKT_TZ)
     {

@@ -12,7 +12,8 @@ import { useAutoRefresh } from '@/hooks/useAutoRefresh'
 import { useAuth } from '@/contexts/AuthContext'
 import { Role } from '@crm/shared'
 import type { Page } from '@/types'
-import InboxReview, { DELETE_ASK } from './InboxReview'
+import InboxReview from './InboxReview'
+import ConfirmPermanent from './ConfirmPermanent'
 import InboxRecord from './InboxRecord'
 import InboxSettings from './InboxSettings'
 import InboxRules, { type RuleDraft } from './InboxRules'
@@ -57,6 +58,9 @@ export default function WhatsAppInboxPage({ embedded = false, initialTab = null 
   const canRecord = isAdmin || user?.role === Role.DIRECTOR || isAccountant(user)
   const recording = !!open && !!opts && canRecord && (open.status === 'review' || open.status === 'draft')
   const [showSettings, setShowSettings] = useState(false)
+  // Delete, or Exclude a posted entry: asked in the Delete Sale style popup, as both take its voucher out of the books (user, 2026-12-11)
+  const [ask, setAsk] = useState<{ item: InboxItem; mode: 'delete' | 'exclude' } | null>(null)
+  const askFor = (item: InboxItem, mode: 'delete' | 'exclude') => { setOpen(null); setAsk({ item, mode }) }
   const [rulesOpen, setRulesOpen] = useState<{ start: RuleDraft | null } | null>(null)
   const [suggest, setSuggest] = useState<RuleSuggestion[]>([])
   const [busy, setBusy] = useState(false)
@@ -104,10 +108,9 @@ export default function WhatsAppInboxPage({ embedded = false, initialTab = null 
       setSel(new Set()); fetchAll(true)
     } catch (e) { notify(errMsg(e), 'error') } finally { setBusy(false) }
   }
-  async function one(id: string, action: 'post' | 'exclude' | 'restore' | 'delete-draft' | 'delete') {
+  async function one(id: string, action: 'post' | 'exclude' | 'restore' | 'delete-draft') {
     if (action === 'delete-draft' && !confirm('Delete this draft voucher? The WhatsApp item moves to Excluded, where it can be restored.')) return
-    if (action === 'delete' && !confirm(DELETE_ASK)) return
-    try { await apiPost(`/inbox/${id}/${action}`); notify({ post: 'Posted to the books.', exclude: 'Excluded.', restore: 'Restored.', 'delete-draft': 'Draft deleted. The item is in Excluded.', delete: 'Deleted from the WhatsApp Inbox.' }[action]); fetchAll(true) }
+    try { await apiPost(`/inbox/${id}/${action}`); notify({ post: 'Posted to the books.', exclude: 'Excluded.', restore: 'Restored.', 'delete-draft': 'Draft deleted. The item is in Excluded.' }[action]); fetchAll(true) }
     catch (e) { notify(errMsg(e), 'error') }
   }
 
@@ -149,7 +152,8 @@ export default function WhatsAppInboxPage({ embedded = false, initialTab = null 
         {r.status === 'review' && <><button onClick={() => one(r.id, 'post')} style={smallBtn(P.teal)}>Post</button><button onClick={() => one(r.id, 'exclude')} style={smallBtn('#fff', '#DC2626', `1px solid ${P.border}`)}>Exclude</button></>}
         {r.status === 'draft' && <><button onClick={() => one(r.id, 'post')} style={smallBtn(P.teal)}>Post</button><button onClick={() => one(r.id, 'delete-draft')} style={smallBtn('#fff', '#DC2626', `1px solid ${P.border}`)}>Delete</button></>}
         {r.status === 'excluded' && <button onClick={() => one(r.id, 'restore')} style={smallBtn('#fff', P.teal, `1px solid ${P.border}`)}>Restore</button>}
-        {(r.status === 'posted' || r.status === 'excluded') && <button onClick={() => one(r.id, 'delete')} style={smallBtn('#fff', '#DC2626', `1px solid ${P.border}`)}>Delete</button>}
+        {r.status === 'posted' && <button onClick={() => askFor(r, 'exclude')} style={smallBtn('#fff', '#475569', `1px solid ${P.border}`)}>Exclude</button>}
+        {(r.status === 'posted' || r.status === 'excluded') && <button onClick={() => askFor(r, 'delete')} style={smallBtn('#fff', '#DC2626', `1px solid ${P.border}`)}>Delete</button>}
       </div>
     ) },
   ]
@@ -166,7 +170,24 @@ export default function WhatsAppInboxPage({ embedded = false, initialTab = null 
   return (
     <>
       {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
-      {open && opts && !recording && <InboxReview item={open} options={opts} onClose={() => setOpen(null)} onChanged={m => { notify(m); setOpen(null); fetchAll(true) }} />}
+      {open && opts && !recording && <InboxReview item={open} options={opts} onClose={() => setOpen(null)} onChanged={m => { notify(m); setOpen(null); fetchAll(true) }} onAsk={askFor} />}
+      {ask && (() => {
+        const { item: a, mode } = ask
+        const gone = <span className="font-semibold text-red-600">permanently deleted</span>
+        const v = a.voucher?.voucherNumber
+        return (
+          <ConfirmPermanent title={mode === 'delete' ? 'Permanently Delete Record' : 'Exclude Posted Entry'} label={mode === 'delete' ? 'Yes, Delete Permanently' : 'Yes, Exclude'}
+            name={<>{[a.payee, fmtMoney(a.amount, a.currency)].filter(Boolean).join(', ') || 'WhatsApp entry'}{v ? <><br />Voucher {v}</> : null}</>}
+            onClose={() => setAsk(null)}
+            onConfirm={async () => { await apiPost(`/inbox/${a.id}/${mode}`); setAsk(null); notify(mode === 'delete' ? 'Entry deleted.' : 'Entry excluded. Its voucher is out of the books.'); fetchAll(true) }}>
+            {mode === 'exclude'
+              ? <>Its voucher will be {gone} from all of Accounting and cannot be recovered. The entry moves to Excluded, where it can be restored and recorded again. Are you sure?</>
+              : v
+                ? <>This entry and its voucher will be {gone} from the WhatsApp Inbox and all of Accounting, and cannot be recovered. Are you absolutely sure?</>
+                : <>This record will be {gone} and cannot be recovered. Are you absolutely sure?</>}
+          </ConfirmPermanent>
+        )
+      })()}
       {isAdmin && showSettings && <InboxSettings onClose={() => { setShowSettings(false); fetchAll(true) }} notify={notify} />}
       {rulesOpen && opts && <InboxRules options={opts} start={rulesOpen.start} notify={notify} onClose={() => { setRulesOpen(null); fetchAll(true) }} />}
 

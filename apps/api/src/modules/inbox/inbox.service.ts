@@ -254,22 +254,40 @@ export class InboxService {
     return this.one(id)
   }
 
+  /** Exclude: an item waiting for review, or a posted one (user, 2026-12-11), whose vouchers then leave the books, so Restore cannot post it twice. */
   async exclude(id: string) {
     const item = await this.item(id)
-    if (!['review', 'reading'].includes(item.status)) fail('Only items waiting for review can be excluded.')
-    await this.prisma.inboxItem.update({ where: { id }, data: { status: 'excluded' } })
+    if (!['review', 'reading', 'posted'].includes(item.status)) fail('Only items waiting for review or posted can be excluded.')
+    await this.prisma.$transaction(async tx => {
+      await this.dropVouchers(tx, item)
+      await tx.inboxItem.update({ where: { id }, data: { status: 'excluded', voucherId: null } })
+    })
     return this.one(id)
   }
 
+  /** Takes every voucher an item made out of the books (Pay Bills makes one per vendor, each with the receipt). */
+  private async dropVouchers(tx: Prisma.TransactionClient, item: { voucherId: string | null; fileKey: string | null }) {
+    if (!item.voucherId) return []
+    const ids = new Set([item.voucherId])
+    if (item.fileKey) {
+      for (const a of await tx.accountingAttachment.findMany({ where: { attachableType: 'voucher', filePath: item.fileKey }, select: { attachableId: true } })) ids.add(a.attachableId)
+    }
+    return this.acc.vouchersDeleteIn(tx, [...ids])
+  }
+
   /**
-   * Delete (user, 2026-12-11): a posted or excluded item leaves the inbox for good. A posted one's voucher
-   * stays in the books (reverse it in Accounting). The row is kept as 'deleted', never erased.
+   * Delete (user, 2026-12-11): a posted or excluded item leaves the inbox for good, and a posted one's
+   * vouchers leave the books with it. The inbox row is kept as 'deleted'. A 'deleted' item still holding a voucher (deleted before
+   * vouchers went too) may be deleted again to take it out.
    */
   async remove(id: string) {
     const item = await this.item(id)
-    if (!['posted', 'excluded'].includes(item.status)) fail('Only posted or excluded items can be deleted.')
-    await this.prisma.inboxItem.update({ where: { id }, data: { status: 'deleted' } })
-    return { id }
+    if (!['posted', 'excluded'].includes(item.status) && !(item.status === 'deleted' && item.voucherId)) fail('Only posted or excluded items can be deleted.')
+    return this.prisma.$transaction(async tx => {
+      const vouchers = await this.dropVouchers(tx, item)
+      await tx.inboxItem.update({ where: { id }, data: { status: 'deleted', voucherId: null } })
+      return { id, vouchers }
+    })
   }
 
   async restore(id: string) {
