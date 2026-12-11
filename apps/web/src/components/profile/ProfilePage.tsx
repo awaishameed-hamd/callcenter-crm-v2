@@ -1,8 +1,8 @@
 'use client'
 
 // My Profile, in the Customers / Vendors look: a photo banner with the photo, name and main actions, figure
-// cards (salary, department, time with us, leave), Personal Information beside "Needs attention" and the
-// salary account on a teal card, then Monthly Salary and Security (change password). "Edit Profile" opens
+// cards (salary, department, time with us, leave), Personal Information and Security (change password) beside
+// "Needs attention" and the salary account on a teal card, then the Monthly Salary split once HR sets it. "Edit Profile" opens
 // the same popup as My Team's Edit User with the form from CRM Management > User Form; HR-only values
 // (joining date, department, salary) stay read-only.
 
@@ -127,9 +127,9 @@ function Kpi({ icon, label, value, note, tone, onClick }: { icon: string; label:
 const Empty = ({ text = 'Not added yet' }: { text?: string }) => <span style={{ color: '#A3ADBB', fontStyle: 'italic', fontWeight: 400 }}>{text}</span>
 
 /** Icon, small label, value: one detail on the Personal Information card. */
-function Tile({ icon, label, wide, children }: { icon: string; label: string; wide?: boolean; children: React.ReactNode }) {
+function Tile({ icon, label, span, children }: { icon: string; label: string; span?: number; children: React.ReactNode }) {
   return (
-    <div style={{ gridColumn: wide ? '1 / -1' : undefined, display: 'flex', alignItems: 'flex-start', gap: 11, padding: '10px 12px', borderRadius: 12, background: '#F6F8FB', minWidth: 0 }}>
+    <div style={{ gridColumn: span ? `span ${span}` : undefined, display: 'flex', alignItems: 'center', gap: 11, padding: '10px 12px', borderRadius: 12, background: '#F6F8FB', minWidth: 0 }}>
       <span style={{ width: 32, height: 32, borderRadius: 10, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#fff', color: P.teal, boxShadow: '0 1px 3px rgba(19,46,87,0.08)' }}>
         <Svg d={icon} size={15} />
       </span>
@@ -339,26 +339,28 @@ export default function ProfilePage() {
   // ── Personal information ──────────────────────────────────────────────────
   const fullName = [val('first_name'), val('mid_name'), val('last_name')].filter(Boolean).join(' ') || profile.displayName
   const details = [
-    ...CONTACT_KEYS.filter(shows).map(k => ({ key: k, icon: EXTRA_ICONS[k], label: labelOf(k, k), value: k === 'date_of_birth' && val(k) ? fmtDay(val(k).slice(0, 10)) : val(k), wide: false })),
-    ...IDENTITY_KEYS.filter(shows).map(k => ({ key: k, icon: EXTRA_ICONS[k], label: labelOf(k, k), value: k === 'cnic' && val(k) ? formatCNIC(val(k)) : val(k), wide: k !== 'cnic' })),
-    ...moreFields.map(f => ({ key: f.fieldKey, icon: ICONS.tag, label: f.label, value: f.fieldType === 'date' && val(f.fieldKey) ? fmtDay(val(f.fieldKey).slice(0, 10)) : val(f.fieldKey), wide: f.fieldType === 'textarea' })),
+    { key: 'full_name', icon: ICONS.person, label: 'Full name', value: fullName },
+    ...(shows('father_name') ? [{ key: 'father_name', icon: ICONS.person, label: labelOf('father_name', 'Father Name'), value: val('father_name') }] : []),
+    ...CONTACT_KEYS.filter(shows).map(k => ({ key: k, icon: EXTRA_ICONS[k], label: labelOf(k, k), value: k === 'date_of_birth' && val(k) ? fmtDay(val(k).slice(0, 10)) : val(k) })),
+    ...IDENTITY_KEYS.filter(shows).map(k => ({ key: k, icon: EXTRA_ICONS[k], label: labelOf(k, k), value: k === 'cnic' && val(k) ? formatCNIC(val(k)) : val(k) })),
+    ...moreFields.map(f => ({ key: f.fieldKey, icon: ICONS.tag, label: f.label, value: f.fieldType === 'date' && val(f.fieldKey) ? fmtDay(val(f.fieldKey).slice(0, 10)) : val(f.fieldKey) })),
   ]
-  // Full-width rows last, so the two-column grid has no holes
-  const ordered = [...details.filter(d => !d.wide), ...details.filter(d => d.wide)]
+  // The last tile stretches over what is left of its row, so the grid never has a hole
+  const cols = compact ? 1 : 3
+  const lastSpan = cols - ((details.length - 1) % cols)
   const personalCard = (
-    <Card title="Personal information" sub="Your contact, identity and address details"
+    <Card title="Personal information" sub="Your contact, identity and address details" style={{ flex: 1, display: 'flex', flexDirection: 'column' }}
       right={!locked && <button type="button" style={btn(false)} onClick={openEdit}><Svg d={PENCIL} size={14} />Edit</button>}>
-      <div style={{ display: 'grid', gridTemplateColumns: compact ? '1fr' : 'repeat(2, minmax(0, 1fr))', gap: 10 }}>
-        <Tile icon={ICONS.person} label="Full name">{fullName}</Tile>
-        {shows('father_name') && <Tile icon={ICONS.person} label={labelOf('father_name', 'Father Name')}>{val('father_name') || <Empty />}</Tile>}
-        {ordered.map(d => <Tile key={d.key} icon={d.icon} label={d.label} wide={d.wide}>{d.value || <Empty />}</Tile>)}
+      {/* flex: 1 plus the grid's default stretch: rows grow evenly to fill the card when the right column is taller */}
+      <div style={{ flex: 1, display: 'grid', gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gap: 10 }}>
+        {details.map((d, i) => <Tile key={d.key} icon={d.icon} label={d.label} span={i === details.length - 1 && lastSpan > 1 ? lastSpan : undefined}>{d.value || <Empty />}</Tile>)}
       </div>
     </Card>
   )
 
   // ── Needs attention ───────────────────────────────────────────────────────
   const attentionCard = (
-    <Card title="Needs attention" sub={attention.length ? `${attention.length} detail${attention.length === 1 ? '' : 's'} to update` : 'Your profile is complete'}
+    <Card title="Needs attention" style={BANK_KEYS.some(shows) ? undefined : { flex: 1 }} sub={attention.length ? `${attention.length} detail${attention.length === 1 ? '' : 's'} to update` : 'Your profile is complete'}
       right={attention.length > 0 && !locked && <button type="button" style={{ ...btn(true), padding: '6px 12px', fontSize: 12 }} onClick={fixIssues}>Update now</button>}>
       {attention.length === 0 ? (
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '2px', color: '#15803D' }}>
@@ -367,13 +369,13 @@ export default function ProfilePage() {
         </div>
       ) : (
         <>
-          {attention.slice(0, 6).map(a => (
+          {attention.slice(0, 4).map(a => (
             <div key={a.key} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '7px 0', borderTop: '1px solid #F1F4F8' }}>
               <span style={{ width: 4, alignSelf: 'stretch', borderRadius: 2, background: a.red ? '#E57373' : '#F2AC18' }} />
               <span style={{ fontSize: 12.5, fontWeight: 600, color: a.red ? '#B91C1C' : P.navy }}>{a.text}</span>
             </div>
           ))}
-          {attention.length > 6 && <p style={{ margin: '6px 0 0', fontSize: 11.5, color: '#64748B' }}>and {attention.length - 6} more</p>}
+          {attention.length > 4 && <p style={{ margin: '6px 0 0', fontSize: 11.5, color: '#64748B' }}>and {attention.length - 4} more</p>}
           {locked && <p style={{ margin: '8px 0 0', fontSize: 11.5, color: '#64748B' }}>Your profile is locked. Ask an admin to update these.</p>}
         </>
       )}
@@ -392,28 +394,28 @@ export default function ProfilePage() {
     </div>
   )
   const bankCard = BANK_KEYS.some(shows) && (
-    <section style={{ borderRadius: 16, padding: 18, color: '#fff', background: `linear-gradient(135deg, ${P.teal} 0%, #0E5F6E 60%, ${P.navy} 100%)`, boxShadow: '0 8px 22px rgba(30,132,150,0.28)', position: 'relative', overflow: 'hidden' }}>
+    <section style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'flex-start', borderRadius: 16, padding: 18, color: '#fff', background: `linear-gradient(135deg, ${P.teal} 0%, #0E5F6E 60%, ${P.navy} 100%)`, boxShadow: '0 8px 22px rgba(30,132,150,0.28)', position: 'relative', overflow: 'hidden' }}>
       <span aria-hidden style={{ position: 'absolute', right: -30, top: -30, width: 130, height: 130, borderRadius: '50%', background: 'rgba(255,255,255,0.08)' }} />
       <span aria-hidden style={{ position: 'absolute', right: 40, bottom: -50, width: 100, height: 100, borderRadius: '50%', background: 'rgba(255,255,255,0.06)' }} />
       <p style={{ margin: 0, fontSize: 11.5, fontWeight: 700, opacity: 0.8 }}>Salary account</p>
       <p style={{ margin: '4px 0 2px', fontSize: 22, fontWeight: 900, position: 'relative' }}>{val('bank') || 'Bank not added'}</p>
       {shows('account_title') && <p style={{ margin: 0, fontSize: 12.5, opacity: 0.85 }}>{val('account_title') || 'Account title not added'}</p>}
-      <div style={{ display: 'grid', gap: 6, margin: '12px 0 14px', position: 'relative' }}>
+      <div style={{ display: 'grid', gap: 6, margin: '12px 0 14px', position: 'relative', alignSelf: 'stretch' }}>
         {shows('bank_account_no') && bankLine(labelOf('bank_account_no', 'Account No'), val('bank_account_no'))}
         {shows('iban_no') && bankLine('IBAN', iban.replace(/(.{4})/g, '$1 ').trim())}
       </div>
+      {/* marginTop auto: the button stays at the foot when the card stretches */}
       {iban
-        ? <button type="button" style={heroBtn} onClick={copyIban}><Svg d={COPY} size={15} />Copy IBAN</button>
-        : !locked && <button type="button" style={heroBtn} onClick={openEdit}><Svg d={PENCIL} size={15} />Add bank details</button>}
+        ? <button type="button" style={{ ...heroBtn, marginTop: 'auto' }} onClick={copyIban}><Svg d={COPY} size={15} />Copy IBAN</button>
+        : !locked && <button type="button" style={{ ...heroBtn, marginTop: 'auto' }} onClick={openEdit}><Svg d={PENCIL} size={15} />Add bank details</button>}
     </section>
   )
 
   // ── Monthly salary ────────────────────────────────────────────────────────
-  const salaryCard = salary.length > 0 && (
-    <Card title="Monthly salary" sub="Set by HR">
-      {salaryTotal === 0 ? (
-        <div style={{ padding: '18px 0', textAlign: 'center', color: '#8A97AB', fontSize: 13 }}>Salary details are not set yet. HR adds them.</div>
-      ) : (
+  // Hidden while HR has not set it: the Monthly salary figure card already says "Not set"
+  const salaryCard = salaryTotal > 0 && (
+    <Card title="Monthly salary" sub="Set by HR" style={{ marginTop: 16 }}>
+      {(
         <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '14px 28px' }}>
           <div style={{ flexShrink: 0 }}>
             <div style={{ fontSize: 11, fontWeight: 600, color: '#8A97AB', letterSpacing: '0.04em', textTransform: 'uppercase' }}>Total per month</div>
@@ -552,17 +554,18 @@ export default function ProfilePage() {
       <div style={{ height: compact ? 'auto' : '100vh', overflowY: 'auto', padding: '16px 24px 20px', fontFamily: FONT, background: P.bgMain }}>
         {banner}
         {kpis}
-        <div style={{ display: 'grid', gridTemplateColumns: compact ? '1fr' : 'minmax(0, 1.55fr) minmax(0, 1fr)', gap: 16, marginTop: 18, alignItems: 'start' }}>
-          {personalCard}
+        {/* Both columns end level: Personal information (left) and the teal card (right) stretch to fill */}
+        <div style={{ display: 'grid', gridTemplateColumns: compact ? '1fr' : 'minmax(0, 1.55fr) minmax(0, 1fr)', gap: 16, marginTop: 18, alignItems: 'stretch' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0 }}>
+            {personalCard}
+            {securityCard}
+          </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0 }}>
             {attentionCard}
             {bankCard}
           </div>
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: compact || !salaryCard ? '1fr' : 'minmax(0, 1.2fr) minmax(0, 1fr)', gap: 16, marginTop: 18, alignItems: 'start' }}>
-          {salaryCard}
-          {securityCard}
-        </div>
+        {salaryCard}
       </div>
     </>
   )
