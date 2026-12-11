@@ -1,8 +1,8 @@
 // @ts-nocheck
 'use client'
 
-// One person's month, opened in place from a row of the sheet, as a proper pay slip (prints or saves as
-// PDF from the browser's print). Beside it: the this-month-only changes (extra paid leaves, leave out),
+// One person's month, opened in place from a row of the sheet, as a pay slip (Slip is exported so staff
+// profiles can show their own slips later). Beside it: the this-month-only changes (extra paid leaves, leave out),
 // fines and bonuses, the payment and the late days.
 
 import { useCallback, useEffect, useState } from 'react'
@@ -43,17 +43,7 @@ export function StaffView({ sheet, month, line: l, flash, onBack, onChanged, onA
   }
 
   return (
-    <Panel title="Pay Slip" chip={`${l.name}, ${sheet.label}`} onClose={onBack} home={false}
-      right={<button onClick={() => window.print()} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer', color: '#fff', fontWeight: 700, background: 'rgba(255,255,255,0.15)', border: '1px solid rgba(255,255,255,0.3)', borderRadius: 8, padding: '4px 12px', fontSize: 12, fontFamily: F }}>
-        <Icon d={ICON.download} size={14} />Print or save PDF
-      </button>}>
-      {/* Only the slip prints */}
-      <style>{`@media print {
-        body * { visibility: hidden !important; }
-        #payslip, #payslip * { visibility: visible !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-        #payslip { position: fixed; left: 0; top: 0; width: 100%; box-shadow: none !important; }
-        @page { size: A4; margin: 10mm; }
-      }`}</style>
+    <Panel title="Pay Slip" chip={`${l.name}, ${sheet.label}`} onClose={onBack} home={false}>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 20, alignItems: 'flex-start' }}>
         <div style={{ flex: '999 1 660px', minWidth: 0, background: '#E9EDF2', borderRadius: 14, padding: 18, display: 'flex', justifyContent: 'center' }}>
           <Slip sheet={sheet} l={l} />
@@ -128,111 +118,147 @@ const Row = ({ k, v, color = NAVY, strong = false }) => (
   </div>
 )
 
-// ── The slip itself ──────────────────────────────────────────────────────────
+// ── The slip ─────────────────────────────────────────────────────────────────
 
-function Slip({ sheet, l }) {
+const OFFICE = 'Office# LGFS-2, 62A, Nadra Service Center, Rawalpindi'   // shortcut: fixed address from the old slip; move to settings if a branch opens
+const INK = '#111827', SOFT = '#6B7280', LINE = '#E5E7EB', GREEN = '#15803D'
+
+export function Slip({ sheet, l }) {
   const earn = sheet.columns.filter(c => c.kind === 'earning'), ded = sheet.columns.filter(c => c.kind === 'deduction')
-  const earnings = [['Basic salary', l.basicForMonth], ['Punctuality allowance', l.punctuality], ['Travelling allowance', l.travelling], ['Other allowance', l.other],
-    ...earn.map(c => [c.name, l.items[c.id] ?? 0])].filter(([, v], i) => i === 0 || v)
-  const deductions = [['Late coming', l.lateDock], ...ded.map(c => [c.name, l.items[c.id] ?? 0])].filter(([, v]) => v)
-  const rows = Math.max(earnings.length, deductions.length, 4)
-  const paid = l.paid > 0 && l.balance <= 0
-  const facts = [
-    ['Employee name', l.name], ['Employee ID', l.userCode],
-    ['Designation', l.designation ?? ''], ['Campaign', l.department ?? ''],
-    ['Pay period', `${shortDate(sheet.period.from)} to ${shortDate(sheet.period.to)}`], ['Paid days', `${l.paidDays} of ${l.workingDays}`],
-    ['Bank', l.bank ?? ''], ['Account no', l.accountNo ?? l.iban ?? ''],
+  const earnings = [
+    [`Basic for the month`, l.basicForMonth, l.paidDays < l.workingDays ? `${l.paidDays} of ${l.workingDays} days` : null],
+    ['Punctuality', l.punctuality], ['Travelling allowance', l.travelling], ['Other allowance', l.other],
+    ...earn.map(c => [c.name, l.items[c.id] ?? 0]),
   ]
-  const att = [['Working days', l.workingDays], ['Present', l.present + l.upcoming], ['Paid leave', l.paidLeave], ['Unpaid leave', l.leave - l.paidLeave], ['Absent', l.absent + l.notEmployed], ['Late days', l.lateDays]]
-  const cell = { padding: '7px 14px', fontSize: 12.5, color: '#1F2937', borderBottom: '1px solid #EEF1F5' }
+  const deductions = [['Late coming', l.lateDock, l.lateMinutes ? `${l.lateMinutes} min late` : null], ...ded.map(c => [c.name, l.items[c.id] ?? 0])]
+  const rows = Math.max(earnings.length, deductions.length)
+  const mine = (sheet.payments ?? []).flatMap(p => {
+    const me = p.people.find(x => x.userId === l.userId)
+    return me ? [{ ...p, mine: Number(me.amount) }] : []
+  })
+  const paidFull = l.paid > 0 && l.balance <= 0
+  const absent = l.absent + l.notEmployed
+
+  const label = { fontSize: 11, color: SOFT, fontWeight: 500 }
+  const KV = ({ k, v }) => (
+    <div style={{ display: 'grid', gridTemplateColumns: '112px 12px 1fr', padding: '3.5px 0', alignItems: 'baseline' }}>
+      <span style={label}>{k}</span><span style={label}>:</span>
+      <span style={{ fontSize: 12.5, color: INK, fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{v || ''}</span>
+    </div>
+  )
+  const head = { padding: '9px 14px', fontSize: 10.5, fontWeight: 800, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#374151', background: '#F3F4F6', textAlign: 'center' }
+  const cell = { padding: '8px 14px', fontSize: 12.5, color: INK, borderTop: `1px solid ${LINE}`, verticalAlign: 'top' }
+  const money = { ...cell, textAlign: 'right', fontWeight: 700, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }
+  const Item = ({ r }) => r ? <>{r[0]}{r[2] && <div style={{ fontSize: 10.5, color: SOFT, marginTop: 1 }}>{r[2]}</div>}</> : null
 
   return (
-    <div id="payslip" style={{ width: '100%', maxWidth: 780, background: '#fff', borderRadius: 6, boxShadow: '0 10px 30px rgba(19,46,87,0.15)', overflow: 'hidden', position: 'relative', fontFamily: F, color: NAVY }}>
-      <div style={{ height: 6, background: `linear-gradient(90deg, ${NAVY}, ${TEAL}, ${P.gold})` }} />
+    <div style={{ width: '100%', maxWidth: 794, background: '#fff', boxShadow: '0 10px 30px rgba(19,46,87,0.14)', borderRadius: 4, position: 'relative', overflow: 'hidden', fontFamily: F, color: INK }}>
+      <div style={{ height: 5, background: `linear-gradient(90deg, ${NAVY}, ${TEAL})` }} />
+      <div style={{ padding: '26px 34px 22px' }}>
 
-      {/* Letterhead */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '20px 28px 14px' }}>
-        <img src="/logo.png" alt="Meta Voice" style={{ height: 44, display: 'block' }} />
-        <div style={{ flex: 1 }}>
-          <div style={{ fontFamily: RAJ, fontSize: 24, fontWeight: 700, letterSpacing: '0.08em', color: NAVY, lineHeight: 1 }}>META VOICE</div>
-          <div style={{ fontSize: 11, color: '#64748B', marginTop: 3 }}>Salary slip</div>
-        </div>
-        <div style={{ textAlign: 'right' }}>
-          <div style={{ fontFamily: RAJ, fontSize: 13, fontWeight: 700, letterSpacing: '0.14em', color: TEAL, textTransform: 'uppercase' }}>Pay slip for</div>
-          <div style={{ fontFamily: RAJ, fontSize: 22, fontWeight: 700, color: NAVY, lineHeight: 1.1 }}>{sheet.label}</div>
-        </div>
-      </div>
-
-      {/* Employee */}
-      <div style={{ margin: '0 28px', display: 'grid', gridTemplateColumns: '1fr 1fr', border: '1px solid #E6EAF0', borderRadius: 10, overflow: 'hidden' }}>
-        {facts.map(([k, v], i) => (
-          <div key={k} style={{ display: 'flex', gap: 10, padding: '8px 14px', background: Math.floor(i / 2) % 2 ? '#fff' : '#F7F9FB', borderLeft: i % 2 ? '1px solid #E6EAF0' : 'none' }}>
-            <span style={{ width: 110, flexShrink: 0, fontSize: 11.5, color: '#64748B', fontWeight: 600 }}>{k}</span>
-            <span style={{ fontSize: 12.5, fontWeight: 700, color: NAVY, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{v}</span>
+        {/* Company and month */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 14, paddingBottom: 16, borderBottom: `1px solid ${LINE}` }}>
+          <img src="/logo.png" alt="" style={{ height: 50, display: 'block' }} />
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontFamily: RAJ, fontSize: 25, fontWeight: 700, color: NAVY, letterSpacing: '0.06em', lineHeight: 1 }}>META VOICE</div>
+            <div style={{ fontSize: 11, color: SOFT, marginTop: 4 }}>{OFFICE}</div>
           </div>
-        ))}
-      </div>
-
-      {/* Attendance */}
-      <div style={{ margin: '14px 28px 0', display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', border: '1px solid #E6EAF0', borderRadius: 10, overflow: 'hidden' }}>
-        {att.map(([k, v], i) => (
-          <div key={k} style={{ textAlign: 'center', padding: '8px 4px', borderLeft: i ? '1px solid #E6EAF0' : 'none' }}>
-            <div style={{ fontSize: 17, fontWeight: 900, color: NAVY }}>{v}</div>
-            <div style={{ fontSize: 10, color: '#64748B', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em' }}>{k}</div>
+          <div style={{ textAlign: 'right' }}>
+            <div style={{ fontSize: 11, color: SOFT }}>Payslip for the month</div>
+            <div style={{ fontSize: 19, fontWeight: 800, color: INK, marginTop: 2 }}>{sheet.label}</div>
+            <div style={{ fontSize: 10.5, color: SOFT, marginTop: 2 }}>{shortDate(sheet.period.from)} to {shortDate(sheet.period.to)}</div>
           </div>
-        ))}
-      </div>
+        </div>
 
-      {/* Earnings and deductions */}
-      <div style={{ margin: '14px 28px 0', border: '1px solid #E6EAF0', borderRadius: 10, overflow: 'hidden' }}>
-        <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-          <thead>
-            <tr style={{ background: P.gold }}>
-              {['Earnings', 'Amount (PKR)', 'Deductions', 'Amount (PKR)'].map((h, i) => (
-                <th key={i} style={{ padding: '8px 14px', fontSize: 11, fontWeight: 800, letterSpacing: '0.07em', textTransform: 'uppercase', color: '#1a1a1a', textAlign: i % 2 ? 'right' : 'left', borderLeft: i === 2 ? '1px solid rgba(0,0,0,0.12)' : 'none' }}>{h}</th>
+        {/* Employee and net pay */}
+        <div style={{ display: 'flex', gap: 22, padding: '18px 0', alignItems: 'stretch', flexWrap: 'wrap' }}>
+          <div style={{ flex: '1 1 300px', minWidth: 0 }}>
+            <div style={{ fontSize: 10.5, fontWeight: 800, letterSpacing: '0.1em', color: SOFT, marginBottom: 6 }}>EMPLOYEE SUMMARY</div>
+            <KV k="Employee name" v={l.name} />
+            <KV k="Employee ID" v={l.userCode} />
+            <KV k="Department" v={l.department} />
+            <KV k="Designation" v={l.designation} />
+            <KV k="Bank" v={l.bank} />
+            <KV k="Account title" v={l.accountTitle} />
+            <KV k="Account number" v={l.accountNo ?? l.iban} />
+          </div>
+          <div style={{ flex: '0 0 236px', border: `1px solid ${LINE}`, borderRadius: 12, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
+            <div style={{ padding: '16px 18px', background: '#F0FDF4', borderLeft: `4px solid #22C55E` }}>
+              <div style={{ fontSize: 25, fontWeight: 900, color: INK, fontVariantNumeric: 'tabular-nums' }}>PKR {amount(l.net)}</div>
+              <div style={{ fontSize: 11.5, color: SOFT, marginTop: 2 }}>Employee net pay</div>
+            </div>
+            <div style={{ padding: '10px 18px', borderTop: `1px dashed ${LINE}`, flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 5 }}>
+              {[['Working days', l.workingDays], ['Paid days', l.paidDays], ['Absent days', absent]].map(([k, v]) => (
+                <div key={k} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}><span style={{ color: SOFT }}>{k}</span><b>{v}</b></div>
               ))}
-            </tr>
-          </thead>
-          <tbody>
-            {Array.from({ length: rows }, (_, i) => (
-              <tr key={i}>
-                <td style={cell}>{earnings[i]?.[0] ?? ''}</td>
-                <td style={{ ...cell, textAlign: 'right', fontWeight: 700 }}>{earnings[i] ? amount(earnings[i][1]) : ''}</td>
-                <td style={{ ...cell, borderLeft: '1px solid #EEF1F5' }}>{deductions[i]?.[0] ?? ''}</td>
-                <td style={{ ...cell, textAlign: 'right', fontWeight: 700, color: '#B91C1C' }}>{deductions[i] ? amount(deductions[i][1]) : ''}</td>
-              </tr>
-            ))}
-            <tr style={{ background: '#F7F9FB' }}>
-              <td style={{ ...cell, fontWeight: 800, color: NAVY, borderBottom: 'none' }}>Gross earnings</td>
-              <td style={{ ...cell, textAlign: 'right', fontWeight: 900, color: '#15803D', borderBottom: 'none' }}>{amount(l.gross)}</td>
-              <td style={{ ...cell, fontWeight: 800, color: NAVY, borderLeft: '1px solid #EEF1F5', borderBottom: 'none' }}>Total deductions</td>
-              <td style={{ ...cell, textAlign: 'right', fontWeight: 900, color: '#B91C1C', borderBottom: 'none' }}>{amount(l.deductions)}</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-
-      {/* Net pay */}
-      <div style={{ margin: '14px 28px 0', borderRadius: 10, padding: '14px 18px', color: '#fff', background: `linear-gradient(135deg, ${TEAL} 0%, #0E5F6E 60%, ${NAVY} 100%)`, display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
-        <div style={{ flex: 1, minWidth: 220 }}>
-          <div style={{ fontFamily: RAJ, fontSize: 13, fontWeight: 700, letterSpacing: '0.14em', opacity: 0.9 }}>NET PAY</div>
-          <div style={{ fontSize: 12, opacity: 0.9, marginTop: 2 }}>Rupees {inWords(l.net)} only</div>
+            </div>
+          </div>
         </div>
-        <div style={{ fontSize: 28, fontWeight: 900, whiteSpace: 'nowrap' }}>PKR {amount(l.net)}</div>
+
+        {/* Attendance */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', border: `1px solid ${LINE}`, borderRadius: 10, marginBottom: 16 }}>
+          {[['Present', l.present + l.upcoming], ['Paid leave', l.paidLeave], ['Unpaid leave', l.leave - l.paidLeave], ['Absent', absent], ['Late days', l.lateDays], ['Late minutes', l.lateMinutes]].map(([k, v], i) => (
+            <div key={k} style={{ textAlign: 'center', padding: '8px 4px', borderLeft: i ? `1px solid ${LINE}` : 'none' }}>
+              <div style={{ fontSize: 15, fontWeight: 800, color: INK }}>{v}</div>
+              <div style={{ fontSize: 10.5, color: SOFT }}>{k}</div>
+            </div>
+          ))}
+        </div>
+
+        {/* Earnings and deductions */}
+        <div style={{ border: `1px solid ${LINE}`, borderRadius: 10, overflow: 'hidden' }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed' }}>
+            <colgroup><col /><col style={{ width: 118 }} /><col /><col style={{ width: 118 }} /></colgroup>
+            <thead><tr>
+              <th style={head}>Earnings</th><th style={head}>Amount</th>
+              <th style={{ ...head, borderLeft: `1px solid ${LINE}` }}>Deductions</th><th style={head}>Amount</th>
+            </tr></thead>
+            <tbody>
+              {Array.from({ length: rows }, (_, i) => (
+                <tr key={i}>
+                  <td style={cell}><Item r={earnings[i]} /></td>
+                  <td style={money}>{earnings[i] ? amount(earnings[i][1]) : ''}</td>
+                  <td style={{ ...cell, borderLeft: `1px solid ${LINE}` }}><Item r={deductions[i]} /></td>
+                  <td style={money}>{deductions[i] ? amount(deductions[i][1]) : ''}</td>
+                </tr>
+              ))}
+              <tr style={{ background: '#F9FAFB' }}>
+                <td style={{ ...cell, fontWeight: 800 }}>Gross earnings</td>
+                <td style={{ ...money, fontWeight: 900 }}>{amount(l.gross)}</td>
+                <td style={{ ...cell, fontWeight: 800, borderLeft: `1px solid ${LINE}` }}>Total deductions</td>
+                <td style={{ ...money, fontWeight: 900 }}>{amount(l.deductions)}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        {/* Total */}
+        <div style={{ display: 'flex', alignItems: 'stretch', marginTop: 16, border: '1px solid #BBF7D0', borderRadius: 10, overflow: 'hidden' }}>
+          <div style={{ flex: 1, padding: '12px 16px', background: '#F0FDF4' }}>
+            <div style={{ fontSize: 12.5, fontWeight: 800, letterSpacing: '0.06em', color: INK }}>TOTAL NET PAYABLE</div>
+            <div style={{ fontSize: 11, color: SOFT, marginTop: 1 }}>Gross earnings less total deductions</div>
+          </div>
+          <div style={{ padding: '12px 22px', background: '#DCFCE7', display: 'flex', alignItems: 'center', fontSize: 20, fontWeight: 900, color: INK, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>PKR {amount(l.net)}</div>
+        </div>
+        <div style={{ textAlign: 'right', fontSize: 11.5, color: SOFT, marginTop: 7 }}>Amount in words: <b style={{ color: INK }}>Rupees {inWords(l.net)} only</b></div>
+
+        {/* Payment */}
+        <div style={{ marginTop: 16, paddingTop: 12, borderTop: `1px solid ${LINE}` }}>
+          <div style={{ fontSize: 10.5, fontWeight: 800, letterSpacing: '0.1em', color: SOFT, marginBottom: 5 }}>PAYMENT</div>
+          {mine.length === 0 && <div style={{ fontSize: 12, color: SOFT }}>Not paid yet.</div>}
+          {mine.map(p => (
+            <div key={p.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 12, fontSize: 12, padding: '2px 0' }}>
+              <span>{shortDate(p.date)}, {p.methodLabel}{p.account ? ` from ${p.account}` : ''}{p.reference ? `, ref ${p.reference}` : ''}</span>
+              <b style={{ whiteSpace: 'nowrap' }}>PKR {amount(p.mine)}</b>
+            </div>
+          ))}
+          {l.paid > 0 && l.balance !== 0 && <div style={{ fontSize: 12, fontWeight: 700, color: l.balance > 0 ? '#B45309' : '#B91C1C', marginTop: 3 }}>{l.balance > 0 ? `Balance still to pay: PKR ${amount(l.balance)}` : `Paid PKR ${amount(-l.balance)} more than due`}</div>}
+        </div>
+
+        <div style={{ marginTop: 18, textAlign: 'center', fontSize: 10.5, color: '#9CA3AF' }}>This is a system generated payslip.</div>
       </div>
 
-      {/* Footer */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, padding: '14px 28px 18px', fontSize: 10.5, color: '#94A3B8' }}>
-        <span>This is a computer generated slip and needs no signature.</span>
-        <span>{l.paid > 0 ? (paid ? `Paid in full, ${whole(l.paid)}` : `Paid ${whole(l.paid)}, balance ${whole(l.balance)}`) : 'Not paid yet'}</span>
-      </div>
-
-      {paid && (
-        <div aria-hidden style={{ position: 'absolute', right: 40, top: 150, transform: 'rotate(-14deg)', border: '3px solid #16A34A', color: '#16A34A', borderRadius: 10, padding: '4px 16px', fontFamily: RAJ, fontSize: 30, fontWeight: 700, letterSpacing: '0.18em', opacity: 0.55 }}>PAID</div>
-      )}
-      {l.excluded && (
-        <div aria-hidden style={{ position: 'absolute', right: 40, top: 150, transform: 'rotate(-14deg)', border: '3px solid #94A3B8', color: '#94A3B8', borderRadius: 10, padding: '4px 16px', fontFamily: RAJ, fontSize: 24, fontWeight: 700, letterSpacing: '0.12em', opacity: 0.7 }}>LEFT OUT</div>
-      )}
+      {paidFull && <div aria-hidden style={{ position: 'absolute', right: 270, top: 118, transform: 'rotate(-12deg)', border: `2.5px solid ${GREEN}`, color: GREEN, borderRadius: 8, padding: '2px 14px', fontFamily: RAJ, fontSize: 26, fontWeight: 700, letterSpacing: '0.2em', opacity: 0.45 }}>PAID</div>}
     </div>
   )
 }
