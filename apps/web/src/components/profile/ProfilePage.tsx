@@ -295,19 +295,20 @@ export default function ProfilePage() {
       {/* -32px cancels the page's and the banner's top padding: the title sits in the 52px header row like every other page's */}
       <div style={{ display: 'flex', alignItems: 'center', minHeight: 52, margin: '-32px 0 8px' }}><PageTitle>My Profile</PageTitle></div>
 
-      <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginBottom: 14, maxWidth: 620 }}>
+      {/* Photo beside name, chips and buttons (one block), so the bigger photo does not push the cards down */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 16, maxWidth: 680 }}>
         <input ref={fileRef} type="file" accept="image/*" onChange={pickPhoto} style={{ display: 'none' }} />
         <div style={{ position: 'relative', flexShrink: 0 }}>
           <button type="button" onClick={() => fileRef.current?.click()} title="Change profile photo"
-            style={{ width: 64, height: 64, borderRadius: '50%', padding: 0, cursor: 'pointer', border: '3px solid #fff', background: `linear-gradient(135deg, ${P.teal}, ${P.navy})`, boxShadow: '0 6px 18px rgba(19,46,87,0.18)', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            style={{ width: 88, height: 88, borderRadius: '50%', padding: 0, cursor: 'pointer', border: '3px solid #fff', background: `linear-gradient(135deg, ${P.teal}, ${P.navy})`, boxShadow: '0 6px 18px rgba(19,46,87,0.18)', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             {avatar
               // eslint-disable-next-line @next/next/no-img-element
               ? <img src={avatar} alt="Profile" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
-              : <span style={{ fontFamily: OUTFIT, fontSize: 28, fontWeight: 700, color: '#fff' }}>{profile.displayName?.charAt(0)?.toUpperCase() ?? '?'}</span>}
+              : <span style={{ fontFamily: OUTFIT, fontSize: 38, fontWeight: 700, color: '#fff' }}>{profile.displayName?.charAt(0)?.toUpperCase() ?? '?'}</span>}
           </button>
           <button type="button" onClick={() => fileRef.current?.click()} title="Change profile photo"
-            style={{ position: 'absolute', right: -2, bottom: -2, width: 24, height: 24, borderRadius: '50%', border: '2px solid #fff', background: P.teal, color: '#fff', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 3px 8px rgba(0,0,0,0.2)' }}>
-            <Svg d={ICONS.camera} size={12} />
+            style={{ position: 'absolute', right: 0, bottom: 0, width: 28, height: 28, borderRadius: '50%', border: '2px solid #fff', background: P.teal, color: '#fff', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 3px 8px rgba(0,0,0,0.2)' }}>
+            <Svg d={ICONS.camera} size={13} />
           </button>
         </div>
         <div style={{ minWidth: 0 }}>
@@ -320,15 +321,14 @@ export default function ProfilePage() {
             </span>
             <span style={chip(P.navy, '#E3E9F3')}>ID {profile.userCode}</span>
           </div>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
+            {locked
+              ? <span style={{ ...btn(false), cursor: 'default', color: '#64748B' }}><Svg d={ICONS.lock} size={15} />Profile locked by admin</span>
+              : <button type="button" style={btn(true)} onClick={openEdit}><Svg d={PENCIL} size={15} />Edit profile</button>}
+            <button type="button" style={btn(false)} onClick={goPassword}><Svg d={ICONS.lock} size={15} />Change password</button>
+            {avatar && <button type="button" style={btn(false)} onClick={() => removeAvatar().catch(() => setToast({ message: 'Could not remove the photo.', type: 'error' }))}><Svg d={ICONS.camera} size={15} />Remove photo</button>}
+          </div>
         </div>
-      </div>
-
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-        {locked
-          ? <span style={{ ...btn(false), cursor: 'default', color: '#64748B' }}><Svg d={ICONS.lock} size={15} />Profile locked by admin</span>
-          : <button type="button" style={btn(true)} onClick={openEdit}><Svg d={PENCIL} size={15} />Edit profile</button>}
-        <button type="button" style={btn(false)} onClick={goPassword}><Svg d={ICONS.lock} size={15} />Change password</button>
-        {avatar && <button type="button" style={btn(false)} onClick={() => removeAvatar().catch(() => setToast({ message: 'Could not remove the photo.', type: 'error' }))}><Svg d={ICONS.camera} size={15} />Remove photo</button>}
       </div>
     </Hero>
   )
