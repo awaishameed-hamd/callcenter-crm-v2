@@ -34,9 +34,16 @@ export const pkr    = (v) => 'PKR ' + Number(v || 0).toLocaleString('en-PK', { m
 export const fmt    = (v) => Number(v || 0).toLocaleString('en-PK', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
 // ── Export Helpers ────────────────────────────────────────────────────────────
-const PDF_NAV   = [19, 46, 87]   // #132E57
-const PDF_TEAL  = [14, 95, 110]  // #0E5F6E
-const PDF_ALT   = [245, 248, 251]
+// Colourful, in the CRM's own colours (user, 2026-12-11): teal banner with a yellow rule, yellow column
+// headings as on screen, tinted stripes, navy totals; Dr amounts teal and Cr amounts red. `rowKinds`
+// (one per row) marks 'group' (an account heading), 'total' and 'opening' rows.
+const PDF_NAV    = [19, 46, 87]     // #132E57
+const PDF_TEAL   = [30, 132, 150]   // #1E8496
+const PDF_YELLOW = [242, 172, 24]   // #F2AC18, the table headings
+const PDF_ALT    = [240, 248, 249]
+const KIND_FILL  = { group: [214, 236, 239], total: [226, 232, 242], opening: [255, 255, 255] }
+const DRCR = (v) => (typeof v !== 'string' ? null : / Cr$/.test(v) ? 'cr' : / Dr$/.test(v) ? 'dr' : null)
+const NUMERIC = /^\(?-?[\d,]+\.\d{2}\)?( Dr| Cr)?$/
 
 /**
  * makePDF — generates and downloads a formatted A4 PDF.
@@ -51,7 +58,7 @@ const PDF_ALT   = [245, 248, 251]
 // The built-in PDF fonts only cover Latin-1, so arrows and block glyphs are spelled out.
 const pdfText = (v) => typeof v === 'string' ? v.replace(/\s*→\s*/g, ' to ').replace(/▌\s*/g, '') : v
 
-export async function makePDF({ title, subtitle, cols, body, footerRow = null, orientation = 'portrait' }) {
+export async function makePDF({ title, subtitle, cols, body, footerRow = null, orientation = 'portrait', rowKinds = null, fontSize = 7.5 }) {
   const [{ jsPDF }, { default: autoTable }] = await Promise.all([import('jspdf'), import('jspdf-autotable')])
   subtitle  = pdfText(subtitle)
   cols      = cols.map(c => ({ ...c, label: pdfText(c.label) }))
@@ -62,13 +69,15 @@ export async function makePDF({ title, subtitle, cols, body, footerRow = null, o
   const H = orientation === 'landscape' ? 210 : 297
   const M = 10
 
-  // ── Header banner ──
-  doc.setFillColor(...PDF_NAV)
+  // ── Header banner: teal, a yellow rule under it ──
+  doc.setFillColor(...PDF_TEAL)
   doc.rect(0, 0, W, 22, 'F')
+  doc.setFillColor(...PDF_YELLOW)
+  doc.rect(0, 22, W, 1.2, 'F')
   doc.setFont('helvetica', 'bold')
-  doc.setFontSize(13)
+  doc.setFontSize(14)
   doc.setTextColor(255, 255, 255)
-  doc.text(title, W / 2, 10, { align: 'center' })
+  doc.text(title.toUpperCase(), W / 2, 10, { align: 'center' })
   if (subtitle) {
     doc.setFontSize(8)
     doc.setFont('helvetica', 'normal')
@@ -77,34 +86,46 @@ export async function makePDF({ title, subtitle, cols, body, footerRow = null, o
 
   // ── Table ──
   autoTable(doc, {
-    startY: 26,
+    startY: 27,
     head: [cols.map(c => c.label)],
     body,
     foot: footerRow ? [footerRow] : [],
     showFoot: footerRow ? 'lastPage' : 'never',
     styles: {
-      fontSize: 7.5,
-      cellPadding: { top: 1.8, right: 2.5, bottom: 1.8, left: 2.5 },
+      fontSize,
+      cellPadding: { top: 1.8, right: 2.2, bottom: 1.8, left: 2.2 },
       font: 'helvetica',
       textColor: [30, 30, 30],
-      lineColor: [220, 220, 220],
+      lineColor: [221, 228, 234],
       lineWidth: 0.1,
     },
     headStyles: {
+      fillColor: PDF_YELLOW,
+      textColor: [26, 26, 26],
+      fontStyle: 'bold',
+      fontSize,
+      halign: 'center',
+      cellPadding: { top: 3, right: 2.2, bottom: 3, left: 2.2 },
+    },
+    footStyles: {
       fillColor: PDF_NAV,
       textColor: [255, 255, 255],
       fontStyle: 'bold',
-      fontSize: 7.5,
-      cellPadding: { top: 3, right: 2.5, bottom: 3, left: 2.5 },
-    },
-    footStyles: {
-      fillColor: PDF_TEAL,
-      textColor: [255, 255, 255],
-      fontStyle: 'bold',
-      fontSize: 7.5,
-      cellPadding: { top: 2.5, right: 2.5, bottom: 2.5, left: 2.5 },
+      fontSize,
+      cellPadding: { top: 2.5, right: 2.2, bottom: 2.5, left: 2.2 },
     },
     alternateRowStyles: { fillColor: PDF_ALT },
+    didParseCell: (d) => {
+      if (d.section !== 'body') return
+      const kind = rowKinds?.[d.row.index]
+      if (kind) {
+        d.cell.styles.fillColor = KIND_FILL[kind]
+        if (kind === 'opening') { d.cell.styles.fontStyle = 'italic'; d.cell.styles.textColor = [100, 116, 139] }
+        else { d.cell.styles.fontStyle = 'bold'; d.cell.styles.textColor = PDF_NAV }
+      }
+      const drcr = DRCR(d.cell.raw)
+      if (drcr) d.cell.styles.textColor = drcr === 'cr' ? [214, 40, 40] : [14, 116, 130]
+    },
     columnStyles: cols.reduce((acc, c, i) => {
       acc[i] = {
         halign: c.right ? 'right' : 'left',
@@ -130,19 +151,53 @@ export async function makePDF({ title, subtitle, cols, body, footerRow = null, o
 /**
  * makeXLSX — generates and downloads a formatted Excel workbook.
  */
-export async function makeXLSX({ filename, sheetName = 'Report', title, subtitle, headers, rows, footerRow = null, colWidths }) {
+export async function makeXLSX({ filename, sheetName = 'Report', title, subtitle, headers, rows, footerRow = null, colWidths, rowKinds = null }) {
   const { default: ExcelJS } = await import('exceljs')
   const wb = new ExcelJS.Workbook()
   // Excel rejects sheet names with : \ / ? * [ ]
   const ws = wb.addWorksheet(sheetName.replace(/[:\\/?*[\]]/g, ' ').slice(0, 31))
-  ws.addRow([title]).font = { bold: true, size: 13 }
-  if (subtitle) ws.addRow([subtitle]).font = { italic: true, color: { argb: 'FF5C5C5C' } }
+  const n = headers.length
+  const fill = (argb) => ({ type: 'pattern', pattern: 'solid', fgColor: { argb } })
+  const line = { style: 'thin', color: { argb: 'FFDDE4EA' } }
+  const banner = (values, font, bg, height) => {
+    const r = ws.addRow(values)
+    if (n > 1) ws.mergeCells(r.number, 1, r.number, n)
+    r.height = height
+    r.getCell(1).font = font; r.getCell(1).fill = fill(bg); r.getCell(1).alignment = { vertical: 'middle', horizontal: 'center' }
+  }
+  banner([title.toUpperCase()], { bold: true, size: 14, color: { argb: 'FFFFFFFF' } }, 'FF1E8496', 28)
+  if (subtitle) banner([subtitle], { italic: true, size: 10, color: { argb: 'FF132E57' } }, 'FFFCEFD0', 18)
   ws.addRow([])   // blank separator
   const head = ws.addRow(headers)
-  head.font = { bold: true, color: { argb: 'FFFFFFFF' } }
-  head.eachCell(c => { c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF132E57' } } })
-  for (const r of rows) ws.addRow(r)
-  if (footerRow) ws.addRow(footerRow).font = { bold: true }
+  head.height = 20
+  head.eachCell(c => {
+    c.font = { bold: true, color: { argb: 'FF1A1A1A' } }; c.fill = fill('FFF2AC18')
+    c.alignment = { vertical: 'middle', horizontal: 'center' }; c.border = { top: line, bottom: line, left: line, right: line }
+  })
+  const KIND = { group: 'FFD6ECEF', total: 'FFE2E8F2', opening: 'FFFFFFFF' }
+  rows.forEach((values, i) => {
+    const r = ws.addRow(values)
+    const kind = rowKinds?.[i]
+    for (let c = 1; c <= n; c++) {
+      const cell = r.getCell(c), v = cell.value
+      cell.fill = fill(kind ? KIND[kind] : i % 2 ? 'FFF0F8F9' : 'FFFFFFFF')
+      cell.border = { top: line, bottom: line, left: line, right: line }
+      const drcr = DRCR(v)
+      cell.font = {
+        ...(kind === 'opening' ? { italic: true, color: { argb: 'FF64748B' } } : kind ? { bold: true, color: { argb: 'FF132E57' } } : {}),
+        ...(drcr ? { color: { argb: drcr === 'cr' ? 'FFD62828' : 'FF0E7482' } } : {}),
+      }
+      if (typeof v === 'number' || NUMERIC.test(String(v ?? ''))) cell.alignment = { horizontal: 'right' }
+    }
+  })
+  if (footerRow) {
+    const f = ws.addRow(footerRow)
+    for (let c = 1; c <= n; c++) {
+      const cell = f.getCell(c)
+      cell.font = { bold: true, color: { argb: 'FFFFFFFF' } }; cell.fill = fill('FF132E57')
+      if (typeof cell.value === 'number' || NUMERIC.test(String(cell.value ?? ''))) cell.alignment = { horizontal: 'right' }
+    }
+  }
   if (colWidths) colWidths.forEach((w, i) => { ws.getColumn(i + 1).width = w })
   // Freeze rows above data
   const ySplit = subtitle ? 4 : 3

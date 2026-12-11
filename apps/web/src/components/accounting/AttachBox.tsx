@@ -61,9 +61,8 @@ export default function AttachBox({ files, setFiles, saved = [], style = null, d
         {!disabled && <>
           <button type="button" disabled={busy} onClick={() => input.current?.click()}
             style={{ background: '#fff', border: `1px dashed ${P.teal}`, color: P.teal, borderRadius: 8, padding: '5px 12px', fontSize: 12, fontWeight: 700, cursor: busy ? 'default' : 'pointer', fontFamily: F, opacity: busy ? 0.6 : 1 }}>
-            {busy ? 'Uploading…' : '+ Attach files'}
+            {busy ? 'Uploading…' : 'Attach file'}
           </button>
-          <span style={{ fontSize: 10.5, color: P.textMuted, textAlign: 'center', fontFamily: F }}>or drop files here, or paste with Ctrl+V (Cmd+V on a Mac)</span>
           <input ref={input} type="file" multiple hidden onChange={e => e.target.files?.length && pick(e.target.files)} />
         </>}
       </div>

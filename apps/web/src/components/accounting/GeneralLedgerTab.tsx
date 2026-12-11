@@ -22,15 +22,16 @@ const VOUCHER_TYPES = [
 
 /** The columns that can be hidden; date, voucher, debit, credit and balance always show. */
 const OPTIONAL = [
+  { key: 'accountCode', label: 'Acc Code', width: 100 }, { key: 'accountName', label: 'Account', width: 170 },
   { key: 'type', label: 'Type', width: 58 }, { key: 'reference', label: 'Reference', width: 110 }, { key: 'party', label: 'Party', width: 140 },
   { key: 'description', label: 'Description', width: 220 }, { key: 'memo', label: 'Memo', width: 200 }, { key: 'costCentre', label: 'Cost Centre', width: 130 },
   { key: 'project', label: 'Project', width: 130 }, { key: 'location', label: 'Location', width: 130 },
 ]
-const COLS_KEY = 'acc-gl-cols'
+const COLS_KEY = 'acc-gl-cols-2'   // -2: the account columns joined, so older choices start over with every column shown
 const bal = (v) => (Math.abs(v) < 0.005 ? '0.00' : `${fmt(Math.abs(v))} ${v > 0 ? 'Dr' : 'Cr'}`)
 
-// Rows 20% lower than the other tables, the font with them (user, 2026-12-11)
-const th = { padding: '5px 10px', fontSize: 10, fontWeight: 700, textTransform: 'uppercase', color: '#1a1a1a', fontFamily: "'Aptos', sans-serif", letterSpacing: '0.07em', whiteSpace: 'nowrap', textAlign: 'center' }
+// Rows 20% lower than the other tables, the font with them; the heading a little taller (user, 2026-12-11)
+const th = { padding: '9px 10px', fontSize: 10.5, fontWeight: 700, textTransform: 'uppercase', color: '#1a1a1a', fontFamily: "'Aptos', sans-serif", letterSpacing: '0.07em', whiteSpace: 'nowrap', textAlign: 'center' }
 const td = { padding: '4px 10px', fontSize: 11, fontFamily: "'Aptos', sans-serif", color: '#1a1a1a', borderBottom: `1px solid ${P.border}50`, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }
 
 export function GLTab() {
@@ -62,30 +63,36 @@ export function GLTab() {
   }
 
   const q = search.trim().toLowerCase()
-  const match = (r) => !q || [r.voucherNumber, r.voucherType, r.reference, r.party, r.description, r.memo, r.costCentre, r.project, r.location].some(v => String(v ?? '').toLowerCase().includes(q))
-  const groups = (data?.groups ?? []).map(g => ({ ...g, list: g.rows.filter(match) })).filter(g => !q || g.list.length)
+  const match = (r) => !q || [r.voucherNumber, r.voucherType, r.accountCode, r.accountName, r.reference, r.party, r.description, r.memo, r.costCentre, r.project, r.location].some(v => String(v ?? '').toLowerCase().includes(q))
+  const groups = (data?.groups ?? [])
+    .map(g => ({ ...g, list: g.rows.map(r => ({ ...r, accountCode: g.accountCode, accountName: g.accountName })).filter(match) }))
+    .filter(g => !q || g.list.length)
   const cols = OPTIONAL.filter(c => shown.includes(c.key))
   const span = 2 + cols.length   // the columns before Debit
   const totalD = groups.reduce((s, g) => s + g.debit, 0), totalC = groups.reduce((s, g) => s + g.credit, 0)
   const lineCount = groups.reduce((s, g) => s + g.list.length, 0)
   const cell = (r, k) => (k === 'type' ? <Badge type={r.voucherType} short /> : k === 'description' ? (r.description ?? '') : (r[k] ?? ''))
 
-  // Exports: the same layout, every column
+  // Exports: the same layout, every column; the account headings, balances brought forward and totals coloured
+  const blank = (n) => Array(n).fill('')
   const exportRows = () => groups.flatMap(g => [
-    [`${g.accountCode}  ${g.accountName}`, '', '', '', '', '', '', '', '', '', '', ''],
-    ['', '', '', '', '', 'Balance brought forward', '', '', '', '', '', bal(g.opening)],
-    ...g.list.map(r => [r.date, r.voucherNumber, r.voucherType, r.reference ?? '', r.party ?? '', r.description ?? r.memo ?? '', r.costCentre ?? '', r.project ?? '', r.location ?? '', r.debit ? fmt(r.debit) : '', r.credit ? fmt(r.credit) : '', bal(r.balance)]),
-    ['', '', '', '', '', `Total for ${g.accountName}`, '', '', '', fmt(g.debit), fmt(g.credit), bal(g.closing)],
+    [`${g.accountCode}  ${g.accountName}`, ...blank(13)],
+    [...blank(7), 'Balance brought forward', ...blank(5), bal(g.opening)],
+    ...g.list.map(r => [r.date, r.voucherNumber, r.accountCode, r.accountName, r.voucherType, r.reference ?? '', r.party ?? '', r.description ?? r.memo ?? '', r.costCentre ?? '', r.project ?? '', r.location ?? '', r.debit ? fmt(r.debit) : '', r.credit ? fmt(r.credit) : '', bal(r.balance)]),
+    [...blank(7), `Total for ${g.accountName}`, ...blank(3), fmt(g.debit), fmt(g.credit), bal(g.closing)],
   ])
+  const exportKinds = () => groups.flatMap(g => ['group', 'opening', ...g.list.map(() => null), 'total'])
+  const exportFoot = () => [...blank(7), 'Total', ...blank(3), fmt(totalD), fmt(totalC), '']
+  const HEADERS = ['Date', 'Voucher #', 'Acc Code', 'Account', 'Type', 'Reference', 'Party', 'Description', 'Cost Centre', 'Project', 'Location', 'Debit (PKR)', 'Credit (PKR)', 'Balance']
   const subtitle = () => `Account: ${accountId ? all.find(a => String(a.id) === String(accountId))?.account_name ?? 'Selected' : 'All accounts'}  |  Period: ${from} to ${to}`
   async function doPDF() {
     setExporting(true)
     try {
+      const widths = [17, 22, 18, 26, 9, 16, 20, 34, 17, 17, 17, 20, 20, 24]   // 277 mm, the landscape page less its margins
       makePDF({
-        title: 'General Ledger', subtitle: subtitle(), orientation: 'landscape', body: exportRows(),
-        cols: [['Date', 18], ['Voucher #', 24, true], ['Type', 10], ['Reference', 18], ['Party', 24], ['Description', 50], ['Cost Centre', 20], ['Project', 20], ['Location', 20], ['Debit', 22, false, true], ['Credit', 22, false, true], ['Balance', 27, false, true]]
-          .map(([label, width, bold, right]) => ({ label, width, bold, right })),
-        footerRow: ['', '', '', '', '', 'Total', '', '', '', fmt(totalD), fmt(totalC), ''],
+        title: 'General Ledger', subtitle: subtitle(), orientation: 'landscape', body: exportRows(), rowKinds: exportKinds(), fontSize: 6.5,
+        cols: HEADERS.map((label, i) => ({ label: label.replace(' (PKR)', ''), width: widths[i], bold: i === 1, right: i >= 11 })),
+        footerRow: exportFoot(),
       })
     } finally { setExporting(false) }
   }
@@ -94,9 +101,8 @@ export function GLTab() {
     try {
       makeXLSX({
         filename: `General_Ledger_${from}_to_${to}.xlsx`, sheetName: 'General Ledger', title: 'General Ledger', subtitle: subtitle(),
-        headers: ['Date', 'Voucher #', 'Type', 'Reference', 'Party', 'Description', 'Cost Centre', 'Project', 'Location', 'Debit (PKR)', 'Credit (PKR)', 'Balance'],
-        rows: exportRows(), footerRow: ['', '', '', '', '', 'Total', '', '', '', fmt(totalD), fmt(totalC), ''],
-        colWidths: [12, 16, 8, 14, 20, 40, 18, 18, 18, 16, 16, 18],
+        headers: HEADERS, rows: exportRows(), rowKinds: exportKinds(), footerRow: exportFoot(),
+        colWidths: [12, 16, 13, 26, 8, 14, 20, 40, 18, 18, 18, 16, 16, 18],
       })
     } finally { setExporting(false) }
   }
