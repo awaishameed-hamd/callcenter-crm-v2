@@ -5,7 +5,8 @@
  * It signs in to a SPARE WhatsApp account as a linked device (QR scan from the Inbox settings) and
  * reads only the chats the user linked; messages from every other chat are dropped unread. In a
  * linked chat a picture, PDF or text becomes an inbox item only when its first word (the caption's,
- * for a picture or PDF) is "Meta" (user, 2026-12-03); "Skip" never does. Everything else is ignored. Gemini (free tier) reads each item, one at a
+ * for a picture or PDF) is "Meta" (user, 2026-12-03), or when a "Meta" reply quotes it (2026-12-11);
+ * "Skip" never does. Everything else is ignored. Gemini (free tier) reads each item, one at a
  * time inside the free limits (Groq's free tier as a backup); when all are used up, items wait.
  *
  * Commands come from the CRM through app_settings (wa.wanted, wa.logout); state goes back the same way.
@@ -199,10 +200,21 @@ async function onMessage(m: any) {
   const ts = Number(m.messageTimestamp ?? 0)
   if (ts && ts < since) return                                     // from before the chat was linked
 
-  const c = B.normalizeMessageContent(m.message)
-  if (!c) return
-  const media = c.imageMessage ?? (c.documentMessage && /^(application\/pdf|image\/)/.test(c.documentMessage.mimetype ?? '') ? c.documentMessage : null)
-  const messageId = `${chatJid}/${m.key.id}`
+  const own = B.normalizeMessageContent(m.message)
+  if (!own) return
+  const mediaOf = (x: any) => x?.imageMessage ?? (x?.documentMessage && /^(application\/pdf|image\/)/.test(x.documentMessage.mimetype ?? '') ? x.documentMessage : null)
+  const textOf = (x: any): string => (x?.conversation ?? x?.extendedTextMessage?.text ?? '').trim()
+
+  // Forgot "Meta"? Reply to the picture or PDF with "Meta ..." (the rest is its caption), or to a message
+  // with just "Meta": the replied-to one is taken, once (user, 2026-12-11)
+  const said = firstWord(textOf(own))
+  const ctx = own.extendedTextMessage?.contextInfo
+  const quoted = said.word === 'meta' && ctx?.quotedMessage && ctx.stanzaId ? B.normalizeMessageContent(ctx.quotedMessage) : null
+  const fromReply = !!quoted && (!!mediaOf(quoted) || (!said.rest && !!textOf(quoted)))
+  const c = fromReply ? quoted : own
+  const src = fromReply ? { key: { remoteJid: jid, id: ctx.stanzaId, participant: ctx.participant }, message: ctx.quotedMessage } : m   // to download its file
+  const media = mediaOf(c)
+  const messageId = `${chatJid}/${fromReply ? ctx.stanzaId : m.key.id}`
   if (await prisma.inboxItem.findUnique({ where: { messageId }, select: { id: true } })) return
 
   // Kept under the linked chat, so replies and "may this chat ask questions" use it
@@ -214,9 +226,10 @@ async function onMessage(m: any) {
 
   if (media) {
     const { word, rest } = firstWord(media.caption)
-    if (word !== 'meta') return                                    // only "Meta ..." captions count ("Skip ..." never)
+    if (word !== 'meta' && !fromReply) return                      // only "Meta ..." captions count ("Skip ..." never)
+    const caption = fromReply ? said.rest || (word === 'meta' ? rest : (media.caption ?? '').trim()) : rest
     if (Number(media.fileLength ?? 0) > MAX_FILE_BYTES) return
-    const data: Buffer = await B.downloadMediaMessage(m, 'buffer', {}, { logger: quiet, reuploadRequest: sock.updateMediaMessage })
+    const data: Buffer = await B.downloadMediaMessage(src, 'buffer', {}, { logger: quiet, reuploadRequest: sock.updateMediaMessage })
     if (data.length > MAX_FILE_BYTES) return
     const mime: string = media.mimetype ?? (c.imageMessage ? 'image/jpeg' : 'application/pdf')
     const ext = mime.includes('pdf') ? '.pdf' : mime.includes('png') ? '.png' : mime.includes('webp') ? '.webp' : '.jpg'
@@ -224,16 +237,20 @@ async function onMessage(m: any) {
     fs.mkdirSync(path.join(UPLOAD_ROOT, 'accounting-inbox'), { recursive: true })
     writeEncryptedFile(path.join(UPLOAD_ROOT, fileKey), data)   // AES-256-GCM at rest
     await create(m, {
-      ...base, kind: mime.includes('pdf') ? 'pdf' : 'image', text: rest || null,
+      ...base, kind: mime.includes('pdf') ? 'pdf' : 'image', text: caption || null,
       fileKey, fileName: c.documentMessage?.fileName ?? null, mimeType: mime, fileSize: data.length,
       fileHash: crypto.createHash('sha256').update(data).digest('hex'),
     })
     return
   }
 
-  const text: string | null = c.conversation ?? c.extendedTextMessage?.text ?? null
-  const { word, rest } = firstWord(text)
-  if (word === 'meta' && rest) await create(m, { ...base, kind: 'text', text: rest })   // other text is ignored and not kept
+  if (fromReply) {   // "Meta" alone on a message: that message's text, without its own "Meta" if it had one
+    const q = firstWord(textOf(c))
+    const text = q.word === 'meta' ? q.rest : textOf(c)
+    if (text) await create(m, { ...base, kind: 'text', text })
+    return
+  }
+  if (said.word === 'meta' && said.rest) await create(m, { ...base, kind: 'text', text: said.rest })   // other text is ignored and not kept
 }
 
 async function create(m: any, data: Parameters<typeof prisma.inboxItem.create>[0]['data']) {
