@@ -16,7 +16,9 @@ type Receipt = Pick<InboxItem, 'kind' | 'fileKey' | 'text'>
 export const RECEIPT_PREFIX = 'accounting-inbox/'
 export function receiptFrom(files: { filePath: string; mimeType?: string | null }[] = []): Receipt | null {
   const a = files.find(f => f.filePath.startsWith(RECEIPT_PREFIX))
-  return a ? { kind: a.mimeType === 'application/pdf' || /\.pdf$/i.test(a.filePath) ? 'pdf' : 'image', fileKey: a.filePath, text: null } : null
+  const kind = a?.mimeType?.startsWith('audio/') || /\.(ogg|mp3|m4a|wav|aac)$/i.test(a?.filePath ?? '') ? 'voice'
+    : a?.mimeType === 'application/pdf' || /\.pdf$/i.test(a?.filePath ?? '') ? 'pdf' : 'image'
+  return a ? { kind, fileKey: a.filePath, text: null } : null
 }
 
 export default function ReceiptThumb({ item, height = 240 }: { item: Receipt; height?: number }) {
@@ -31,6 +33,15 @@ export default function ReceiptThumb({ item, height = 240 }: { item: Receipt; he
   const src = item.fileKey ? fileHref(item.fileKey) : null
   if (item.kind === 'text' || !src) {
     return <div style={{ maxWidth: 380, maxHeight: height, overflow: 'auto', background: '#F1F5F9', borderRadius: 8, padding: 12, fontSize: 13, color: P.navy, whiteSpace: 'pre-wrap', fontFamily: F }}>{item.text}</div>
+  }
+  if (item.kind === 'voice') {   // a WhatsApp voice note: played here, with what the AI heard
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 6, width: 320, alignSelf: 'flex-start', background: '#F1F5F9', border: `1px solid ${P.border}`, borderRadius: 8, padding: 12, fontFamily: F }}>
+        <span style={{ fontSize: 11, fontWeight: 800, color: P.navy, letterSpacing: '0.06em' }}>VOICE NOTE</span>
+        <audio controls preload="metadata" src={src} style={{ width: '100%' }} />
+        {item.text && <span style={{ fontSize: 12, color: '#334155', whiteSpace: 'pre-wrap', maxHeight: height - 90, overflow: 'auto' }}>Heard: {item.text}</span>}
+      </div>
+    )
   }
   const image = item.kind === 'image'
   return (

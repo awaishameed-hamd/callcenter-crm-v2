@@ -4,7 +4,7 @@ export type InboxLine = { id?: string; accountId: string | null; amount: number;
 
 export type InboxItem = {
   id: string
-  kind: 'image' | 'pdf' | 'text'
+  kind: 'image' | 'pdf' | 'text' | 'voice'
   text: string | null
   fileKey: string | null
   fileName: string | null

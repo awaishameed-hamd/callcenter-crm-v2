@@ -26,6 +26,7 @@ function rest(model: string, body: string) {
   resting.set(model, Date.now() + wait)
 }
 export const GROQ_MODEL = process.env.GROQ_MODEL ?? 'meta-llama/llama-4-scout-17b-16e-instruct'   // a free vision model on Groq
+export const GROQ_WHISPER = process.env.GROQ_WHISPER ?? 'whisper-large-v3-turbo'   // Groq's free speech to text, for voice notes
 export const MAX_FILE_BYTES = 15 * 1024 * 1024
 
 /** The first word of a message (lowercased, punctuation and WhatsApp bold/italic marks off) and the rest. */
@@ -58,6 +59,8 @@ export type AiEntry = {
   paymentAccountCode?: string | null
   lines?: { accountCode?: string; amount?: number; debit?: number; credit?: number; description?: string }[]
   confidence?: number
+  heard?: string          // a voice note: what was said
+  saidMeta?: boolean      // a voice note: it starts with "Meta"
 }
 
 type Acc = { id: string; accountCode: string; accountName: string; accountType: string; level3: string }
@@ -91,9 +94,10 @@ function prompt(accounts: Acc[], parties: string[], text: string | null, receive
   return [
     'You read payment receipts and accounting instructions for MetaVoice, a call center in Pakistan. Books are in PKR.',
     'Reply with JSON only, this shape:',
-    '{"kind":"transaction|question|other","isTransaction":true,"direction":"payment|receipt|journal","date":"YYYY-MM-DD","amount":0,"currency":"PKR|USD|GBP|EUR","payee":"","reference":"","description":"","paymentAccountCode":"","lines":[{"accountCode":"","amount":0,"debit":0,"credit":0,"description":""}],"confidence":0.0,"question":null}',
+    '{"kind":"transaction|question|other","isTransaction":true,"direction":"payment|receipt|journal","date":"YYYY-MM-DD","amount":0,"currency":"PKR|USD|GBP|EUR","payee":"","reference":"","description":"","paymentAccountCode":"","lines":[{"accountCode":"","amount":0,"debit":0,"credit":0,"description":""}],"confidence":0.0,"question":null,"heard":"","saidMeta":false}',
     'Meaning:',
-    '- kind: "transaction" for something to record (a receipt, bill, payment or an instruction like "record salary expense"); "question" when the text ASKS anything (about the books, sales, clients, invoices, staff, attendance or anything else in the CRM); "other" otherwise. A picture or PDF is a transaction.',
+    '- A voice note (audio) is a spoken instruction or question, read exactly like typed text: heard = everything said, word for word, in the language and script spoken (Roman Urdu stays Roman Urdu); saidMeta = true only when the speaker starts by saying "Meta" (the name of this assistant; it may sound like "Metta" or "Mehta"). The instruction or question is what was said after "Meta". With no voice note: heard "", saidMeta false.',
+    '- kind: "transaction" for something to record (a receipt, bill, payment or an instruction like "record salary expense"); "question" when the text ASKS anything (about the books, sales, clients, invoices, staff, attendance or anything else in the CRM); "other" otherwise. A picture or PDF is a transaction; a voice note is whatever was said.',
     '- question (only when kind is question, else null): {"type":"...","target":"","targetKind":"account|party","from":"YYYY-MM-DD","to":"YYYY-MM-DD","limit":1,"text":"","amount":0,"metric":"expense|revenue"} where type is "other" for any question that is not exactly one of these:',
     '  balance (balance of an account or party, as of "to"), ledger (an account or party ledger from..to, sent as a PDF), entries (the last "limit" entries of an account or party; "last entry" = 1),',
     '  total (total of an account or party from..to), cash (cash and bank balances), pnl (profit and loss from..to), top (biggest expense, or revenue, accounts from..to, "limit" of them),',
@@ -140,7 +144,8 @@ export async function askAi(keys: AiKeys, file: { data: Buffer; mimeType: string
 /**
  * One JSON answer from the free AIs, for every use (receipts, questions): Gemini's models in turn (when
  * one's free limit is used up, the next, which has its own), then Groq's free tier as a backup when a
- * Groq key is set (pictures and text; it cannot read PDFs). All used up: RetryLater, asked again later.
+ * Groq key is set (pictures, text and voice notes through Whisper; it cannot read PDFs). All used up:
+ * RetryLater, asked again later.
  */
 export async function callAi(keys: AiKeys, ask: string, file: { data: Buffer; mimeType: string } | null = null): Promise<any> {
   let limited = false, refused = ''
@@ -171,17 +176,26 @@ export async function callAi(keys: AiKeys, ask: string, file: { data: Buffer; mi
     }
   }
 
-  // Groq's free tier (no card): the backup for pictures (up to 4 MB) and text, never PDFs
-  if (keys.groq && (!file || (file.mimeType.startsWith('image/') && file.data.length <= 4 * 1024 * 1024))) {
-    const content: object[] = [{ type: 'text', text: ask }]
-    if (file) content.push({ type: 'image_url', image_url: { url: `data:${file.mimeType};base64,${file.data.toString('base64')}` } })
-    const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+  // Groq's free tier (no card): the backup for pictures (up to 4 MB), text and voice notes, never PDFs
+  const image = !!file && file.mimeType.startsWith('image/'), audio = !!file && file.mimeType.startsWith('audio/')
+  if (keys.groq && (!file || audio || (image && file.data.length <= 4 * 1024 * 1024))) {
+    let text: string | null = ask
+    if (audio) {   // Groq's free Whisper writes the voice note out; the chat model then reads it like typed text
+      const form = new FormData()
+      form.append('file', new Blob([new Uint8Array(file.data)], { type: file.mimeType }), `voice.${file.mimeType.split('/')[1].replace('mpeg', 'mp3').replace('mp4', 'm4a')}`)
+      form.append('model', GROQ_WHISPER)
+      const t = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', { method: 'POST', headers: { Authorization: `Bearer ${keys.groq}` }, body: form, signal: AbortSignal.timeout(90_000) })
+      text = t.ok ? `${ask}\nThe voice note, written out (fill heard and saidMeta from it): ${JSON.stringify(String(((await t.json()) as any)?.text ?? ''))}` : null
+    }
+    const content: object[] = [{ type: 'text', text: text ?? '' }]
+    if (image) content.push({ type: 'image_url', image_url: { url: `data:${file.mimeType};base64,${file.data.toString('base64')}` } })
+    const res = text === null ? null : await fetch('https://api.groq.com/openai/v1/chat/completions', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${keys.groq}` },
       body: JSON.stringify({ model: GROQ_MODEL, messages: [{ role: 'user', content }], response_format: { type: 'json_object' }, temperature: 0.1 }),
       signal: AbortSignal.timeout(90_000),
     })
-    if (res.ok) {
+    if (res?.ok) {
       const json: any = await res.json()
       return parseJson(String(json?.choices?.[0]?.message?.content ?? ''), 'Groq')
     }

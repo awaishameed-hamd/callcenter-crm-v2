@@ -6,7 +6,8 @@
  * reads only the chats the user linked; messages from every other chat are dropped unread. In a
  * linked chat a picture, PDF or text becomes an inbox item only when its first word (the caption's,
  * for a picture or PDF) is "Meta" (user, 2026-12-03), or when a "Meta" reply quotes it (2026-12-11);
- * "Skip" never does. Everything else is ignored. Gemini (free tier) reads each item, one at a
+ * "Skip" never does. A voice note counts the same way: its first spoken word "Meta", or a "Meta" reply
+ * (2026-12-11); it is heard first and dropped if neither. Everything else is ignored. Gemini (free tier) reads each item, one at a
  * time inside the free limits (Groq's free tier as a backup); when all are used up, items wait.
  *
  * Commands come from the CRM through app_settings (wa.wanted, wa.logout); state goes back the same way.
@@ -204,13 +205,14 @@ async function onMessage(m: any) {
   if (!own) return
   const mediaOf = (x: any) => x?.imageMessage ?? (x?.documentMessage && /^(application\/pdf|image\/)/.test(x.documentMessage.mimetype ?? '') ? x.documentMessage : null)
   const textOf = (x: any): string => (x?.conversation ?? x?.extendedTextMessage?.text ?? '').trim()
+  const voiceOf = (x: any) => x?.audioMessage ?? null   // a voice note (or an audio file): the same rules as text (user, 2026-12-11)
 
   // Forgot "Meta"? Reply to the picture or PDF with "Meta ..." (the rest is its caption), or to a message
   // with just "Meta": the replied-to one is taken, once (user, 2026-12-11)
   const said = firstWord(textOf(own))
   const ctx = own.extendedTextMessage?.contextInfo
   const quoted = said.word === 'meta' && ctx?.quotedMessage && ctx.stanzaId ? B.normalizeMessageContent(ctx.quotedMessage) : null
-  const fromReply = !!quoted && (!!mediaOf(quoted) || (!said.rest && !!textOf(quoted)))
+  const fromReply = !!quoted && (!!mediaOf(quoted) || !!voiceOf(quoted) || (!said.rest && !!textOf(quoted)))
   const c = fromReply ? quoted : own
   const src = fromReply ? { key: { remoteJid: jid, id: ctx.stanzaId, participant: ctx.participant }, message: ctx.quotedMessage } : m   // to download its file
   const media = mediaOf(c)
@@ -244,6 +246,27 @@ async function onMessage(m: any) {
     return
   }
 
+  // A voice note: whether it starts with "Meta" is only known once heard, so it is kept for reading and
+  // dropped then if not (readNext). text: null = must say "Meta"; replied to with "Meta" = what the reply
+  // added after it, '' if nothing, so it counts without being said.
+  const voice = voiceOf(c)
+  if (voice) {
+    if (Number(voice.fileLength ?? 0) > MAX_FILE_BYTES) return
+    const data: Buffer = await B.downloadMediaMessage(src, 'buffer', {}, { logger: quiet, reuploadRequest: sock.updateMediaMessage })
+    if (data.length > MAX_FILE_BYTES) return
+    const mime = String(voice.mimetype ?? 'audio/ogg').split(';')[0].trim()
+    const ext = mime.includes('mpeg') ? '.mp3' : mime.includes('mp4') ? '.m4a' : mime.includes('wav') ? '.wav' : mime.includes('aac') ? '.aac' : '.ogg'
+    const fileKey = `accounting-inbox/${crypto.randomUUID()}${ext}`
+    fs.mkdirSync(path.join(UPLOAD_ROOT, 'accounting-inbox'), { recursive: true })
+    writeEncryptedFile(path.join(UPLOAD_ROOT, fileKey), data)   // AES-256-GCM at rest
+    await create(m, {
+      ...base, kind: 'voice', text: fromReply ? said.rest : null,
+      fileKey, fileName: `Voice note${ext}`, mimeType: mime, fileSize: data.length,
+      fileHash: crypto.createHash('sha256').update(data).digest('hex'),
+    })
+    return
+  }
+
   if (fromReply) {   // "Meta" alone on a message: that message's text, without its own "Meta" if it had one
     const q = firstWord(textOf(c))
     const text = q.word === 'meta' ? q.rest : textOf(c)
@@ -272,7 +295,7 @@ async function reply(item: { messageId: string; chatJid: string }, text: string,
 
 let lastRead = 0
 async function readNext() {
-  const item = await prisma.inboxItem.findFirst({ where: { status: 'reading', nextTryAt: { lte: new Date() } }, orderBy: [{ kind: 'desc' }, { receivedAt: 'asc' }] })   // text (instructions, questions) first
+  const item = await prisma.inboxItem.findFirst({ where: { status: 'reading', nextTryAt: { lte: new Date() } }, orderBy: [{ kind: 'desc' }, { receivedAt: 'asc' }] })   // voice and text (instructions, questions) first
   if (!item) return
   const keys = { gemini: await get('gemini.key'), groq: await get('groq.key') }
   if (!keys.gemini && !keys.groq) {
@@ -284,9 +307,20 @@ async function readNext() {
   try {
     const file = item.fileKey ? { data: readDecryptedFile(path.join(UPLOAD_ROOT, item.fileKey)), mimeType: item.mimeType ?? 'image/jpeg' } : null
     const ai = await askAi(keys, file, item.text, item.receivedAt, prisma)
-    const asked = item.kind === 'text' && (ai.kind === 'question' || !!ai.question)
-    const chat = item.kind === 'text' ? await prisma.waChat.findUnique({ where: { jid: item.chatJid }, select: { answers: true } }) : null
-    if (asked || (chat?.answers && item.kind === 'text' && (ai.isTransaction === false || ai.kind === 'other'))) {
+    if (item.kind === 'voice') {
+      if (item.text === null && !ai.saidMeta) {   // "Meta" not said: ignored and not kept, as text without it is
+        await prisma.inboxItem.delete({ where: { id: item.id } })
+        fs.rmSync(path.join(UPLOAD_ROOT, item.fileKey!), { force: true })
+        return
+      }
+      const h = firstWord(ai.heard)   // what was said, after "Meta", is the instruction or question
+      item.text = [item.text, h.word === 'meta' ? h.rest : (ai.heard ?? '').trim()].filter(Boolean).join('\n') || null
+      await prisma.inboxItem.update({ where: { id: item.id }, data: { text: item.text } })
+    }
+    const spoken = item.kind === 'text' || item.kind === 'voice'
+    const asked = spoken && (ai.kind === 'question' || !!ai.question)
+    const chat = spoken ? await prisma.waChat.findUnique({ where: { jid: item.chatJid }, select: { answers: true } }) : null
+    if (asked || (chat?.answers && spoken && (ai.isTransaction === false || ai.kind === 'other'))) {
       // A question, only in chats allowed to ask: the fixed reports (PDFs) first, else any question from the CRM
       let res: { text: string; pdf?: { data: Buffer; fileName: string } } = { text: 'Questions are not switched on for this chat.' }
       if (chat?.answers) {
@@ -298,7 +332,7 @@ async function readNext() {
       if (res.pdf && sock) await sock.sendMessage(item.chatJid, { document: res.pdf.data, mimetype: 'application/pdf', fileName: res.pdf.fileName }).catch(() => {})
       return
     }
-    if (item.kind === 'text' && (ai.isTransaction === false || ai.kind === 'other')) {
+    if (spoken && (ai.isTransaction === false || ai.kind === 'other')) {
       await prisma.inboxItem.update({ where: { id: item.id }, data: { status: 'excluded', ai: ai as object, error: 'Not a transaction or a question.' } })
       await reply(item, `I did not understand that. I record transactions, for example: Meta record salary expense of April 2 million from cash.
 

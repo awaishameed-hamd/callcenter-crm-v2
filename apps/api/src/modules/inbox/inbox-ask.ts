@@ -34,6 +34,7 @@ export const HELP = [
   '• Meta trial balance (PDF)',
   '• Meta pending entries',
   '• Meta Centerfield outstanding (Billing, USD)',
+  'Or send a voice note that starts with "Meta".',
 ].join('\n')
 
 const POSTED: Prisma.VoucherWhereInput = { status: { in: ['posted', 'reversed'] } }

@@ -117,7 +117,7 @@ export default function InboxSettings({ onClose, notify }: { onClose: () => void
             <div style={section}>
               <h3 style={h}>2. Choose the chats and groups to read <span style={{ fontWeight: 600, color: P.textMuted }}>({linked} linked)</span></h3>
               <p style={{ margin: '0 0 10px', fontSize: 12.5, color: '#475569', lineHeight: 1.6 }}>
-                Only linked chats are read; everything else is ignored and never saved. In a linked chat a picture, PDF or message becomes an entry only when it starts with <b>Meta</b> (for a picture or PDF, its caption). <b>Skip</b> never makes an entry.
+                Only linked chats are read; everything else is ignored and never saved. In a linked chat a picture, PDF, message or voice note becomes an entry only when it starts with <b>Meta</b> (for a picture or PDF, its caption; for a voice note, the first word said). Forgot it? Reply to it with <b>Meta</b>. <b>Skip</b> never makes an entry.
                 &quot;Can ask questions&quot; lets that chat ask about the books, for example <i>Meta balance of Ahsan</i> or <i>Meta VoIP ledger for January</i>.
               </p>
 
