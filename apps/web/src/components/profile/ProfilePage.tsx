@@ -33,18 +33,19 @@ const ACCOUNT_KEYS  = new Set(['department', 'email'])
 const READONLY_KEYS = new Set(['date_of_joining', 'department', 'basic_salary', 'punctuality_allowance', 'travelling_allowance', 'other_allowance'])
 const SALARY_KEYS   = ['basic_salary', 'punctuality_allowance', 'travelling_allowance', 'other_allowance']
 const SALARY_COLORS = [P.teal, '#F2AC18', P.navy, P.brick]
-const CONTACT_KEYS  = ['email', 'phone', 'date_of_birth', 'experience']
+const CONTACT_KEYS  = ['email', 'phone', 'date_of_birth']
 const IDENTITY_KEYS = ['cnic', 'permanent_address', 'current_address']
 const BANK_KEYS     = ['bank', 'account_title', 'bank_account_no', 'iban_no']
 const HEADER_KEYS   = ['first_name', 'mid_name', 'last_name', 'father_name', 'date_of_joining', 'department']
-const PLACED        = new Set([...CONTACT_KEYS, ...IDENTITY_KEYS, ...BANK_KEYS, ...SALARY_KEYS, ...HEADER_KEYS])
+// experience: kept in the Edit form, not shown on the page (user, 2026-12-11)
+const PLACED        = new Set([...CONTACT_KEYS, ...IDENTITY_KEYS, ...BANK_KEYS, ...SALARY_KEYS, ...HEADER_KEYS, 'experience'])
 // Listed under "Needs attention" while empty
 const MUST_HAVE     = ['email', 'phone', 'date_of_birth', ...IDENTITY_KEYS, ...BANK_KEYS]
 // Only these roles have a My Leaves page
 const LEAVE_ROLES   = new Set(['AGENT', 'MANAGER'])
 
 const EXTRA_ICONS: Record<string, string> = {
-  email: ICONS.mail, phone: ICONS.phone, date_of_birth: ICONS.calendar, experience: ICONS.tag,
+  email: ICONS.mail, phone: ICONS.phone, date_of_birth: ICONS.calendar,
   cnic: ICONS.id, permanent_address: ICONS.address, current_address: ICONS.address,
 }
 const PENCIL    = 'm16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L6.832 19.82a4.5 4.5 0 0 1-1.897 1.13l-2.685.8.8-2.685a4.5 4.5 0 0 1 1.13-1.897L16.863 4.487Z'
@@ -347,12 +348,12 @@ export default function ProfilePage() {
 
   // ── Personal information ──────────────────────────────────────────────────
   const fullName = [val('first_name'), val('mid_name'), val('last_name')].filter(Boolean).join(' ') || profile.displayName
-  // Span on a 6-column grid: short values 3 to a row, addresses 2 to a row, long text the full row
+  // Span on a 6-column grid: short values 3 to a row, addresses and long text the full row
   const details = [
     { key: 'full_name', icon: ICONS.person, label: 'Full name', value: fullName, span: 2 },
     ...(shows('father_name') ? [{ key: 'father_name', icon: ICONS.person, label: labelOf('father_name', 'Father Name'), value: val('father_name'), span: 2 }] : []),
     ...CONTACT_KEYS.filter(shows).map(k => ({ key: k, icon: EXTRA_ICONS[k], label: labelOf(k, k), value: k === 'date_of_birth' && val(k) ? fmtDay(val(k).slice(0, 10)) : val(k), span: 2 })),
-    ...IDENTITY_KEYS.filter(shows).map(k => ({ key: k, icon: EXTRA_ICONS[k], label: labelOf(k, k), value: k === 'cnic' && val(k) ? formatCNIC(val(k)) : val(k), span: k === 'cnic' ? 2 : 3 })),
+    ...IDENTITY_KEYS.filter(shows).map(k => ({ key: k, icon: EXTRA_ICONS[k], label: labelOf(k, k), value: k === 'cnic' && val(k) ? formatCNIC(val(k)) : val(k), span: k === 'cnic' ? 2 : 6 })),
     ...moreFields.map(f => ({ key: f.fieldKey, icon: ICONS.tag, label: f.label, value: f.fieldType === 'date' && val(f.fieldKey) ? fmtDay(val(f.fieldKey).slice(0, 10)) : val(f.fieldKey), span: f.fieldType === 'textarea' ? 6 : 2 })),
   ].sort((a, b) => a.span - b.span).map(d => ({ ...d, span: compact ? 6 : d.span }))
   // A tile that leaves a row unfinished (next tile does not fit, or is another size) stretches over the rest of it, so the grid never has a hole
@@ -374,22 +375,23 @@ export default function ProfilePage() {
 
   // ── Needs attention ───────────────────────────────────────────────────────
   const attentionCard = (
-    <Card title="Needs attention" icon={ALERT} style={BANK_KEYS.some(shows) ? undefined : { flex: 1 }} sub={attention.length ? `${attention.length} detail${attention.length === 1 ? '' : 's'} to update` : 'Your profile is complete'}
+    // Stretches to fill the right column (the teal card keeps its own height), so it lists up to 9 points
+    <Card title="Needs attention" icon={ALERT} style={{ flex: 1, display: 'flex', flexDirection: 'column' }} sub={attention.length ? `${attention.length} detail${attention.length === 1 ? '' : 's'} to update` : 'Your profile is complete'}
       right={attention.length > 0 && !locked && <button type="button" style={{ ...btn(true), padding: '6px 12px', fontSize: 12 }} onClick={fixIssues}>Update now</button>}>
       {attention.length === 0 ? (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '2px', color: '#15803D' }}>
-          <span style={{ width: 36, height: 36, borderRadius: 12, background: '#DCF5E5', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Svg d={CHECK} size={20} /></span>
-          <span style={{ fontSize: 12.5, fontWeight: 600 }}>Every detail is filled in.</span>
+        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 10, color: '#15803D' }}>
+          <span style={{ width: 48, height: 48, borderRadius: 14, background: '#DCF5E5', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Svg d={CHECK} size={26} /></span>
+          <span style={{ fontSize: 13, fontWeight: 600 }}>Every detail is filled in.</span>
         </div>
       ) : (
         <>
-          {attention.slice(0, 4).map(a => (
+          {attention.slice(0, 9).map(a => (
             <div key={a.key} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '7px 0', borderTop: '1px solid #F1F4F8' }}>
               <span style={{ width: 4, alignSelf: 'stretch', borderRadius: 2, background: a.red ? '#E57373' : '#F2AC18' }} />
               <span style={{ fontSize: 12.5, fontWeight: 600, color: a.red ? '#B91C1C' : P.navy }}>{a.text}</span>
             </div>
           ))}
-          {attention.length > 4 && <p style={{ margin: '6px 0 0', fontSize: 11.5, color: '#64748B' }}>and {attention.length - 4} more</p>}
+          {attention.length > 9 && <p style={{ margin: '6px 0 0', fontSize: 11.5, color: '#64748B' }}>and {attention.length - 9} more</p>}
           {locked && <p style={{ margin: '8px 0 0', fontSize: 11.5, color: '#64748B' }}>Your profile is locked. Ask an admin to update these.</p>}
         </>
       )}
@@ -408,7 +410,7 @@ export default function ProfilePage() {
     </div>
   )
   const bankCard = BANK_KEYS.some(shows) && (
-    <section style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'flex-start', borderRadius: 16, padding: 18, color: '#fff', background: `linear-gradient(135deg, ${P.teal} 0%, #0E5F6E 60%, ${P.navy} 100%)`, boxShadow: '0 8px 22px rgba(30,132,150,0.28)', position: 'relative', overflow: 'hidden' }}>
+    <section style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', borderRadius: 16, padding: 18, color: '#fff', background: `linear-gradient(135deg, ${P.teal} 0%, #0E5F6E 60%, ${P.navy} 100%)`, boxShadow: '0 8px 22px rgba(30,132,150,0.28)', position: 'relative', overflow: 'hidden' }}>
       <span aria-hidden style={{ position: 'absolute', right: -30, top: -30, width: 130, height: 130, borderRadius: '50%', background: 'rgba(255,255,255,0.08)' }} />
       <span aria-hidden style={{ position: 'absolute', right: 40, bottom: -50, width: 100, height: 100, borderRadius: '50%', background: 'rgba(255,255,255,0.06)' }} />
       <p style={{ margin: 0, fontSize: 11.5, fontWeight: 700, opacity: 0.8 }}>Salary account</p>
@@ -418,10 +420,9 @@ export default function ProfilePage() {
         {shows('bank_account_no') && bankLine(labelOf('bank_account_no', 'Account No'), val('bank_account_no'))}
         {shows('iban_no') && bankLine('IBAN', iban.replace(/(.{4})/g, '$1 ').trim())}
       </div>
-      {/* marginTop auto: the button stays at the foot when the card stretches */}
       {iban
-        ? <button type="button" style={{ ...heroBtn, marginTop: 'auto' }} onClick={copyIban}><Svg d={COPY} size={15} />Copy IBAN</button>
-        : !locked && <button type="button" style={{ ...heroBtn, marginTop: 'auto' }} onClick={openEdit}><Svg d={PENCIL} size={15} />Add bank details</button>}
+        ? <button type="button" style={heroBtn} onClick={copyIban}><Svg d={COPY} size={15} />Copy IBAN</button>
+        : !locked && <button type="button" style={heroBtn} onClick={openEdit}><Svg d={PENCIL} size={15} />Add bank details</button>}
     </section>
   )
 
@@ -568,7 +569,7 @@ export default function ProfilePage() {
       <div style={{ height: compact ? 'auto' : '100vh', overflowY: 'auto', padding: '16px 24px 20px', fontFamily: FONT, background: P.bgMain }}>
         {banner}
         {kpis}
-        {/* Both columns end level: Personal information (left) and the teal card (right) stretch to fill */}
+        {/* Both columns end level: Personal information (left) and Needs attention (right) stretch to fill */}
         <div style={{ display: 'grid', gridTemplateColumns: compact ? '1fr' : 'minmax(0, 1.55fr) minmax(0, 1fr)', gap: 16, marginTop: 18, alignItems: 'stretch' }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0 }}>
             {personalCard}
