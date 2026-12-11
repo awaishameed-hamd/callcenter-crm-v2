@@ -52,7 +52,6 @@ export function StaffView({ sheet, month, line: l, flash, onBack, onChanged, onA
         <div style={{ flex: '1 1 280px', display: 'flex', flexDirection: 'column', gap: 14, minWidth: 0 }}>
           <div style={{ ...card, boxShadow: 'none', padding: 16 }}>
             <Title>Payment</Title>
-            <Row k="Net payable" v={whole(l.net)} strong />
             <Row k="Paid" v={whole(l.paid)} />
             <Row k={l.balance < 0 ? 'Overpaid' : 'Balance'} v={whole(Math.abs(l.balance))} color={l.balance > 0 ? '#B45309' : l.balance < 0 ? '#B91C1C' : '#15803D'} strong />
             {l.balance > 0 && <Btn kind="teal" icon={ICON.cash} style={{ width: '100%', justifyContent: 'center', marginTop: 10 }} onClick={() => onPay(l.userId)}>Pay {whole(l.balance)}</Btn>}
@@ -121,12 +120,37 @@ const Row = ({ k, v, color = NAVY, strong = false }) => (
 // ── The slip ─────────────────────────────────────────────────────────────────
 
 const OFFICE = 'Office# LGFS-2, 62A, Nadra Service Center, Rawalpindi'   // shortcut: fixed address from the old slip; move to settings if a branch opens
-const INK = '#111827', SOFT = '#6B7280', LINE = '#E5E7EB', GREEN = '#15803D'
+const OUTFIT = "'Outfit', 'Aptos', sans-serif"
+const INK = '#111827', SOFT = '#6B7280', LINE = '#E5E7EB'
+const BOX = { background: '#fff', borderRadius: 16, border: '1px solid #E6EAF0', boxShadow: '0 4px 16px rgba(19,46,87,0.06)', position: 'relative', overflow: 'hidden' }
+const SLIP_ICON = {
+  calendar: 'M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 012.25-2.25h13.5A2.25 2.25 0 0121 7.5v11.25m-18 0A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75m-18 0v-7.5A2.25 2.25 0 015.25 9h13.5A2.25 2.25 0 0121 11.25v7.5',
+  sun: 'M12 3v2.25m6.364.386l-1.591 1.591M21 12h-2.25m-.386 6.364l-1.591-1.591M12 18.75V21m-4.773-4.227l-1.591 1.591M5.25 12H3m4.227-4.773L5.636 5.636M15.75 12a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0z',
+  cross: 'M9.75 9.75l4.5 4.5m0-4.5l-4.5 4.5M21 12a9 9 0 11-18 0 9 9 0 0118 0z',
+}
+
+/** Same look as the figure cards on the Profile page: icon tile, accent bar, soft circles. */
+function Box({ icon, label, value, note = null, tone }) {
+  const [fg, bg] = tone
+  return (
+    <div style={{ ...BOX, padding: '13px 14px 13px 18px', display: 'flex', gap: 12, alignItems: 'center', minWidth: 0 }}>
+      <span aria-hidden style={{ position: 'absolute', right: -26, top: -26, width: 84, height: 84, borderRadius: '50%', background: bg, opacity: 0.8 }} />
+      <span aria-hidden style={{ position: 'absolute', right: 22, bottom: -30, width: 50, height: 50, borderRadius: '50%', background: bg, opacity: 0.5 }} />
+      <span aria-hidden style={{ position: 'absolute', left: 0, top: 14, bottom: 14, width: 4, borderRadius: '0 4px 4px 0', background: fg }} />
+      <span style={{ position: 'relative', width: 40, height: 40, borderRadius: 12, background: `linear-gradient(135deg, ${fg}, ${fg}C0)`, color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, boxShadow: `0 6px 14px ${fg}45` }}><Icon d={icon} size={19} /></span>
+      <span style={{ position: 'relative', minWidth: 0 }}>
+        <span style={{ display: 'block', fontSize: 10, fontWeight: 700, color: '#8A97AB', letterSpacing: '0.08em', textTransform: 'uppercase' }}>{label}</span>
+        <span style={{ display: 'block', marginTop: 1, fontFamily: OUTFIT, fontSize: 20, fontWeight: 700, color: NAVY, lineHeight: 1.2 }}>{value}</span>
+        {note && <span style={{ display: 'inline-block', marginTop: 3, padding: '1px 8px', borderRadius: 99, background: bg, color: fg, fontSize: 10, fontWeight: 700, whiteSpace: 'nowrap' }}>{note}</span>}
+      </span>
+    </div>
+  )
+}
 
 export function Slip({ sheet, l }) {
   const earn = sheet.columns.filter(c => c.kind === 'earning'), ded = sheet.columns.filter(c => c.kind === 'deduction')
   const earnings = [
-    [`Basic for the month`, l.basicForMonth, l.paidDays < l.workingDays ? `${l.paidDays} of ${l.workingDays} days` : null],
+    ['Basic for the month', l.basicForMonth, l.paidDays < l.workingDays ? `${l.paidDays} of ${l.workingDays} days` : null],
     ['Punctuality', l.punctuality], ['Travelling allowance', l.travelling], ['Other allowance', l.other],
     ...earn.map(c => [c.name, l.items[c.id] ?? 0]),
   ]
@@ -141,19 +165,19 @@ export function Slip({ sheet, l }) {
 
   const label = { fontSize: 11, color: SOFT, fontWeight: 500 }
   const KV = ({ k, v }) => (
-    <div style={{ display: 'grid', gridTemplateColumns: '112px 12px 1fr', padding: '3.5px 0', alignItems: 'baseline' }}>
+    <div style={{ display: 'grid', gridTemplateColumns: '108px 12px 1fr', padding: '3.5px 0', alignItems: 'baseline' }}>
       <span style={label}>{k}</span><span style={label}>:</span>
       <span style={{ fontSize: 12.5, color: INK, fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{v || ''}</span>
     </div>
   )
+  const Heading = ({ children }) => <div style={{ fontSize: 10.5, fontWeight: 800, letterSpacing: '0.1em', color: SOFT, marginBottom: 6 }}>{children}</div>
   const head = { padding: '9px 14px', fontSize: 10.5, fontWeight: 800, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#374151', background: '#F3F4F6', textAlign: 'center' }
   const cell = { padding: '8px 14px', fontSize: 12.5, color: INK, borderTop: `1px solid ${LINE}`, verticalAlign: 'top' }
   const money = { ...cell, textAlign: 'right', fontWeight: 700, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }
   const Item = ({ r }) => r ? <>{r[0]}{r[2] && <div style={{ fontSize: 10.5, color: SOFT, marginTop: 1 }}>{r[2]}</div>}</> : null
 
   return (
-    <div style={{ width: '100%', maxWidth: 794, background: '#fff', boxShadow: '0 10px 30px rgba(19,46,87,0.14)', borderRadius: 4, position: 'relative', overflow: 'hidden', fontFamily: F, color: INK }}>
-      <div style={{ height: 5, background: `linear-gradient(90deg, ${NAVY}, ${TEAL})` }} />
+    <div style={{ width: '100%', maxWidth: 794, background: '#fff', boxShadow: '0 10px 30px rgba(19,46,87,0.14)', borderRadius: 6, position: 'relative', overflow: 'hidden', fontFamily: F, color: INK }}>
       <div style={{ padding: '26px 34px 22px' }}>
 
         {/* Company and month */}
@@ -170,43 +194,36 @@ export function Slip({ sheet, l }) {
           </div>
         </div>
 
-        {/* Employee and net pay */}
-        <div style={{ display: 'flex', gap: 22, padding: '18px 0', alignItems: 'stretch', flexWrap: 'wrap' }}>
-          <div style={{ flex: '1 1 300px', minWidth: 0 }}>
-            <div style={{ fontSize: 10.5, fontWeight: 800, letterSpacing: '0.1em', color: SOFT, marginBottom: 6 }}>EMPLOYEE SUMMARY</div>
-            <KV k="Employee name" v={l.name} />
+        {/* Employee and bank */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '6px 28px', padding: '16px 0' }}>
+          <div>
+            <Heading>EMPLOYEE</Heading>
+            <KV k="Name" v={l.name} />
             <KV k="Employee ID" v={l.userCode} />
             <KV k="Department" v={l.department} />
             <KV k="Designation" v={l.designation} />
+          </div>
+          <div>
+            <Heading>BANK</Heading>
             <KV k="Bank" v={l.bank} />
             <KV k="Account title" v={l.accountTitle} />
             <KV k="Account number" v={l.accountNo ?? l.iban} />
-          </div>
-          <div style={{ flex: '0 0 236px', border: `1px solid ${LINE}`, borderRadius: 12, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
-            <div style={{ padding: '16px 18px', background: '#F0FDF4', borderLeft: `4px solid #22C55E` }}>
-              <div style={{ fontSize: 25, fontWeight: 900, color: INK, fontVariantNumeric: 'tabular-nums' }}>PKR {amount(l.net)}</div>
-              <div style={{ fontSize: 11.5, color: SOFT, marginTop: 2 }}>Employee net pay</div>
-            </div>
-            <div style={{ padding: '10px 18px', borderTop: `1px dashed ${LINE}`, flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 5 }}>
-              {[['Working days', l.workingDays], ['Paid days', l.paidDays], ['Absent days', absent]].map(([k, v]) => (
-                <div key={k} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}><span style={{ color: SOFT }}>{k}</span><b>{v}</b></div>
-              ))}
-            </div>
+            <KV k="Paid days" v={`${l.paidDays} of ${l.workingDays}`} />
           </div>
         </div>
 
         {/* Attendance */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', border: `1px solid ${LINE}`, borderRadius: 10, marginBottom: 16 }}>
-          {[['Present', l.present + l.upcoming], ['Paid leave', l.paidLeave], ['Unpaid leave', l.leave - l.paidLeave], ['Absent', absent], ['Late days', l.lateDays], ['Late minutes', l.lateMinutes]].map(([k, v], i) => (
-            <div key={k} style={{ textAlign: 'center', padding: '8px 4px', borderLeft: i ? `1px solid ${LINE}` : 'none' }}>
-              <div style={{ fontSize: 15, fontWeight: 800, color: INK }}>{v}</div>
-              <div style={{ fontSize: 10.5, color: SOFT }}>{k}</div>
-            </div>
-          ))}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 12, marginBottom: 18 }}>
+          <Box icon={SLIP_ICON.calendar} label="Working days" value={l.workingDays} tone={[NAVY, '#E3E9F3']} />
+          <Box icon={ICON.check} label="Present" value={l.present + l.upcoming} tone={['#15803D', '#DCFCE7']} />
+          <Box icon={SLIP_ICON.sun} label="Paid leave" value={l.paidLeave} tone={[TEAL, '#E0F2F4']} />
+          <Box icon={ICON.minus} label="Unpaid leave" value={l.leave - l.paidLeave} tone={['#B7791F', '#FBF0D6']} />
+          <Box icon={SLIP_ICON.cross} label="Absent" value={absent} tone={['#B91C1C', '#FEE2E2']} />
+          <Box icon={ICON.clock} label="Late days" value={l.lateDays} note={l.lateMinutes ? `${l.lateMinutes} minutes` : null} tone={['#C2410C', '#FFEDD5']} />
         </div>
 
         {/* Earnings and deductions */}
-        <div style={{ border: `1px solid ${LINE}`, borderRadius: 10, overflow: 'hidden' }}>
+        <div style={{ border: `1px solid ${LINE}`, borderRadius: 12, overflow: 'hidden' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed' }}>
             <colgroup><col /><col style={{ width: 118 }} /><col /><col style={{ width: 118 }} /></colgroup>
             <thead><tr>
@@ -232,19 +249,27 @@ export function Slip({ sheet, l }) {
           </table>
         </div>
 
-        {/* Total */}
-        <div style={{ display: 'flex', alignItems: 'stretch', marginTop: 16, border: '1px solid #BBF7D0', borderRadius: 10, overflow: 'hidden' }}>
-          <div style={{ flex: 1, padding: '12px 16px', background: '#F0FDF4' }}>
-            <div style={{ fontSize: 12.5, fontWeight: 800, letterSpacing: '0.06em', color: INK }}>TOTAL NET PAYABLE</div>
-            <div style={{ fontSize: 11, color: SOFT, marginTop: 1 }}>Gross earnings less total deductions</div>
+        {/* Net payable, shown once */}
+        <div style={{ ...BOX, marginTop: 18, padding: '18px 22px 18px 26px', display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
+          <span aria-hidden style={{ position: 'absolute', right: -40, top: -50, width: 170, height: 170, borderRadius: '50%', background: '#E0F2F4', opacity: 0.9 }} />
+          <span aria-hidden style={{ position: 'absolute', right: 150, bottom: -46, width: 90, height: 90, borderRadius: '50%', background: '#E0F2F4', opacity: 0.55 }} />
+          <span aria-hidden style={{ position: 'absolute', left: 0, top: 16, bottom: 16, width: 5, borderRadius: '0 5px 5px 0', background: TEAL }} />
+          <span style={{ position: 'relative', width: 54, height: 54, borderRadius: 16, background: `linear-gradient(135deg, ${TEAL}, #0E5F6E)`, color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, boxShadow: '0 8px 18px rgba(30,132,150,0.35)' }}><Icon d={ICON.cash} size={26} /></span>
+          <div style={{ position: 'relative', flex: 1, minWidth: 220 }}>
+            <div style={{ fontSize: 10.5, fontWeight: 700, color: '#8A97AB', letterSpacing: '0.1em' }}>NET PAYABLE</div>
+            <div style={{ fontFamily: OUTFIT, fontSize: 30, fontWeight: 700, color: NAVY, lineHeight: 1.15, fontVariantNumeric: 'tabular-nums' }}>PKR {amount(l.net)}</div>
+            <span style={{ display: 'inline-block', marginTop: 4, padding: '2px 10px', borderRadius: 99, background: '#E0F2F4', color: '#0E5F6E', fontSize: 11, fontWeight: 700 }}>Rupees {inWords(l.net)} only</span>
           </div>
-          <div style={{ padding: '12px 22px', background: '#DCFCE7', display: 'flex', alignItems: 'center', fontSize: 20, fontWeight: 900, color: INK, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>PKR {amount(l.net)}</div>
+          <div style={{ position: 'relative', fontSize: 12, minWidth: 170 }}>
+            {[['Gross earnings', l.gross], ['Total deductions', l.deductions]].map(([k, v]) => (
+              <div key={k} style={{ display: 'flex', justifyContent: 'space-between', gap: 14, padding: '2px 0' }}><span style={{ color: SOFT }}>{k}</span><b style={{ color: INK }}>{amount(v)}</b></div>
+            ))}
+          </div>
         </div>
-        <div style={{ textAlign: 'right', fontSize: 11.5, color: SOFT, marginTop: 7 }}>Amount in words: <b style={{ color: INK }}>Rupees {inWords(l.net)} only</b></div>
 
         {/* Payment */}
         <div style={{ marginTop: 16, paddingTop: 12, borderTop: `1px solid ${LINE}` }}>
-          <div style={{ fontSize: 10.5, fontWeight: 800, letterSpacing: '0.1em', color: SOFT, marginBottom: 5 }}>PAYMENT</div>
+          <Heading>PAYMENT</Heading>
           {mine.length === 0 && <div style={{ fontSize: 12, color: SOFT }}>Not paid yet.</div>}
           {mine.map(p => (
             <div key={p.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 12, fontSize: 12, padding: '2px 0' }}>
@@ -258,7 +283,7 @@ export function Slip({ sheet, l }) {
         <div style={{ marginTop: 18, textAlign: 'center', fontSize: 10.5, color: '#9CA3AF' }}>This is a system generated payslip.</div>
       </div>
 
-      {paidFull && <div aria-hidden style={{ position: 'absolute', right: 270, top: 118, transform: 'rotate(-12deg)', border: `2.5px solid ${GREEN}`, color: GREEN, borderRadius: 8, padding: '2px 14px', fontFamily: RAJ, fontSize: 26, fontWeight: 700, letterSpacing: '0.2em', opacity: 0.45 }}>PAID</div>}
+      {paidFull && <div aria-hidden style={{ position: 'absolute', right: 40, top: 118, transform: 'rotate(-12deg)', border: '2.5px solid #15803D', color: '#15803D', borderRadius: 8, padding: '2px 14px', fontFamily: RAJ, fontSize: 26, fontWeight: 700, letterSpacing: '0.2em', opacity: 0.45 }}>PAID</div>}
     </div>
   )
 }
