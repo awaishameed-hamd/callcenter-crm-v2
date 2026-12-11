@@ -201,14 +201,19 @@ export class InboxService {
    */
   async record(id: string, userId: string, b: Record<string, any>) {
     const item = await this.item(id)
-    if (item.status !== 'review' && item.status !== 'draft') fail('Only items waiting for review can be posted.')
+    // Excluded entries are recorded from the same screens; a posted one's voucher is edited there (user, 2026-12-11)
+    if (!['review', 'draft', 'excluded', 'posted'].includes(item.status)) fail('This entry is still being read.')
     const kind = V.oneOf(b.kind, 'Kind', ['voucher', 'pay-bills', 'deposit'] as const, { required: true })!
     const body: Record<string, any> = b.body && typeof b.body === 'object' ? b.body : {}
-    const made: { id: string }[] = kind === 'voucher' ? [await this.acc.vouchersStore(userId, body)]
+    const editing = item.status === 'posted'
+    if (editing && (kind !== 'voucher' || !item.voucherId)) fail('A posted entry is changed on Record Transaction.')
+    const made: { id: string }[] = editing ? [await this.acc.vouchersUpdate(userId, item.voucherId!, body)]
+      : kind === 'voucher' ? [await this.acc.vouchersStore(userId, body)]
       : kind === 'pay-bills' ? await this.arAp.payBills(userId, body)
       : [await this.arAp.deposit(userId, body)]
     if (item.status === 'draft') await this.dropDraft(id, 'review')   // an older draft gives way, once the new entry is in
-    await this.attach(item, made.map(v => v.id), userId)
+    if (!editing) await this.attach(item, made.map(v => v.id), userId)   // an edited voucher has the receipt already
+    await this.acc.attachFiles(made.map(v => v.id), body.attachments, userId)
     const journal = body.formType === 'journal'
     const learned = kind !== 'voucher' ? {} : {
       direction: journal ? 'journal' : body.formType === 'expense' ? 'payment' : 'receipt',
@@ -261,6 +266,20 @@ export class InboxService {
     await this.prisma.$transaction(async tx => {
       await this.dropVouchers(tx, item)
       await tx.inboxItem.update({ where: { id }, data: { status: 'excluded', voucherId: null } })
+    })
+    return this.one(id)
+  }
+
+  /**
+   * Reopen (user, 2026-12-11): a posted entry made on Pay Bills or Deposit, which are not edited in place,
+   * goes back to For review with its vouchers out of the books, to be recorded again on the same screens.
+   */
+  async reopen(id: string) {
+    const item = await this.item(id)
+    if (item.status !== 'posted') fail('Only posted entries can be reopened.')
+    await this.prisma.$transaction(async tx => {
+      await this.dropVouchers(tx, item)
+      await tx.inboxItem.update({ where: { id }, data: { status: 'review', voucherId: null } })
     })
     return this.one(id)
   }

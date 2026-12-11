@@ -10,10 +10,11 @@ import * as path from 'path'
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard'
 import { writeEncryptedFile, readDecryptedFile } from '../../common/crypto/crypto'
 
-const FOLDERS = ['chat', 'misc', 'cv', 'payment-proofs'] as const   // cv: candidate CVs for HR > Interviews; payment-proofs: Receive Payment
+// cv: candidate CVs for HR > Interviews; payment-proofs: Receive Payment; accounting: files attached on the Accounting entry screens
+const FOLDERS = ['chat', 'misc', 'cv', 'payment-proofs', 'accounting'] as const
 const MAX_BYTES = 25 * 1024 * 1024
-// payment-proofs: Receive Payment; accounting-inbox: receipts from the WhatsApp Inbox (written by the worker)
-const KEY_RE = /^(chat|misc|cv|payment-proofs|accounting-inbox)\/[0-9a-f-]{36}(\.[a-z0-9]{1,8})?$/
+// accounting-inbox: receipts from the WhatsApp Inbox (written by the worker)
+const KEY_RE = /^(chat|misc|cv|payment-proofs|accounting|accounting-inbox)\/[0-9a-f-]{36}(\.[a-z0-9]{1,8})?$/
 export const AVATAR_RE = /^[0-9a-f-]{36}\.(jpg|png|webp)$/
 
 export const uploadRoot = () => path.resolve(process.env.UPLOAD_DIR ?? 'uploads')

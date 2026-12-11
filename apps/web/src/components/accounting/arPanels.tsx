@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from 'react'
 import StyledSelect from '@/components/ui/StyledSelect'
 import { P } from '@/lib/palette'
 import ReceiptThumb from '@/components/inbox/ReceiptThumb'
+import AttachBox, { attachments } from './AttachBox'
 import {
   NAVY, TEAL, F, fmtDate, inputStyle, get, post, saveVia, errText, money, r2, todayPk, plusDays, savedRate,
   METHODS, StatusChip, Panel, Field, Totals, Actions, cell, headCell, numIn, termsLabel, btn,
@@ -36,13 +37,16 @@ function HeadFields({ inbox, below, children }) {
     </>
   )
 }
-/** The bottom of Pay Bills and Deposit: the memo on the left as on Record Transaction, the totals and buttons on the right. */
-function Footer({ memo, setMemo, children }) {
+/** The bottom of Pay Bills and Deposit: the memo and attachments on the left as on Record Transaction, the totals and buttons on the right. */
+function Footer({ memo, setMemo, files, setFiles, children }) {
   return (
     <div style={{ display: 'flex', gap: 20, alignItems: 'flex-end', flexWrap: 'wrap' }}>
-      <Field label="Memo" style={{ width: 336, maxWidth: '100%', marginTop: 14 }}>
-        <textarea value={memo} onChange={e => setMemo(e.target.value)} rows={5} style={{ ...inputStyle, resize: 'none' }} />
-      </Field>
+      <div style={{ width: 336, maxWidth: '100%', marginTop: 14 }}>
+        <Field label="Memo">
+          <textarea value={memo} onChange={e => setMemo(e.target.value)} rows={5} style={{ ...inputStyle, resize: 'none' }} />
+        </Field>
+        <AttachBox files={files} setFiles={setFiles} style={{ marginTop: 10 }} />
+      </div>
       <div style={{ marginLeft: 'auto' }}>{children}</div>
     </div>
   )
@@ -106,7 +110,7 @@ export function DocumentPanel({ side, parties, partyId: initialParty, accounts, 
   const [rate, setRate] = useState('')
   const [reference, setReference] = useState(''), [memo, setMemo] = useState('')
   const [lines, setLines] = useState([{ accountId: '', description: '', amount: '' }, { accountId: '', description: '', amount: '' }])
-  const [saving, setSaving] = useState(false), [error, setError] = useState('')
+  const [saving, setSaving] = useState(false), [error, setError] = useState(''), [files, setFiles] = useState([])
 
   useEffect(() => { if (!dueTouched) setDue(plusDays(date, party?.termsDays ?? 0)) }, [date, party?.id, dueTouched])
   useEffect(() => { if (party) savedRate(currency, date).then(r => setRate(p => p || r)) }, [party?.id, date])
@@ -127,6 +131,7 @@ export function DocumentPanel({ side, parties, partyId: initialParty, accounts, 
         exchangeRate: currency === 'PKR' ? undefined : Number(rate),
         referenceNumber: reference || undefined, memo: memo || undefined,
         lines: filled.map(l => ({ accountId: l.accountId, amount: Number(l.amount), description: l.description || undefined })),
+        attachments: attachments(files),
       }))
     } catch (e) { setError(errText(e, `Could not save the ${isBill ? 'bill' : 'invoice'}.`)) } finally { setSaving(false) }
   }
@@ -175,6 +180,7 @@ export function DocumentPanel({ side, parties, partyId: initialParty, accounts, 
       </div>
       <button onClick={() => setLines(ls => [...ls, { accountId: '', description: '', amount: '' }])}
         style={{ marginTop: 8, background: 'none', border: `1px dashed ${TEAL}`, color: TEAL, borderRadius: 8, padding: '5px 12px', fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: F }}>+ Add line</button>
+      <AttachBox files={files} setFiles={setFiles} style={{ marginTop: 14 }} />
 
       <Totals rows={[
         ['Total', money(total, currency), NAVY, true],
@@ -193,7 +199,7 @@ export function ReceivePaymentPanel({ party, accounts, onClose, onSaved }) {
   const [received, setReceived] = useState('')
   const [date, setDate] = useState(todayPk()), [method, setMethod] = useState('Bank transfer'), [reference, setReference] = useState('')
   const [depositTo, setDepositTo] = useState(''), [rate, setRate] = useState(''), [memo, setMemo] = useState('')
-  const [saving, setSaving] = useState(false), [error, setError] = useState('')
+  const [saving, setSaving] = useState(false), [error, setError] = useState(''), [files, setFiles] = useState([])
 
   useEffect(() => {
     get(`/accounting/open-items/customers/${party.id}`).then(d => {
@@ -223,6 +229,7 @@ export function ReceivePaymentPanel({ party, accounts, onClose, onSaved }) {
       onSaved(await post('/accounting/receive-payment', {
         partyId: party.id, date, amount: amountRecv, method, reference: reference || undefined, memo: memo || undefined,
         depositToId: depositTo || undefined, exchangeRate: currency === 'PKR' ? undefined : Number(rate), applications: applications(amounts),
+        attachments: attachments(files),
       }))
     } catch (e) { setError(errText(e, 'Could not record the payment.')) } finally { setSaving(false) }
   }
@@ -272,6 +279,7 @@ export function ReceivePaymentPanel({ party, accounts, onClose, onSaved }) {
           {party.name} has unused credit on {credits.map(c => `${c.number} (${money(c.unapplied, currency)})`).join(', ')}. Use Apply credit on that payment to settle invoices with it.
         </p>
       )}
+      <AttachBox files={files} setFiles={setFiles} style={{ marginTop: 14 }} />
       <Totals rows={[
         ['Amount received', money(amountRecv, currency)],
         ['Applied to invoices', money(applied, currency), '#16a34a'],
@@ -333,7 +341,7 @@ export function PayBillsPanel({ vendor, accounts, onClose, onSaved, inbox = null
   const [picked, setPicked] = useState({}), [amounts, setAmounts] = useState({})
   const [account, setAccount] = useState(''), [date, setDate] = useState(inbox?.date ?? todayPk()), [method, setMethod] = useState('Bank transfer')
   const [reference, setReference] = useState(inbox?.reference ?? ''), [memo, setMemo] = useState(inbox?.memo ?? ''), [rate, setRate] = useState('')
-  const [saving, setSaving] = useState(false), [error, setError] = useState('')
+  const [saving, setSaving] = useState(false), [error, setError] = useState(''), [files, setFiles] = useState([])
   useEffect(() => {
     get('/accounting/open-documents/vendors').then(list => {
       setBills(list)
@@ -363,6 +371,7 @@ export function PayBillsPanel({ vendor, accounts, onClose, onSaved, inbox = null
         paymentAccountId: account, date, method, reference: reference || undefined, memo: memo || undefined,
         exchangeRate: currency === 'PKR' ? undefined : Number(rate),
         applications: chosen.map(b => ({ targetId: b.id, amount: r2(amounts[b.id]) })).filter(a => a.amount > 0),
+        attachments: attachments(files),
       }))
     } catch (e) { setError(errText(e, 'Could not pay the bills.')) } finally { setSaving(false) }
   }
@@ -412,7 +421,7 @@ export function PayBillsPanel({ vendor, accounts, onClose, onSaved, inbox = null
           </table>
         </div>
       )}
-      <Footer memo={memo} setMemo={setMemo}>
+      <Footer memo={memo} setMemo={setMemo} files={files} setFiles={setFiles}>
         <Totals rows={[
           ['Bills selected', String(chosen.length)],
           vendors > 1 && ['Payments to be made', `${vendors}, one per vendor`],
@@ -433,7 +442,7 @@ export function DepositPanel({ accounts, parties, onClose, onSaved, inbox = null
   const [lines, setLines] = useState([])
   const [bank, setBank] = useState(''), [date, setDate] = useState(inbox?.date ?? todayPk()), [reference, setReference] = useState(inbox?.reference ?? ''), [memo, setMemo] = useState(inbox?.memo ?? ''), [rate, setRate] = useState('')
   const [method, setMethod] = useState('Bank transfer')
-  const [saving, setSaving] = useState(false), [error, setError] = useState('')
+  const [saving, setSaving] = useState(false), [error, setError] = useState(''), [files, setFiles] = useState([])
   const prefilled = useRef(!inbox?.partyId || !inbox?.amount)
   useEffect(() => {
     get('/accounting/undeposited').then(setPayments).catch(() => setPayments([]))
@@ -474,6 +483,7 @@ export function DepositPanel({ accounts, parties, onClose, onSaved, inbox = null
         paymentIds: pays.map(p => p.id),
         invoices: invs.map(i => ({ targetId: i.id, amount: r2(invAmounts[i.id]) })).filter(i => i.amount > 0),
         lines: lines.filter(l => l.accountId || Number(l.amount)).map(l => ({ accountId: l.accountId, amount: Number(l.amount) || 0, description: l.description || undefined, partyId: l.partyId || undefined })),
+        attachments: attachments(files),
       }))
     } catch (e) { setError(errText(e, 'Could not save the deposit.')) } finally { setSaving(false) }
   }
@@ -555,7 +565,7 @@ export function DepositPanel({ accounts, parties, onClose, onSaved, inbox = null
       <button onClick={() => setLines(ls => [...ls, { partyId: '', accountId: '', description: '', amount: '' }])}
         style={{ marginTop: 8, background: 'none', border: `1px dashed ${TEAL}`, color: TEAL, borderRadius: 8, padding: '5px 12px', fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: F }}>+ Add a line, such as interest or a refund</button>
 
-      <Footer memo={memo} setMemo={setMemo}>
+      <Footer memo={memo} setMemo={setMemo} files={files} setFiles={setFiles}>
         <Totals rows={[
           ['Payments and invoices selected', String(pays.length + invs.length)],
           lines.length > 0 && ['Other funds', money(lineTotal, currency)],

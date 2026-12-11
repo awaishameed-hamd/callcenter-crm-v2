@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { apiGet, apiPost, errMsg } from '@/lib/api'
 import { P } from '@/lib/palette'
-import { isAccountant } from '@/lib/roles'
 import Toast from '@/components/ui/Toast'
 import DataTable, { type Column } from '@/components/ui/DataTable'
 import { PageShell, FilterBar, FilterPills, FilterSearch, FilterCount, Pager } from '@/components/ui/PageChrome'
@@ -12,7 +11,6 @@ import { useAutoRefresh } from '@/hooks/useAutoRefresh'
 import { useAuth } from '@/contexts/AuthContext'
 import { Role } from '@crm/shared'
 import type { Page } from '@/types'
-import InboxReview from './InboxReview'
 import ConfirmPermanent from './ConfirmPermanent'
 import InboxRecord from './InboxRecord'
 import InboxSettings from './InboxSettings'
@@ -55,8 +53,8 @@ export default function WhatsAppInboxPage({ embedded = false, initialTab = null 
     try { if (r) sessionStorage.setItem(OPEN_KEY, r.id); else sessionStorage.removeItem(OPEN_KEY) } catch { /* storage blocked: just not kept */ }
   }
   // Waiting items open on the Accounting screens for those who use them; Directors (no Accounting) keep the review form
-  const canRecord = isAdmin || user?.role === Role.DIRECTOR || isAccountant(user)
-  const recording = !!open && !!opts && canRecord && (open.status === 'review' || open.status === 'draft')
+  // Every entry opens on the Accounting screens (user, 2026-12-11: the old Receipt form is gone)
+  const recording = !!open && !!opts
   const [showSettings, setShowSettings] = useState(false)
   // Delete, or Exclude a posted entry: asked in the Delete Sale style popup, as both take its voucher out of the books (user, 2026-12-11)
   const [ask, setAsk] = useState<{ item: InboxItem; mode: 'delete' | 'exclude' } | null>(null)
@@ -170,7 +168,6 @@ export default function WhatsAppInboxPage({ embedded = false, initialTab = null 
   return (
     <>
       {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
-      {open && opts && !recording && <InboxReview item={open} options={opts} onClose={() => setOpen(null)} onChanged={m => { notify(m); setOpen(null); fetchAll(true) }} onAsk={askFor} />}
       {ask && (() => {
         const { item: a, mode } = ask
         const gone = <span className="font-semibold text-red-600">permanently deleted</span>
@@ -194,8 +191,9 @@ export default function WhatsAppInboxPage({ embedded = false, initialTab = null 
       {/* 16px/24px padding outside Accounting too, so the banner photo reaches the page corner the same way */}
       <Wrap {...(embedded ? {} : { style: { padding: '16px 24px 20px' } })}>
         {recording ? (
-          <InboxRecord key={open.id} item={open} parties={opts.parties} onClose={() => setOpen(null)}
-            onSaved={() => { notify('Posted to the books.'); setOpen(null); fetchAll(true) }} />
+          <InboxRecord key={`${open.id}-${open.status}`} item={open} parties={opts.parties} onClose={() => setOpen(null)}
+            onReopened={(r: InboxItem) => { setOpen(r); fetchAll(true) }}
+            onSaved={() => { notify(open.status === 'posted' ? 'Changes saved.' : 'Posted to the books.'); setOpen(null); fetchAll(true) }} />
         ) : <>
         {/* Banner like Accounting Home, with WhatsApp's greens (user, 2026-12-05) */}
         <Hero scene="whatsapp" height={180} home={embedded} style={{ marginBottom: 6 }}>

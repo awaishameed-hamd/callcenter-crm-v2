@@ -43,6 +43,27 @@ check('  the bill stays', !!(await db.voucher.findUnique({ where: { id: bill.id 
 await db.$transaction(tx => acc.vouchersDeleteIn(tx, [bill.id]))   // tidy up: nothing depends on it now
 check('the bill can be deleted once nothing is applied to it', !(await db.voucher.findUnique({ where: { id: bill.id } })))
 
+// Editing a posted voucher in place (a posted WhatsApp entry opened on Record Transaction)
+const bank = await db.account.findFirst({ where: { isPosting: true, level3: { contains: 'Bank', mode: 'insensitive' } }, select: { id: true } })
+const exp = await db.account.findFirst({ where: { isPosting: true, accountType: 'expense' }, select: { id: true } })
+const form = (amount, extra = {}) => ({ formType: 'expense', date: '2026-12-10', currency: 'PKR', paymentAccountId: bank.id, memo: 'edit check', lines: [{ accountId: exp.id, amount }], ...extra })
+const bpv = await acc.vouchersStore(user.id, form(1000))
+await db.accountingAttachment.create({ data: { attachableType: 'voucher', attachableId: bpv.id, filename: 'r.jpg', originalName: 'r.jpg', filePath: `t/${RUN}-e.jpg`, uploadedById: user.id } })
+const edited = await acc.vouchersUpdate(user.id, bpv.id, form(2500, { memo: 'changed' }))
+check('an edited voucher keeps its id and number', edited.id === bpv.id && edited.voucherNumber === bpv.voucherNumber, `${bpv.voucherNumber} became ${edited.voucherNumber}`)
+const lines = await db.voucherLine.findMany({ where: { voucherId: bpv.id } })
+check('  its lines are replaced with the new amount', lines.length === 2 && lines.every(l => Number(l.debitPkr) + Number(l.creditPkr) === 2500), JSON.stringify(lines.map(l => [String(l.debitPkr), String(l.creditPkr)])))
+check('  its memo and total change', edited.memo === 'changed' && Number(edited.total) === 2500)
+check('  its receipt stays', (await db.accountingAttachment.count({ where: { attachableId: bpv.id } })) === 1)
+const asJv = await acc.vouchersUpdate(user.id, bpv.id, { formType: 'journal', date: '2026-12-10', currency: 'PKR', lines: [{ accountId: exp.id, debit: 2500 }, { accountId: bank.id, credit: 2500 }] })
+check('  turned into a journal it gets a JV number and loses its payment account', asJv.voucherType === 'JV' && asJv.voucherNumber.startsWith('JV') && asJv.paymentAccountId === null)
+await acc.attachFiles([bpv.id], [{ key: 'accounting/00000000-0000-4000-8000-000000000000.pdf', name: 'extra.pdf', size: 10, mimeType: 'application/pdf' }], user.id)
+check('a file attached on the entry screen is added', (await db.accountingAttachment.count({ where: { attachableId: bpv.id } })) === 2)
+let bad = ''
+try { await acc.attachFiles([bpv.id], [{ key: 'accounting-inbox/../secret', name: 'x' }], user.id) } catch (e) { bad = e?.response?.message ?? e.message }
+check('  a key from anywhere else is refused', /not a file uploaded here/.test(String(bad)), bad)
+await db.$transaction(tx => acc.vouchersDeleteIn(tx, [bpv.id]))
+
 await db.$disconnect()
 console.log(`\n${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)

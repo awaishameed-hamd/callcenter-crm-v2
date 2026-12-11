@@ -30,11 +30,12 @@ export class AccountingController {
   @Get('open-items/:side(customers|vendors)/:id') openItems(@Param('side') s: string, @Param('id') id: string) { return this.arap.openItems(id, side(s)) }
   @Get('open-documents/:side(customers|vendors)') openDocuments(@Param('side') s: string) { return this.arap.openDocuments(side(s)) }
   @Get('undeposited')                        undeposited() { return this.arap.undeposited() }
-  @Post('receive-payment')                   receivePayment(@CurrentUser() u: any, @Body() b: Record<string, any>) { return this.arap.receivePayment(u.id, b) }
-  @Post('pay-bills')                         payBills(@CurrentUser() u: any, @Body() b: Record<string, any>) { return this.arap.payBills(u.id, b) }
+  // Each entry screen may send `attachments` (user, 2026-12-11): they go on what it made
+  @Post('receive-payment')                   async receivePayment(@CurrentUser() u: any, @Body() b: Record<string, any>) { const r = await this.arap.receivePayment(u.id, b); await this.acc.attachFiles([r.id], b.attachments, u.id); return r }
+  @Post('pay-bills')                         async payBills(@CurrentUser() u: any, @Body() b: Record<string, any>) { const r = await this.arap.payBills(u.id, b); await this.acc.attachFiles(r.map(v => v.id), b.attachments, u.id); return r }
   @Post('payments/:id/apply')                applyPayment(@CurrentUser() u: any, @Param('id') id: string, @Body() b: Record<string, any>) { return this.arap.applyPayment(u.id, id, b) }
   @Delete('applications/:id')                unapply(@CurrentUser() u: any, @Param('id') id: string) { return this.arap.unapply(u.id, id) }
-  @Post('deposits')                          deposit(@CurrentUser() u: any, @Body() b: Record<string, any>) { return this.arap.deposit(u.id, b) }
+  @Post('deposits')                          async deposit(@CurrentUser() u: any, @Body() b: Record<string, any>) { const r = await this.arap.deposit(u.id, b); await this.acc.attachFiles([r.id], b.attachments, u.id); return r }
 
   // Chart of accounts
   @Get('accounts')                coaIndex(@Query() q: Record<string, string>) { return this.acc.coaIndex(q) }
@@ -62,7 +63,7 @@ export class AccountingController {
 
   // Vouchers
   @Get('vouchers')              vouchersIndex(@Query() q: Record<string, string>) { return this.acc.vouchersIndex(q) }
-  @Post('vouchers')             vouchersStore(@CurrentUser() u: any, @Body() b: Record<string, any>) { return this.acc.vouchersStore(u.id, b) }
+  @Post('vouchers')             async vouchersStore(@CurrentUser() u: any, @Body() b: Record<string, any>) { const v = await this.acc.vouchersStore(u.id, b); await this.acc.attachFiles([v.id], b.attachments, u.id); return v }
   @Get('vouchers/:id')          vouchersShow(@Param('id') id: string) { return this.acc.vouchersShow(id) }
   @Post('vouchers/:id/reverse') vouchersReverse(@CurrentUser() u: any, @Param('id') id: string) { return this.acc.vouchersReverse(u.id, id) }
 

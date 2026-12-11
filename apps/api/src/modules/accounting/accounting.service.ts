@@ -7,6 +7,9 @@ import { PKT_TZ, todayIn, dateOnly, fmtDateOnly, parseYmd, ymd, addDays } from '
 import { DEFAULT_COA, DEFAULT_SUBS, DEFAULT_EXTRA_CLASSES } from './default-coa'
 
 type Tx = Prisma.TransactionClient
+/** Vouchers Record Transaction and the invoice and bill forms make, which can be edited in place. */
+const EDITABLE = ['CPV', 'BPV', 'CRV', 'BRV', 'JV', 'INV', 'BILL']
+type Editable = { id: string; voucherNumber: string; voucherType: string; date: Date }
 
 const ACCOUNT_TYPES = ['asset', 'liability', 'equity', 'revenue', 'expense']
 const CURRENCIES    = ['PKR', 'USD', 'GBP', 'EUR']
@@ -411,9 +414,20 @@ export class AccountingService {
    * DRAFT- number: drafts never reach the ledger or reports (they read posted vouchers only) and get
    * their real number when posted (vouchersPost), so the numbering has no gaps.
    */
-  async vouchersStore(actorId: string, b: Record<string, any>, opts: { draft?: boolean } = {}) {
+  async vouchersStore(actorId: string, b: Record<string, any>, opts: { draft?: boolean; replace?: Editable } = {}) {
     const status = opts.draft ? 'draft' : 'posted'
-    const numberFor = (tx: Tx, type: string, year: number) => (opts.draft ? Promise.resolve(`DRAFT-${randomUUID().slice(0, 8).toUpperCase()}`) : this.nextNumber(tx, type, year))
+    const keep = opts.replace
+    const numberFor = (tx: Tx, type: string, year: number) =>
+      keep && keep.voucherType === type && parseYmd(fmtDateOnly(keep.date)!).y === year ? Promise.resolve(keep.voucherNumber)
+      : opts.draft ? Promise.resolve(`DRAFT-${randomUUID().slice(0, 8).toUpperCase()}`) : this.nextNumber(tx, type, year)
+    // An edited voucher keeps its id, so its receipts, links and WhatsApp entry stay with it; what the new form leaves out is cleared
+    const write = (tx: Tx, data: Prisma.VoucherUncheckedCreateInput & { lines: any }) => keep
+      ? tx.voucher.update({
+          where: { id: keep.id },
+          data: { partyId: null, total: 0, dueDate: null, paymentAccountId: null, paymentMethod: null, isAdjusting: false, ...data, createdById: undefined, lines: { deleteMany: {}, ...data.lines } },
+          include: { lines: { include: { account: true } } },
+        })
+      : tx.voucher.create({ data, include: { lines: { include: { account: true } } } })
     const form     = V.oneOf(b.formType, 'Form type', FORM_TYPES, { required: true })!
     const date     = V.date(b.date, 'Date', { required: true })!
     const currency = V.oneOf(b.currency, 'Currency', CURRENCIES, { required: true })!
@@ -484,18 +498,12 @@ export class AccountingService {
       const lastCredit = [...pkrLines].reverse().find(l => l.c > 0)
       if (gap && lastCredit) lastCredit.c = r2(lastCredit.c + gap)
 
-      return this.prisma.$transaction(async tx => {
-        const voucher = await tx.voucher.create({
-          data: {
-            voucherNumber: await numberFor(tx, 'JV', year), voucherType: 'JV',
-            date: dateOnly(date), memo, ...common, referenceNumber,
-            isAdjusting: V.bool(b.isAdjusting) ?? false, status, createdById: actorId,
-            lines: { create: pkrLines.map(l => ({ accountId: l.accountId!, debitPkr: l.d, creditPkr: l.c, ...foreign(l.debit, l.credit), ...common, ...lineDims(l) })) },
-          },
-          include: { lines: { include: { account: true } } },
-        })
-        return voucher
-      })
+      return this.prisma.$transaction(async tx => write(tx, {
+        voucherNumber: await numberFor(tx, 'JV', year), voucherType: 'JV',
+        date: dateOnly(date), memo, ...common, referenceNumber,
+        isAdjusting: V.bool(b.isAdjusting) ?? false, status, createdById: actorId,
+        lines: { create: pkrLines.map(l => ({ accountId: l.accountId!, debitPkr: l.d, creditPkr: l.c, ...foreign(l.debit, l.credit), ...common, ...lineDims(l) })) },
+      }))
     }
 
     const paymentAccount = paymentAccountId ? await this.account(paymentAccountId) : null
@@ -540,17 +548,43 @@ export class AccountingService {
         out.push({ accountId: paymentAccount!.id, debitPkr: 0, creditPkr: totalPkr, ...foreign(0, total), description: `Payment from ${paymentAccount!.accountName}` })
       }
 
-      return tx.voucher.create({
-        data: {
-          voucherNumber, voucherType, date: dateOnly(date), partyId,
-          total: r2(total), dueDate: dueDate ? dateOnly(dueDate) : null,
-          paymentAccountId: paymentAccount?.id ?? null, paymentMethod, referenceNumber,
-          ...common, memo, status, createdById: actorId,
-          lines: { createMany: { data: out.map(l => ({ ...l, ...common })) } },
-        },
-        include: { lines: { include: { account: true } } },
+      return write(tx, {
+        voucherNumber, voucherType, date: dateOnly(date), partyId,
+        total: r2(total), dueDate: dueDate ? dateOnly(dueDate) : null,
+        paymentAccountId: paymentAccount?.id ?? null, paymentMethod, referenceNumber,
+        ...common, memo, status, createdById: actorId,
+        lines: { createMany: { data: out.map(l => ({ ...l, ...common })) } },
       })
     })
+  }
+
+  /**
+   * Edits a posted voucher in place (user, 2026-12-11: a posted WhatsApp entry opens on Record Transaction
+   * to be changed). It keeps its number while the type and year stay. Refused while something depends on
+   * it, as reversing is; vouchers made by Pay Bills, Receive Payment or Deposit are not edited here.
+   */
+  async vouchersUpdate(actorId: string, id: string, b: Record<string, any>) {
+    const v = await this.prisma.voucher.findUnique({ where: { id }, select: { id: true, voucherNumber: true, voucherType: true, date: true, status: true, reversalOfId: true, linkedVoucherId: true, deposit: { select: { voucherNumber: true, status: true } } } })
+    if (!v) throw new NotFoundException('Voucher not found.')
+    if (v.status !== 'posted' || v.reversalOfId || v.linkedVoucherId || !EDITABLE.includes(v.voucherType)) fail(`${v.voucherNumber} cannot be edited.`)
+    if (await this.prisma.voucherApplication.count({ where: { targetId: id, payment: { status: 'posted' } } })) fail(`Payments are applied to ${v.voucherNumber}. Remove them from it first.`)
+    if (v.deposit?.status === 'posted') fail(`${v.voucherNumber} is in deposit ${v.deposit.voucherNumber}. Reverse the deposit first.`)
+    return this.vouchersStore(actorId, b, { replace: v })
+  }
+
+  /** Files attached on an entry screen (user, 2026-12-11), already uploaded to accounting/ through /files/upload. */
+  async attachFiles(voucherIds: string[], files: unknown, userId: string) {
+    if (!Array.isArray(files) || !files.length || !voucherIds.length) return
+    if (files.length > 20) fail('Attach at most 20 files.')
+    const rows = files.map((f: any, i) => {
+      const key = V.str(f?.key, `Attachment ${i + 1}`, { required: true })!
+      if (!/^accounting\/[0-9a-f-]{36}(\.[a-z0-9]{1,8})?$/.test(key)) fail(`Attachment ${i + 1} is not a file uploaded here.`)
+      return {
+        filename: key.slice('accounting/'.length), originalName: V.str(f.name, `Attachment ${i + 1} name`, { max: 255 }) ?? key.slice('accounting/'.length),
+        filePath: key, fileSize: Math.max(0, Math.round(Number(f.size) || 0)), mimeType: V.str(f.mimeType, `Attachment ${i + 1} type`, { max: 100 }) ?? null,
+      }
+    })
+    await this.prisma.accountingAttachment.createMany({ data: voucherIds.flatMap(attachableId => rows.map(r => ({ ...r, attachableType: 'voucher', attachableId, uploadedById: userId }))) })
   }
 
   /** Posts a draft: it gets its real number and from now on counts in the ledger and reports. */
