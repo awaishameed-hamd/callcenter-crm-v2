@@ -328,6 +328,7 @@ model WorkingDay {
   date                  DateTime @unique @db.Date
   dayType               DayType  @default(WORKING_DAY)
   leaveReason           String?
+  holidayFor            String[] @default([]) // departments the holiday is for; empty = everyone (others work as usual)
   reportingTimeOverride String?
   createdAt             DateTime @default(now())
   updatedAt             DateTime @updatedAt

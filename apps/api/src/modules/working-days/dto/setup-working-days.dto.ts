@@ -16,6 +16,12 @@ export class WorkingDayEntryDto {
   @IsOptional()
   @IsString()
   reportingTimeOverride?: string
+
+  // Departments the holiday is for; empty or missing = everyone
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  holidayFor?: string[]
 }
 
 export class SetupWorkingDaysDto {

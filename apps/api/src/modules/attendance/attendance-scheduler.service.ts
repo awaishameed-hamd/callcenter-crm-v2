@@ -3,6 +3,7 @@ import { Cron } from '@nestjs/schedule'
 import { DayType, AttendanceStatus, Role } from '@prisma/client'
 import { PrismaService }    from '../prisma/prisma.service'
 import { AttendanceService } from './attendance.service'
+import { partialHoliday, notOnHoliday } from '../../common/day-type'
 
 const INTERNAL_STAFF_ROLES: Role[] = [Role.ADMIN, Role.DIRECTOR, Role.MANAGER, Role.AGENT]
 
@@ -87,7 +88,7 @@ export class AttendanceSchedulerService implements OnModuleInit {
       const dayOfWeek  = today.getUTCDay()
       const workingDay = await this.prisma.workingDay.findUnique({ where: { date: today } })
       const resolvedType = workingDay?.dayType ?? (dayOfWeek !== 0 && dayOfWeek !== 6 ? DayType.WORKING_DAY : DayType.WEEKEND)
-      if (resolvedType !== DayType.WORKING_DAY) {
+      if (resolvedType !== DayType.WORKING_DAY && !partialHoliday(workingDay)) {
         this.logger.log('[AutoAttendance] Not a working day, skipping batch mark')
         return
       }
@@ -98,7 +99,7 @@ export class AttendanceSchedulerService implements OnModuleInit {
       const reportingTimeUtc = this.localToUtc(dateStr, rh, rm, tz)
 
       const users = await this.prisma.user.findMany({
-        where:  { isActive: true, attendanceApplicable: true, role: { in: INTERNAL_STAFF_ROLES }, OR: [{ dateOfJoining: null }, { dateOfJoining: { lte: today } }] },
+        where:  { isActive: true, attendanceApplicable: true, role: { in: INTERNAL_STAFF_ROLES }, OR: [{ dateOfJoining: null }, { dateOfJoining: { lte: today } }], AND: [notOnHoliday(workingDay)] },
         select: { id: true },
       })
       const userIds = users.map(u => u.id)
@@ -167,13 +168,13 @@ export class AttendanceSchedulerService implements OnModuleInit {
       const workingDay = await this.prisma.workingDay.findUnique({ where: { date: today } })
       const resolvedType = workingDay?.dayType ?? (dayOfWeek !== 0 && dayOfWeek !== 6 ? DayType.WORKING_DAY : DayType.WEEKEND)
 
-      if (resolvedType !== DayType.WORKING_DAY) {
+      if (resolvedType !== DayType.WORKING_DAY && !partialHoliday(workingDay)) {
         this.logger.log('[AutoAbsent] Not a working day, skipping')
         return
       }
 
       const users = await this.prisma.user.findMany({
-        where:  { isActive: true, attendanceApplicable: true, role: { in: INTERNAL_STAFF_ROLES }, OR: [{ dateOfJoining: null }, { dateOfJoining: { lte: today } }] },
+        where:  { isActive: true, attendanceApplicable: true, role: { in: INTERNAL_STAFF_ROLES }, OR: [{ dateOfJoining: null }, { dateOfJoining: { lte: today } }], AND: [notOnHoliday(workingDay)] },
         select: { id: true },
       })
       const userIds = users.map(u => u.id)

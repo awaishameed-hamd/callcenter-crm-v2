@@ -5,6 +5,7 @@ import type ExcelJS from 'exceljs'
 import api from '@/lib/api'
 import { P } from '@/lib/palette'
 import PillSelect from '@/components/ui/PillSelect'
+import { useColumnWidths } from '@/components/ui/useColumnWidths'
 import { useAuth } from '@/contexts/AuthContext'
 import { useAutoRefresh } from '@/hooks/useAutoRefresh'
 import { formatTime12h } from '@/lib/utils'
@@ -45,6 +46,7 @@ interface EmpSummary {
   late:      number
   absent:    number
   leave:     number
+  holiday:   number
   records:   any[]
 }
 
@@ -52,14 +54,15 @@ function buildSummaries(records: any[]): EmpSummary[] {
   const map = new Map<string, EmpSummary>()
   for (const r of records) {
     if (!map.has(r.userId)) {
-      map.set(r.userId, { userId: r.userId, userName: r.userName, userRole: r.userRole, userType: r.userType, isActive: r.isActive ?? true, joinDate: r.joinDate, present: 0, late: 0, absent: 0, leave: 0, records: [] })
+      map.set(r.userId, { userId: r.userId, userName: r.userName, userRole: r.userRole, userType: r.userType, isActive: r.isActive ?? true, joinDate: r.joinDate, present: 0, late: 0, absent: 0, leave: 0, holiday: 0, records: [] })
     }
     const s = map.get(r.userId)!
     s.records.push(r)
     if (r.status === 'PRESENT')  s.present++
     if (r.status === 'LATE')   { s.late++;  s.present++ }
     if (r.status === 'ABSENT')   s.absent++
-    if (r.status === 'LEAVE' || r.status === 'HOLIDAY') s.leave++
+    if (r.status === 'LEAVE')    s.leave++
+    if (r.status === 'HOLIDAY')  s.holiday++
   }
   return Array.from(map.values()).sort((a, b) => a.userName.localeCompare(b.userName))
 }
@@ -218,6 +221,7 @@ function AllTimeDetailModal({ emp, onClose }: { emp: EmpSummary; onClose: () => 
             { label: 'Absent',  val: emp.absent  },
             { label: 'Late',    val: emp.late    },
             { label: 'Leave',   val: emp.leave   },
+            { label: 'Holiday', val: emp.holiday ?? 0 },
           ].map(({ label, val }) => (
             <span key={label} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
               <span style={{ fontWeight: 900, color: '#F1F5F9', fontSize: 14, fontFamily: '"Aptos", sans-serif' }}>{val}</span>
@@ -371,14 +375,15 @@ function DetailModal({ emp, month, year, onClose }: { emp: EmpSummary; month: nu
   }
 
   const summary = useMemo(() => {
-    let present = 0, late = 0, absent = 0, leave = 0
+    let present = 0, late = 0, absent = 0, leave = 0, holiday = 0
     records.forEach(r => {
       if (r.status === 'PRESENT') present++
       if (r.status === 'LATE')  { late++; present++ }
       if (r.status === 'ABSENT')  absent++
-      if (r.status === 'LEAVE' || r.status === 'HOLIDAY') leave++
+      if (r.status === 'LEAVE')   leave++
+      if (r.status === 'HOLIDAY') holiday++
     })
-    return { present, late, absent, leave }
+    return { present, late, absent, leave, holiday }
   }, [records])
 
   return (
@@ -407,6 +412,7 @@ function DetailModal({ emp, month, year, onClose }: { emp: EmpSummary; month: nu
               { label: 'Absent',  val: summary.absent  },
               { label: 'Late',    val: summary.late    },
               { label: 'Leave',   val: summary.leave   },
+              { label: 'Holiday', val: summary.holiday },
             ].map(({ label, val }) => (
               <span key={label} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                 <span style={{ fontWeight: 900, color: '#F1F5F9', fontSize: 14, fontFamily: '"Aptos", sans-serif' }}>{val}</span>
@@ -474,7 +480,7 @@ function DetailModal({ emp, month, year, onClose }: { emp: EmpSummary; month: nu
                   {rec?.editedById && (
                     <span style={{ position: 'absolute', top: 7, right: 7, width: 6, height: 6, borderRadius: '50%', background: P.gold }} title="Edited" />
                   )}
-                  {inEditWin && rec && (
+                  {inEditWin && rec && !String(rec.id).startsWith('holiday:') && (
                     <button onClick={() => openEdit(rec)} style={{ position: 'absolute', bottom: 5, right: 5, display: 'flex', alignItems: 'center', gap: 3, padding: '2px 7px', borderRadius: 5, fontSize: 10, fontWeight: 700, background: 'rgba(30,132,150,0.12)', color: P.teal, border: `1px solid ${P.teal}55`, cursor: 'pointer', fontFamily: '"Aptos", sans-serif', letterSpacing: '0.04em', lineHeight: 1.4 }}
                       onMouseEnter={e => { e.currentTarget.style.background = P.teal; e.currentTarget.style.color = '#fff' }}
                       onMouseLeave={e => { e.currentTarget.style.background = 'rgba(30,132,150,0.12)'; e.currentTarget.style.color = P.teal }}>
@@ -580,6 +586,7 @@ async function exportExcel(summaries: EmpSummary[], month: number, year: number,
     { header: 'Late',               key: 'late',      width: 10, isNum: true  },
     { header: 'Absent',             key: 'absent',    width: 10, isNum: true  },
     { header: 'Leave',              key: 'leave',     width: 10, isNum: true  },
+    { header: 'Holiday',            key: 'holiday',   width: 10, isNum: true  },
     { header: 'Total Working Days', key: 'totalDays', width: 20, isNum: true  },
   ]
 
@@ -616,7 +623,7 @@ async function exportExcel(summaries: EmpSummary[], month: number, year: number,
     const row  = ws.addRow([])
     const bg   = idx % 2 === 0 ? 'FFFFFFFF' : 'FFF0F9FA'
     const total = s.present + s.absent + s.leave
-    const rowData: (string | number)[] = [idx + 1, s.userName, staffRole(s.userRole, s.userType), s.present, s.late, s.absent, s.leave, total]
+    const rowData: (string | number)[] = [idx + 1, s.userName, staffRole(s.userRole, s.userType), s.present, s.late, s.absent, s.leave, s.holiday, total]
     cols.forEach((c, i) => {
       const cell = row.getCell(i + 1)
       cell.value = rowData[i] as ExcelJS.CellValue
@@ -659,6 +666,7 @@ async function exportExcel(summaries: EmpSummary[], month: number, year: number,
 
 // ── Main ──────────────────────────────────────────────────────────────────────
 export default function AttendanceReportPage() {
+  const cw = useColumnWidths('attendance-report', [50, 230, 160, 90, 80, 90, 80, 90, 130, 90])
   const now      = new Date()
   const nowYear  = now.getFullYear()
   const nowMonth = now.getMonth() + 1
@@ -864,12 +872,13 @@ export default function AttendanceReportPage() {
       {!selected && (
         <div style={{ background: '#fff', borderRadius: 12, overflow: 'hidden', boxShadow: '0 1px 4px rgba(0,0,0,0.08)', flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
           <div style={{ flex: 1, overflowY: 'auto' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 720 }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: cw.total, tableLayout: 'fixed' }}>
+              {cw.cols}
               <thead style={{ position: 'sticky', top: 0, zIndex: 10 }}>
                 <tr style={{ background: '#F2AC18' }}>
-                  {['#','Name','Role','Present','Late','Absent','Leave','Working Days',''].map(h => (
-                    <th key={h} style={{ padding: '7px 12px', textAlign: 'left', fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: '#1a1a1a', fontFamily: '"Aptos", sans-serif', letterSpacing: '0.07em', whiteSpace: 'nowrap', background: 'transparent' }}>
-                      {h}
+                  {['#','Name','Role','Present','Late','Absent','Leave','Holiday','Working Days',''].map((h, i) => (
+                    <th key={h || i} style={{ padding: '7px 12px', textAlign: 'center', fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: '#1a1a1a', fontFamily: '"Aptos", sans-serif', letterSpacing: '0.07em', whiteSpace: 'nowrap', background: 'transparent', position: 'relative', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      {h}{cw.handle(i)}
                     </th>
                   ))}
                 </tr>
@@ -878,7 +887,7 @@ export default function AttendanceReportPage() {
                 {loading ? (
                   Array.from({ length: 8 }).map((_, i) => (
                     <tr key={i} style={{ background: i % 2 === 0 ? '#fff' : '#F8FAFC' }}>
-                      {Array.from({ length: 9 }).map((_, c) => (
+                      {Array.from({ length: 10 }).map((_, c) => (
                         <td key={c} style={{ padding: '6px 12px', borderBottom: '1px solid #F1F5F9' }}>
                           <div style={{ height: 12, background: '#F1F5F9', borderRadius: 4, width: '75%' }} />
                         </td>
@@ -887,7 +896,7 @@ export default function AttendanceReportPage() {
                   ))
                 ) : summaries.length === 0 ? (
                   <tr>
-                    <td colSpan={9} style={{ padding: '48px 14px', textAlign: 'center', color: '#94A3B8', fontSize: 13, fontFamily: '"Aptos", sans-serif' }}>
+                    <td colSpan={10} style={{ padding: '48px 14px', textAlign: 'center', color: '#94A3B8', fontSize: 13, fontFamily: '"Aptos", sans-serif' }}>
                       {viewMode === 'all'
                         ? 'No attendance records found.'
                         : `No attendance records found for ${MONTH_NAMES[month - 1]} ${year}.`}
@@ -896,7 +905,8 @@ export default function AttendanceReportPage() {
                 ) : summaries.map((s, idx) => {
                   const roleStyle = rolePill(s.userRole)
                   const workingDays = s.present + s.absent + s.leave
-                  const tdBase: React.CSSProperties = { padding: '6px 12px', borderBottom: '1px solid #F1F5F9', fontSize: 12, fontFamily: '"Aptos", sans-serif' }
+                  const tdBase: React.CSSProperties = { padding: '6px 12px', borderBottom: '1px solid #F1F5F9', fontSize: 12, fontFamily: '"Aptos", sans-serif', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }
+                  const num: React.CSSProperties = { ...tdBase, fontWeight: 700, textAlign: 'center' }
                   return (
                     <tr key={s.userId} style={{ background: '#fff', transition: 'background .15s' }}
                       onMouseEnter={e => (e.currentTarget as HTMLElement).style.background = '#F8FAFC'}
@@ -906,12 +916,13 @@ export default function AttendanceReportPage() {
                       <td style={tdBase}>
                         <span style={{ display: 'inline-flex', alignItems: 'center', padding: '2px 8px', borderRadius: 99, fontSize: 11, fontWeight: 600, background: roleStyle.bg, color: roleStyle.color }}>{staffRole(s.userRole, s.userType)}</span>
                       </td>
-                      <td style={{ ...tdBase, fontWeight: 700, color: P.teal }}>{s.present}</td>
-                      <td style={{ ...tdBase, fontWeight: 700, color: P.brick }}>{s.late}</td>
-                      <td style={{ ...tdBase, fontWeight: 700, color: '#DC2626' }}>{s.absent}</td>
-                      <td style={{ ...tdBase, fontWeight: 700, color: '#1565C0' }}>{s.leave}</td>
-                      <td style={{ ...tdBase, fontWeight: 700, color: '#475569' }}>{workingDays}</td>
-                      <td style={tdBase}>
+                      <td style={{ ...num, color: P.teal }}>{s.present}</td>
+                      <td style={{ ...num, color: P.brick }}>{s.late}</td>
+                      <td style={{ ...num, color: '#DC2626' }}>{s.absent}</td>
+                      <td style={{ ...num, color: '#1565C0' }}>{s.leave}</td>
+                      <td style={{ ...num, color: '#6A1B9A' }}>{s.holiday}</td>
+                      <td style={{ ...num, color: '#475569' }}>{workingDays}</td>
+                      <td style={{ ...tdBase, textAlign: 'center' }}>
                         <button onClick={() => setSelected(s)}
                           style={{ padding: '3px 12px', borderRadius: 6, border: `1px solid ${P.teal}`, background: 'transparent', color: P.teal, fontSize: 11, fontWeight: 700, cursor: 'pointer', fontFamily: '"Aptos", sans-serif' }}>
                           View

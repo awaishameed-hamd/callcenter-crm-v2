@@ -4,6 +4,8 @@ import { useState, useEffect, useMemo } from 'react'
 import api from '@/lib/api'
 import { P } from '@/lib/palette'
 import PillSelect from '@/components/ui/PillSelect'
+import { useColumnWidths } from '@/components/ui/useColumnWidths'
+import { useVerticals } from '@/lib/verticals'
 
 const MONTH_NAMES = ['January','February','March','April','May','June','July','August','September','October','November','December']
 const DAY_NAMES   = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday']
@@ -68,6 +70,10 @@ export default function WorkingDaysPage() {
   const [sunEnabled,   setSunEnabled]   = useState(false)
   const [satLoginTime, setSatLoginTime] = useState('10:00')
   const [sunLoginTime, setSunLoginTime] = useState('10:00')
+  const cw = useColumnWidths('working-days', [120, 110, 160, 240, 330, 130])
+  // Who a holiday is for: every department, or only some (the rest come to the office as usual)
+  const { verticals } = useVerticals()
+  const departments = useMemo(() => [...verticals.filter(v => v.isActive && !v.isOther).map(v => v.name), 'Management'], [verticals])
 
   const availableYears = useMemo(() => {
     const arr = []
@@ -135,6 +141,7 @@ export default function WorkingDaysPage() {
           date:                 d.date,
           dayType:              d.dayType ?? d.status?.toUpperCase().replace('_', '_'),
           leaveReason:          d.leave_reason ?? null,
+          holidayFor:           (d.dayType === 'HOLIDAY' && d.holiday_for) || [],
           reportingTimeOverride: d.login_time_formatted ?? null,
         })),
       })
@@ -207,15 +214,17 @@ export default function WorkingDaysPage() {
 
         {/* Table */}
         <div style={{ overflowY: 'auto', flex: 1, minHeight: 0 }}>
-          <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 0, fontSize: 13 }}>
+          <table style={{ width: '100%', minWidth: cw.total, tableLayout: 'fixed', borderCollapse: 'separate', borderSpacing: 0, fontSize: 13 }}>
+            {cw.cols}
             <thead style={{ position: 'sticky', top: 0, zIndex: 10 }}>
               <tr style={{ background: '#F2AC18' }}>
-                {['Date', 'Day', 'Type', 'Reason / Note', 'Login Time'].map(h => (
+                {['Date', 'Day', 'Type', 'Reason / Note', 'Holiday For', 'Login Time'].map((h, i) => (
                   <th key={h} style={{
-                    padding: '7px 16px', textAlign: 'left', fontSize: 11, fontWeight: 700,
+                    padding: '7px 16px', textAlign: 'center', fontSize: 11, fontWeight: 700,
                     textTransform: 'uppercase', color: P.navy,
                     fontFamily: '"Aptos", sans-serif', letterSpacing: '0.07em',
-                  }}>{h}</th>
+                    position: 'relative', overflow: 'hidden', whiteSpace: 'nowrap',
+                  }}>{h}{cw.handle(i)}</th>
                 ))}
               </tr>
             </thead>
@@ -223,7 +232,7 @@ export default function WorkingDaysPage() {
               {loading
                 ? Array.from({ length: 10 }).map((_, i) => (
                   <tr key={i} style={{ background: i % 2 === 0 ? '#fff' : '#F9FAFB' }}>
-                    {[1,2,3,4,5].map(c => (
+                    {[1,2,3,4,5,6].map(c => (
                       <td key={c} style={{ ...CELL, borderBottom: `1px solid ${P.gridLine}` }}>
                         <div style={{ height: 12, borderRadius: 4, background: P.gridLine }} />
                       </td>
@@ -231,7 +240,7 @@ export default function WorkingDaysPage() {
                   </tr>
                 ))
                 : days.length === 0
-                  ? <tr><td colSpan={5} style={{ padding: '48px 16px', textAlign: 'center', color: P.textMuted }}>No data.</td></tr>
+                  ? <tr><td colSpan={6} style={{ padding: '48px 16px', textAlign: 'center', color: P.textMuted }}>No data.</td></tr>
                   : days.map((row, idx) => {
                     const isLocked = row.date < pktToday(-1)
                     const dayType  = row.dayType ?? (row.status === 'working_day' ? 'WORKING_DAY' : row.status === 'weekend' ? 'WEEKEND' : 'HOLIDAY')
@@ -287,6 +296,30 @@ export default function WorkingDaysPage() {
                                 />
                             : <span style={{ color: P.textMuted, fontSize: 12 }}>N/A</span>
                           }
+                        </td>
+                        <td style={{ ...CELL, borderBottom: `1px solid ${P.gridLine}` }}>
+                          {dayType !== 'HOLIDAY'
+                            ? <span style={{ color: P.textMuted, fontSize: 12 }}>N/A</span>
+                            : (() => {
+                                const forList: string[] = row.holiday_for ?? []
+                                const opts = ['Everyone', ...departments, ...forList.filter(d => !departments.includes(d))]
+                                if (isLocked) return <span style={{ fontSize: 12, color: '#49311E', fontWeight: 600 }}>{forList.length ? forList.join(', ') : 'Everyone'}</span>
+                                return (
+                                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                                    {opts.map(d => {
+                                      const on = d === 'Everyone' ? forList.length === 0 : forList.includes(d)
+                                      return (
+                                        <button key={d} type="button"
+                                          onClick={() => setDayField(idx, 'holiday_for', d === 'Everyone' ? [] : on ? forList.filter(x => x !== d) : [...forList, d])}
+                                          style={{ padding: '1px 9px', borderRadius: 99, fontSize: 11, fontWeight: 700, cursor: 'pointer', fontFamily: '"Aptos", sans-serif', lineHeight: '18px',
+                                            border: `1px solid ${on ? P.teal : P.border}`, background: on ? P.teal : '#fff', color: on ? '#fff' : P.textMuted }}>
+                                          {d}
+                                        </button>
+                                      )
+                                    })}
+                                  </div>
+                                )
+                              })()}
                         </td>
                         <td style={{ ...CELL, borderBottom: `1px solid ${P.gridLine}` }}>
                           {(() => {

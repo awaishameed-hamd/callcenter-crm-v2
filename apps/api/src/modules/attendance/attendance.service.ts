@@ -5,6 +5,7 @@ import { ManagerType } from '@crm/shared'
 import { UpdateAttendanceDto } from './dto/update-attendance.dto'
 import { Actor, attendanceRoles as policyAttendanceRoles, leaveRoles as policyLeaveRoles, assertCanManage } from '../../common/utils/staff-policy'
 import { byDisplayName } from '../../common/crypto/prisma-encryption'
+import { dayTypeFor, partialHoliday } from '../../common/day-type'
 
 const attendanceRoles = (a: Actor) => policyAttendanceRoles(a) as Role[]
 const leaveRoles      = (a: Actor) => policyLeaveRoles(a) as Role[]
@@ -148,7 +149,7 @@ export class AttendanceService {
   async autoMarkOnLogin(userId: string, userRole: Role) {
     if (!INTERNAL_STAFF_ROLES.includes(userRole)) return null
 
-    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { attendanceApplicable: true } })
+    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { attendanceApplicable: true, department: true } })
     if (!user?.attendanceApplicable) return null
 
     const settings = await this.getSettings()
@@ -185,7 +186,7 @@ export class AttendanceService {
 
     const workingDay = await this.prisma.workingDay.findUnique({ where: { date: today } })
     const dayOfWeek  = today.getUTCDay()
-    const resolvedType = workingDay?.dayType ?? (dayOfWeek !== 0 && dayOfWeek !== 6 ? DayType.WORKING_DAY : DayType.WEEKEND)
+    const resolvedType = dayTypeFor(workingDay, dayOfWeek, user.department)
     if (resolvedType !== DayType.WORKING_DAY) {
       const satEnabled = settings.saturday_attendance_enabled === 'true'
       const sunEnabled = settings.sunday_attendance_enabled === 'true'
@@ -323,7 +324,7 @@ export class AttendanceService {
     const daysInMonth = new Date(year, month, 0).getDate()
     const today       = new Date().toISOString().split('T')[0]
 
-    const joinedUser  = await this.prisma.user.findUnique({ where: { id: userId }, select: { dateOfJoining: true } })
+    const joinedUser  = await this.prisma.user.findUnique({ where: { id: userId }, select: { dateOfJoining: true, department: true } })
     const joinDateStr = joinedUser?.dateOfJoining
       ? new Date(joinedUser.dateOfJoining).toISOString().split('T')[0]
       : null
@@ -339,8 +340,9 @@ export class AttendanceService {
       const isUpcoming  = dateStr > today
       const isNotJoined = joinDateStr !== null && dateStr < joinDateStr
 
-      const isHoliday = wd?.dayType === DayType.HOLIDAY
-      const isWeekend = wd ? wd.dayType === DayType.WEEKEND : (dayOfWeek === 0 || dayOfWeek === 6)
+      const myType    = dayTypeFor(wd, dayOfWeek, joinedUser?.department)
+      const isHoliday = myType === DayType.HOLIDAY
+      const isWeekend = myType === DayType.WEEKEND
 
       let status: string
       if (isNotJoined) {
@@ -369,8 +371,7 @@ export class AttendanceService {
       else if (status === 'not_joined') summary.not_joined++
 
       if (!isNotJoined) {
-        const resolvedType = wd?.dayType ?? (dayOfWeek !== 0 && dayOfWeek !== 6 ? DayType.WORKING_DAY : DayType.WEEKEND)
-        if (resolvedType === DayType.WORKING_DAY) summary.working_days++
+        if (myType === DayType.WORKING_DAY) summary.working_days++
       }
 
       calendar.push({
@@ -435,7 +436,7 @@ export class AttendanceService {
     })
     records.sort((a, b) => a.date.getTime() - b.date.getTime() || byDisplayName(a.user, b.user))
 
-    return records.map(r => ({
+    const rows: any[] = records.map(r => ({
       id:          r.id,
       userId:      r.userId,
       userName:    r.user.displayName,
@@ -453,6 +454,31 @@ export class AttendanceService {
       approvalStatus: r.approvalStatus,
       notes:       r.notes,
     }))
+
+    // Holidays have no attendance row: add one per person for each holiday that is theirs (their department,
+    // after joining, before leaving), so the report shows a Holiday count and the calendar marks the day
+    const holidays = await this.prisma.workingDay.findMany({ where: { dayType: DayType.HOLIDAY, ...(where.date ? { date: where.date } : {}) } })
+    if (!holidays.length) return rows
+    const withRows = new Set(rows.map(r => r.userId))
+    const people = (await this.prisma.user.findMany({
+      where:  { ...this.scopeUsers(actor), ...(targetUserId ? { id: targetUserId } : {}) },
+      select: { id: true, displayName: true, role: true, managerType: true, agentType: true, isActive: true, dateOfJoining: true, inactiveSince: true, department: true },
+    })).filter(u => u.isActive || withRows.has(u.id))
+    const seen = new Set(rows.map(r => `${r.userId}|${r.date}`))
+    for (const h of holidays) {
+      const date = h.date.toISOString().split('T')[0]
+      for (const u of people) {
+        const join = u.dateOfJoining ? u.dateOfJoining.toISOString().split('T')[0] : null
+        const left = !u.isActive && u.inactiveSince ? u.inactiveSince.toISOString().split('T')[0] : null
+        if ((join && date < join) || (left && date > left) || seen.has(`${u.id}|${date}`)) continue
+        if (dayTypeFor(h, h.date.getUTCDay(), u.department) !== DayType.HOLIDAY) continue
+        rows.push({
+          id: `holiday:${u.id}:${date}`, userId: u.id, userName: u.displayName, userRole: u.role, userType: u.managerType ?? u.agentType ?? null,
+          isActive: u.isActive, joinDate: join, date, loginTime: null, status: 'HOLIDAY', isLate: false, lateMinutes: null, approvalStatus: 'approved', notes: h.leaveReason,
+        })
+      }
+    }
+    return rows.sort((a, b) => a.date.localeCompare(b.date))
   }
 
   async getOpeningBalances() {
@@ -476,7 +502,7 @@ export class AttendanceService {
 
     const users = await this.prisma.user.findMany({
       where:   { ...this.scopeUsers(actor), isActive: true },
-      select:  { id: true, displayName: true, role: true, managerType: true, agentType: true },
+      select:  { id: true, displayName: true, role: true, managerType: true, agentType: true, department: true },
     })
     users.sort(byDisplayName)
 
@@ -487,22 +513,24 @@ export class AttendanceService {
 
     const workingDay = await this.prisma.workingDay.findUnique({ where: { date: day } })
 
-    const isWeekday    = dayOfWeek !== 0 && dayOfWeek !== 6
-    const resolvedType = workingDay?.dayType ?? (isWeekday ? DayType.WORKING_DAY : DayType.WEEKEND)
+    // A holiday for some departments only is a working day for the page; those departments show as Holiday
+    const resolvedType = partialHoliday(workingDay) ? DayType.WORKING_DAY : dayTypeFor(workingDay, dayOfWeek)
 
     return {
       date,
       dayName:     DAY_NAMES[dayOfWeek],
       isWorkingDay: resolvedType === DayType.WORKING_DAY,
       dayType:     resolvedType,
+      holidayFor:  workingDay?.holidayFor ?? [],
       users: users.map(u => {
         const att = attMap.get(u.id)
+        const mine = dayTypeFor(workingDay, dayOfWeek, u.department)
         return {
           userId:      u.id,
           displayName: u.displayName,
           role:        u.role,
           roleType:    u.managerType ?? u.agentType ?? null,
-          status:      att?.status ?? (resolvedType === DayType.WORKING_DAY ? 'ABSENT' : 'N/A'),
+          status:      att?.status ?? (mine === DayType.WORKING_DAY ? 'ABSENT' : mine === DayType.HOLIDAY ? 'HOLIDAY' : 'N/A'),
           loginTime:   att?.loginTime
             ? new Date(att.loginTime).toLocaleTimeString('en-PK', { timeZone: 'Asia/Karachi', hour: '2-digit', minute: '2-digit', hour12: false })
             : null,
@@ -602,7 +630,7 @@ export class AttendanceService {
 
     const users = await this.prisma.user.findMany({
       where:  { attendanceApplicable: true, role: { in: INTERNAL_STAFF_ROLES } },
-      select: { id: true, createdAt: true, dateOfJoining: true },
+      select: { id: true, createdAt: true, dateOfJoining: true, department: true },
     })
     if (users.length === 0) return { created: 0 }
 
@@ -616,7 +644,7 @@ export class AttendanceService {
 
     const workingDays = await this.prisma.workingDay.findMany({
       where:  { date: { gte: moduleStart, lte: yesterday } },
-      select: { date: true, dayType: true, id: true },
+      select: { date: true, dayType: true, id: true, holidayFor: true },
     })
     const wdMap = new Map(workingDays.map(w => [w.date.toISOString().split('T')[0], w]))
 
@@ -636,11 +664,10 @@ export class AttendanceService {
       const dateStr   = cursor.toISOString().split('T')[0]
       const dayOfWeek = cursor.getUTCDay()
       const wd        = wdMap.get(dateStr)
-      const resolved  = wd?.dayType ?? (dayOfWeek !== 0 && dayOfWeek !== 6 ? DayType.WORKING_DAY : DayType.WEEKEND)
-
-      if (resolved === DayType.WORKING_DAY) {
+      if (dayTypeFor(wd, dayOfWeek) === DayType.WORKING_DAY || partialHoliday(wd)) {
         const dateObj = new Date(cursor)
         for (const user of users) {
+          if (dayTypeFor(wd, dayOfWeek, user.department) !== DayType.WORKING_DAY) continue
           const userStart = userStartMap.get(user.id)!
           if (dateObj < userStart) continue
           if (!existingSet.has(`${user.id}|${dateStr}`)) {

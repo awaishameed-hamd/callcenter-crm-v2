@@ -3,6 +3,7 @@ import { PrismaService } from '../prisma/prisma.service'
 import { AttendanceStatus, DayType } from '@prisma/client'
 import { CreateLeaveDto } from './dto/create-leave.dto'
 import { Actor, leaveRoles, assertCanManage } from '../../common/utils/staff-policy'
+import { dayTypeFor } from '../../common/day-type'
 
 function calcDays(from: string, to: string): number {
   const f = new Date(from), t = new Date(to)
@@ -24,16 +25,16 @@ export class LeavesService {
 
     const workingDays = await this.prisma.workingDay.findMany({
       where:  { date: { gte: dates[0], lte: dates[dates.length - 1] } },
-      select: { id: true, date: true, dayType: true },
+      select: { id: true, date: true, dayType: true, holidayFor: true },
     })
     const wdMap = new Map(workingDays.map(w => [w.date.toISOString().split('T')[0], w]))
+    const applicant = await this.prisma.user.findUnique({ where: { id: applicantId }, select: { department: true } })
 
     for (const date of dates) {
       const key = date.toISOString().split('T')[0]
       const wd  = wdMap.get(key)
       const dow = date.getUTCDay()
-      const resolved = wd?.dayType ?? (dow !== 0 && dow !== 6 ? DayType.WORKING_DAY : DayType.WEEKEND)
-      if (resolved !== DayType.WORKING_DAY) continue
+      if (dayTypeFor(wd, dow, applicant?.department) !== DayType.WORKING_DAY) continue
 
       const data = {
         workingDayId:   wd?.id ?? undefined,

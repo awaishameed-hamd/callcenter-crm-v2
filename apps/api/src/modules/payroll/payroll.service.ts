@@ -6,6 +6,7 @@ import { V, fail } from '../../common/utils/validate'
 import { Actor } from '../../common/utils/staff-policy'
 import { PKT_TZ, addDays, dateOnly, fmtDateOnly, todayIn, zonedParts } from '../../common/utils/time'
 import { byDisplayName } from '../../common/crypto/prisma-encryption'
+import { dayTypeFor, partialHoliday } from '../../common/day-type'
 import { DEFAULT_SETTINGS, SLAB_TYPES, computeLine, periodOf, type DayIn, type ItemIn, type Line, type PayrollSettings } from './payroll-calc'
 
 const SETTINGS_KEY = 'payroll_settings'
@@ -213,10 +214,19 @@ export class PayrollService {
 
     const wds = await this.prisma.workingDay.findMany({ where: { date: { gte: dateOnly(from), lte: dateOnly(to) } } })
     const wdMap = new Map(wds.map(w => [fmtDateOnly(w.date)!, w]))
+    // The month's working days; a holiday for some departments only stays a working day here and is
+    // taken out per person below, so FE staff off on an FE holiday are not marked absent or cut for it
+    const dowOf = (d: string) => new Date(`${d}T00:00:00Z`).getUTCDay()
     const workingDates: string[] = []
     for (let d = from; d <= to; d = addDays(d, 1)) {
-      const dow = new Date(`${d}T00:00:00Z`).getUTCDay()
-      if ((wdMap.get(d)?.dayType ?? (dow === 0 || dow === 6 ? 'WEEKEND' : 'WORKING_DAY')) === 'WORKING_DAY') workingDates.push(d)
+      const wd = wdMap.get(d)
+      if (dayTypeFor(wd, dowOf(d)) === 'WORKING_DAY' || partialHoliday(wd)) workingDates.push(d)
+    }
+    const datesByDept = new Map<string, string[]>()
+    const datesFor = (dept: string | null) => {
+      const k = dept ?? ''
+      if (!datesByDept.has(k)) datesByDept.set(k, workingDates.filter(d => dayTypeFor(wdMap.get(d), dowOf(d), dept) === 'WORKING_DAY'))
+      return datesByDept.get(k)!
     }
 
     const users = await this.prisma.user.findMany({
@@ -278,7 +288,7 @@ export class PayrollService {
           attendance: u.attendanceApplicable,
           joined: fmtDateOnly(u.dateOfJoining), left: u.isActive ? null : fmtDateOnly(u.inactiveSince),
         },
-        workingDates, days: days.get(u.id) ?? new Map(), today, settings: S, items: itemsIn,
+        workingDates: datesFor(u.department), days: days.get(u.id) ?? new Map(), today, settings: S, items: itemsIn,
         entries: entriesOf.get(u.id) ?? {}, override: overrides[u.id],
       }),
       department: u.department, role: u.role, designation: u.managerType ?? u.agentType ?? ROLE_LABEL[u.role],

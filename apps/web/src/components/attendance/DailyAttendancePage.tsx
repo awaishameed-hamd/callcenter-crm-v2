@@ -6,6 +6,7 @@ import { P } from '@/lib/palette'
 import { useAutoRefresh } from '@/hooks/useAutoRefresh'
 import { formatTime12h } from '@/lib/utils'
 import { staffRole, rolePill } from '@/lib/roles'
+import { useColumnWidths } from '@/components/ui/useColumnWidths'
 
 function todayStr() {
   return new Date().toISOString().split('T')[0]
@@ -24,6 +25,7 @@ function StatCard({ label, value, border, fill, textColor }: { label: string; va
 // ── Unified attendance table ──────────────────────────────────────────────────
 function AttendanceTable({ present, absent, leave }: { present: any[]; absent: any[]; leave: any[] }) {
   const roleStyle = rolePill
+  const cw = useColumnWidths('daily-attendance', [50, 240, 170, 130, 180])
 
   const statusStyle = (status: string) =>
     status === 'PRESENT' ? { bg: '#E6F4F6', color: P.teal,    label: 'Present' } :
@@ -36,6 +38,7 @@ function AttendanceTable({ present, absent, leave }: { present: any[]; absent: a
   const tdBase: React.CSSProperties = {
     padding: '6px 12px', borderBottom: '1px solid #F1F5F9',
     fontSize: 12, fontFamily: '"Aptos", sans-serif', color: P.navy,
+    overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
   }
 
   const sections = [
@@ -50,13 +53,14 @@ function AttendanceTable({ present, absent, leave }: { present: any[]; absent: a
 
   return (
     <div style={{ background: '#fff', borderRadius: 12, overflow: 'hidden', boxShadow: '0 1px 4px rgba(0,0,0,0.08)' }}>
-      <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 600 }}>
+      <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: cw.total, tableLayout: 'fixed' }}>
+        {cw.cols}
         {/* Single column header */}
         <thead>
           <tr style={{ background: '#F2AC18' }}>
-            {['#', 'Name', 'Role', 'Login Time', 'Status'].map(h => (
-              <th key={h} style={{ padding: '7px 12px', textAlign: 'left', fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: '#1a1a1a', fontFamily: '"Aptos", sans-serif', letterSpacing: '0.07em', whiteSpace: 'nowrap' }}>
-                {h}
+            {['#', 'Name', 'Role', 'Login Time', 'Status'].map((h, i) => (
+              <th key={h} style={{ padding: '7px 12px', textAlign: 'center', fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: '#1a1a1a', fontFamily: '"Aptos", sans-serif', letterSpacing: '0.07em', whiteSpace: 'nowrap', position: 'relative', overflow: 'hidden' }}>
+                {h}{cw.handle(i)}
               </th>
             ))}
           </tr>

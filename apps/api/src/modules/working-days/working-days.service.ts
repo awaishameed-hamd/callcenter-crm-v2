@@ -41,6 +41,7 @@ export class WorkingDaysService {
         status:               this.dayTypeToStatus(dayType),
         dayType,
         leave_reason:         ex?.leaveReason ?? null,
+        holiday_for:          ex?.holidayFor ?? [],
         login_time_formatted: ex?.reportingTimeOverride ?? settings.reporting_time,
         is_locked:            dateStr < this.yesterday(),
       })
@@ -62,12 +63,14 @@ export class WorkingDaysService {
         update: {
           dayType:               d.dayType,
           leaveReason:           d.leaveReason ?? null,
+          holidayFor:            d.dayType === DayType.HOLIDAY ? d.holidayFor ?? [] : [],
           reportingTimeOverride: d.reportingTimeOverride ?? null,
         },
         create: {
           date,
           dayType:               d.dayType,
           leaveReason:           d.leaveReason ?? null,
+          holidayFor:            d.dayType === DayType.HOLIDAY ? d.holidayFor ?? [] : [],
           reportingTimeOverride: d.reportingTimeOverride ?? null,
         },
       })
