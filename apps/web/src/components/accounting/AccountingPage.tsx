@@ -34,7 +34,7 @@ export default function AccountingPage() {
         {tab === 'coa'             && <CoaTab />}
         {tab === 'classifications' && <ClassificationsTab />}
         {tab === 'transactions'    && <TransactionsTab key={`t${n}`} initialFormType={intent ?? 'cash_payment'} onClose={() => navigate('home')} />}
-        {tab === 'gl'              && <GLTab />}
+        {tab === 'gl'              && <GLTab key={`g${n}`} initial={intent} />}
         {tab === 'tb'              && <TBTab />}
         {tab === 'reports'         && <ReportsTab key={`r${n}`} initialReport={intent} />}
         {tab === 'dimensions'      && <DimensionsTab />}

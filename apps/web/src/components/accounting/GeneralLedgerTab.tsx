@@ -36,10 +36,12 @@ const bal = (v) => (Math.abs(v) < 0.005 ? '0.00' : `${fmt(Math.abs(v))} ${v > 0 
 const th = { padding: '9px 10px', fontSize: 10.5, fontWeight: 700, textTransform: 'uppercase', color: '#1a1a1a', fontFamily: "'Aptos', sans-serif", letterSpacing: '0.07em', whiteSpace: 'nowrap', textAlign: 'center' }
 const td = { padding: '4px 10px', fontSize: 11, fontFamily: "'Aptos', sans-serif", color: '#1a1a1a', borderBottom: `1px solid ${P.border}50`, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }
 
-export function GLTab() {
+export function GLTab({ initial = null }) {
   const all = useAccounts()
-  const [accountId, setAccountId] = useState('')
-  const period = usePeriod('last30')
+  // `initial`: a Trial Balance row opens its account's ledger for the same period (user, 2026-12-11)
+  const start = (() => { try { return JSON.parse(initial ?? 'null') ?? {} } catch { return {} } })()
+  const [accountId, setAccountId] = useState(start.accountId ?? '')
+  const period = usePeriod(start.preset ?? 'last30', null, start.preset === 'custom' ? [start.from, start.to] : null)
   const { from, to } = period
   const [vType, setVType] = useState('')
   const [data, setData] = useState(null), [loading, setLoading] = useState(false), [error, setError] = useState('')

@@ -9,6 +9,7 @@ import DataTable from '@/components/ui/DataTable'
 import PillSelect from '@/components/ui/PillSelect'
 import { FilterBar, FilterSep, FilterSearch, FilterPills, FilterCount, ColumnPicker } from '@/components/ui/PageChrome'
 import { P, usePeriod, PeriodPicker, fmt, makePDF, makeXLSX, ExportBtn, AccHeader } from './shared'
+import { goAccounting } from '@/lib/accountingNav'
 // ══════════════════════════════════════════════════════════════════════════════
 // MODULE 5: TRIAL BALANCE
 // ══════════════════════════════════════════════════════════════════════════════
@@ -141,6 +142,8 @@ export function TBTab() {
 
       <DataTable id="acc-tb-3" minWidth={330 + levelsShown.length * 178 + colsShown.length * 240} rows={rows} rowKey={r => String(r.account_id)} loading={loading}
         emptyText={q || l1 || l2 ? 'No account matches these filters.' : 'No balances for this period.'}
+        // A click opens the account's General Ledger for the same period (user, 2026-12-11)
+        onRowClick={r => goAccounting('gl', JSON.stringify({ accountId: r.account_id, preset: period.preset, from, to: asOf }))}
         columns={[
           { key: 'account_code', label: 'Code', width: 100, cellStyle: { ...row, color: P.tealGr, fontWeight: 600 } },
           { key: 'account_name', label: 'Account', width: 230, cellStyle: row },

@@ -566,9 +566,9 @@ export function presetRange(key, base = null) {
 }
 
 /** A date range chosen from presets. Switching to Custom starts from the dates the preset showed. */
-export function usePeriod(initial = 'last30', base = null) {
+export function usePeriod(initial = 'last30', base = null, range = null) {
   const [preset, setRaw] = useState(initial)
-  const [custom, setCustom] = useState(['', ''])
+  const [custom, setCustom] = useState(range ?? ['', ''])
   const [from, to] = preset === 'custom' ? custom : presetRange(preset, base)
   return {
     preset, from, to,
