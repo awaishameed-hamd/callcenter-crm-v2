@@ -21,7 +21,7 @@ export type Question = {
 export type Answer = { text: string; pdf?: { data: Buffer; fileName: string } }
 
 export const HELP = [
-  'I can answer:',
+  'Ask me anything about the CRM, for example:',
   '• Meta balance of Ahsan',
   '• Meta VoIP Expense ledger from 1 Jan to 31 Jan (PDF)',
   '• Meta last entry of Advertising expense',

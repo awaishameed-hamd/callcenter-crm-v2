@@ -19,6 +19,7 @@ import { PrismaClient } from '@prisma/client'
 import * as QRCode from 'qrcode'
 import { firstWord, askAi, applyProposal, RetryLater, MAX_FILE_BYTES } from './modules/inbox/inbox-core'
 import { answer, HELP } from './modules/inbox/inbox-ask'
+import { askCrm } from './modules/inbox/inbox-crm'
 import { InboxService } from './modules/inbox/inbox.service'
 import { AccountingService } from './modules/accounting/accounting.service'
 import { ArApService } from './modules/accounting/ar-ap.service'
@@ -266,13 +267,18 @@ async function readNext() {
   try {
     const file = item.fileKey ? { data: readDecryptedFile(path.join(UPLOAD_ROOT, item.fileKey)), mimeType: item.mimeType ?? 'image/jpeg' } : null
     const ai = await askAi(keys, file, item.text, item.receivedAt, prisma)
-    if (item.kind === 'text' && (ai.kind === 'question' || ai.question)) {
-      // A question about the books: answered from posted vouchers, only in chats allowed to ask
-      const chat = await prisma.waChat.findUnique({ where: { jid: item.chatJid }, select: { answers: true } })
-      const res = chat?.answers ? await answer(prisma, ai.question ?? {}) : { text: 'Questions about the books are not switched on for this chat.' }
+    const asked = item.kind === 'text' && (ai.kind === 'question' || !!ai.question)
+    const chat = item.kind === 'text' ? await prisma.waChat.findUnique({ where: { jid: item.chatJid }, select: { answers: true } }) : null
+    if (asked || (chat?.answers && item.kind === 'text' && (ai.isTransaction === false || ai.kind === 'other'))) {
+      // A question, only in chats allowed to ask: the fixed reports (PDFs) first, else any question from the CRM
+      let res: { text: string; pdf?: { data: Buffer; fileName: string } } = { text: 'Questions are not switched on for this chat.' }
+      if (chat?.answers) {
+        const fixed = ai.question?.type && ai.question.type !== 'other' ? await answer(prisma, ai.question) : null
+        res = fixed && fixed.text !== HELP && !fixed.text.startsWith('I could not find') ? fixed : { text: await askCrm(keys, prisma as any, item.text ?? '') }
+      }
       await prisma.inboxItem.update({ where: { id: item.id }, data: { status: 'answered', ai: ai as object, error: null } })
       await reply(item, res.text, true)
-      if ('pdf' in res && res.pdf && sock) await sock.sendMessage(item.chatJid, { document: res.pdf.data, mimetype: 'application/pdf', fileName: res.pdf.fileName }).catch(() => {})
+      if (res.pdf && sock) await sock.sendMessage(item.chatJid, { document: res.pdf.data, mimetype: 'application/pdf', fileName: res.pdf.fileName }).catch(() => {})
       return
     }
     if (item.kind === 'text' && (ai.isTransaction === false || ai.kind === 'other')) {

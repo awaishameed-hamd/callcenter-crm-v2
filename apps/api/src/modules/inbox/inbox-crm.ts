@@ -1,0 +1,131 @@
+import { PrismaClient } from '@prisma/client'
+import * as fs from 'fs'
+import * as path from 'path'
+import { callAi, AiKeys, RetryLater } from './inbox-core'
+import { decryptDeep } from '../../common/crypto/prisma-encryption'
+
+// "Meta <any question>" (user, 2026-12-11): any question about the CRM, not only the fixed list in
+// inbox-ask.ts. The free AI (Gemini, Groq as the backup) writes one SELECT over the tables below; it
+// runs read-only and is checked against the database's own plan, so only these tables are read and
+// never their private columns; then the AI words the answer from the rows. Nothing is made up.
+
+/** The tables a question may read, each with the columns that are never read (personal or secret). */
+const TABLES: Record<string, string[]> = {
+  users: ['email', 'phone', 'password', 'fatherName', 'dateOfBirth', 'address', 'cnic', 'permanentAddress', 'currentAddress', 'bank', 'accountTitle', 'bankAccountNo', 'ibanNo',
+    'basicSalary', 'punctualityAllowance', 'travellingAllowance', 'otherAllowance', 'extraFields', 'resetOtpHash', 'resetOtpExp', 'resetOtpTries', 'failedLogins', 'lockedUntil',
+    'searchIdx', 'resetToken', 'resetTokenExp', 'avatar'],
+  customers: ['firstName', 'midName', 'lastName', 'dateOfBirth', 'phone', 'address', 'postalCode', 'extraFields', 'searchIdx'],
+  candidates: ['fullName', 'fatherName', 'email', 'phone', 'altPhone', 'cnic', 'dateOfBirth', 'address', 'currentSalary', 'expectedSalary', 'cvKey', 'searchIdx'],
+  accounting_parties: ['email', 'phone', 'address'],
+  payments: ['proofUrl'],
+  inbox_items: ['fileKey', 'fileHash'],
+  ...Object.fromEntries(['attendances', 'attendance_openings', 'working_days', 'leave_applications', 'verticals', 'dids', 'companies', 'clients', 'invoices',
+    'payment_allocations', 'invoice_items', 'accounts', 'coa_classes', 'exchange_rates', 'vouchers', 'voucher_applications', 'voucher_lines', 'accounting_budgets',
+    'locations', 'cost_centres', 'projects', 'interviews', 'inbox_lines'].map(t => [t, []])),
+}
+const MAX_ROWS = 50
+// Functions that read files, settings or other tables by name, out of the plan's sight
+const BLOCKED = /\b(pg_\w+|lo_\w+|dblink\w*|\w*to_xml\w*|ts_stat|ts_rewrite|set_config|current_setting)\s*\(/i
+
+/** The allowed tables from prisma/schema.prisma, with their comments, minus private and list fields. */
+let schemaText = ''
+function schema() {
+  if (schemaText) return schemaText
+  const src = fs.readFileSync(path.resolve('prisma/schema.prisma'), 'utf8')
+  const out: string[] = []
+  for (const [block, kind] of src.matchAll(/^(model|enum) \w+ \{[\s\S]*?^\}/gm)) {
+    if (kind === 'enum') { out.push(block); continue }
+    const table = /@@map\("(\w+)"\)/.exec(block)?.[1]
+    if (!table || !TABLES[table]) continue
+    out.push(block.split('\n').filter(l => {
+      const [field, type] = l.trim().split(/\s+/)
+      return !TABLES[table].includes(field) && !type?.endsWith('[]') && !l.includes('@@index')
+    }).join('\n'))
+  }
+  return (schemaText = out.join('\n\n'))
+}
+
+/** Every node of the query plan must scan only allowed tables, and none of their private columns. */
+function checkPlan(node: any) {
+  if (!node) throw new Error('The query could not be checked.')
+  const own = Object.entries(node).filter(([k]) => k !== 'Plans').flatMap(([, v]) => (Array.isArray(v) ? v : [v])).filter(v => typeof v === 'string').join('\n')
+  if (/\w\.\*/.test(own)) throw new Error('Name the columns to read; whole rows cannot be read.')
+  const table = node['Relation Name']
+  if (table) {
+    const hidden = TABLES[table]
+    if (!hidden || node.Schema !== 'public') throw new Error(`The table ${table} cannot be read.`)
+    const hit = hidden.find(c => new RegExp(`\\.(?:"${c}"|${c}\\b)`).test(own))
+    if (hit) throw new Error(`The column ${table}.${hit} is private and cannot be read.`)
+  }
+  for (const p of node.Plans ?? []) checkPlan(p)
+}
+
+/** Runs one SELECT read-only, at most MAX_ROWS rows and 8 seconds, after checking its plan. */
+export async function readOnly(db: PrismaClient, sql: string): Promise<any[]> {
+  const q = sql.trim().replace(/;\s*$/, '')
+  if (!/^(select|with)\b/i.test(q) || q.includes(';')) throw new Error('Write one SELECT statement only.')
+  if (BLOCKED.test(q)) throw new Error('System functions cannot be used.')
+  const wrapped = `SELECT * FROM (\n${q}\n) AS answer LIMIT ${MAX_ROWS}`   // the newline ends any -- comment
+  return db.$transaction(async tx => {
+    await tx.$executeRawUnsafe('SET TRANSACTION READ ONLY')
+    await tx.$executeRawUnsafe(`SET LOCAL statement_timeout = '8s'`)
+    const plan: any[] = await tx.$queryRawUnsafe(`EXPLAIN (VERBOSE, FORMAT JSON) ${wrapped}`)
+    checkPlan(plan[0]?.['QUERY PLAN']?.[0]?.Plan)
+    return decryptDeep(await tx.$queryRawUnsafe<any[]>(wrapped))   // staff names are stored encrypted
+  }, { timeout: 20_000 })
+}
+
+const todayPk = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' })
+
+function sqlPrompt(staff: { userCode: string; displayName: string; role: string; isActive: boolean }[], question: string) {
+  return [
+    'You answer questions about MetaVoice, a call center in Pakistan, from its CRM database (PostgreSQL).',
+    'Reply with JSON only: {"sql":"..."} to read the data the answer needs, or {"reply":"..."} when no data is needed or these tables cannot answer it (say so plainly).',
+    'Rules for sql:',
+    '- One PostgreSQL SELECT (WITH is allowed). Only the tables below. A table is named by its @@map name; its columns are the field names exactly, in double quotes ("createdAt", "companyId"). A field whose type is another model is a relation, not a column: join on its ...Id column.',
+    '- Timestamps are stored in UTC; the business runs on Pakistan time. Today is (now() AT TIME ZONE \'Asia/Karachi\')::date; a timestamp\'s Pakistan day is ("createdAt" AT TIME ZONE \'UTC\' AT TIME ZONE \'Asia/Karachi\')::date. @db.Date fields are plain dates.',
+    '- Names in users are stored encrypted, so never filter or sort on them: use "userCode" from the staff list below (you may select "displayName" to show it). Customer names, phone numbers and addresses cannot be read.',
+    `- Select readable columns (names, numbers, dates), not ids. At most ${MAX_ROWS} rows; for "how many" or "total" questions use count() or sum().`,
+    'Meaning:',
+    '- A sale is a row in customers: "agentId" is the agent who made it, "createdAt" when it was submitted, "clientId" the client line; its status is in CustomerStatus (manager approves first, then the director gives the final approval).',
+    '- A client is a row in companies (who pays); its lines are rows in clients (each with a DID and a rate). Billing (invoices, payments) is in USD: an invoice\'s open amount is "totalAmount" - "amountPaid" - "discountTotal"; DRAFT and CANCELLED invoices are not billed.',
+    '- The accounting books are in PKR: vouchers and their voucher_lines ("debitPkr", "creditPkr", "accountId", "partyId"); only vouchers with status \'posted\' or \'reversed\' count. accounts is the chart of accounts, accounting_parties the vendors and customers in the books.',
+    `Today is ${todayPk()} (Pakistan).`,
+    `Staff (userCode: name, role): ${staff.map(s => `${s.userCode}: ${s.displayName} (${s.role}${s.isActive ? '' : ', inactive'})`).join('; ')}`,
+    `Question: ${JSON.stringify(question)}`,
+    'Tables:',
+    schema(),
+  ].join('\n')
+}
+
+function replyPrompt(question: string, sql: string, rows: any[]) {
+  let data = JSON.stringify(rows, (_, v) => (typeof v === 'bigint' ? Number(v) : v))
+  if (data.length > 12_000) data = `${data.slice(0, 12_000)} ...(cut)`
+  return [
+    'You answer a question about MetaVoice\'s CRM in a WhatsApp chat. Reply with JSON only: {"reply":"..."}.',
+    'Use only the query result below and never invent a number. Short plain English, WhatsApp style: *bold* is fine, no tables or markdown headings; a list is one line per item.',
+    'Billing (invoices, payments) is in USD ($); the accounting books are in PKR (Rs). Write dates like 5 Dec 2026. If the result is empty, say that nothing was found.',
+    `Question: ${JSON.stringify(question)}`,
+    `Query: ${sql}`,
+    `Result (${rows.length}${rows.length === MAX_ROWS ? ', the first ' + MAX_ROWS : ''} rows): ${data}`,
+  ].join('\n')
+}
+
+/** Answers any question from the CRM: the AI writes the query (one more try if it fails), then words the answer. */
+export async function askCrm(keys: AiKeys, db: PrismaClient, question: string): Promise<string> {
+  const staff = await db.user.findMany({ select: { userCode: true, displayName: true, role: true, isActive: true }, orderBy: { userCode: 'asc' } })
+  const ask = sqlPrompt(staff, question)
+  let note = '', sql = '', rows: any[] | null = null
+  for (let attempt = 0; attempt < 2 && !rows; attempt++) {
+    const out = await callAi(keys, ask + note)
+    sql = typeof out?.sql === 'string' ? out.sql.trim() : ''
+    if (!sql) return String(out?.reply ?? '').trim() || 'I could not answer that from the CRM.'
+    try { rows = await readOnly(db, sql) } catch (e: any) {
+      if (e instanceof RetryLater) throw e
+      note = `\n\nYour last query failed: ${String(e?.meta?.message ?? e?.message ?? e).slice(0, 300)}\nLast query: ${sql}\nWrite a corrected one.`
+    }
+  }
+  if (!rows) return 'I could not find that in the CRM. Try asking it another way.'
+  const res = await callAi(keys, replyPrompt(question, sql, rows))
+  return String(res?.reply ?? '').trim() || 'I could not answer that from the CRM.'
+}

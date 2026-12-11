@@ -76,8 +76,8 @@ function prompt(accounts: Acc[], parties: string[], text: string | null, receive
     'Reply with JSON only, this shape:',
     '{"kind":"transaction|question|other","isTransaction":true,"direction":"payment|receipt|journal","date":"YYYY-MM-DD","amount":0,"currency":"PKR|USD|GBP|EUR","payee":"","reference":"","description":"","paymentAccountCode":"","lines":[{"accountCode":"","amount":0,"debit":0,"credit":0,"description":""}],"confidence":0.0,"question":null}',
     'Meaning:',
-    '- kind: "transaction" for something to record (a receipt, bill, payment or an instruction like "record salary expense"); "question" when the text ASKS about the books; "other" otherwise. A picture or PDF is a transaction.',
-    '- question (only when kind is question, else null): {"type":"...","target":"","targetKind":"account|party","from":"YYYY-MM-DD","to":"YYYY-MM-DD","limit":1,"text":"","amount":0,"metric":"expense|revenue"} where type is one of:',
+    '- kind: "transaction" for something to record (a receipt, bill, payment or an instruction like "record salary expense"); "question" when the text ASKS anything (about the books, sales, clients, invoices, staff, attendance or anything else in the CRM); "other" otherwise. A picture or PDF is a transaction.',
+    '- question (only when kind is question, else null): {"type":"...","target":"","targetKind":"account|party","from":"YYYY-MM-DD","to":"YYYY-MM-DD","limit":1,"text":"","amount":0,"metric":"expense|revenue"} where type is "other" for any question that is not exactly one of these:',
     '  balance (balance of an account or party, as of "to"), ledger (an account or party ledger from..to, sent as a PDF), entries (the last "limit" entries of an account or party; "last entry" = 1),',
     '  total (total of an account or party from..to), cash (cash and bank balances), pnl (profit and loss from..to), top (biggest expense, or revenue, accounts from..to, "limit" of them),',
     '  creditors (who we owe), debtors (who owes us), search (entries matching "text" and/or "amount"), trial_balance (as of "to"), pending (entries waiting in the inbox), client_outstanding (unpaid invoices of a call center client; "target" = client name, empty for all).',
@@ -98,7 +98,7 @@ function prompt(accounts: Acc[], parties: string[], text: string | null, receive
   ].filter(Boolean).join('\n')
 }
 
-const parseJson = (out: string, who: string): AiEntry => {
+const parseJson = (out: string, who: string): any => {
   try {
     const parsed = JSON.parse(out.replace(/^```(?:json)?\s*|\s*```$/g, ''))
     return Array.isArray(parsed) ? parsed[0] ?? {} : parsed
@@ -107,17 +107,23 @@ const parseJson = (out: string, who: string): AiEntry => {
   }
 }
 
-/**
- * Asks the free AIs to read a receipt file and/or an instruction: Gemini's models in turn (when one's
- * free limit is used up, the next, which has its own), then Groq's free tier as a backup when a Groq
- * key is set (pictures and text; it cannot read PDFs). All used up: RetryLater, read again later.
- */
-export async function askAi(keys: { gemini?: string | null; groq?: string | null }, file: { data: Buffer; mimeType: string } | null, text: string | null, receivedAt: Date, db: Db): Promise<AiEntry> {
+export type AiKeys = { gemini?: string | null; groq?: string | null }
+
+/** Asks the free AIs to read a receipt file and/or an instruction, as the proposal for review. */
+export async function askAi(keys: AiKeys, file: { data: Buffer; mimeType: string } | null, text: string | null, receivedAt: Date, db: Db): Promise<AiEntry> {
   const [accounts, parties] = await Promise.all([
     db.account.findMany({ where: { isPosting: true, isActive: true }, select: { id: true, accountCode: true, accountName: true, accountType: true, level3: true }, orderBy: { accountCode: 'asc' } }),
     db.accountingParty.findMany({ where: { isActive: true }, select: { name: true }, orderBy: { name: 'asc' } }),
   ])
-  const ask = prompt(accounts, parties.map(p => p.name), text, receivedAt)
+  return callAi(keys, prompt(accounts, parties.map(p => p.name), text, receivedAt), file)
+}
+
+/**
+ * One JSON answer from the free AIs, for every use (receipts, questions): Gemini's models in turn (when
+ * one's free limit is used up, the next, which has its own), then Groq's free tier as a backup when a
+ * Groq key is set (pictures and text; it cannot read PDFs). All used up: RetryLater, asked again later.
+ */
+export async function callAi(keys: AiKeys, ask: string, file: { data: Buffer; mimeType: string } | null = null): Promise<any> {
   let limited = false
 
   if (keys.gemini) {
