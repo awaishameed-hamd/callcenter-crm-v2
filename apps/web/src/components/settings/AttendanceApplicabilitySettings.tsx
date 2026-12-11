@@ -8,7 +8,6 @@ import DataTable, { type Column } from '@/components/ui/DataTable'
 import { FilterBar, FilterSearch } from '@/components/ui/PageChrome'
 
 const TEAL = '#1E8496'
-const ATT_W = 140   // the Attendance column; the role toggle above sits in a box this wide so they line up
 const typeOf = (u: UserEntry) => u.managerType ?? u.agentType ?? ROLE_LABEL[u.role] ?? u.role
 
 const ROLE_ORDER = ['ADMIN', 'DIRECTOR', 'MANAGER', 'AGENT']
@@ -96,19 +95,20 @@ export default function AttendanceApplicabilitySettings() {
   const needle = search.trim().toLowerCase()
   const shown  = (u: UserEntry) => (type === 'all' || typeOf(u) === type)
     && (!needle || [u.displayName, u.userCode, u.fatherName ?? ''].some(v => v.toLowerCase().includes(needle)))
-  const roles  = ROLE_ORDER.filter(r => (grouped[r] ?? []).some(shown))
-  const anyUsers = ROLE_ORDER.some(r => grouped[r]?.length)
+  const roles  = ROLE_ORDER.filter(r => grouped[r]?.length)
+  const rows   = roles.flatMap(r => grouped[r]).filter(shown)
 
+  // Narrow widths and no minWidth: the table fits the page, no sideways scroll
   const columns: Column<UserEntry>[] = [
-    { key: 'n', label: '#', width: 50, render: (_, i) => i + 1 },
-    { key: 'userCode', label: 'User ID', width: 110, cellStyle: { fontWeight: 600, color: '#475569' } },
-    { key: 'displayName', label: 'Name', width: 220, cellStyle: { fontWeight: 600, color: P.navy } },
-    { key: 'fatherName', label: 'Father Name', width: 200 },
-    { key: 'type', label: 'Type', width: 150, render: u => (u.managerType ?? u.agentType)
+    { key: 'n', label: '#', width: 44, render: (_, i) => i + 1 },
+    { key: 'userCode', label: 'User ID', width: 90, cellStyle: { fontWeight: 600, color: '#475569' } },
+    { key: 'displayName', label: 'Name', width: 170, cellStyle: { fontWeight: 600, color: P.navy } },
+    { key: 'fatherName', label: 'Father Name', width: 160 },
+    { key: 'type', label: 'Type', width: 120, render: u => (u.managerType ?? u.agentType)
         ? <span style={{ padding: '2px 9px', borderRadius: 99, background: P.fillTeal, color: TEAL, fontSize: 11, fontWeight: 700 }}>{u.managerType ?? u.agentType}</span>
         : ROLE_LABEL[u.role] ?? u.role },
-    { key: 'department', label: 'Department', width: 160 },
-    { key: 'att', label: 'Attendance', width: ATT_W, align: 'center', resizable: false, render: u => (
+    { key: 'department', label: 'Department', width: 120 },
+    { key: 'att', label: 'Attendance', width: 110, align: 'center', resizable: false, render: u => (
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, verticalAlign: 'middle' }}>
           <Toggle on={u.attendanceApplicable} disabled={busy === `user-${u.id}`} onChange={() => toggleUser(u)} />
           <span style={{ width: 22, textAlign: 'left', fontWeight: 700, color: u.attendanceApplicable ? TEAL : '#64748B' }}>{u.attendanceApplicable ? 'On' : 'Off'}</span>
@@ -119,7 +119,7 @@ export default function AttendanceApplicabilitySettings() {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
 
-      {anyUsers && (
+      {roles.length > 0 && (
         <FilterBar style={{ marginBottom: 0 }}>
           <PillSelect value={type} onChange={setType} minWidth={170}
             options={[{ value: 'all', label: 'All types' }, ...types.map(t => ({ value: t, label: t }))]} />
@@ -139,32 +139,26 @@ export default function AttendanceApplicabilitySettings() {
         }}>{toast.msg}</div>
       )}
 
-      {roles.map(role => {
-        const users = grouped[role] ?? []
-        const allOn = users.every(u => u.attendanceApplicable)
-        const anyOn = users.some(u => u.attendanceApplicable)
-        const roleKey = `role-${role}`
-
-        return (
-          <div key={role} style={{ background: '#fff', borderRadius: 12, border: `1px solid ${P.border}`, overflow: 'hidden' }}>
-            {/* Role band (Form Management's section look). Its toggle switches the whole role, filtered or not */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 0 8px 16px', background: P.fillNavy, borderBottom: `1px solid ${P.border}`, fontFamily: "'Aptos', sans-serif" }}>
-              <span style={{ fontSize: 14, fontWeight: 800, color: P.navy }}>{ROLE_LABEL[role] ?? role}</span>
-              <span style={{ padding: '2px 9px', borderRadius: 99, background: '#fff', color: '#475569', fontSize: 11.5, fontWeight: 700 }}>{users.filter(u => u.attendanceApplicable).length} of {users.length} on</span>
-              <span style={{ marginLeft: 'auto', width: ATT_W, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
-                <Toggle on={allOn} partial={!allOn && anyOn} disabled={busy === roleKey} onChange={() => toggleRole(role, allOn)} />
-                <span style={{ fontSize: 12, fontWeight: 700, color: '#475569' }}>{allOn ? 'All on' : anyOn ? 'Partial' : 'All off'}</span>
+      {/* Switch a whole role at once (kept from the old per-role headers) */}
+      {roles.length > 0 && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px 22px', flexWrap: 'wrap', padding: '8px 16px', background: '#fff', border: `1px solid ${P.border}`, borderRadius: 12, fontFamily: "'Aptos', sans-serif" }}>
+          <span style={{ fontSize: 12, fontWeight: 700, color: '#475569' }}>Whole role</span>
+          {roles.map(role => {
+            const users = grouped[role]
+            const on = users.filter(u => u.attendanceApplicable).length
+            return (
+              <span key={role} style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                <span style={{ fontSize: 13, fontWeight: 700, color: P.navy }}>{ROLE_LABEL[role] ?? role}</span>
+                <Toggle on={on === users.length} partial={on > 0 && on < users.length} disabled={busy === `role-${role}`} onChange={() => toggleRole(role, on === users.length)} />
+                <span style={{ fontSize: 11.5, fontWeight: 600, color: '#64748B' }}>{on} of {users.length} on</span>
               </span>
-            </div>
-            <DataTable id={`att-app-${role}`} columns={columns} rows={users.filter(shown)} rowKey={u => u.id} minWidth={900}
-              containerStyle={{ border: 'none', borderRadius: 0 }} />
-          </div>
-        )
-      })}
-
-      {roles.length === 0 && (
-        <div style={{ textAlign: 'center', padding: 32, color: P.textMuted, fontSize: 13 }}>{anyUsers ? 'No user matches these filters.' : 'No users found.'}</div>
+            )
+          })}
+        </div>
       )}
+
+      <DataTable id="att-app" columns={columns} rows={rows} rowKey={u => u.id}
+        emptyText={roles.length ? 'No user matches these filters.' : 'No users found.'} />
     </div>
   )
 }
