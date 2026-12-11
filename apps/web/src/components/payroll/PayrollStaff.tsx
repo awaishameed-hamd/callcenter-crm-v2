@@ -184,7 +184,7 @@ export function Slip({ sheet, l }) {
         <div style={{ display: 'flex', alignItems: 'center', gap: 14, paddingBottom: 16, borderBottom: `1px solid ${LINE}` }}>
           <img src="/logo.png" alt="" style={{ height: 50, display: 'block' }} />
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontFamily: RAJ, fontSize: 25, fontWeight: 700, color: NAVY, letterSpacing: '0.06em', lineHeight: 1 }}>META VOICE</div>
+            <div style={{ fontFamily: "'Ethnocentric Rg', sans-serif", fontSize: 22, fontWeight: 300, color: NAVY, letterSpacing: '0.01em', lineHeight: 1, whiteSpace: 'nowrap' }}>META-VOICE</div>
             <div style={{ fontSize: 11, color: SOFT, marginTop: 4 }}>{OFFICE}</div>
           </div>
           <div style={{ textAlign: 'right' }}>
