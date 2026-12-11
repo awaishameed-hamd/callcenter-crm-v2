@@ -6,7 +6,7 @@ import { RolesGuard }   from '../../common/guards/roles.guard'
 import { Roles }        from '../../common/decorators/roles.decorator'
 
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Roles(Role.ADMIN, Role.MANAGER)
+@Roles(Role.ADMIN, Role.DIRECTOR, Role.MANAGER)
 @Controller('accounting/dimensions')
 export class DimensionsController {
   constructor(private dims: DimensionsService) {}

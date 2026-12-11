@@ -12,7 +12,7 @@ import { CurrentUser }  from '../../common/decorators/current-user.decorator'
 export class AccountantGuard implements CanActivate {
   canActivate(ctx: ExecutionContext) {
     const user = ctx.switchToHttp().getRequest().user
-    const ok = user?.role === Role.ADMIN || (user?.role === Role.MANAGER && user?.managerType === ManagerType.ACCOUNTANT)
+    const ok = user?.role === Role.ADMIN || user?.role === Role.DIRECTOR || (user?.role === Role.MANAGER && user?.managerType === ManagerType.ACCOUNTANT)   // Director too (user, 2026-12-11)
     if (!ok) throw new ForbiddenException('Accounting module access denied.')
     return true
   }

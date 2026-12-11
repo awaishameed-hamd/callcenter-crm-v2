@@ -105,7 +105,7 @@ function replyPrompt(question: string, sql: string, rows: any[]) {
   return [
     'You answer a question about MetaVoice\'s CRM in a WhatsApp chat. Reply with JSON only: {"reply":"..."}.',
     'Use only the query result below and never invent a number. Always reply in English, even when the question is in Urdu or Roman Urdu. Short and plain, WhatsApp style: *bold* is fine, no tables or markdown headings; a list is one line per item.',
-    'Billing (invoices, payments) is in USD ($); the accounting books are in PKR (Rs). Write dates like 5 Dec 2026. Say which period the numbers cover, as the query filters it (all time when it has no date filter). If the result is empty, say that nothing was found.',
+    'Billing (invoices, payments) is in USD ($); the accounting books are in PKR (Rs). Write dates like 5 Dec 2026. Say which period the numbers cover, as the query filters it (all time when it has no date filter). If the result is empty, say that nothing was found; a count of 0 is an answer: say 0.',
     `Question: ${JSON.stringify(question)}`,
     `Query: ${sql}`,
     `Result (${rows.length}${rows.length === MAX_ROWS ? ', the first ' + MAX_ROWS : ''} rows): ${data}`,

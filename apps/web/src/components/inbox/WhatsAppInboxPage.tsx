@@ -54,7 +54,7 @@ export default function WhatsAppInboxPage({ embedded = false, initialTab = null 
     try { if (r) sessionStorage.setItem(OPEN_KEY, r.id); else sessionStorage.removeItem(OPEN_KEY) } catch { /* storage blocked: just not kept */ }
   }
   // Waiting items open on the Accounting screens for those who use them; Directors (no Accounting) keep the review form
-  const canRecord = isAdmin || isAccountant(user)
+  const canRecord = isAdmin || user?.role === Role.DIRECTOR || isAccountant(user)
   const recording = !!open && !!opts && canRecord && (open.status === 'review' || open.status === 'draft')
   const [showSettings, setShowSettings] = useState(false)
   const [rulesOpen, setRulesOpen] = useState<{ start: RuleDraft | null } | null>(null)

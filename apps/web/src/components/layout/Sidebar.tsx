@@ -89,7 +89,7 @@ function navFor(user: NonNullable<ReturnType<typeof useAuth>['user']>): NavItem[
       it('attApproval', 'Attendance Approval', `${b}/attendance/approval`),
       it('dailyAtt', 'Daily Attendance', `${b}/attendance/daily`),
       it('interviews', 'Interviews', `${b}/interviews`),
-      it('waInbox', 'WhatsApp Inbox', `${b}/whatsapp-inbox`),   // Directors have no Accounting, so it stays here for them
+      it('accounting', 'Accounting', `${b}/accounting`),   // Directors have Accounting too, WhatsApp Inbox inside it (user, 2026-12-11)
       it('invoicesDue', 'Invoices Due', `${b}/invoices-due`),
       it('ledgers', 'Clients Ledgers', `${b}/invoicing`),
       it('invDetails', 'Invoicing Details', `${b}/invoicing-details`),
