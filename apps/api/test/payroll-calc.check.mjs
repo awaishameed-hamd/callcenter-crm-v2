@@ -14,7 +14,7 @@ const S = (over = {}) => ({ ...DEFAULT_SETTINGS, ...over, punctuality: { ...DEFA
 // 22 working days, 1 to 30 Oct 2026 weekdays (as the Excel October sheet)
 const working = []
 for (let d = 1; d <= 31; d++) { const s = `2026-10-${String(d).padStart(2, '0')}`; const w = new Date(`${s}T00:00:00Z`).getUTCDay(); if (w && w !== 6) working.push(s) }
-const staff = (o = {}) => ({ id: 'u1', role: 'AGENT', department: 'Auto', basic: 66000, punctuality: null, travelling: 0, other: 0, attendance: true, joined: null, left: null, ...o })
+const staff = (o = {}) => ({ id: 'u1', role: 'AGENT', department: 'Auto', basic: 66000, punctuality: 5000, travelling: 0, other: 0, attendance: true, joined: null, left: null, ...o })
 const days = (map) => new Map(working.map(d => [d, { status: 'PRESENT', minutes: 0 }]).concat(Object.entries(map)))
 const line = (o = {}) => computeLine({ staff: staff(o.staff), workingDates: working, days: o.days ?? days({}), today: '2026-12-31', settings: S(o.settings), items: o.items ?? [], entries: o.entries ?? {}, override: o.override })
 
@@ -30,7 +30,8 @@ check('full month: basic, punctuality, net', [l.basicForMonth, l.punctuality, l.
 const absent8 = Object.fromEntries(working.slice(0, 8).map(d => [d, { status: 'ABSENT', minutes: null }]))
 l = line({ staff: { basic: 65000 }, days: days(absent8) })
 check('14 of 22 days (Excel row 48)', [l.paidDays, l.basicForMonth, l.punctuality, l.net], [14, 41363.64, 0, 41364])
-check('managers get no default punctuality', line({ staff: { role: 'MANAGER' } }).punctuality, 0)
+check('no punctuality in the profile, none paid', line({ staff: { punctuality: null } }).punctuality, 0)
+check('one absent loses punctuality', line({ days: days({ [working[0]]: { status: 'ABSENT', minutes: null } }) }).punctuality, 0)
 check('profile punctuality wins', line({ staff: { role: 'MANAGER', punctuality: 3000 } }).punctuality, 3000)
 
 // Paid leave quota, plus extra for one person

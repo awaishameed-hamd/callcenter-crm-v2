@@ -1,13 +1,14 @@
 // @ts-nocheck
 'use client'
 
-// Shared pieces of the Payroll module, in the Accounting module's look: cards, KPI tiles, chips,
-// money formats and the late-rule arithmetic (a copy of the API's payroll-calc lateDock, for the live example).
+// Shared pieces of the Payroll module, in the look of Accounting's Vendors page: white cards, KPI tiles,
+// teal and white buttons, chips, money formats and the late-rule arithmetic (a copy of the API's lateDock,
+// for the live example under Settings).
 
 import { P } from '@/lib/palette'
-import { F, NAVY, TEAL, money, whole, Chip } from '@/components/accounting/arShared'
+import { F, NAVY, TEAL, whole, Chip } from '@/components/accounting/arShared'
 
-export { F, NAVY, TEAL, money, whole, Chip }
+export { F, NAVY, TEAL, whole, Chip, P }
 
 export const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 export const monthLabel = (m) => (m ? `${MONTHS[Number(m.slice(5)) - 1]} ${m.slice(0, 4)}` : '')
@@ -15,6 +16,11 @@ export const thisMonth = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asi
 export const shortDate = (d) => (d ? new Date(`${d}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '')
 export const ordinal = (n) => `${n}${[, 'st', 'nd', 'rd'][n % 100 >> 3 ^ 1 && n % 10] || 'th'}`
 export const amount = (v) => Math.round(Number(v || 0)).toLocaleString('en-US')
+export const monthOptions = MONTHS.map((m, i) => ({ value: String(i + 1).padStart(2, '0'), label: m }))
+export const yearOptions = (month) => {
+  const now = Number(thisMonth().slice(0, 4)), y = Number(month.slice(0, 4))
+  return Array.from({ length: Math.max(now + 1, y) - 2026 + 1 }, (_, i) => ({ value: String(2026 + i), label: String(2026 + i) }))
+}
 
 /** The payroll month's dates for a cycle start day (same rule as the API's periodOf). */
 export function periodOf(month, startDay) {
@@ -53,79 +59,84 @@ export const STATUS = {
 export const EARN = ['#166534', '#DCFCE7'], DEDUCT = ['#B91C1C', '#FEE2E2']
 
 export const ICON = {
-  sheet:   'M3 5h18M3 10h18M3 15h18M3 20h18M8 5v15M15 5v15',
-  gift:    'M20 12v9H4v-9M2 7h20v5H2V7zm10 14V7m0 0H7.5a2.5 2.5 0 110-5C11 2 12 7 12 7zm0 0h4.5a2.5 2.5 0 100-5C13 2 12 7 12 7z',
-  pay:     'M3 7h18v10H3V7zm9 7a2 2 0 100-4 2 2 0 000 4zM6 10v.01M18 14v.01',
-  columns: 'M4 4h5v16H4zM10 4h5v16h-5zM16 4h4v16h-4z',
-  rules:   'M10.3 4.3c.4-1.8 3-1.8 3.4 0a1.7 1.7 0 002.6 1.1c1.5-.9 3.3.8 2.4 2.4a1.7 1.7 0 001 2.5c1.8.5 1.8 3 0 3.4a1.7 1.7 0 00-1 2.6c.9 1.5-.9 3.3-2.4 2.4a1.7 1.7 0 00-2.6 1c-.4 1.8-2.9 1.8-3.4 0a1.7 1.7 0 00-2.5-1c-1.6.9-3.3-.9-2.4-2.4a1.7 1.7 0 00-1.1-2.6c-1.8-.4-1.8-2.9 0-3.4a1.7 1.7 0 001.1-2.5c-.9-1.6.8-3.3 2.4-2.4a1.7 1.7 0 002.5-1.1zM15 12a3 3 0 11-6 0 3 3 0 016 0z',
-  people:  'M16 19v-1a4 4 0 00-4-4H7a4 4 0 00-4 4v1m13-15a3 3 0 010 6m5 9v-1a4 4 0 00-3-3.9M9.5 10a3 3 0 100-6 3 3 0 000 6z',
-  wallet:  'M3 7a2 2 0 012-2h13v4M3 7v10a2 2 0 002 2h15V9H5a2 2 0 01-2-2zm14 6h.01',
-  minus:   'M6 3h12v18l-3-2-3 2-3-2-3 2V3zm3 9h6',
+  people:  'M15 19.128a9.38 9.38 0 002.625.372 9.337 9.337 0 004.121-.952 4.125 4.125 0 00-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 018.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0111.964-3.07M12 6.375a3.375 3.375 0 11-6.75 0 3.375 3.375 0 016.75 0zm8.25 2.25a2.625 2.625 0 11-5.25 0 2.625 2.625 0 015.25 0z',
+  wallet:  'M21 12a2.25 2.25 0 00-2.25-2.25H15a3 3 0 11-6 0H5.25A2.25 2.25 0 003 12m18 0v6a2.25 2.25 0 01-2.25 2.25H5.25A2.25 2.25 0 013 18v-6m18 0V9M3 12V9m18 0a2.25 2.25 0 00-2.25-2.25H5.25A2.25 2.25 0 003 9m18 0V6a2.25 2.25 0 00-2.25-2.25H5.25A2.25 2.25 0 003 6v3',
+  minus:   'M15 12H9m12 0a9 9 0 11-18 0 9 9 0 0118 0z',
   check:   'M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z',
-  clock:   'M12 7v5l3 2m6-2a9 9 0 11-18 0 9 9 0 0118 0z',
-  alert:   'M12 9v4m0 4h.01M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z',
-  download:'M12 4v12m0 0l-5-5m5 5l5-5M4 20h16',
-  plus:    'M12 5v14M5 12h14',
-  close:   'M6 6l12 12M18 6L6 18',
+  cash:    'M2.25 18.75a60.07 60.07 0 0115.797 2.101c.727.198 1.453-.342 1.453-1.096V18.75M3.75 4.5v.75A.75.75 0 013 6h-.75m0 0v-.375c0-.621.504-1.125 1.125-1.125H20.25M2.25 6v9m18-10.5v.75c0 .414.336.75.75.75h.75m-1.5-1.5h.375c.621 0 1.125.504 1.125 1.125v9.75c0 .621-.504 1.125-1.125 1.125h-.375m1.5-1.5H21a.75.75 0 00-.75.75v.75m0 0H3.75m0 0h-.375a1.125 1.125 0 01-1.125-1.125V15m1.5 1.5v-.75A.75.75 0 003 15h-.75M15 10.5a3 3 0 11-6 0 3 3 0 016 0zm3 0h.008v.008H18V10.5zm-12 0h.008v.008H6V10.5z',
+  gift:    'M21 11.25v8.25a1.5 1.5 0 01-1.5 1.5H5.25a1.5 1.5 0 01-1.5-1.5v-8.25M12 4.875A2.625 2.625 0 109.375 7.5H12m0-2.625V7.5m0-2.625A2.625 2.625 0 1114.625 7.5H12m0 0V21m-8.625-9.75h18c.621 0 1.125-.504 1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125h-18c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125z',
+  cog:     'M9.594 3.94c.09-.542.56-.94 1.11-.94h2.593c.55 0 1.02.398 1.11.94l.213 1.281c.063.374.313.686.645.87.074.04.147.083.22.127.324.196.72.257 1.075.124l1.217-.456a1.125 1.125 0 011.37.49l1.296 2.247a1.125 1.125 0 01-.26 1.431l-1.003.827c-.293.24-.438.613-.431.992a6.759 6.759 0 010 .255c-.007.378.138.75.43.99l1.005.828c.424.35.534.954.26 1.43l-1.298 2.247a1.125 1.125 0 01-1.369.491l-1.217-.456c-.355-.133-.75-.072-1.076.124a6.57 6.57 0 01-.22.128c-.331.183-.581.495-.644.869l-.213 1.28c-.09.543-.56.941-1.11.941h-2.594c-.55 0-1.02-.398-1.11-.94l-.213-1.281c-.062-.374-.312-.686-.644-.87a6.52 6.52 0 01-.22-.127c-.325-.196-.72-.257-1.076-.124l-1.217.456a1.125 1.125 0 01-1.369-.49l-1.297-2.247a1.125 1.125 0 01.26-1.431l1.004-.827c.292-.24.437-.613.43-.992a6.932 6.932 0 010-.255c.007-.378-.138-.75-.43-.99l-1.004-.828a1.125 1.125 0 01-.26-1.43l1.297-2.247a1.125 1.125 0 011.37-.491l1.216.456c.356.133.751.072 1.076-.124.072-.044.146-.087.22-.128.332-.183.582-.495.644-.869l.214-1.281zM15 12a3 3 0 11-6 0 3 3 0 016 0z',
+  send:    'M6 12L3.269 3.126A59.768 59.768 0 0121.485 12 59.77 59.77 0 013.27 20.876L5.999 12zm0 0h7.5',
+  undo:    'M9 15L3 9m0 0l6-6M3 9h12a6 6 0 010 12h-3',
+  download:'M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3',
+  plus:    'M12 4.5v15m7.5-7.5h-15',
+  close:   'M6 18L18 6M6 6l12 12',
+  alert:   'M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z',
+  clock:   'M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z',
+  bank:    'M12 21v-8.25M15.75 21v-8.25M8.25 21v-8.25M3 9l9-6 9 6m-1.5 12V10.332A48.36 48.36 0 0012 9.75c-2.551 0-5.056.2-7.5.582V21M3 21h18M12 6.75h.008v.008H12V6.75z',
 }
-export const Icon = ({ d, size = 20, color = 'currentColor', stroke = 1.8 }) => (
-  <svg viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round" style={{ width: size, height: size, flexShrink: 0 }}><path d={d} /></svg>
+export const Icon = ({ d, size = 18, stroke = 1.8 }) => (
+  <svg width={size} height={size} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={stroke} style={{ flexShrink: 0 }}><path strokeLinecap="round" strokeLinejoin="round" d={d} /></svg>
 )
 
-/** White card, as on the Accounting home. */
-export function Card({ title, sub = null, action = null, children, style = {}, pad = 16 }) {
+export const card = { background: '#fff', borderRadius: 16, border: '1px solid #E6EAF0', boxShadow: '0 4px 16px rgba(19,46,87,0.06)' }
+
+/** White card, as on Accounting's Vendors page. */
+export function Card({ title = null, sub = null, right = null, children, style = {} }) {
   return (
-    <div style={{ background: '#fff', borderRadius: 14, border: `1px solid ${P.border}`, boxShadow: '0 1px 6px rgba(19,46,87,0.05)', padding: pad, fontFamily: F, minWidth: 0, ...style }}>
-      {(title || action) && (
-        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10, marginBottom: 12 }}>
-          <div>
-            <h3 style={{ margin: 0, fontSize: 14.5, fontWeight: 800, color: NAVY }}>{title}</h3>
-            {sub && <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>{sub}</div>}
+    <section style={{ ...card, padding: 18, minWidth: 0, fontFamily: F, ...style }}>
+      {(title || right) && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14, flexWrap: 'wrap' }}>
+          <div style={{ flex: 1, minWidth: 140 }}>
+            <h3 style={{ margin: 0, fontSize: 15.5, fontWeight: 800, color: NAVY }}>{title}</h3>
+            {sub && <p style={{ margin: '2px 0 0', fontSize: 11.5, color: '#64748B' }}>{sub}</p>}
           </div>
-          {action}
+          {right}
         </div>
       )}
       {children}
-    </div>
+    </section>
   )
 }
 
-export function Kpi({ label, value, note = null, icon, tone }) {
+export function Kpi({ icon, label, value, note = null, tone }) {
+  const [fg, bg] = tone
   return (
-    <div style={{ background: '#fff', borderRadius: 14, border: `1px solid ${P.border}`, boxShadow: '0 1px 6px rgba(19,46,87,0.05)', padding: '14px 16px', display: 'flex', gap: 14, alignItems: 'center', fontFamily: F, minWidth: 0 }}>
-      <div style={{ width: 46, height: 46, borderRadius: 13, background: tone[1], color: tone[0], display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}><Icon d={icon} size={22} /></div>
-      <div style={{ minWidth: 0 }}>
-        <div style={{ fontSize: 11.5, color: '#64748B', fontWeight: 600 }}>{label}</div>
-        <div style={{ fontSize: 20, fontWeight: 900, color: NAVY, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{value}</div>
-        {note && <div style={{ fontSize: 11, fontWeight: 700, color: '#94A3B8', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{note}</div>}
-      </div>
+    <div style={{ ...card, padding: '14px 16px', fontFamily: F, display: 'flex', gap: 12, alignItems: 'center', minWidth: 0 }}>
+      <span style={{ width: 42, height: 42, borderRadius: 12, background: bg, color: fg, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}><Icon d={icon} size={21} /></span>
+      <span style={{ minWidth: 0 }}>
+        <span style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#64748B' }}>{label}</span>
+        <span style={{ display: 'block', fontSize: 17, fontWeight: 900, color: NAVY, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{value}</span>
+        {note && <span style={{ display: 'block', fontSize: 11, color: fg, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{note}</span>}
+      </span>
     </div>
   )
 }
 
-/** Teal button (primary), white with a border (secondary), or a solid colour. */
-export function Btn({ children, onClick, kind = 'primary', disabled = false, icon = null, color = null, style = {}, title = undefined }) {
-  const look = kind === 'primary' ? { background: color ?? `linear-gradient(135deg, ${TEAL} 0%, #0E5F6E 100%)`, color: '#fff', border: 'none', boxShadow: '0 2px 8px rgba(30,132,150,0.25)' }
-    : kind === 'danger' ? { background: '#fff', color: '#B91C1C', border: '1px solid #FECACA' }
-    : { background: '#fff', color: NAVY, border: `1px solid ${P.border}` }
+/** Vendors-page buttons: teal for the main action, white for the rest, red outline for undo or send back. */
+export function Btn({ children, onClick, kind = 'white', disabled = false, icon = null, style = {}, title = undefined }) {
+  const look = kind === 'teal' ? { background: `linear-gradient(135deg, ${TEAL}, #0E5F6E)`, color: '#fff', border: 'none', boxShadow: '0 4px 12px rgba(30,132,150,0.28)' }
+    : kind === 'green' ? { background: 'linear-gradient(135deg, #16A34A, #15803D)', color: '#fff', border: 'none', boxShadow: '0 4px 12px rgba(22,163,74,0.25)' }
+    : kind === 'red' ? { background: '#fff', color: '#B91C1C', border: '1px solid #FECACA' }
+    : { background: '#fff', color: NAVY, border: '1px solid #DCE2EA' }
   return (
     <button type="button" onClick={onClick} disabled={disabled} title={title}
-      style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '8px 16px', borderRadius: 10, fontSize: 12.5, fontWeight: 700, fontFamily: F, cursor: disabled ? 'not-allowed' : 'pointer', opacity: disabled ? 0.55 : 1, whiteSpace: 'nowrap', ...look, ...style }}>
-      {icon && <Icon d={icon} size={15} stroke={2} />}{children}
+      style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '8px 14px', borderRadius: 11, cursor: disabled ? 'not-allowed' : 'pointer', opacity: disabled ? 0.55 : 1, fontSize: 12.5, fontWeight: 700, fontFamily: F, whiteSpace: 'nowrap', ...look, ...style }}>
+      {icon && <Icon d={icon} size={16} />}{children}
     </button>
   )
 }
 
-/** A row of choice pills (small, light), for picks like earning or deduction. */
+/** A row of choice pills, for picks like earning or deduction and the payment method. */
 export function Choice({ value, onChange, options, disabled = false }) {
   return (
     <div style={{ display: 'inline-flex', flexWrap: 'wrap', gap: 6 }}>
       {options.map(([v, label]) => {
-        const on = value === v
+        const on = Array.isArray(value) ? value.includes(v) : value === v
         return (
           <button key={v} type="button" disabled={disabled} onClick={() => onChange(v)}
-            style={{ padding: '6px 13px', borderRadius: 99, fontSize: 12, fontWeight: 700, fontFamily: F, cursor: disabled ? 'default' : 'pointer', border: on ? 'none' : `1px solid ${P.border}`, background: on ? `linear-gradient(135deg, ${TEAL} 0%, #0E5F6E 100%)` : '#fff', color: on ? '#fff' : NAVY }}>
-            {label}
+            style={{ padding: '7px 14px', borderRadius: 10, fontSize: 12.5, fontWeight: 700, fontFamily: F, cursor: disabled ? 'default' : 'pointer', border: `1px solid ${on ? TEAL : '#DCE2EA'}`, background: on ? P.fillTeal : '#fff', color: on ? TEAL : NAVY }}>
+            {on && Array.isArray(value) ? '✓ ' : ''}{label}
           </button>
         )
       })}
@@ -133,69 +144,41 @@ export function Choice({ value, onChange, options, disabled = false }) {
   )
 }
 
-/** Tick-box chips for picking several (roles, campaigns). */
-export function MultiChips({ value, onChange, options }) {
-  const toggle = (v) => onChange(value.includes(v) ? value.filter(x => x !== v) : [...value, v])
-  return (
-    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-      {options.map(([v, label]) => {
-        const on = value.includes(v)
-        return (
-          <button key={v} type="button" onClick={() => toggle(v)}
-            style={{ padding: '5px 11px', borderRadius: 99, fontSize: 11.5, fontWeight: 700, fontFamily: F, cursor: 'pointer', border: `1px solid ${on ? TEAL : P.border}`, background: on ? P.fillTeal : '#fff', color: on ? TEAL : '#475569' }}>
-            {on ? '✓ ' : ''}{label}
-          </button>
-        )
-      })}
-    </div>
-  )
-}
+/** Tick chips for picking several (roles, campaigns). */
+export const MultiChips = ({ value, onChange, options }) => (
+  <Choice value={value} options={options} onChange={v => onChange(value.includes(v) ? value.filter(x => x !== v) : [...value, v])} />
+)
 
-export function Switch({ checked, onChange, disabled = false, label = null }) {
-  return (
-    <label style={{ display: 'inline-flex', alignItems: 'center', gap: 9, cursor: disabled ? 'default' : 'pointer', fontSize: 12.5, fontWeight: 600, color: NAVY, fontFamily: F }}>
-      <button type="button" disabled={disabled} onClick={() => onChange(!checked)}
-        style={{ width: 38, height: 21, borderRadius: 11, border: 'none', padding: 0, position: 'relative', flexShrink: 0, cursor: 'inherit', background: checked ? TEAL : '#CBD5E1', transition: 'background .2s', opacity: disabled ? 0.6 : 1 }}>
-        <span style={{ position: 'absolute', top: 2, left: checked ? 19 : 2, width: 17, height: 17, borderRadius: '50%', background: '#fff', boxShadow: '0 1px 3px rgba(0,0,0,0.2)', transition: 'left .2s' }} />
-      </button>
-      {label}
-    </label>
-  )
-}
-
-export function Toast({ toast }) {
-  if (!toast) return null
-  return (
-    <div style={{ position: 'fixed', top: 20, right: 24, zIndex: 9999, background: toast.ok ? '#D1FAE5' : '#FEE2E2', border: `1px solid ${toast.ok ? '#6EE7B7' : '#FECACA'}`, color: toast.ok ? '#065F46' : '#B91C1C', padding: '9px 16px', borderRadius: 10, fontSize: 12.5, fontWeight: 700, fontFamily: F, boxShadow: '0 4px 16px rgba(0,0,0,0.12)', maxWidth: 420 }}>
-      {toast.msg}
-    </div>
-  )
-}
-
-/** Centred pop-up with a teal title bar, like Accounting's pop-up panels. */
-export function Modal({ title, onClose, children, width = 520 }) {
-  return (
-    <div onMouseDown={e => { if (e.target === e.currentTarget) onClose() }}
-      style={{ position: 'fixed', inset: 0, zIndex: 1000, background: 'rgba(15,23,42,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
-      <div style={{ width: '100%', maxWidth: width, maxHeight: '92vh', overflow: 'auto', background: '#fff', borderRadius: 14, boxShadow: '0 20px 50px rgba(0,0,0,0.25)', fontFamily: F }}>
-        <div style={{ position: 'sticky', top: 0, zIndex: 1, background: `linear-gradient(135deg, ${TEAL} 0%, #0E5F6E 100%)`, color: '#fff', padding: '12px 18px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800 }}>{title}</h3>
-          <button type="button" onClick={onClose} aria-label="Close" style={{ background: 'rgba(255,255,255,0.18)', border: 'none', color: '#fff', borderRadius: 8, width: 28, height: 28, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon d={ICON.close} size={15} stroke={2.2} /></button>
-        </div>
-        <div style={{ padding: 18 }}>{children}</div>
-      </div>
-    </div>
-  )
-}
-
-export const inputCss = { width: '100%', height: 38, padding: '0 11px', borderRadius: 9, border: `1.5px solid #CBD5E1`, fontSize: 13, fontFamily: F, color: NAVY, background: '#fff', outline: 'none', boxSizing: 'border-box' }
-export const labelCss = { display: 'block', fontSize: 11, fontWeight: 800, color: '#64748B', letterSpacing: '0.04em', textTransform: 'uppercase', marginBottom: 5, fontFamily: F }
+export const inputCss = { width: '100%', height: 38, padding: '0 11px', borderRadius: 9, border: '1px solid #DCE2EA', fontSize: 13, fontFamily: F, color: NAVY, background: '#fff', outline: 'none', boxSizing: 'border-box' }
 export function Field({ label, children, hint = null, style = {} }) {
   return (
     <div style={style}>
-      <label style={labelCss}>{label}</label>
+      <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#64748B', marginBottom: 5, fontFamily: F }}>{label}</label>
       {children}
       {hint && <div style={{ fontSize: 11, color: '#94A3B8', marginTop: 4, fontFamily: F }}>{hint}</div>}
     </div>
+  )
+}
+
+/** Gold-headed table for short lists inside a card (the sheet itself uses DataTable). */
+export function MiniTable({ heads, children }) {
+  return (
+    <div style={{ overflowX: 'auto', border: `1px solid ${P.border}`, borderRadius: 12 }}>
+      <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 0, fontSize: 12.5, fontFamily: F }}>
+        <thead><tr>{heads.map((h, i) => <th key={i} style={{ padding: '7px 12px', background: P.gold, color: '#1a1a1a', fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.07em', textAlign: 'center', whiteSpace: 'nowrap' }}>{h}</th>)}</tr></thead>
+        <tbody>{children}</tbody>
+      </table>
+    </div>
+  )
+}
+export const td = (extra = {}) => ({ padding: '8px 12px', borderBottom: `1px solid ${P.border}50`, color: '#1a1a1a', whiteSpace: 'nowrap', ...extra })
+
+/** On/off switch with inline sizes (the Tailwind one in crm/shared loses its width here). */
+export function Toggle({ checked, onChange, disabled = false }) {
+  return (
+    <button type="button" role="switch" aria-checked={checked} disabled={disabled} onClick={() => onChange(!checked)}
+      style={{ width: 38, height: 21, minWidth: 38, borderRadius: 11, border: 'none', padding: 0, position: 'relative', flexShrink: 0, cursor: disabled ? 'not-allowed' : 'pointer', background: checked ? TEAL : '#CBD5E1', transition: 'background .2s', opacity: disabled ? 0.55 : 1 }}>
+      <span style={{ position: 'absolute', top: 2, left: checked ? 19 : 2, width: 17, height: 17, borderRadius: '50%', background: '#fff', boxShadow: '0 1px 3px rgba(0,0,0,0.25)', transition: 'left .2s' }} />
+    </button>
   )
 }

@@ -28,6 +28,7 @@ const r2 = (n: number) => Math.round(n * 100) / 100
 const canApprove = (a: Actor) => a.role === Role.ADMIN || a.role === Role.DIRECTOR
 type Override = { extraPaidLeaves?: number; excluded?: boolean }
 type Column = { id: string; name: string; kind: string; method: string; amount: number; accountId: string | null; isActive: boolean }
+type Payment = Awaited<ReturnType<PayrollService["paymentsOf"]>>[number]
 
 @Injectable()
 export class PayrollService {
@@ -44,7 +45,9 @@ export class PayrollService {
     const row = await this.prisma.appSetting.findUnique({ where: { key: SETTINGS_KEY } })
     let saved: any = {}
     try { saved = row ? JSON.parse(row.value) : {} } catch { /* a broken value falls back to the defaults */ }
-    return { ...DEFAULT_SETTINGS, ...saved, punctuality: { ...DEFAULT_SETTINGS.punctuality, ...saved.punctuality }, late: { ...DEFAULT_SETTINGS.late, ...saved.late } }
+    const { defaultAmount, defaultRoles, ...punctuality } = saved.punctuality ?? {}   // older saves had a default amount; it is gone
+    void defaultAmount; void defaultRoles
+    return { ...DEFAULT_SETTINGS, ...saved, punctuality: { ...DEFAULT_SETTINGS.punctuality, ...punctuality }, late: { ...DEFAULT_SETTINGS.late, ...saved.late } }
   }
 
   async saveSettings(b: Record<string, any>) {
@@ -66,8 +69,6 @@ export class PayrollService {
       paidLeavesPerMonth: V.num(b.paidLeavesPerMonth, 'Paid leaves per month', { required: true, min: 0, max: 31 })!,
       quotaCoversAbsents: !!V.bool(b.quotaCoversAbsents),
       punctuality: {
-        defaultAmount: V.num(p.defaultAmount, 'Punctuality amount', { required: true, min: 0 })!,
-        defaultRoles: (Array.isArray(p.defaultRoles) ? p.defaultRoles : []).filter((r: unknown) => ROLE_ORDER.includes(String(r))),
         maxAbsents: int(p.maxAbsents, 'Missed days allowed', 0, 31),
         maxLateDays: optInt(p.maxLateDays, 'Late days allowed', 0, 31),
         leaveKeepsIt: !!V.bool(p.leaveKeepsIt),
@@ -183,11 +184,29 @@ export class PayrollService {
   async sheet(m: string) {
     const month = this.month(m)
     const run = await this.prisma.payrollRun.findUnique({ where: { month }, include: { lines: true } })
-    return run && run.status !== 'draft' ? this.frozen(run) : this.live(month, run)
+    const payments = run ? await this.paymentsOf(run.id) : []
+    return run && run.status !== 'draft' ? this.frozen(run, payments) : this.live(month, run, payments)
+  }
+
+  /** Payments made for a month, with who each one paid, its voucher and its slips. */
+  private async paymentsOf(runId: string) {
+    const payments = await this.prisma.payrollPayment.findMany({ where: { runId }, orderBy: { createdAt: 'asc' }, include: { people: true } })
+    const voucherIds = payments.map(p => p.voucherId).filter((x): x is string => !!x)
+    const [files, vouchers, accounts] = await Promise.all([
+      this.prisma.accountingAttachment.findMany({ where: { attachableType: 'voucher', attachableId: { in: voucherIds } }, select: { id: true, attachableId: true, originalName: true, filePath: true, mimeType: true } }),
+      this.prisma.voucher.findMany({ where: { id: { in: voucherIds } }, select: { id: true, voucherNumber: true, status: true } }),
+      this.prisma.account.findMany({ where: { id: { in: payments.map(p => p.paymentAccountId) } }, select: { id: true, accountName: true } }),
+    ])
+    return payments.map(p => ({
+      id: p.id, date: fmtDateOnly(p.date), method: p.method, methodLabel: PAY_METHOD_LABEL[p.method] ?? p.method,
+      account: accounts.find(a => a.id === p.paymentAccountId)?.accountName ?? '', reference: p.reference, note: p.note,
+      amount: num(p.amount), count: p.people.length, people: p.people.map(x => ({ userId: x.userId, amount: num(x.amount) })),
+      voucher: vouchers.find(v => v.id === p.voucherId) ?? null, files: files.filter(f => f.attachableId === p.voucherId),
+    }))
   }
 
   /** Works the month out from today's data: attendance, profiles, columns and entries. */
-  private async live(month: string, run: { overrides: Prisma.JsonValue; status: string; returnNote: string | null } | null) {
+  private async live(month: string, run: { overrides: Prisma.JsonValue; status: string; returnNote: string | null } | null, payments: Payment[]) {
     const S = await this.settings()
     const { from, to } = periodOf(month, S.cycleStartDay)
     const today = todayIn(PKT_TZ)
@@ -268,35 +287,23 @@ export class PayrollService {
     return this.shape({
       month, status: run?.status ?? 'draft', returnNote: run?.returnNote ?? null, period: { from, to },
       workingDays: workingDates.length, upcomingDays: workingDates.filter(d => d > today).length,
-      settings: S, columns, lines, payments: [], meta: {},
+      settings: S, columns, lines, payments, meta: {},
     })
   }
 
   /** A submitted or approved month: the numbers as they were frozen, with today's names and bank details. */
-  private async frozen(run: Prisma.PayrollRunGetPayload<{ include: { lines: true } }>) {
+  private async frozen(run: Prisma.PayrollRunGetPayload<{ include: { lines: true } }>, payments: Payment[]) {
     const settings = run.settings as any
-    const payments = await this.prisma.payrollPayment.findMany({ where: { runId: run.id }, orderBy: { createdAt: 'asc' } })
-    const files = await this.prisma.accountingAttachment.findMany({
-      where: { attachableType: 'voucher', attachableId: { in: payments.map(p => p.voucherId).filter((x): x is string => !!x) } },
-      select: { id: true, attachableId: true, originalName: true, filePath: true, mimeType: true },
-    })
-    const vouchers = await this.prisma.voucher.findMany({ where: { id: { in: [run.voucherId, ...payments.map(p => p.voucherId)].filter((x): x is string => !!x) } }, select: { id: true, voucherNumber: true, status: true } })
-    const accounts = await this.prisma.account.findMany({ where: { id: { in: payments.map(p => p.paymentAccountId) } }, select: { id: true, accountName: true } })
+    const journal = run.voucherId ? await this.prisma.voucher.findUnique({ where: { id: run.voucherId }, select: { id: true, voucherNumber: true, status: true } }) : null
     const people = await this.people(run.lines.map(l => l.userId))
     return this.shape({
       month: run.month, status: run.status, returnNote: run.returnNote, period: settings.period,
       workingDays: settings.workingDays, upcomingDays: settings.upcomingDays ?? 0, settings,
       columns: run.columns as unknown as Column[],
-      lines: run.lines.map(l => ({ ...(l.data as any), paymentId: l.paymentId })),
-      payments: payments.map(p => ({
-        id: p.id, date: fmtDateOnly(p.date), method: p.method, methodLabel: PAY_METHOD_LABEL[p.method] ?? p.method,
-        account: accounts.find(a => a.id === p.paymentAccountId)?.accountName ?? '', reference: p.reference, note: p.note,
-        amount: num(p.amount), count: run.lines.filter(l => l.paymentId === p.id).length,
-        voucher: vouchers.find(v => v.id === p.voucherId) ?? null,
-        files: files.filter(f => f.attachableId === p.voucherId),
-      })),
+      lines: run.lines.map(l => l.data as any),
+      payments,
       meta: {
-        submittedAt: run.submittedAt, approvedAt: run.approvedAt, journal: vouchers.find(v => v.id === run.voucherId) ?? null,
+        submittedAt: run.submittedAt, approvedAt: run.approvedAt, journal,
         submittedBy: people.get(run.submittedById ?? '')?.displayName ?? null, approvedBy: people.get(run.approvedById ?? '')?.displayName ?? null,
       },
       peopleCache: people,
@@ -314,16 +321,19 @@ export class PayrollService {
   private async shape(s: {
     month: string; status: string; returnNote: string | null; period: { from: string; to: string }
     workingDays: number; upcomingDays: number; settings: PayrollSettings; columns: Column[]
-    lines: (Line & { department: string | null; role: string; designation: string; paymentId?: string | null })[]
-    payments: any[]; meta: Record<string, any>; peopleCache?: Map<string, any>
+    lines: (Line & { department: string | null; role: string; designation: string })[]
+    payments: Payment[]; meta: Record<string, any>; peopleCache?: Map<string, any>
   }) {
     const people = s.peopleCache ?? await this.people(s.lines.map(l => l.userId))
+    const paidOf = new Map<string, number>()
+    for (const p of s.payments) for (const x of p.people) paidOf.set(x.userId, (paidOf.get(x.userId) ?? 0) + x.amount)
     const missing = new Set<string>()
     const lines = s.lines.map(l => {
       const p = people.get(l.userId)
       if (!p) missing.add(l.userId)
       return {
-        ...l, name: p?.displayName ?? 'Unknown', userCode: p?.userCode ?? '',
+        ...l, paid: r2(paidOf.get(l.userId) ?? 0), balance: l.excluded ? 0 : r2(l.net - (paidOf.get(l.userId) ?? 0)),
+        name: p?.displayName ?? 'Unknown', userCode: p?.userCode ?? '',
         bank: p?.bank ?? null, accountTitle: p?.accountTitle ?? null, accountNo: p?.bankAccountNo ?? null, iban: p?.ibanNo ?? null,
       }
     }).sort((a, b) => ROLE_ORDER.indexOf(a.role) - ROLE_ORDER.indexOf(b.role)
@@ -336,8 +346,8 @@ export class PayrollService {
       travelling: sum(l => l.travelling), other: sum(l => l.other), lateDock: sum(l => l.lateDock),
       gross: sum(l => l.gross), deductions: sum(l => l.deductions), net: sum(l => l.net),
       items: Object.fromEntries(s.columns.map(c => [c.id, sum(l => l.items[c.id] ?? 0)])),
-      paid: sum(l => (l.paymentId ? l.net : 0)), paidCount: counted.filter(l => l.paymentId).length,
-      toPay: counted.filter(l => !l.paymentId && l.net > 0).length,
+      paid: r2(s.payments.reduce((t, p) => t + p.amount, 0)), paidCount: counted.filter(l => l.paid > 0 && l.balance <= 0).length,
+      toPay: counted.filter(l => l.balance > 0).length, left: sum(l => Math.max(l.balance, 0)),
     }
     return {
       month: s.month, label: monthLabel(s.month), status: s.status, returnNote: s.returnNote, period: s.period,
@@ -376,13 +386,13 @@ export class PayrollService {
     const month = this.month(m)
     const run = await this.prisma.payrollRun.findUnique({ where: { month } })
     if (run && run.status !== 'draft') fail(`${monthLabel(month)} payroll has already been sent.`)
-    const sheet = await this.live(month, run)
+    const sheet = await this.live(month, run, [])   // payments are read live, so none are frozen into the lines
     if (!sheet.lines.some(l => !l.excluded && l.net > 0)) fail('There is nothing to pay this month.')
     const settings = { ...sheet.settings, period: sheet.period, workingDays: sheet.workingDays, upcomingDays: sheet.upcomingDays }
     const keep = (l: (typeof sheet.lines)[number]) => {
-      // Names and bank details are left out: they stay encrypted on the user
-      const { name, userCode, bank, accountTitle, accountNo, iban, ...numbers } = l
-      void name; void userCode; void bank; void accountTitle; void accountNo; void iban
+      // Names and bank details are left out: they stay encrypted on the user. Paid amounts are read live.
+      const { name, userCode, bank, accountTitle, accountNo, iban, paid, balance, ...numbers } = l
+      void name; void userCode; void bank; void accountTitle; void accountNo; void iban; void paid; void balance
       return numbers
     }
     await this.prisma.$transaction(async tx => {
@@ -479,11 +489,11 @@ export class PayrollService {
   /** Pays one person or many: a payment voucher out of the bank or cash account, with the slips attached. */
   async pay(actor: Actor, m: string, b: Record<string, any>) {
     const month = this.month(m)
-    const run = await this.prisma.payrollRun.findUnique({ where: { month }, include: { lines: true } })
-    if (run?.status !== 'approved') fail('Salaries can be paid once the director has approved the payroll.')
     const wanted = b.all === true ? null : new Set((Array.isArray(b.userIds) ? b.userIds : []).map(String))
     if (wanted && !wanted.size) fail('Pick who is being paid.')
-    const lines = run.lines.filter(l => !(l.data as any).excluded && !l.paymentId && Number(l.net) > 0 && (!wanted || wanted.has(l.userId)))
+    // Payments do not wait for approval: each person gets what is left of their net pay as the sheet stands now
+    const sheet = await this.sheet(month)
+    const lines = sheet.lines.filter(l => l.balance > 0 && (!wanted || wanted.has(l.userId)))
     if (!lines.length) fail('Everyone picked has already been paid.')
     const date = V.date(b.date, 'Payment date', { required: true })!
     const method = V.oneOf(b.method, 'Payment method', PAY_METHODS, { required: true })!
@@ -491,7 +501,7 @@ export class PayrollService {
     if (!(await this.paymentAccounts()).some(a => a.id === paymentAccountId)) fail('Pick a bank or cash account to pay from.')
     const reference = V.str(b.reference, method === 'cheque' ? 'Cheque number' : 'Reference', { max: 100 }) ?? null
     const note = V.str(b.note, 'Note', { max: 255 }) ?? null
-    const amount = r2(lines.reduce((t, l) => t + Number(l.net), 0))
+    const amount = r2(lines.reduce((t, l) => t + l.balance, 0))
     const payable = await this.account(ACCOUNTS.payable)
     const label = monthLabel(month)
 
@@ -501,10 +511,12 @@ export class PayrollService {
       lines: [{ accountId: payable, amount, description: `Salaries for ${label}` }],
     })
     await this.acc.attachFiles([voucher.id], b.attachments, actor.id)
-    const payment = await this.prisma.$transaction(async tx => {
-      const p = await tx.payrollPayment.create({ data: { runId: run.id, date: dateOnly(date), method, paymentAccountId, reference, amount, note, voucherId: voucher.id, createdById: actor.id } })
-      await tx.payrollLine.updateMany({ where: { id: { in: lines.map(l => l.id) } }, data: { paymentId: p.id } })
-      return p
+    const run = await this.prisma.payrollRun.upsert({ where: { month }, update: {}, create: { month } })
+    const payment = await this.prisma.payrollPayment.create({
+      data: {
+        runId: run.id, date: dateOnly(date), method, paymentAccountId, reference, amount, note, voucherId: voucher.id, createdById: actor.id,
+        people: { create: lines.map(l => ({ userId: l.userId, amount: l.balance })) },
+      },
     })
     return { id: payment.id, count: lines.length, amount, voucherNumber: voucher.voucherNumber }
   }
@@ -523,7 +535,7 @@ export class PayrollService {
     if (!p) throw new NotFoundException('Payment not found.')
     const v = p.voucherId ? await this.prisma.voucher.findUnique({ where: { id: p.voucherId }, select: { status: true } }) : null
     if (v?.status === 'posted') await this.acc.vouchersReverse(actor.id, p.voucherId!)
-    await this.prisma.payrollPayment.delete({ where: { id: p.id } })   // the lines' paymentId clears (SetNull)
+    await this.prisma.payrollPayment.delete({ where: { id: p.id } })   // who it paid goes with it (cascade)
     return { ok: true }
   }
 }

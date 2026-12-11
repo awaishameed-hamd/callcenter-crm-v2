@@ -1236,7 +1236,7 @@ model PayrollLine {
   userId    String
   data      Json
   net       Decimal         @db.Decimal(12, 2)
-  paymentId String? // set once this person is paid
+  paymentId String? // no longer set: payments record who was paid in payroll_payment_lines
   payment   PayrollPayment? @relation(fields: [paymentId], references: [id], onDelete: SetNull)
 
   @@unique([runId, userId])
@@ -1260,8 +1260,23 @@ model PayrollPayment {
   createdById      String
   createdAt        DateTime   @default(now())
 
-  lines PayrollLine[]
+  lines  PayrollLine[]
+  people PayrollPaymentLine[]
 
   @@index([runId])
   @@map("payroll_payments")
+}
+
+// Who a payment paid and how much. Payments do not wait for approval, so the amount is kept per person:
+// what is left to pay = net pay now minus everything paid so far.
+model PayrollPaymentLine {
+  id        String         @id @default(cuid())
+  paymentId String
+  payment   PayrollPayment @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  userId    String
+  amount    Decimal        @db.Decimal(12, 2)
+
+  @@index([paymentId])
+  @@index([userId])
+  @@map("payroll_payment_lines")
 }

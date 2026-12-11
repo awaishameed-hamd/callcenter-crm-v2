@@ -15,16 +15,20 @@ let pass = 0, fail = 0
 const check = (name, ok, extra = '') => { ok ? pass++ : fail++; console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${ok ? '' : '  ' + extra}`) }
 const refuses = async (name, fn, text) => { try { await fn(); check(name, false, 'no error') } catch (e) { check(name, String(e.message).includes(text), e.message) } }
 
-const MONTH = '2026-06'   // a month no other test touches
-await db.payrollRun.deleteMany({ where: { month: MONTH, status: { not: 'approved' } } })
-const old = await db.payrollRun.findUnique({ where: { month: MONTH } })
-if (old) { console.log('Month already approved by an earlier run; pick another MONTH.'); process.exit(1) }
+// The first 2026 month with no approved payroll yet (each run approves one month); payments are dated inside it
+const approved = new Set((await db.payrollRun.findMany({ where: { status: 'approved' }, select: { month: true } })).map(r => r.month))
+const MONTH = Array.from({ length: 12 }, (_, i) => `2026-${String(i + 1).padStart(2, '0')}`).find(m => !approved.has(m))
+if (!MONTH) throw new Error('Every 2026 month is approved in the test database.')
+const DAY = (d) => `${MONTH}-${d}`
+const stale = await db.payrollRun.findMany({ where: { month: MONTH, status: { not: 'approved' } }, select: { id: true } })
+await db.payrollPayment.deleteMany({ where: { runId: { in: stale.map(r => r.id) } } })
+await db.payrollRun.deleteMany({ where: { id: { in: stale.map(r => r.id) } } })
 await db.payrollEntry.deleteMany({ where: { month: MONTH } })
 
 const director = await db.user.findFirst({ where: { role: 'DIRECTOR' } })
 const accountant = { id: director.id, role: 'MANAGER', managerType: 'Accountant' }
 const agent = await db.user.findFirst({ where: { role: 'AGENT', isActive: true } })
-await db.user.update({ where: { id: agent.id }, data: { basicSalary: 66000, punctualityAllowance: null, attendanceApplicable: false, dateOfJoining: null } })
+await db.user.update({ where: { id: agent.id }, data: { basicSalary: 66000, punctualityAllowance: 5000, attendanceApplicable: false, dateOfJoining: null } })
 const bank = (await payroll.paymentAccounts())[0]
 check('a bank or cash account to pay from', !!bank)
 
@@ -37,6 +41,18 @@ let sheet = await payroll.sheet(MONTH)
 let me = sheet.lines.find(l => l.userId === agent.id)
 check('draft sheet: basic + 5000 + bonus - fine', me && me.net === 66000 + 5000 + 4000 - 500, JSON.stringify(me && { net: me.net, items: me.items }))
 check('bank details come from the profile, not the snapshot', 'accountNo' in me)
+
+// Payments do not wait for approval: pay half in the draft, then a fine shows as a smaller balance
+const early = await payroll.pay(accountant, MONTH, { userIds: [agent.id], date: DAY('14'), method: 'cash', paymentAccountId: bank.id })
+check('paid while still a draft', early.count === 1 && early.amount === 74500, JSON.stringify(early))
+await payroll.addEntry(accountant, { month: MONTH, userId: agent.id, itemId: fine.id, amount: 1000, note: 'After payment' })
+me = (await payroll.sheet(MONTH)).lines.find(l => l.userId === agent.id)
+check('fine after payment: paid 74500, balance -1000', me.paid === 74500 && me.balance === -1000, JSON.stringify({ paid: me.paid, balance: me.balance }))
+await refuses('nothing left to pay for them', () => payroll.pay(accountant, MONTH, { userIds: [agent.id], date: DAY('14'), method: 'cash', paymentAccountId: bank.id }), 'already been paid')
+await payroll.undoPayment(accountant, (await payroll.sheet(MONTH)).payments[0].id)
+await db.payrollEntry.deleteMany({ where: { month: MONTH, note: 'After payment' } })
+me = (await payroll.sheet(MONTH)).lines.find(l => l.userId === agent.id)
+check('undo in draft: balance back to net', me.paid === 0 && me.balance === me.net)
 
 await payroll.setOverride(MONTH, agent.id, { extraPaidLeaves: 2 })
 check('override saved', (await payroll.sheet(MONTH)).lines.find(l => l.userId === agent.id).extraPaidLeaves === 2)
@@ -58,15 +74,15 @@ const dr = jv.lines.reduce((s, l) => s + Number(l.debitPkr), 0), cr = jv.lines.r
 check('salary journal balances', Math.abs(dr - cr) < 0.01 && dr > 0, `${dr} vs ${cr}`)
 check('salaries payable = net total', Math.abs(Number(jv.lines.find(l => l.account.accountCode === '352000001').creditPkr) - sheet.totals.net) < 0.01)
 
-const paid = await payroll.pay(accountant, MONTH, { userIds: [agent.id], date: '2026-06-30', method: 'online_transfer', paymentAccountId: bank.id, reference: 'IBFT-1', attachments: [] })
+const paid = await payroll.pay(accountant, MONTH, { userIds: [agent.id], date: DAY('28'), method: 'online_transfer', paymentAccountId: bank.id, reference: 'IBFT-1', attachments: [] })
 check('one person paid', paid.count === 1 && paid.amount === 74500, JSON.stringify(paid))
-await refuses('cannot pay twice', () => payroll.pay(accountant, MONTH, { userIds: [agent.id], date: '2026-06-30', method: 'cash', paymentAccountId: bank.id }), 'already been paid')
+await refuses('cannot pay twice', () => payroll.pay(accountant, MONTH, { userIds: [agent.id], date: DAY('28'), method: 'cash', paymentAccountId: bank.id }), 'already been paid')
 sheet = await payroll.sheet(MONTH)
 check('payment listed with its voucher', sheet.payments.length === 1 && !!sheet.payments[0].voucher?.voucherNumber)
 await payroll.undoPayment(accountant, sheet.payments[0].id)
 sheet = await payroll.sheet(MONTH)
-check('undo: unpaid again', !sheet.lines.find(l => l.userId === agent.id).paymentId && sheet.payments.length === 0)
-const rest = await payroll.pay(accountant, MONTH, { all: true, date: '2026-06-30', method: 'cheque', paymentAccountId: bank.id, reference: '000123' })
+check('undo: unpaid again', sheet.lines.find(l => l.userId === agent.id).paid === 0 && sheet.payments.length === 0)
+const rest = await payroll.pay(accountant, MONTH, { all: true, date: DAY('28'), method: 'cheque', paymentAccountId: bank.id, reference: '000123' })
 check('pay everyone left in one go', rest.count === sheet.totals.toPay, `${rest.count} vs ${sheet.totals.toPay}`)
 
 console.log(`\n${pass} passed, ${fail} failed`)

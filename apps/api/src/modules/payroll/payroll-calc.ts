@@ -13,8 +13,6 @@ export interface PayrollSettings {
   paidLeavesPerMonth: number       // approved leave days paid for everyone each month
   quotaCoversAbsents: boolean      // unused paid leaves also cover unapproved absents
   punctuality: {
-    defaultAmount: number          // for staff whose profile has no punctuality allowance
-    defaultRoles: string[]         // who gets the default amount (the Excel paid it to agents)
     maxAbsents: number             // missed days allowed before it is lost
     maxLateDays: number | null     // late days allowed before it is lost; null = lates never cost it
     leaveKeepsIt: boolean          // paid leave days do not count as missed days
@@ -32,7 +30,7 @@ export const DEFAULT_SETTINGS: PayrollSettings = {
   cycleStartDay: 1,
   paidLeavesPerMonth: 0,
   quotaCoversAbsents: false,
-  punctuality: { defaultAmount: 5000, defaultRoles: ['AGENT'], maxAbsents: 0, maxLateDays: null, leaveKeepsIt: false },
+  punctuality: { maxAbsents: 0, maxLateDays: null, leaveKeepsIt: false },
   late: { spareMinutes: 15, shiftHours: 8, slabs: [], every: 0, everyDays: 1 },
 }
 
@@ -118,7 +116,7 @@ export function computeLine(a: {
   const lateDays = lateList.length
   const misses = notEmployed + absent + leave - (S.punctuality.leaveKeepsIt ? paidLeave + coveredAbsent : 0)
   const P = S.punctuality
-  const punctualityRate = staff.punctuality ?? (P.defaultRoles.includes(staff.role) ? P.defaultAmount : 0)
+  const punctualityRate = staff.punctuality ?? 0   // only staff whose profile has a punctuality amount (user, 2026-12-11)
   const keepsPunctuality = misses <= P.maxAbsents && (P.maxLateDays == null || lateDays <= P.maxLateDays)
   const punctuality = staff.basic > 0 && keepsPunctuality ? r2(punctualityRate) : 0
 
