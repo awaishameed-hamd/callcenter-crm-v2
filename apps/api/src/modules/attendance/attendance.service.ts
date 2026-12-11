@@ -88,13 +88,13 @@ export class AttendanceService {
   async getApplicability() {
     const users = await this.prisma.user.findMany({
       where: { role: { in: INTERNAL_STAFF_ROLES }, isActive: true },
-      select: { id: true, displayName: true, userCode: true, role: true, managerType: true, agentType: true, attendanceApplicable: true },
+      select: { id: true, displayName: true, userCode: true, role: true, managerType: true, agentType: true, fatherName: true, department: true, attendanceApplicable: true },
       orderBy: [{ role: 'asc' }],
     })
     const rank = new Map<string, number>()   // the role order the database gave
     for (const u of users) if (!rank.has(u.role)) rank.set(u.role, rank.size)
     users.sort((a, b) => rank.get(a.role)! - rank.get(b.role)! || byDisplayName(a, b))
-    const grouped: Record<string, { id: string; displayName: string; userCode: string; role: string; managerType: string | null; agentType: string | null; attendanceApplicable: boolean }[]> = {}
+    const grouped: Record<string, { id: string; displayName: string; userCode: string; role: string; managerType: string | null; agentType: string | null; fatherName: string | null; department: string | null; attendanceApplicable: boolean }[]> = {}
     for (const u of users) {
       if (!grouped[u.role]) grouped[u.role] = []
       grouped[u.role].push(u)

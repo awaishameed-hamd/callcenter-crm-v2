@@ -4,12 +4,11 @@ import { useState, useEffect } from 'react'
 import api from '@/lib/api'
 import { P } from '@/lib/palette'
 import PillSelect from '@/components/ui/PillSelect'
+import DataTable, { type Column } from '@/components/ui/DataTable'
 import { FilterBar, FilterSearch } from '@/components/ui/PageChrome'
-import { TH_ROW } from '@/components/crm/shared'
 
 const TEAL = '#1E8496'
-// Name, type, attendance: the toggle sits right after the name instead of at the far right
-const COLS = 'minmax(0, 320px) 190px 150px'
+const ATT_W = 140   // the Attendance column; the role toggle above sits in a box this wide so they line up
 const typeOf = (u: UserEntry) => u.managerType ?? u.agentType ?? ROLE_LABEL[u.role] ?? u.role
 
 const ROLE_ORDER = ['ADMIN', 'DIRECTOR', 'MANAGER', 'AGENT']
@@ -24,6 +23,8 @@ interface UserEntry {
   role: string
   managerType?: string | null
   agentType?: string | null
+  fatherName?: string | null
+  department?: string | null
   attendanceApplicable: boolean
 }
 
@@ -94,18 +95,35 @@ export default function AttendanceApplicabilitySettings() {
   const types  = [...new Set(ROLE_ORDER.flatMap(r => grouped[r] ?? []).map(typeOf))]
   const needle = search.trim().toLowerCase()
   const shown  = (u: UserEntry) => (type === 'all' || typeOf(u) === type)
-    && (!needle || u.displayName.toLowerCase().includes(needle) || u.userCode.toLowerCase().includes(needle))
+    && (!needle || [u.displayName, u.userCode, u.fatherName ?? ''].some(v => v.toLowerCase().includes(needle)))
   const roles  = ROLE_ORDER.filter(r => (grouped[r] ?? []).some(shown))
   const anyUsers = ROLE_ORDER.some(r => grouped[r]?.length)
+
+  const columns: Column<UserEntry>[] = [
+    { key: 'n', label: '#', width: 50, render: (_, i) => i + 1 },
+    { key: 'userCode', label: 'User ID', width: 110, cellStyle: { fontWeight: 600, color: '#475569' } },
+    { key: 'displayName', label: 'Name', width: 220, cellStyle: { fontWeight: 600, color: P.navy } },
+    { key: 'fatherName', label: 'Father Name', width: 200 },
+    { key: 'type', label: 'Type', width: 150, render: u => (u.managerType ?? u.agentType)
+        ? <span style={{ padding: '2px 9px', borderRadius: 99, background: P.fillTeal, color: TEAL, fontSize: 11, fontWeight: 700 }}>{u.managerType ?? u.agentType}</span>
+        : ROLE_LABEL[u.role] ?? u.role },
+    { key: 'department', label: 'Department', width: 160 },
+    { key: 'att', label: 'Attendance', width: ATT_W, align: 'center', resizable: false, render: u => (
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, verticalAlign: 'middle' }}>
+          <Toggle on={u.attendanceApplicable} disabled={busy === `user-${u.id}`} onChange={() => toggleUser(u)} />
+          <span style={{ width: 22, textAlign: 'left', fontWeight: 700, color: u.attendanceApplicable ? TEAL : '#64748B' }}>{u.attendanceApplicable ? 'On' : 'Off'}</span>
+        </span>
+      ) },
+  ]
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
 
       {anyUsers && (
-        <FilterBar style={{ marginBottom: 0, alignSelf: 'flex-start' }}>
+        <FilterBar style={{ marginBottom: 0 }}>
           <PillSelect value={type} onChange={setType} minWidth={170}
             options={[{ value: 'all', label: 'All types' }, ...types.map(t => ({ value: t, label: t }))]} />
-          <FilterSearch value={search} onChange={setSearch} placeholder="Search name or user ID" width={240} />
+          <FilterSearch value={search} onChange={setSearch} placeholder="Search name, father name or user ID" width={280} />
         </FilterBar>
       )}
 
@@ -128,55 +146,18 @@ export default function AttendanceApplicabilitySettings() {
         const roleKey = `role-${role}`
 
         return (
-          <div key={role} style={{
-            background: '#fff', borderRadius: 10, border: `1px solid #E2E8F0`,
-            boxShadow: '0 1px 3px rgba(0,0,0,0.04)', overflow: 'hidden',
-          }}>
-            {/* Role header: the CRM's gold table heading. Its toggle switches the whole role, filtered or not */}
-            <div style={{ ...TH_ROW, display: 'grid', gridTemplateColumns: COLS, alignItems: 'center', padding: '7px 16px', fontFamily: "'Aptos', sans-serif" }}>
-              <span>{ROLE_LABEL[role] ?? role} <span style={{ marginLeft: 6, fontWeight: 600, letterSpacing: 0, textTransform: 'none' }}>{users.filter(u => u.attendanceApplicable).length} of {users.length} on</span></span>
-              <span>Type</span>
-              <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <div key={role} style={{ background: '#fff', borderRadius: 12, border: `1px solid ${P.border}`, overflow: 'hidden' }}>
+            {/* Role band (Form Management's section look). Its toggle switches the whole role, filtered or not */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 0 8px 16px', background: P.fillNavy, borderBottom: `1px solid ${P.border}`, fontFamily: "'Aptos', sans-serif" }}>
+              <span style={{ fontSize: 14, fontWeight: 800, color: P.navy }}>{ROLE_LABEL[role] ?? role}</span>
+              <span style={{ padding: '2px 9px', borderRadius: 99, background: '#fff', color: '#475569', fontSize: 11.5, fontWeight: 700 }}>{users.filter(u => u.attendanceApplicable).length} of {users.length} on</span>
+              <span style={{ marginLeft: 'auto', width: ATT_W, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
                 <Toggle on={allOn} partial={!allOn && anyOn} disabled={busy === roleKey} onChange={() => toggleRole(role, allOn)} />
-                <span style={{ letterSpacing: 0, textTransform: 'none' }}>{allOn ? 'All on' : anyOn ? 'Partial' : 'All off'}</span>
+                <span style={{ fontSize: 12, fontWeight: 700, color: '#475569' }}>{allOn ? 'All on' : anyOn ? 'Partial' : 'All off'}</span>
               </span>
             </div>
-
-            {/* User list */}
-            <div>
-              {users.filter(shown).map((user, i, list) => (
-                <div key={user.id} style={{
-                  display: 'grid', gridTemplateColumns: COLS, alignItems: 'center',
-                  padding: '6px 16px', background: i % 2 ? '#FAFBFC' : '#fff',
-                  borderBottom: i < list.length - 1 ? '1px solid #EEF2F6' : 'none',
-                }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-                    <div style={{
-                      width: 28, height: 28, borderRadius: '50%',
-                      background: user.attendanceApplicable ? TEAL + '1F' : '#EEF2F6',
-                      display: 'flex', alignItems: 'center', justifyContent: 'center',
-                      fontSize: 11, fontWeight: 800, color: user.attendanceApplicable ? TEAL : '#64748B',
-                      fontFamily: "'Aptos', sans-serif", flexShrink: 0,
-                    }}>
-                      {user.displayName.charAt(0).toUpperCase()}
-                    </div>
-                    <span style={{ minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', fontFamily: "'Aptos', sans-serif" }}>
-                      <span style={{ fontSize: 13, fontWeight: 600, color: P.navy }}>{user.displayName}</span>
-                      <span style={{ marginLeft: 6, fontSize: 11, fontWeight: 600, color: '#64748B' }}>{user.userCode}</span>
-                    </span>
-                  </div>
-                  <span>
-                    {(user.managerType ?? user.agentType)
-                      ? <span style={{ padding: '2px 9px', borderRadius: 99, background: P.fillTeal, color: TEAL, fontSize: 11, fontWeight: 700, fontFamily: "'Aptos', sans-serif" }}>{user.managerType ?? user.agentType}</span>
-                      : <span style={{ fontSize: 12, color: '#64748B', fontFamily: "'Aptos', sans-serif" }}>{ROLE_LABEL[user.role] ?? user.role}</span>}
-                  </span>
-                  <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <Toggle on={user.attendanceApplicable} disabled={busy === `user-${user.id}`} onChange={() => toggleUser(user)} />
-                    <span style={{ fontSize: 12, fontWeight: 700, color: user.attendanceApplicable ? TEAL : '#64748B', fontFamily: "'Aptos', sans-serif" }}>{user.attendanceApplicable ? 'On' : 'Off'}</span>
-                  </span>
-                </div>
-              ))}
-            </div>
+            <DataTable id={`att-app-${role}`} columns={columns} rows={users.filter(shown)} rowKey={u => u.id} minWidth={900}
+              containerStyle={{ border: 'none', borderRadius: 0 }} />
           </div>
         )
       })}
