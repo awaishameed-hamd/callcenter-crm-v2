@@ -15,6 +15,8 @@ const input: React.CSSProperties = { width: '100%', boxSizing: 'border-box', pad
 const label: React.CSSProperties = { display: 'block', fontSize: 11, fontWeight: 700, letterSpacing: '0.05em', textTransform: 'uppercase', color: '#64748B', marginBottom: 4, fontFamily: F }
 const btn = (bg: string, fg = '#fff', border = 'none'): React.CSSProperties => ({ padding: '8px 14px', borderRadius: 8, border, background: bg, color: fg, fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: F })
 const r2 = (n: number) => Math.round(n * 100) / 100
+/** Delete, for posted and excluded items only (user, 2026-12-11). */
+export const DELETE_ASK = 'Delete this item from the WhatsApp Inbox? It cannot be brought back here. A posted item\'s voucher stays in the books: reverse it in Accounting if it should go too.'
 
 export default function InboxReview({ item, options, onClose, onChanged }: {
   item: InboxItem
@@ -68,8 +70,9 @@ export default function InboxReview({ item, options, onClose, onChanged }: {
     lines: lines.map(l => ({ accountId: l.accountId, amount: Number(l.amount) || 0, debit: Number(l.debit) || 0, credit: Number(l.credit) || 0, description: l.description })),
   })
 
-  async function run(action: 'save' | 'add' | 'exclude' | 'retry' | 'post' | 'back' | 'restore' | 'delete-draft' | 'redraft') {
+  async function run(action: 'save' | 'add' | 'exclude' | 'retry' | 'post' | 'back' | 'restore' | 'delete-draft' | 'redraft' | 'delete') {
     if (action === 'delete-draft' && !confirm('Delete this draft voucher? The WhatsApp item moves to Excluded, where it can be restored.')) return
+    if (action === 'delete' && !confirm(DELETE_ASK)) return
     setBusy(true); setError('')
     try {
       if (action === 'redraft') {   // change a draft: the old draft goes, the edited one is added in its place
@@ -81,7 +84,7 @@ export default function InboxReview({ item, options, onClose, onChanged }: {
         if (action === 'save' || action === 'add' || (action === 'post' && item.status === 'review')) await api.patch(`/inbox/${item.id}`, body())
         if (action !== 'save') await api.post(`/inbox/${item.id}/${action}`)
       }
-      onChanged({ save: 'Saved.', add: 'Added as a Draft voucher.', exclude: 'Excluded.', retry: 'Sent back to the AI to read again.', post: 'Posted to the books.', back: 'Sent back for review.', restore: 'Restored for review.', 'delete-draft': 'Draft deleted. The item is in Excluded.', redraft: 'Draft updated.' }[action])
+      onChanged({ save: 'Saved.', add: 'Added as a Draft voucher.', exclude: 'Excluded.', retry: 'Sent back to the AI to read again.', post: 'Posted to the books.', back: 'Sent back for review.', restore: 'Restored for review.', 'delete-draft': 'Draft deleted. The item is in Excluded.', redraft: 'Draft updated.', delete: 'Deleted from the WhatsApp Inbox.' }[action])
     } catch (e) {
       setError(errMsg(e, 'Could not save.') + (action === 'redraft' ? ' The item is now in For review with your changes not added.' : ''))
     } finally { setBusy(false) }
@@ -235,6 +238,7 @@ export default function InboxReview({ item, options, onClose, onChanged }: {
                 <button disabled={busy || !canAdd} onClick={() => run('redraft')} style={{ ...btn('#fff', P.navy, `1px solid ${P.border}`), opacity: busy || !canAdd ? 0.55 : 1 }}>Save changes</button>
                 <button disabled={busy} onClick={() => run('post')} style={btn(P.teal)}>{busy ? 'Posting…' : 'Post'}</button>
               </>}
+              {(item.status === 'posted' || item.status === 'excluded') && <button disabled={busy} onClick={() => run('delete')} style={btn('#fff', '#DC2626', `1px solid ${P.border}`)}>Delete</button>}
               {item.status === 'excluded' && <button disabled={busy} onClick={() => run('restore')} style={btn(P.teal)}>Restore for review</button>}
             </div>
           </div>

@@ -56,5 +56,6 @@ export class InboxController {
   @Post(':id/delete-draft') deleteDraft(@Param('id') id: string) { return this.inbox.deleteDraft(id) }
   @Post(':id/exclude') exclude(@Param('id') id: string) { return this.inbox.exclude(id) }
   @Post(':id/restore') restore(@Param('id') id: string) { return this.inbox.restore(id) }
+  @Post(':id/delete')  remove(@Param('id') id: string) { return this.inbox.remove(id) }
   @Post(':id/retry')   retry(@Param('id') id: string) { return this.inbox.retry(id) }
 }

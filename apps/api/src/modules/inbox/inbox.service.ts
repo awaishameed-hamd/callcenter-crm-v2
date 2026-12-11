@@ -261,6 +261,17 @@ export class InboxService {
     return this.one(id)
   }
 
+  /**
+   * Delete (user, 2026-12-11): a posted or excluded item leaves the inbox for good. A posted one's voucher
+   * stays in the books (reverse it in Accounting). The row is kept as 'deleted', never erased.
+   */
+  async remove(id: string) {
+    const item = await this.item(id)
+    if (!['posted', 'excluded'].includes(item.status)) fail('Only posted or excluded items can be deleted.')
+    await this.prisma.inboxItem.update({ where: { id }, data: { status: 'deleted' } })
+    return { id }
+  }
+
   async restore(id: string) {
     const item = await this.item(id)
     if (item.status !== 'excluded') fail('Only excluded items can be restored.')

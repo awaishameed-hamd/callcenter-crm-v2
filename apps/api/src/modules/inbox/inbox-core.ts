@@ -255,7 +255,7 @@ export async function applyProposal(db: Db, itemId: string, ai: AiEntry) {
   // Possible duplicate: the same file, or the same payee, amount and date, already in the inbox
   const dup = await db.inboxItem.findFirst({
     where: {
-      id: { not: itemId }, status: { not: 'excluded' },
+      id: { not: itemId }, status: { notIn: ['excluded', 'deleted'] },
       OR: [
         ...(item.fileHash ? [{ fileHash: item.fileHash }] : []),
         ...(key && amount ? [{ payeeKey: key, amount, date: new Date(`${date}T00:00:00Z`) }] : []),

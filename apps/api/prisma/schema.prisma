@@ -1083,7 +1083,7 @@ model InboxItem {
   mimeType         String?
   fileSize         Int?
   fileHash         String?
-  status           String    @default("reading") // reading | review | draft | posted | excluded | answered (a question)
+  status           String    @default("reading") // reading | review | draft | posted | excluded | answered (a question) | deleted (hidden by Delete, kept)
   error            String?   @db.Text
   attempts         Int       @default(0)
   nextTryAt        DateTime  @default(now())
