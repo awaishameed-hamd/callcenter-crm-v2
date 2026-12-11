@@ -1,19 +1,21 @@
 // @ts-nocheck
 'use client'
 
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { uploadFile, fileHref } from '@/lib/storage'
 import { P } from '@/lib/palette'
 import { F, labelStyle } from './arShared'
 
 /**
- * Attachments on every Accounting entry screen (user, 2026-12-11). Files upload as soon as they are
- * picked; `files` ({ key, name, size, mimeType }) goes in the save as `attachments`. `saved`: what the
- * voucher already has, as links.
+ * Attachments on every Accounting entry screen (user, 2026-12-11), beside the receipt picture. Files come
+ * from the file picker, dropped on the box, or pasted (Ctrl+V, Cmd+V on a Mac) anywhere on the screen, such
+ * as a picture copied from WhatsApp; each uploads at once. `files` ({ key, name, size, mimeType }) goes in
+ * the save as `attachments`. `saved`: what the voucher already has, as links. `disabled`: an entry not
+ * being edited shows its files only.
  */
-export default function AttachBox({ files, setFiles, saved = [], style = null }) {
+export default function AttachBox({ files, setFiles, saved = [], style = null, disabled = false }) {
   const input = useRef(null)
-  const [busy, setBusy] = useState(false), [error, setError] = useState('')
+  const [busy, setBusy] = useState(false), [error, setError] = useState(''), [over, setOver] = useState(false)
   async function pick(list) {
     setBusy(true); setError('')
     try {
@@ -24,12 +26,26 @@ export default function AttachBox({ files, setFiles, saved = [], style = null })
     } catch { setError('A file could not be uploaded (25 MB at most).') }
     finally { setBusy(false); if (input.current) input.current.value = '' }
   }
-  const chip = { display: 'inline-flex', alignItems: 'center', gap: 6, maxWidth: 260, padding: '4px 10px', borderRadius: 20, background: '#F1F5F9', border: `1px solid ${P.border}`, fontSize: 11.5, color: P.navy, fontFamily: F }
+  // Paste: only when the clipboard holds files, so pasting text into a field works as before
+  useEffect(() => {
+    if (disabled) return
+    const onPaste = (e) => { const fs = e.clipboardData?.files; if (fs?.length) { e.preventDefault(); pick(fs) } }
+    document.addEventListener('paste', onPaste)
+    return () => document.removeEventListener('paste', onPaste)
+  }, [disabled]) // eslint-disable-line
+
+  const chip = { display: 'flex', alignItems: 'center', gap: 6, maxWidth: '100%', padding: '3px 10px', borderRadius: 20, background: '#fff', border: `1px solid ${P.border}`, fontSize: 11.5, color: P.navy, fontFamily: F }
   const name = { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }
+  const drop = disabled ? {} : {
+    onDragOver: (e) => { e.preventDefault(); setOver(true) },
+    onDragLeave: () => setOver(false),
+    onDrop: (e) => { e.preventDefault(); setOver(false); if (e.dataTransfer.files?.length) pick(e.dataTransfer.files) },
+  }
+  if (disabled && !saved.length) return null
   return (
-    <div style={style}>
+    <div style={{ width: 260, flexShrink: 0, ...style }}>
       <label style={labelStyle}>Attachments</label>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+      <div {...drop} style={{ border: `1.5px dashed ${over ? P.teal : P.border}`, background: over ? `${P.teal}12` : '#F8FAFC', borderRadius: 10, padding: 10, display: 'flex', flexDirection: 'column', gap: 6 }}>
         {saved.map(a => (
           <a key={a.id} href={fileHref(a.filePath, { name: a.originalName })} target="_blank" rel="noreferrer" style={{ ...chip, textDecoration: 'none' }} title={a.originalName}>
             <span style={name}>{a.originalName}</span>
@@ -37,16 +53,19 @@ export default function AttachBox({ files, setFiles, saved = [], style = null })
         ))}
         {files.map(f => (
           <span key={f.key} style={chip} title={f.name}>
-            <span style={name}>{f.name}</span>
+            <span style={{ ...name, flex: 1 }}>{f.name}</span>
             <button type="button" onClick={() => setFiles(fs => fs.filter(x => x.key !== f.key))} aria-label={`Remove ${f.name}`}
               style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#94A3B8', fontSize: 14, lineHeight: 1, padding: 0 }}>×</button>
           </span>
         ))}
-        <button type="button" disabled={busy} onClick={() => input.current?.click()}
-          style={{ background: 'none', border: `1px dashed ${P.teal}`, color: P.teal, borderRadius: 8, padding: '4px 12px', fontSize: 12, fontWeight: 700, cursor: busy ? 'default' : 'pointer', fontFamily: F, opacity: busy ? 0.6 : 1 }}>
-          {busy ? 'Uploading…' : '+ Attach files'}
-        </button>
-        <input ref={input} type="file" multiple hidden onChange={e => e.target.files?.length && pick(e.target.files)} />
+        {!disabled && <>
+          <button type="button" disabled={busy} onClick={() => input.current?.click()}
+            style={{ background: '#fff', border: `1px dashed ${P.teal}`, color: P.teal, borderRadius: 8, padding: '5px 12px', fontSize: 12, fontWeight: 700, cursor: busy ? 'default' : 'pointer', fontFamily: F, opacity: busy ? 0.6 : 1 }}>
+            {busy ? 'Uploading…' : '+ Attach files'}
+          </button>
+          <span style={{ fontSize: 10.5, color: P.textMuted, textAlign: 'center', fontFamily: F }}>or drop files here, or paste with Ctrl+V (Cmd+V on a Mac)</span>
+          <input ref={input} type="file" multiple hidden onChange={e => e.target.files?.length && pick(e.target.files)} />
+        </>}
       </div>
       {error && <p style={{ margin: '4px 0 0', fontSize: 11.5, color: '#B91C1C', fontWeight: 600 }}>{error}</p>}
     </div>

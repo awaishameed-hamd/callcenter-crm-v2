@@ -477,6 +477,9 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
   const [cashBackAccId, setCashBackAccId]     = useState(head?.cashBackAccId ?? '')
   const [cashBackAmount, setCashBackAmount]   = useState(head?.cashBackAmount ?? '')
   const [files, setFiles]                     = useState([])
+  // A posted entry opens read-only; the Edit button unlocks it (user, 2026-12-11)
+  const [locked, setLocked]                   = useState(!!voucher)
+  const lockBox = { border: 0, padding: 0, margin: 0, minWidth: 0, pointerEvents: locked ? 'none' : undefined }
   // Files attached before; from WhatsApp the receipt shows beside the form instead
   const savedFiles = (voucher?.attachments ?? []).filter(a => !inbox || a.filePath.startsWith('accounting/'))
   const formRef = useRef(null)
@@ -619,11 +622,20 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
   return (
     // Same teal heading band as Receive Payment and Deposit, with Home in the corner
     <Panel title={voucher ? `Edit ${def.label}` : def.label} chip={voucher && FORM_OF[voucher.voucherType] === formType ? voucher.voucherNumber : def.voucher} onClose={inbox || voucher ? onClose : null}
-      right={inbox && <span style={{ color: '#E2E8F0', fontSize: 12, fontWeight: 600 }}>From WhatsApp: {inbox.senderName ?? inbox.chatName}</span>}>
+      right={<>
+        {inbox && <span style={{ color: '#E2E8F0', fontSize: 12, fontWeight: 600 }}>From WhatsApp: {inbox.senderName ?? inbox.chatName}</span>}
+        {locked && (
+          <button type="button" onClick={() => setLocked(false)}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 5, cursor: 'pointer', color: P.navyGr, fontWeight: 800, background: '#fff', border: '1px solid #fff', borderRadius: 8, padding: '4px 14px', fontSize: 12 }}>
+            <svg width={13} height={13} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}><path strokeLinecap="round" strokeLinejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931zM19.5 7.125L16.875 4.5" /></svg>
+            Edit
+          </button>
+        )}
+      </>}>
       <form ref={formRef}>
-      {/* The voucher pills and the fields, with the WhatsApp receipt right beside them (user, 2026-12-09) */}
+      {/* The voucher pills and the fields, with the WhatsApp receipt and the attachments beside them (user, 2026-12-09, 2026-12-11) */}
       <div className="flex gap-5 items-start">
-      <div className="min-w-0">
+      <fieldset disabled={locked} className="min-w-0" style={lockBox}>
       {/* ── Which voucher: one pill per type ── */}
       <div className="flex flex-wrap gap-2 mb-4">
         {FORM_TYPES.map(f => (
@@ -747,11 +759,12 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
             )
           })()}
         </div>
-      </div>
+      </fieldset>
       {inbox && <ReceiptThumb item={inbox} height={250} />}
+      <AttachBox files={files} setFiles={setFiles} saved={savedFiles} disabled={locked} />
       </div>
 
-        <div className="space-y-3 mt-3">
+        <fieldset disabled={locked} className="space-y-3 mt-3" style={lockBox}>
 
 
           {/* Line Items */}
@@ -825,26 +838,27 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
               <textarea value={memo} onChange={e => setMemo(e.target.value)} rows={6} placeholder="Memo"
                 className="w-full px-3 py-2 text-xs rounded-lg border outline-none resize-none"
                 style={{ borderColor: P.border, color: P.text }} />
-              <AttachBox files={files} setFiles={setFiles} saved={savedFiles} style={{ marginTop: 10 }} />
             </div>
           {/* Actions: Pay Bill and Deposit open those screens (from WhatsApp, with the item); an edited voucher stays a voucher */}
           <div className="flex justify-end gap-2 ml-auto self-end">
             {!voucher && <Btn variant="ghost" type="button" onClick={onPayBill ?? (() => goAccounting('vendors', 'pay'))}>Pay Bill</Btn>}
             {!voucher && <Btn variant="ghost" type="button" onClick={onDeposit ?? (() => goAccounting('customers', 'deposit'))}>Deposit</Btn>}
-            <Btn variant="ghost" type="button" onClick={() => reset()}>Clear</Btn>
-            {!inbox && (
+            {!voucher && <Btn variant="ghost" type="button" onClick={() => reset()}>Clear</Btn>}
+            {!inbox && !voucher && (
               <Btn variant="ghost" type="button" disabled={saving || payAccMissing}
                 onClick={() => save('new')}>
                 {saving ? 'Saving…' : 'Save & New'}
               </Btn>
             )}
-            <Btn type="button" disabled={saving || payAccMissing}
-              onClick={() => save('close')}>
-              {saving ? 'Saving…' : voucher ? 'Save Changes' : 'Save & Close'}
-            </Btn>
+            {!locked && (
+              <Btn type="button" disabled={saving || payAccMissing}
+                onClick={() => save('close')}>
+                {saving ? 'Saving…' : voucher ? 'Save Changes' : 'Save & Close'}
+              </Btn>
+            )}
           </div>
           </div>
-        </div>
+        </fieldset>
       </form>
     </Panel>
   )

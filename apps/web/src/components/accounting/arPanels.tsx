@@ -23,7 +23,7 @@ const RecordBtn = ({ onRecord }) => onRecord
  * order (account and date, currency and method, balance and reference), the receipt right beside them.
  * `below`: the first list's heading, under the fields on the receipt's bottom line.
  */
-function HeadFields({ inbox, below, children }) {
+function HeadFields({ inbox, below, attach, children }) {
   return (
     <>
       <div style={{ display: 'flex', gap: 20, alignItems: 'stretch' }}>
@@ -32,21 +32,20 @@ function HeadFields({ inbox, below, children }) {
           <div style={{ marginTop: 'auto' }}>{below}</div>
         </div>
         {inbox && <ReceiptThumb item={inbox} height={250} />}
+        {/* Attachments in the space beside the receipt (user, 2026-12-11) */}
+        <div style={{ alignSelf: 'flex-start' }}>{attach}</div>
       </div>
       <div style={{ height: 8 }} />
     </>
   )
 }
-/** The bottom of Pay Bills and Deposit: the memo and attachments on the left as on Record Transaction, the totals and buttons on the right. */
-function Footer({ memo, setMemo, files, setFiles, children }) {
+/** The bottom of Pay Bills and Deposit: the memo on the left as on Record Transaction, the totals and buttons on the right. */
+function Footer({ memo, setMemo, children }) {
   return (
     <div style={{ display: 'flex', gap: 20, alignItems: 'flex-end', flexWrap: 'wrap' }}>
-      <div style={{ width: 336, maxWidth: '100%', marginTop: 14 }}>
-        <Field label="Memo">
-          <textarea value={memo} onChange={e => setMemo(e.target.value)} rows={5} style={{ ...inputStyle, resize: 'none' }} />
-        </Field>
-        <AttachBox files={files} setFiles={setFiles} style={{ marginTop: 10 }} />
-      </div>
+      <Field label="Memo" style={{ width: 336, maxWidth: '100%', marginTop: 14 }}>
+        <textarea value={memo} onChange={e => setMemo(e.target.value)} rows={5} style={{ ...inputStyle, resize: 'none' }} />
+      </Field>
       <div style={{ marginLeft: 'auto' }}>{children}</div>
     </div>
   )
@@ -180,7 +179,7 @@ export function DocumentPanel({ side, parties, partyId: initialParty, accounts, 
       </div>
       <button onClick={() => setLines(ls => [...ls, { accountId: '', description: '', amount: '' }])}
         style={{ marginTop: 8, background: 'none', border: `1px dashed ${TEAL}`, color: TEAL, borderRadius: 8, padding: '5px 12px', fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: F }}>+ Add line</button>
-      <AttachBox files={files} setFiles={setFiles} style={{ marginTop: 14 }} />
+      <AttachBox files={files} setFiles={setFiles} style={{ marginTop: 14, width: 336 }} />
 
       <Totals rows={[
         ['Total', money(total, currency), NAVY, true],
@@ -279,7 +278,7 @@ export function ReceivePaymentPanel({ party, accounts, onClose, onSaved }) {
           {party.name} has unused credit on {credits.map(c => `${c.number} (${money(c.unapplied, currency)})`).join(', ')}. Use Apply credit on that payment to settle invoices with it.
         </p>
       )}
-      <AttachBox files={files} setFiles={setFiles} style={{ marginTop: 14 }} />
+      <AttachBox files={files} setFiles={setFiles} style={{ marginTop: 14, width: 336 }} />
       <Totals rows={[
         ['Amount received', money(amountRecv, currency)],
         ['Applied to invoices', money(applied, currency), '#16a34a'],
@@ -379,7 +378,7 @@ export function PayBillsPanel({ vendor, accounts, onClose, onSaved, inbox = null
   return (
     <Panel title="Pay Bills" chip={vendor && !allVendors ? vendor.name : 'All vendors'} onClose={onClose}
       right={<span style={{ fontWeight: 900, color: '#F1F5F9', fontSize: 15 }}>{money(total, currency)}</span>}>
-      <HeadFields inbox={inbox} below={
+      <HeadFields inbox={inbox} attach={<AttachBox files={files} setFiles={setFiles} />} below={
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 4 }}>
           <span style={{ ...sectionTitle, margin: 0 }}>OPEN BILLS, OLDEST DUE FIRST</span>
           {vendor && <label style={{ fontSize: 12, color: NAVY, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
@@ -421,7 +420,7 @@ export function PayBillsPanel({ vendor, accounts, onClose, onSaved, inbox = null
           </table>
         </div>
       )}
-      <Footer memo={memo} setMemo={setMemo} files={files} setFiles={setFiles}>
+      <Footer memo={memo} setMemo={setMemo}>
         <Totals rows={[
           ['Bills selected', String(chosen.length)],
           vendors > 1 && ['Payments to be made', `${vendors}, one per vendor`],
@@ -490,7 +489,7 @@ export function DepositPanel({ accounts, parties, onClose, onSaved, inbox = null
 
   return (
     <Panel title="Deposit" onClose={onClose} right={<span style={{ fontWeight: 900, color: '#F1F5F9', fontSize: 15 }}>{money(total, currency)}</span>}>
-      <HeadFields inbox={inbox} below={<div style={{ ...sectionTitle, margin: '4px 0 0' }}>1. PAYMENTS WAITING IN UNDEPOSITED FUNDS</div>}>
+      <HeadFields inbox={inbox} attach={<AttachBox files={files} setFiles={setFiles} />} below={<div style={{ ...sectionTitle, margin: '4px 0 0' }}>1. PAYMENTS WAITING IN UNDEPOSITED FUNDS</div>}>
         <Field label="Deposit to" required><StyledSelect value={bank} onChange={setBank} options={accounts.bankNames} placeholder="Bank account" /></Field>
         <Field label="Deposit date" required><input type="date" value={date} onChange={e => setDate(e.target.value)} style={inputStyle} /></Field>
         <CurrencyBox currency={currency} />
@@ -565,7 +564,7 @@ export function DepositPanel({ accounts, parties, onClose, onSaved, inbox = null
       <button onClick={() => setLines(ls => [...ls, { partyId: '', accountId: '', description: '', amount: '' }])}
         style={{ marginTop: 8, background: 'none', border: `1px dashed ${TEAL}`, color: TEAL, borderRadius: 8, padding: '5px 12px', fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: F }}>+ Add a line, such as interest or a refund</button>
 
-      <Footer memo={memo} setMemo={setMemo} files={files} setFiles={setFiles}>
+      <Footer memo={memo} setMemo={setMemo}>
         <Totals rows={[
           ['Payments and invoices selected', String(pays.length + invs.length)],
           lines.length > 0 && ['Other funds', money(lineTotal, currency)],
