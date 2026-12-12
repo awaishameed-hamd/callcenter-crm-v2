@@ -90,8 +90,14 @@ const line = { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', 
 function Rules({ month, flash, onSaved }) {
   const [s, setS] = useState(null)
   const [saving, setSaving] = useState(false)
-  const [eg, setEg] = useState({ basic: 60000, days: 22, minutes: 25 })
   useEffect(() => { get('/payroll/settings').then(setS).catch(e => flash(errText(e), false)) }, []) // eslint-disable-line
+  // This month's late coming as the saved rules count it, refreshed after each save
+  const [lateNow, setLateNow] = useState(null)
+  const loadLate = () => get(`/payroll/runs/${month}`).then(sh => {
+    const late = sh.lines.filter(l => !l.excluded && l.lateDays > 0)
+    setLateNow({ cut: sh.totals.lateDock, people: late.length, days: late.reduce((t, l) => t + l.lateDays, 0), minutes: late.reduce((t, l) => t + l.lateMinutes, 0), status: sh.status })
+  }).catch(() => setLateNow(null))
+  useEffect(() => { loadLate() }, [month]) // eslint-disable-line
   if (!s) return <p style={{ margin: 0, fontSize: 13, color: '#94A3B8' }}>Loading the rules…</p>
 
   const set = (path, v) => setS(x => {
@@ -103,14 +109,13 @@ function Rules({ month, flash, onSaved }) {
   const setSlab = (i, k, v) => set('late.slabs', slabs.map((x, j) => (j === i ? { ...x, [k]: v } : x)))
   const p = periodOf(month, Number(s.cycleStartDay))
   const num = (v) => (v === '' || v == null ? null : Number(v))
-  const egCut = lateDock(Number(eg.minutes) || 0, eg.days ? eg.basic / eg.days : 0, { ...s.late, slabs: slabs.map(x => ({ ...x, from: Number(x.from), to: num(x.to) })) })
   const n = (path, value, width = 80) => <input type="number" min="0" value={value ?? ''} onChange={e => set(path, e.target.value === '' ? '' : Number(e.target.value))} style={{ ...inputCss, width, height: 34 }} />
 
   async function save() {
     setSaving(true)
     try {
-      const body = { ...s, late: { ...s.late, slabs: slabs.map(x => ({ ...x, to: num(x.to) })) }, punctuality: { ...s.punctuality, maxLateDays: num(s.punctuality.maxLateDays) } }
-      setS(await put('/payroll/settings', body)); flash('Rules saved. Draft months use them straight away.'); onSaved()
+      const body = { ...s, late: { ...s.late, slabs: slabs.map(x => ({ ...x, from: Math.max(Number(x.from) || 0, spare + 1), to: num(x.to) })) }, punctuality: { ...s.punctuality, maxLateDays: num(s.punctuality.maxLateDays) } }
+      setS(await put('/payroll/settings', body)); flash('Rules saved. Draft months use them straight away.'); onSaved(); loadLate()
     } catch (e) { flash(errText(e), false) } finally { setSaving(false) }
   }
 
@@ -184,14 +189,19 @@ function Rules({ month, flash, onSaved }) {
           </div>
 
           <div style={tile('#FFFBEB', '#FDE68A')}>
-            <div style={{ ...tileLabel, color: '#B45309' }}>Try it</div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginTop: 8, fontSize: 12.5, color: '#92400E', fontWeight: 600 }}>
-              Basic <input type="number" value={eg.basic} onChange={e => setEg({ ...eg, basic: Number(e.target.value) })} style={{ ...inputCss, width: 90, height: 30 }} />
-              over <input type="number" value={eg.days} onChange={e => setEg({ ...eg, days: Number(e.target.value) })} style={{ ...inputCss, width: 50, height: 30 }} /> days,
-              late <input type="number" value={eg.minutes} onChange={e => setEg({ ...eg, minutes: e.target.value })} style={{ ...inputCss, width: 56, height: 30 }} /> min
-            </div>
-            <div style={{ marginTop: 8, fontSize: 12.5, color: '#92400E', fontWeight: 700 }}>Cuts <b style={{ fontFamily: "'Outfit', sans-serif", fontSize: 20, color: '#B91C1C' }}>PKR {amount(egCut)}</b></div>
+            <div style={{ ...tileLabel, color: '#B45309' }}>{monthLabel(month)} so far</div>
+            {!lateNow ? <div style={{ marginTop: 10, fontSize: 12.5, color: '#B45309' }}>Loading…</div> : <>
+              <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, marginTop: 6 }}>
+                <span style={{ fontFamily: "'Outfit', sans-serif", fontSize: 26, fontWeight: 700, color: '#B91C1C', lineHeight: 1 }}>PKR {amount(lateNow.cut)}</span>
+                <span style={{ fontSize: 12.5, fontWeight: 700, color: '#92400E' }}>cut for late coming</span>
+              </div>
+              <div style={{ marginTop: 8, fontSize: 12.5, color: '#92400E', fontWeight: 600 }}>
+                {lateNow.people ? `${lateNow.people} ${lateNow.people === 1 ? 'person' : 'people'} late on ${lateNow.days} ${lateNow.days === 1 ? 'day' : 'days'}, ${lateNow.minutes} minutes in all` : 'Nobody has been late past the grace time.'}
+              </div>
+              <div style={{ marginTop: 6, fontSize: 11, color: '#B45309' }}>{lateNow.status === 'draft' ? 'Using the saved rules. Save to see changes here.' : 'This month is sent, so it keeps the rules it was sent with.'}</div>
+            </>}
           </div>
+
         </div>
 
         <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 10 }}>
@@ -203,7 +213,8 @@ function Rules({ month, flash, onSaved }) {
           {slabs.map((x, i) => (
             <tr key={i}>
               <td style={td({ textAlign: 'center', color: '#94A3B8', width: 44 })}>{i + 1}</td>
-              <td style={td({ width: 110 })}><input type="number" min="0" value={x.from} onChange={e => setSlab(i, 'from', e.target.value === '' ? '' : Number(e.target.value))} style={{ ...inputCss, height: 32 }} /></td>
+              <td style={td({ width: 110 })}><input type="number" min={spare + 1} value={x.from} onChange={e => setSlab(i, 'from', e.target.value === '' ? '' : Number(e.target.value))}
+                onBlur={() => { if (!(Number(x.from) > spare)) setSlab(i, 'from', spare + 1) }} title={`${spare + 1} or more: the first ${spare} minutes are grace`} style={{ ...inputCss, height: 32 }} /></td>
               <td style={td({ width: 120 })}><input type="number" min="0" value={x.to ?? ''} placeholder="No limit" onChange={e => setSlab(i, 'to', e.target.value === '' ? '' : Number(e.target.value))} style={{ ...inputCss, height: 32 }} /></td>
               <td style={td({ minWidth: 220 })}><StyledSelect value={x.type} onChange={v => setSlab(i, 'type', v)} options={SLAB_TYPES} compact /></td>
               <td style={td({ width: 200 })}>

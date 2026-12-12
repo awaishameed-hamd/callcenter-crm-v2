@@ -61,11 +61,14 @@ export class PayrollService {
     const int = (v: unknown, label: string, min: number, max: number) => V.int(v, label, { required: true, min, max })!
     const optInt = (v: unknown, label: string, min: number, max: number) => (v === null || v === '' || v === undefined ? null : int(v, label, min, max))
     const slabs = (Array.isArray(l.slabs) ? l.slabs : []).map((x: any, i: number) => {
-      const from = int(x?.from, `Late rule ${i + 1} "from" minutes`, 0, 1440)
+      // Rules start after the attendance grace minutes, which are never charged; a rule from before a
+      // raised grace is lifted to start just after it, and one that ends inside the grace is dropped
+      const from = Math.max(int(x?.from, `Late rule ${i + 1} "from" minutes`, 0, 1440), current.late.spareMinutes + 1)
       const to = optInt(x?.to, `Late rule ${i + 1} "to" minutes`, 0, 1440)
+      if (to != null && to <= current.late.spareMinutes) return null
       if (to != null && to < from) fail(`Late rule ${i + 1}: "to" cannot be less than "from".`)
       return { from, to, type: V.oneOf(x?.type, `Late rule ${i + 1} deduction`, SLAB_TYPES, { required: true })!, value: V.num(x?.value, `Late rule ${i + 1} value`, { required: true, min: 0 })! }
-    }).sort((a: any, b: any) => a.from - b.from)
+    }).filter(Boolean).sort((a: any, b: any) => a.from - b.from)
     slabs.forEach((s: any, i: number) => {
       const next = slabs[i + 1]
       if (next && (s.to == null || s.to >= next.from)) fail('Two late rules cover the same minutes. Give each range its own minutes.')
