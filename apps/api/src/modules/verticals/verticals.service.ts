@@ -44,10 +44,12 @@ export class VerticalsService {
     if (!v || !v.isActive || v.isOther) fail(`${label} must be one of the active verticals.`)
   }
 
-  /** Active vertical names, for the sale form's Vertical Type field and the client form's Campaign field. */
-  async optionsFor(fieldKey: 'vertical_type' | 'campaign') {
+  /** Active vertical names, for the sale form's Vertical Type, the client form's Campaign and the staff
+   *  form's Department (which adds Management), so a new vertical shows up in all three. */
+  async optionsFor(fieldKey: 'vertical_type' | 'campaign' | 'department') {
     const rows = await this.prisma.vertical.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }] })
-    return rows.filter(v => fieldKey === 'vertical_type' || !v.isOther).map(v => v.name)
+    const names = rows.filter(v => fieldKey === 'vertical_type' || !v.isOther).map(v => v.name)
+    return fieldKey === 'department' ? [...names, 'Management'] : names
   }
 
   async create(b: Record<string, any>) {

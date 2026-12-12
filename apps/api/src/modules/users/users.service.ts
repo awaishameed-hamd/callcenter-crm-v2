@@ -1,7 +1,7 @@
 import { Injectable, NotFoundException, ForbiddenException } from '@nestjs/common'
 import { Prisma, Role } from '@prisma/client'
 import { hashSecret } from '../../common/crypto/password'
-import { ManagerType, MANAGER_TYPES, AGENT_TYPES, DEPARTMENTS, findBank, bankCodeOf } from '@crm/shared'
+import { ManagerType, MANAGER_TYPES, AGENT_TYPES, findBank, bankCodeOf } from '@crm/shared'
 import { PrismaService } from '../prisma/prisma.service'
 import { V, fail, defined, pageArgs, toPage, csvRow } from '../../common/utils/validate'
 import { dateOnly, fmtDateOnly } from '../../common/utils/time'
@@ -120,6 +120,14 @@ export class UsersService {
     return { csv: lines.join('\n'), filename: `users_${stamp}.csv` }
   }
 
+  /** Department is Management or an active vertical (not "Other"); a person keeps the one they have even if
+   *  that vertical was later switched off. */
+  private async assertDepartment(dept: string | null | undefined, current?: string | null) {
+    if (!dept || dept === 'Management' || dept === current) return
+    const v = await this.prisma.vertical.findUnique({ where: { name: dept } })
+    if (!v || !v.isActive || v.isOther) fail('Department must be Management or one of the active verticals.')
+  }
+
   /** Field readers shared by create and update. */
   private readProfile(b: Record<string, any>, creating: boolean, currentBank?: string | null) {
     const extra = V.obj(b.extraFields, 'Extra fields')
@@ -131,7 +139,7 @@ export class UsersService {
       address:              V.str(b.address, 'Address'),
       permanentAddress:     V.str(b.permanentAddress, 'Permanent address'),
       currentAddress:       V.str(b.currentAddress, 'Current address'),
-      department:           V.oneOf(b.department, 'Department', DEPARTMENTS),
+      department:           V.str(b.department, 'Department', { max: 40 }),   // checked against the verticals in assertDepartment
       agentType:            V.oneOf(b.agentType, 'Agent type', AGENT_TYPES),
       managerType:          V.oneOf(b.managerType, 'Manager type', MANAGER_TYPES),
       bank:                 readBank(b.bank, currentBank),
@@ -167,6 +175,7 @@ export class UsersService {
     const password = V.str(b.password, 'Password', { required: true, min: 8 })!
     const userCode = (V.str(b.userCode, 'Username', { max: 100 }) ?? (await this.nextCode(role)).code).toUpperCase()
     const data = this.readProfile(b, true)
+    await this.assertDepartment(data.department as string | null | undefined)
     await assertEmailReceivesMail(data.email as string | null | undefined)
     await this.assertUnique(userCode, data.email as string | null | undefined)
 
@@ -198,7 +207,7 @@ export class UsersService {
   }
 
   private async target(id: string) {
-    const u = await this.prisma.user.findUnique({ where: { id }, select: { id: true, role: true, managerType: true, profileLocked: true, bank: true } })
+    const u = await this.prisma.user.findUnique({ where: { id }, select: { id: true, role: true, managerType: true, profileLocked: true, bank: true, department: true } })
     if (!u) throw new NotFoundException('User not found.')
     return u
   }
@@ -216,6 +225,7 @@ export class UsersService {
     const userCode = V.str(b.userCode, 'Username', { max: 100 })?.toUpperCase()
     const password = V.str(b.password, 'Password', { min: 8 })
     const data = this.readProfile(b, false, user.bank)
+    await this.assertDepartment(data.department as string | null | undefined, user.department)
     await assertEmailReceivesMail(data.email as string | null | undefined)
     await this.assertUnique(userCode, data.email as string | null | undefined, id)
 

@@ -11,7 +11,7 @@ const PUBLIC_SELECT = {
 } satisfies Prisma.FormFieldSettingSelect
 
 /** Form fields whose dropdown options are the vertical list (managed under Verticals, not here). */
-const VERTICAL_FIELDS: Record<string, 'vertical_type' | 'campaign'> = { 'sale:vertical_type': 'vertical_type', 'client:campaign': 'campaign' }
+const VERTICAL_FIELDS: Record<string, 'vertical_type' | 'campaign' | 'department'> = { 'sale:vertical_type': 'vertical_type', 'client:campaign': 'campaign', 'user:department': 'department' }
 
 @Injectable()
 export class CrmService {
