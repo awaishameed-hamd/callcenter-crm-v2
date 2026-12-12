@@ -248,6 +248,41 @@ function GraceCard({
 }
 
 // ── Main component ────────────────────────────────────────────────────────────
+// Who may add or edit a day's attendance, and how many days back (0 = cannot). Admin and director decide.
+const EDIT_ROLES: [string, string][] = [['ADMIN', 'Admin'], ['DIRECTOR', 'Director'], ['HR_MANAGER', 'HR Manager'], ['MANAGER', 'Manager']]
+const EDIT_DEFAULTS: Record<string, number> = { ADMIN: 30, DIRECTOR: 30, HR_MANAGER: 7, MANAGER: 7 }
+
+function EditDaysCard({ initVal, icon, onSave }: { initVal?: string; icon: React.ReactNode; onSave: (key: string, value: string) => Promise<void> }) {
+  const read = () => { try { return { ...EDIT_DEFAULTS, ...JSON.parse(initVal ?? '{}') } } catch { return { ...EDIT_DEFAULTS } } }
+  const [days, setDays] = useState<Record<string, number>>(read)
+  const [saving, setSaving] = useState(false)
+  const set = (r: string, n: number) => setDays(d => ({ ...d, [r]: Math.max(0, Math.min(365, Math.round(n) || 0)) }))
+  async function save() { setSaving(true); try { await onSave('edit_days', JSON.stringify(days)) } finally { setSaving(false) } }
+  return (
+    <CardShell icon={icon} title="Attendance Editing" subtitle="Who can add or edit attendance, and how many days back">
+      <div style={{ padding: '6px 20px 16px' }}>
+        {EDIT_ROLES.map(([r, label]) => {
+          const on = days[r] > 0
+          return (
+            <div key={r} style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '11px 0', borderBottom: `1px solid ${P.border}80` }}>
+              <Toggle checked={on} onChange={v => set(r, v ? (EDIT_DEFAULTS[r] || 7) : 0)} />
+              <span style={{ flex: 1, fontSize: 13.5, fontWeight: 700, color: on ? NAVY : '#94A3B8' }}>{label}</span>
+              {on ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 12.5, color: '#64748B' }}>
+                <input type="number" min={1} max={365} value={days[r]} onChange={e => set(r, Number(e.target.value))}
+                  style={{ width: 70, height: 34, padding: '0 10px', borderRadius: 8, border: `1.5px solid ${P.border}`, fontSize: 13, fontWeight: 700, color: NAVY, textAlign: 'center', outline: 'none' }} />
+                days back
+              </span> : <span style={{ fontSize: 12.5, color: '#94A3B8' }}>Cannot edit</span>}
+            </div>
+          )
+        })}
+        <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 14 }}>
+          <button onClick={save} disabled={saving} style={saveBtn(saving)}>{saving ? 'Saving…' : 'Save'}</button>
+        </div>
+      </div>
+    </CardShell>
+  )
+}
+
 export default function AttendanceSettings() {
   const [settings,    setSettings]    = useState<Record<string, string>>({})
   const [loading,     setLoading]     = useState(true)
@@ -266,8 +301,8 @@ export default function AttendanceSettings() {
       await api.patch(`/attendance/settings/${key}`, { value })
       setSettings(prev => ({ ...prev, [key]: value }))
       setToast({ msg: 'Setting saved successfully.', ok: true })
-    } catch {
-      setToast({ msg: 'Failed to save. Please try again.', ok: false })
+    } catch (e: any) {
+      setToast({ msg: e?.response?.data?.message ?? 'Failed to save. Please try again.', ok: false })
     }
   }
 
@@ -386,6 +421,11 @@ export default function AttendanceSettings() {
               />
             </>
           )}
+
+          <div style={{ marginTop: 28 }}>
+            <SectionLabel>Attendance Editing</SectionLabel>
+            <EditDaysCard initVal={settings.edit_days} icon={calIcon} onSave={handleSave} />
+          </div>
         </div>
 
       </div>{/* end grid */}

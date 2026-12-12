@@ -19,12 +19,56 @@ export function SettingsView({ month, items, departments, flash, onBack, onChang
   return (
     <Panel title="Payroll Settings" onClose={onBack} home={false}
       right={<div style={{ display: 'flex', gap: 4, background: 'rgba(255,255,255,0.15)', borderRadius: 10, padding: 3 }}>
-        {[['rules', 'Rules'], ['columns', 'Columns']].map(([k, l]) => (
+        {[['rules', 'Rules'], ['columns', 'Columns'], ['staff', 'Staff']].map(([k, l]) => (
           <button key={k} onClick={() => setPart(k)} style={{ padding: '5px 16px', borderRadius: 8, border: 'none', cursor: 'pointer', fontSize: 12.5, fontWeight: 700, fontFamily: F, background: part === k ? '#fff' : 'transparent', color: part === k ? NAVY : '#E2E8F0' }}>{l}</button>
         ))}
       </div>}>
-      {part === 'rules' ? <Rules month={month} flash={flash} onSaved={onChanged} /> : <Columns items={items} departments={departments} flash={flash} onChanged={onChanged} />}
+      {part === 'rules' ? <Rules month={month} flash={flash} onSaved={onChanged} />
+        : part === 'staff' ? <StaffApplies flash={flash} onChanged={onChanged} />
+        : <Columns items={items} departments={departments} flash={flash} onChanged={onChanged} />}
     </Panel>
+  )
+}
+
+/** Whose salary applies: switched off people (owners, for example) are left off the payroll sheet. */
+function StaffApplies({ flash, onChanged }) {
+  const [staff, setStaff] = useState(null)
+  const [settings, setSettings] = useState(null)
+  const [q, setQ] = useState('')
+  useEffect(() => {
+    Promise.all([get('/payroll/staff'), get('/payroll/settings')]).then(([a, b]) => { setStaff(a); setSettings(b) }).catch(e => flash(errText(e), false))
+  }, []) // eslint-disable-line
+  if (!staff || !settings) return <p style={{ margin: 0, fontSize: 13, color: '#94A3B8' }}>Loading staff…</p>
+  const off = new Set(settings.notOnPayroll ?? [])
+  async function toggle(p, applies) {
+    const next = applies ? [...off].filter(id => id !== p.id) : [...off, p.id]
+    try { setSettings(await put('/payroll/settings', { ...settings, notOnPayroll: next })); onChanged(); flash(applies ? `${p.name}'s salary now applies.` : `${p.name} is off the payroll.`) }
+    catch (e) { flash(errText(e), false) }
+  }
+  const shown = staff.filter(p => !q.trim() || `${p.name} ${p.userCode} ${p.designation} ${p.department ?? ''}`.toLowerCase().includes(q.trim().toLowerCase()))
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+        <H sub="Switch off anyone whose salary does not apply, such as owners. They stay active users but are left off the payroll sheet.">Salary applies</H>
+        <input value={q} onChange={e => setQ(e.target.value)} placeholder="Search name, ID or designation" style={{ ...inputCss, height: 36, width: 260, marginLeft: 'auto' }} />
+      </div>
+      <MiniTable heads={['#', 'ID', 'Name', 'Designation', 'Campaign', 'Basic salary', 'Salary applies']}>
+        {shown.map((p, n) => {
+          const applies = !off.has(p.id)
+          return (
+            <tr key={p.id} style={{ background: n % 2 ? '#FAFCFC' : '#fff', opacity: applies ? 1 : 0.55 }}>
+              <td style={td({ textAlign: 'center', color: '#94A3B8', width: 44 })}>{n + 1}</td>
+              <td style={td({ textAlign: 'center' })}>{p.userCode}</td>
+              <td style={td({ fontWeight: 700, color: NAVY })}>{p.name}</td>
+              <td style={td()}>{p.designation}</td>
+              <td style={td()}>{p.department ?? ''}</td>
+              <td style={td({ textAlign: 'center' })}>{amount(p.basic)}</td>
+              <td style={td({ textAlign: 'center' })}><Toggle checked={applies} onChange={v => toggle(p, v)} /></td>
+            </tr>
+          )
+        })}
+      </MiniTable>
+    </div>
   )
 }
 

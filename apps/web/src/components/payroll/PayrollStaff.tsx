@@ -69,7 +69,11 @@ export function StaffView({ sheet, month, line: l, flash, onBack, onChanged, onA
                 </div>
               </div>
               <label style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 12.5, fontWeight: 700, color: NAVY, cursor: 'pointer' }}>
-                <Toggle checked={l.excluded} disabled={saving} onChange={v => override({ excluded: v })} />Leave out of this month's payroll
+                <Toggle checked={l.excluded && !l.held} disabled={saving} onChange={v => override({ excluded: v })} />Leave out of this month's payroll
+              </label>
+              <label style={{ display: 'flex', alignItems: 'flex-start', gap: 10, fontSize: 12.5, fontWeight: 700, color: NAVY, cursor: 'pointer' }}>
+                <Toggle checked={!!l.held} disabled={saving} onChange={v => override({ held: v })} />
+                <span>Pay as arrears next month<div style={{ fontSize: 11, color: '#94A3B8', fontWeight: 500 }}>Not paid this month; added to next month as Arrears when this month is approved</div></span>
               </label>
             </div>
           )}

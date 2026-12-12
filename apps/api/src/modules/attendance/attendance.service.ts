@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common'
+import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common'
 import { PrismaService } from '../prisma/prisma.service'
 import { AttendanceStatus, DayType, Role } from '@prisma/client'
 import { ManagerType } from '@crm/shared'
@@ -6,6 +6,17 @@ import { UpdateAttendanceDto } from './dto/update-attendance.dto'
 import { Actor, attendanceRoles as policyAttendanceRoles, leaveRoles as policyLeaveRoles, assertCanManage } from '../../common/utils/staff-policy'
 import { byDisplayName } from '../../common/crypto/prisma-encryption'
 import { dayTypeFor, partialHoliday } from '../../common/day-type'
+import { PKT_TZ, addDays, fmtDateOnly, todayIn } from '../../common/utils/time'
+import { fail } from '../../common/utils/validate'
+
+/** Who may add or edit attendance, and how many days back (CRM Management › Attendance). 0 = cannot. */
+export const EDIT_ROLES = ['ADMIN', 'DIRECTOR', 'HR_MANAGER', 'MANAGER'] as const
+const DEFAULT_EDIT_DAYS: Record<string, number> = { ADMIN: 30, DIRECTOR: 30, HR_MANAGER: 7, MANAGER: 7 }
+export function editDaysOf(raw: string | undefined, role: string, managerType?: string | null): number {
+  let map = DEFAULT_EDIT_DAYS
+  try { if (raw) map = { ...DEFAULT_EDIT_DAYS, ...JSON.parse(raw) } } catch { /* bad value: defaults */ }
+  return map[role === Role.MANAGER && managerType === ManagerType.HR ? 'HR_MANAGER' : role] ?? 0
+}
 
 const attendanceRoles = (a: Actor) => policyAttendanceRoles(a) as Role[]
 const leaveRoles      = (a: Actor) => policyLeaveRoles(a) as Role[]
@@ -23,6 +34,7 @@ export const DEFAULT_SETTINGS = {
   cutoff_time:          '18:00',
   auto_mark_on_login:   'true',
   timezone:             'Asia/Karachi',
+  edit_days:            JSON.stringify(DEFAULT_EDIT_DAYS),
 }
 
 let settingsCache: Record<string, string> | null = null
@@ -45,6 +57,15 @@ export class AttendanceService {
   }
 
   async updateSetting(key: string, value: string, label?: string) {
+    if (key === 'edit_days') {
+      let parsed: Record<string, unknown> = {}
+      try { parsed = JSON.parse(value) } catch { fail('Edit days must be a list of days per role.') }
+      value = JSON.stringify(Object.fromEntries(EDIT_ROLES.map(r => {
+        const n = Number(parsed[r] ?? 0)
+        if (!Number.isInteger(n) || n < 0 || n > 365) fail('Days must be a whole number from 0 to 365.')
+        return [r, n]
+      })))
+    }
     settingsCache = null
 
     const result = await this.prisma.attendanceSetting.upsert({
@@ -547,8 +568,17 @@ export class AttendanceService {
     assertCanManage(actor, target, policyAttendanceRoles(actor))
   }
 
+  /** Adding or editing a day is allowed only within the days set for the editor's role. */
+  private async assertEditWindow(actor: Actor, date: Date | string) {
+    const days = editDaysOf((await this.getSettings()).edit_days, actor.role, actor.managerType)
+    if (days <= 0) throw new ForbiddenException('Your role cannot edit attendance.')
+    const d = typeof date === 'string' ? date.slice(0, 10) : fmtDateOnly(date)!
+    if (d < addDays(todayIn(PKT_TZ), -days)) fail(`You can add or edit attendance up to ${days} days back.`)
+  }
+
   async createAttendance(userId: string, date: string, dto: UpdateAttendanceDto, actor: Actor) {
     await this.assertManages(actor, userId)
+    await this.assertEditWindow(actor, date)
     const editorId = actor.id
 
     const existing = await this.prisma.attendance.findFirst({ where: { userId, date: new Date(date) } })
@@ -577,6 +607,7 @@ export class AttendanceService {
     if (!att) throw new NotFoundException('Attendance record not found')
 
     await this.assertManages(actor, att.userId)
+    await this.assertEditWindow(actor, att.date)
 
     const data: any = { editedById: actor.id }
     if (dto.status !== undefined)      data.status      = dto.status

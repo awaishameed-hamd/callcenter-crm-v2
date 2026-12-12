@@ -33,6 +33,7 @@ export interface PayrollSettings {
     everyDays: number              // ... cut this many days of basic (0 = off)
   }
   columns: Record<BuiltinColumn, ColumnState>
+  notOnPayroll: string[]          // people whose salary does not apply (e.g. owners): left off the sheet
 }
 
 export const DEFAULT_SETTINGS: PayrollSettings = {
@@ -42,6 +43,7 @@ export const DEFAULT_SETTINGS: PayrollSettings = {
   punctuality: { maxAbsents: 0, maxLateDays: null, leaveKeepsIt: false },
   late: { spareMinutes: 15, shiftHours: 8, slabs: [], every: 0, everyDays: 1 },
   // Travelling and other allowance start switched off (user, 2026-12-12)
+  notOnPayroll: [],
   columns: { travelling: 'off', other: 'off', lateDock: 'on', paid: 'on', balance: 'on', bank: 'on', accountTitle: 'on', accountNo: 'on' },
 }
 
@@ -91,7 +93,7 @@ export interface Line {
   punctuality: number; travelling: number; other: number
   items: Record<string, number>
   lateDock: number; gross: number; deductions: number; net: number
-  extraPaidLeaves: number; excluded: boolean; salaryMissing: boolean
+  extraPaidLeaves: number; excluded: boolean; held: boolean; salaryMissing: boolean
 }
 
 export const applies = (it: ItemIn, s: StaffIn) =>
@@ -100,7 +102,7 @@ export const applies = (it: ItemIn, s: StaffIn) =>
 export function computeLine(a: {
   staff: StaffIn; workingDates: string[]; days: Map<string, DayIn>; today: string
   settings: PayrollSettings; items: ItemIn[]; entries: Record<string, number>
-  override?: { extraPaidLeaves?: number; excluded?: boolean }
+  override?: { extraPaidLeaves?: number; excluded?: boolean; held?: boolean }
 }): Line {
   const { staff, settings: S } = a
   let present = 0, upcoming = 0, leave = 0, absent = 0, notEmployed = 0
@@ -165,6 +167,7 @@ export function computeLine(a: {
     lateDays, lateMinutes: lateList.reduce((s, l) => s + l.minutes, 0), lateList,
     basic: staff.basic, perDay: r2(perDay), basicForMonth, punctuality, travelling, other,
     items, lateDock: lateDock_, gross: grossAll, deductions, net: Math.round(grossAll - deductions),
-    extraPaidLeaves, excluded: !!a.override?.excluded, salaryMissing: staff.basic <= 0,
+    // Held = paid as arrears next month: left out of this month's totals like an excluded line
+    extraPaidLeaves, excluded: !!(a.override?.excluded || a.override?.held), held: !!a.override?.held, salaryMissing: staff.basic <= 0,
   }
 }

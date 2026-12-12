@@ -24,6 +24,8 @@ const stale = await db.payrollRun.findMany({ where: { month: MONTH, status: { no
 await db.payrollPayment.deleteMany({ where: { runId: { in: stale.map(r => r.id) } } })
 await db.payrollRun.deleteMany({ where: { id: { in: stale.map(r => r.id) } } })
 await db.payrollEntry.deleteMany({ where: { month: MONTH } })
+const NEXT = MONTH === '2026-12' ? '2027-01' : `2026-${String(Number(MONTH.slice(5)) + 1).padStart(2, '0')}`
+await db.payrollEntry.deleteMany({ where: { month: NEXT } })
 
 const director = await db.user.findFirst({ where: { role: 'DIRECTOR' } })
 const accountant = { id: director.id, role: 'MANAGER', managerType: 'Accountant' }
@@ -67,8 +69,23 @@ await refuses('no new entries once sent', () => payroll.addEntry(accountant, { m
 
 sheet = await payroll.sendBack(director, MONTH, 'Check the bonus')
 check('sent back to draft with the reason', sheet.status === 'draft' && sheet.returnNote === 'Check the bonus')
+
+// Held salary: left out this month, added to next month as arrears on approval
+const agent2 = await db.user.findFirst({ where: { role: { in: ['AGENT', 'MANAGER'] }, isActive: true, id: { not: agent.id } } })
+await db.user.update({ where: { id: agent2.id }, data: { basicSalary: 30000, attendanceApplicable: false, dateOfJoining: null } })
+await payroll.setOverride(MONTH, agent2.id, { held: true })
+const held = (await payroll.sheet(MONTH)).lines.find(l => l.userId === agent2.id)
+check('held: left out of this month', held?.held && held.excluded && held.balance === 0 && held.net > 0, JSON.stringify(held && { held: held.held, net: held.net }))
+// Salary not applicable: off the sheet altogether
+const s0 = await payroll.settings()
+await payroll.saveSettings({ ...s0, notOnPayroll: [agent2.id] })
+check('salary not applicable: off the sheet', !(await payroll.sheet(MONTH)).lines.some(l => l.userId === agent2.id))
+await payroll.saveSettings({ ...s0, notOnPayroll: [] })
+
 await payroll.submit(accountant, MONTH)
 sheet = await payroll.approve(director, MONTH)
+const arrears = await db.payrollEntry.findFirst({ where: { month: NEXT, userId: agent2.id, itemId: 'payroll_item_arrears' } })
+check('held salary added to next month as arrears', !!arrears && Number(arrears.amount) === held.net, JSON.stringify(arrears))
 check('approved', sheet.status === 'approved' && !!sheet.meta.journal)
 const jv = await db.voucher.findUnique({ where: { id: (await db.payrollRun.findUnique({ where: { month: MONTH } })).voucherId }, include: { lines: { include: { account: true } } } })
 const dr = jv.lines.reduce((s, l) => s + Number(l.debitPkr), 0), cr = jv.lines.reduce((s, l) => s + Number(l.creditPkr), 0)

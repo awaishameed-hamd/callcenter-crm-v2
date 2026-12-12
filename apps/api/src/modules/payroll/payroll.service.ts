@@ -4,7 +4,7 @@ import { PrismaService } from '../prisma/prisma.service'
 import { AccountingService } from '../accounting/accounting.service'
 import { V, fail } from '../../common/utils/validate'
 import { Actor } from '../../common/utils/staff-policy'
-import { PKT_TZ, addDays, dateOnly, fmtDateOnly, todayIn, zonedParts } from '../../common/utils/time'
+import { PKT_TZ, addDays, addMonths, dateOnly, fmtDateOnly, todayIn, zonedParts } from '../../common/utils/time'
 import { byDisplayName } from '../../common/crypto/prisma-encryption'
 import { dayTypeFor, partialHoliday } from '../../common/day-type'
 import { BUILTIN_COLUMNS, CORE_ITEMS, DEFAULT_SETTINGS, SLAB_TYPES, computeLine, periodOf, type DayIn, type ItemIn, type Line, type PayrollSettings } from './payroll-calc'
@@ -16,6 +16,7 @@ export const PAY_METHODS = ['online_transfer', 'cheque', 'cash', 'pay_order'] as
 const PAY_METHOD_LABEL: Record<string, string> = { online_transfer: 'Online transfer', cheque: 'Cheque', cash: 'Cash', pay_order: 'Pay order' }
 const STAFF_ROLES: Role[] = [Role.ADMIN, Role.DIRECTOR, Role.MANAGER, Role.AGENT]
 const ROLE_ORDER = STAFF_ROLES as string[]
+const ARREARS_ITEM = 'payroll_item_arrears'
 const ROLE_LABEL: Record<string, string> = { ADMIN: 'Admin', DIRECTOR: 'Director', MANAGER: 'Manager', AGENT: 'Agent' }
 // Default chart of accounts: agents are a direct cost, everyone else an admin expense
 const ACCOUNTS = { agent: 'Agent Salaries', staff: 'Staff Salaries', payable: 'Salaries Payable' }
@@ -27,7 +28,7 @@ const monthLabel = (m: string) => `${MONTHS[Number(m.slice(5)) - 1]} ${m.slice(0
 const num = (d: Prisma.Decimal | number | null | undefined) => (d == null ? 0 : Number(d))
 const r2 = (n: number) => Math.round(n * 100) / 100
 const canApprove = (a: Actor) => a.role === Role.ADMIN || a.role === Role.DIRECTOR
-type Override = { extraPaidLeaves?: number; excluded?: boolean }
+type Override = { extraPaidLeaves?: number; excluded?: boolean; held?: boolean }
 type Column = { id: string; name: string; kind: string; method: string; amount: number; accountId: string | null; isActive: boolean }
 type Payment = Awaited<ReturnType<PayrollService["paymentsOf"]>>[number]
 
@@ -82,6 +83,7 @@ export class PayrollService {
         every: int(l.every ?? 0, 'Late days count', 0, 31),
         everyDays: V.num(l.everyDays ?? 1, 'Days cut', { required: true, min: 0, max: 31 })!,
       },
+      notOnPayroll: Array.isArray(b.notOnPayroll) ? [...new Set(b.notOnPayroll.map(String))].slice(0, 5000) as string[] : current.notOnPayroll ?? [],
       columns: Object.fromEntries(BUILTIN_COLUMNS.map(k => [k, V.oneOf(b.columns?.[k] ?? current.columns[k], 'Column', ['on', 'off', 'removed'], { required: true })!])) as PayrollSettings['columns'],
     }
     const value = JSON.stringify(s)
@@ -239,6 +241,7 @@ export class PayrollService {
     const users = await this.prisma.user.findMany({
       where: {
         role: { in: STAFF_ROLES },
+        id: { notIn: S.notOnPayroll ?? [] },   // salary not applicable (Settings › Staff)
         OR: [{ isActive: true }, { inactiveSince: { gte: dateOnly(from) } }],
         AND: [{ OR: [{ dateOfJoining: null }, { dateOfJoining: { lte: dateOnly(to) } }] }],
       },
@@ -386,14 +389,28 @@ export class PayrollService {
     const next: Override = {
       extraPaidLeaves: V.int(b.extraPaidLeaves, 'Extra paid leaves', { min: 0, max: 31 }) ?? cur.extraPaidLeaves ?? 0,
       excluded: V.bool(b.excluded) ?? cur.excluded ?? false,
+      held: V.bool(b.held) ?? cur.held ?? false,
     }
-    if (!next.extraPaidLeaves && !next.excluded) delete all[userId]
+    // Left out and paid as arrears next month exclude each other: the one just switched on wins
+    if (b.held === true) next.excluded = false
+    if (b.excluded === true) next.held = false
+    if (!next.extraPaidLeaves && !next.excluded && !next.held) delete all[userId]
     else all[userId] = next
     await this.prisma.payrollRun.upsert({ where: { month }, update: { overrides: all }, create: { month, overrides: all } })
     return next
   }
 
   /** Every month that has been touched, newest first, for the history list. */
+  /** Everyone who could be on the payroll, for Settings › Staff (salary applies or not). */
+  async staff() {
+    const rows = await this.prisma.user.findMany({
+      where: { role: { in: STAFF_ROLES }, isActive: true },
+      select: { id: true, displayName: true, userCode: true, role: true, department: true, managerType: true, agentType: true, basicSalary: true },
+    })
+    return rows.map(u => ({ id: u.id, name: u.displayName, userCode: u.userCode, role: u.role, department: u.department, designation: u.managerType ?? u.agentType ?? ROLE_LABEL[u.role], basic: num(u.basicSalary) }))
+      .sort((a, b) => ROLE_ORDER.indexOf(a.role) - ROLE_ORDER.indexOf(b.role) || byDisplayName({ displayName: a.name }, { displayName: b.name }))
+  }
+
   async history() {
     const runs = await this.prisma.payrollRun.findMany({ orderBy: { month: 'desc' }, select: { month: true, status: true, totals: true, submittedAt: true, approvedAt: true } })
     return runs.map(r => ({ ...r, label: monthLabel(r.month) }))
@@ -460,6 +477,13 @@ export class PayrollService {
     if (run?.status !== 'submitted') fail('Only payroll waiting for approval can be approved.')
     const columns = run.columns as unknown as Column[]
     const settings = run.settings as any
+    // Salaries held this month are added to next month as arrears, so next month must still be open
+    const next = addMonths(`${month}-01`, 1).slice(0, 7)
+    const held = run.lines.map(l => l.data as any).filter(d => d.held && d.net > 0)
+    if (held.length) {
+      const nextRun = await this.prisma.payrollRun.findUnique({ where: { month: next }, select: { status: true } })
+      if (nextRun && nextRun.status !== 'draft') fail(`${monthLabel(next)} payroll has already been sent, so the held salaries cannot be added to it as arrears.`)
+    }
     const [agentExp, staffExp, payable] = await Promise.all([
       this.account(ACCOUNTS.agent), this.account(ACCOUNTS.staff), this.account(ACCOUNTS.payable),
     ])
@@ -493,7 +517,10 @@ export class PayrollService {
     const voucher = await this.acc.vouchersStore(actor.id, {
       formType: 'journal', date: settings.period.to, currency: 'PKR', memo: `Payroll for ${label}`, referenceNumber: `PAYROLL-${month}`, lines,
     })
-    await this.prisma.payrollRun.update({ where: { id: run.id }, data: { status: 'approved', approvedById: actor.id, approvedAt: new Date(), voucherId: voucher.id } })
+    await this.prisma.$transaction([
+      this.prisma.payrollEntry.createMany({ data: held.map(d => ({ month: next, userId: d.userId, itemId: ARREARS_ITEM, amount: d.net, note: `Salary of ${label} (held)`, createdById: actor.id })) }),
+      this.prisma.payrollRun.update({ where: { id: run.id }, data: { status: 'approved', approvedById: actor.id, approvedAt: new Date(), voucherId: voucher.id } }),
+    ])
     return this.sheet(month)
   }
 

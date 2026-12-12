@@ -23,6 +23,7 @@ export class PayrollController {
   @Delete('entries/:id')  deleteEntry(@Param('id') id: string) { return this.payroll.deleteEntry(id) }
 
   @Get('history')         history() { return this.payroll.history() }
+  @Get('staff')           staff() { return this.payroll.staff() }
   @Get('payment-accounts') paymentAccounts() { return this.payroll.paymentAccounts() }
 
   @Get('runs/:month')                       sheet(@Param('month') month: string) { return this.payroll.sheet(month) }

@@ -224,7 +224,7 @@ function Sheet({ sheet, month, setMonth, departments, onRow }) {
       ...visible.map(c => ({
         key: c.key, label: c.label, width: fit(c), align: c.money ? 'right' : c.days ? 'center' : 'left',
         cellStyle: { fontWeight: c.tone === 'bold' || c.tone === 'net' || c.key === 'name' ? 800 : c.money || c.days ? 600 : 500, color: tone[c.tone] ?? (c.key === 'name' ? NAVY : '#1a1a1a'), background: c.tone === 'net' ? '#F0FAFB' : undefined },
-        render: l => c.key === 'name' && l.excluded ? <span>{l.name} <Chip>Left out</Chip></span> : c.money ? amount(c.get(l)) : c.get(l),
+        render: l => c.key === 'name' && l.excluded ? <span>{l.name} <Chip>{l.held ? 'Arrears next month' : 'Left out'}</Chip></span> : c.money ? amount(c.get(l)) : c.get(l),
       })),
     ]
   }, [visible, rows])

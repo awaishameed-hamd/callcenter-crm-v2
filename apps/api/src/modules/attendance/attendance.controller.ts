@@ -1,6 +1,6 @@
 import {
   Controller, Get, Post, Patch, Put, Body, Param, Query,
-  UseGuards, ParseIntPipe, DefaultValuePipe,
+  UseGuards, ParseIntPipe, DefaultValuePipe, ForbiddenException,
 } from '@nestjs/common'
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard'
 import { RolesGuard }   from '../../common/guards/roles.guard'
@@ -115,6 +115,8 @@ export class AttendanceController {
     @Body('label') label?: string,
   ) {
     assertHrDesk(user)
+    // Who may edit attendance, and how far back, is for an admin or director to decide
+    if (key === 'edit_days' && user.role !== Role.ADMIN && user.role !== Role.DIRECTOR) throw new ForbiddenException('Only an admin or director can change who edits attendance.')
     return this.svc.updateSetting(key, value, label)
   }
 
