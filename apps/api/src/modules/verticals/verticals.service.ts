@@ -101,14 +101,19 @@ export class VerticalsService {
   async remove(id: string) {
     const v = await this.load(id)
     if (v.isOther) fail('"Other" cannot be deleted.')
-    const [sales, clients, dids] = await Promise.all([
-      this.prisma.customer.count({ where: { verticalType: v.name } }),
-      this.prisma.client.count({ where: { campaign: v.name } }),
-      this.prisma.did.count({ where: { campaign: v.name } }),
+    // Deletable while no sale belongs to it (user, 2026-12-12); its DIDs and clients, all without sales, go with it
+    const didCodes = (await this.prisma.did.findMany({ where: { campaign: v.name }, select: { didCode: true } })).map(d => d.didCode)
+    const sales = await this.prisma.customer.count({ where: { OR: [{ verticalType: v.name }, { client: { campaign: v.name } }, { saleDidCode: { in: didCodes } }] } })
+    if (sales) fail(`${v.name} has ${sales} sales. Turn it off instead of deleting it.`)
+    const billed = await this.prisma.client.findFirst({ where: { campaign: v.name, OR: [{ invoices: { some: {} } }, { payments: { some: {} } }] }, select: { companyName: true } })
+    if (billed) fail(`${billed.companyName} under ${v.name} has invoices or payments. Turn the vertical off instead of deleting it.`)
+    const [dids, clients] = await this.prisma.$transaction([
+      this.prisma.did.deleteMany({ where: { campaign: v.name } }),
+      this.prisma.client.deleteMany({ where: { campaign: v.name } }),
+      this.prisma.vertical.delete({ where: { id } }),
     ])
-    if (sales || clients || dids) fail(`${v.name} is used by ${sales} sales, ${clients} clients and ${dids} DIDs. Turn it off instead of deleting it.`)
-    await this.prisma.vertical.delete({ where: { id } })
-    return { message: `${v.name} deleted.` }
+    const also = [dids.count && `${dids.count} DIDs`, clients.count && `${clients.count} clients`].filter(Boolean)
+    return { message: `${v.name} deleted${also.length ? ` with its ${also.join(' and ')}` : ''}.` }
   }
 
   private async load(id: string) {

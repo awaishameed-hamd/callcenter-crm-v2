@@ -259,13 +259,17 @@ export class ClientsService {
   // ── DID pool ────────────────────────────────────────────────────────────────
 
   async listDids() {
-    const [dids, assigned] = await Promise.all([
+    const [dids, assigned, frozen, holders] = await Promise.all([
       this.prisma.did.findMany(),
       this.prisma.client.findMany({ where: { isActive: true, didCode: { not: null } }, select: { didCode: true, companyName: true } }),
+      this.prisma.customer.groupBy({ by: ['saleDidCode'], where: { saleDidCode: { not: null } }, _count: { _all: true } }),
+      this.prisma.client.findMany({ where: { didCode: { not: null }, customers: { some: {} } }, select: { didCode: true } }),
     ])
     const owner = new Map(assigned.map(c => [c.didCode, c.companyName]))
+    // A DID with sales (frozen on the sale, or through the client holding it) can only be deactivated
+    const used = new Set([...frozen.map(f => f.saleDidCode), ...holders.map(c => c.didCode)])
     return dids
-      .map(d => ({ ...d, assignedTo: owner.get(d.didCode) ?? null }))
+      .map(d => ({ ...d, assignedTo: owner.get(d.didCode) ?? null, hasSales: used.has(d.didCode) }))
       .sort((a, b) => a.campaign.localeCompare(b.campaign) || didNumber(a.didCode) - didNumber(b.didCode))
   }
 
@@ -289,6 +293,19 @@ export class ClientsService {
       await tx.customer.updateMany({ where: { saleDidCode: did.didCode }, data: { saleDidCode: didCode } })
       return tx.did.update({ where: { id }, data: { didCode } })
     })
+  }
+
+  /** Deletes a DID no sale went through (user, 2026-12-12); a client holding it is left without a DID. */
+  async deleteDid(id: string) {
+    const did = await this.prisma.did.findUnique({ where: { id } })
+    if (!did) throw new NotFoundException('DID not found.')
+    const sales = await this.prisma.customer.count({ where: { OR: [{ saleDidCode: did.didCode }, { client: { didCode: did.didCode } }] } })
+    if (sales) fail(`${did.didCode} has ${sales} sales. Deactivate it instead of deleting it.`)
+    await this.prisma.$transaction([
+      this.prisma.client.updateMany({ where: { didCode: did.didCode }, data: { didCode: null } }),
+      this.prisma.did.delete({ where: { id } }),
+    ])
+    return { message: `${did.didCode} deleted.` }
   }
 
   async toggleDid(id: string) {

@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Put, Patch, Body, Param, Query, UseGuards } from '@nestjs/common'
+import { Controller, Get, Post, Put, Patch, Delete, Body, Param, Query, UseGuards } from '@nestjs/common'
 import { Role } from '@crm/shared'
 import { ClientsService } from './clients.service'
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard'
@@ -77,4 +77,8 @@ export class DidsController {
   @Roles(Role.ADMIN, Role.DIRECTOR)
   @Post(':id/toggle-active')
   toggle(@Param('id') id: string) { return this.clients.toggleDid(id) }
+
+  @Roles(Role.ADMIN, Role.DIRECTOR)
+  @Delete(':id')
+  remove(@Param('id') id: string) { return this.clients.deleteDid(id) }
 }

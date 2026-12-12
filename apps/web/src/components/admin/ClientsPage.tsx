@@ -9,7 +9,7 @@ import { PageShell, PageHeader, FilterBar, FilterSep, FilterPills, FilterSearch,
 import { P } from '@/lib/palette'
 import { useVerticals, campaignsOf, colorOf, verticalBadgeStyle } from '@/lib/verticals'
 import VerticalsManager from './VerticalsManager'
-import { apiGet, apiPost, apiPut, errMsg, errFields } from '@/lib/api'
+import { apiGet, apiPost, apiPut, apiDelete, errMsg, errFields } from '@/lib/api'
 import type { Client, Company, FormField } from '@/types'
 import { useAutoRefresh } from '@/hooks/useAutoRefresh'
 
@@ -229,7 +229,7 @@ function LineForm({ initial, companies, companyId, onSubmit, loading, errors }: 
 }
 
 function DidPoolModal({ onClose, setToast }: { onClose: () => void; setToast: (t: { message: string; type: 'success' | 'error' }) => void }) {
-  const [rows, setRows] = useState<{ id: string; didCode: string; campaign: string; isActive: boolean; assignedTo: string | null }[]>([])
+  const [rows, setRows] = useState<{ id: string; didCode: string; campaign: string; isActive: boolean; assignedTo: string | null; hasSales?: boolean }[]>([])
   const [code, setCode] = useState('')
   const { verticals } = useVerticals()
   const [campaign, setCampaign] = useState<string>('')
@@ -251,6 +251,11 @@ function DidPoolModal({ onClose, setToast }: { onClose: () => void; setToast: (t
   }
   const toggle = async (id: string) => {
     try { await apiPost(`/dids/${id}/toggle-active`); load() } catch (err) { setToast({ message: errMsg(err, 'Failed to update DID.'), type: 'error' }) }
+  }
+  const remove = async (d: { id: string; didCode: string; assignedTo?: string | null }) => {
+    if (!window.confirm(`Delete DID ${d.didCode}?${d.assignedTo ? ` It is taken off ${d.assignedTo}.` : ''}`)) return
+    try { await apiDelete(`/dids/${d.id}`); setToast({ message: `${d.didCode} deleted.`, type: 'success' }); load() }
+    catch (err) { setToast({ message: errMsg(err, 'Failed to delete DID.'), type: 'error' }) }
   }
   const [editing, setEditing] = useState<{ id: string; code: string } | null>(null)
   const rename = async () => {
@@ -294,6 +299,8 @@ function DidPoolModal({ onClose, setToast }: { onClose: () => void; setToast: (t
                   </> : <button onClick={() => setEditing({ id: d.id, code: d.didCode })} className="text-xs font-semibold text-blue-600 hover:text-blue-800 mr-3">Edit</button>}
                   <button onClick={() => toggle(d.id)} disabled={!!d.assignedTo && d.isActive} title={d.assignedTo && d.isActive ? 'Unassign it from the line first' : ''}
                     className="text-xs font-semibold text-blue-600 hover:text-blue-800 disabled:text-gray-300">{d.isActive ? 'Deactivate' : 'Activate'}</button>
+                  <button onClick={() => remove(d)} disabled={d.hasSales} title={d.hasSales ? 'Has sales: deactivate it instead' : 'Delete'}
+                    className="ml-3 text-xs font-semibold text-red-600 hover:text-red-800 disabled:text-gray-300">Delete</button>
                 </td>
               </tr>
             ))}

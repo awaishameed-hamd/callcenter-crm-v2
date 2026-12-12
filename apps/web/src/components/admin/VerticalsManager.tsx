@@ -104,7 +104,7 @@ export default function VerticalsManager({ onChanged }: { onChanged?: () => void
       <p style={{ margin: '0 0 12px', fontSize: 12.5, color: P.slate, lineHeight: 1.6 }}>
         Verticals are the lines of business a sale belongs to. This list feeds the New Sale pills, client and DID campaigns,
         the Sales Report filter and the dashboard. Up to {MAX_VERTICALS} verticals, &quot;Other&quot; included.
-        A vertical in use cannot be deleted; turn it off to hide it from new sales.
+        A vertical with sales cannot be deleted; turn it off to hide it from new sales. Deleting one with no sales also deletes its DIDs and clients.
       </p>
 
       <div style={{ background: '#fff', border: `1px solid ${P.border}`, borderRadius: 12, overflow: 'visible' }}>
@@ -112,7 +112,7 @@ export default function VerticalsManager({ onChanged }: { onChanged?: () => void
           <span>Order</span><span>Colour</span><span>Name</span><span>Status</span><span>Used by</span><span />
         </div>
         {ordered.map((v, i) => {
-          const used = (v.usage?.sales ?? 0) + (v.usage?.clients ?? 0) + (v.usage?.dids ?? 0)
+          const used = v.usage?.sales ?? 0   // only sales stop a delete; its DIDs and clients go with it
           return (
             <div key={v.id} style={{ display: 'grid', gridTemplateColumns: '56px 40px minmax(170px, 1fr) 76px 150px 36px', gap: 10, alignItems: 'center', padding: '8px 14px', borderBottom: `1px solid ${P.border}60`, background: i % 2 ? '#FAFCFC' : '#fff', opacity: v.isActive ? 1 : 0.6 }}>
               <div style={{ display: 'flex', gap: 4 }}>
@@ -148,8 +148,11 @@ export default function VerticalsManager({ onChanged }: { onChanged?: () => void
               </span>
               <div style={{ textAlign: 'right' }}>
                 {!v.isOther && (
-                  <button type="button" disabled={used > 0 || busy} title={used > 0 ? 'In use: turn it off instead' : 'Delete'}
-                    onClick={() => { if (window.confirm(`Delete the ${v.name} vertical?`)) run(() => apiDelete(`/verticals/${v.id}`), `${v.name} deleted.`) }}
+                  <button type="button" disabled={used > 0 || busy} title={used > 0 ? 'Has sales: turn it off instead' : 'Delete'}
+                    onClick={() => {
+                      const also = [v.usage?.dids && `${v.usage.dids} DIDs`, v.usage?.clients && `${v.usage.clients} clients`].filter(Boolean)
+                      if (window.confirm(`Delete the ${v.name} vertical?${also.length ? ` Its ${also.join(' and ')} are deleted with it.` : ''}`)) run(() => apiDelete(`/verticals/${v.id}`), `${v.name} deleted.`)
+                    }}
                     style={{ padding: 6, borderRadius: 8, border: 0, background: 'transparent', color: used > 0 ? '#CBD5E1' : '#DC2626', cursor: used > 0 ? 'not-allowed' : 'pointer' }}>
                     <svg width={15} height={15} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
                   </button>
