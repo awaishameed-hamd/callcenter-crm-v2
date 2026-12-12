@@ -13,6 +13,16 @@ export interface LateSlab { from: number; to: number | null; type: SlabType; val
 export const BUILTIN_COLUMNS = ['travelling', 'other', 'lateDock', 'paid', 'balance', 'bank', 'accountTitle', 'accountNo'] as const
 export type BuiltinColumn = (typeof BUILTIN_COLUMNS)[number]
 export type ColumnState = 'on' | 'off' | 'removed'
+/** Information columns: shown on the sheet, no money involved. The key is stored as the item's method. */
+export const INFO_SOURCES: Record<string, string> = {
+  sales_submitted: 'Sales submitted',
+  sales_pending: 'Sales waiting for manager',
+  sales_manager_approved: 'Sales passed by manager',
+  sales_final_approved: 'Sales final approved',
+  sales_rejected: 'Sales rejected',
+  joining_date: 'Date of joining',
+}
+
 /** Arrears and Bonus are core: always on the sheet, so Settings does not list them. */
 export const CORE_ITEMS = ['payroll_item_arrears', 'payroll_item_bonus']
 

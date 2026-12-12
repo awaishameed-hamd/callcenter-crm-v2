@@ -4,13 +4,13 @@ import { PrismaService } from '../prisma/prisma.service'
 import { AccountingService } from '../accounting/accounting.service'
 import { V, fail } from '../../common/utils/validate'
 import { Actor } from '../../common/utils/staff-policy'
-import { PKT_TZ, addDays, addMonths, dateOnly, fmtDateOnly, todayIn, zonedParts } from '../../common/utils/time'
+import { BUSINESS_TZ, PKT_TZ, addDays, addMonths, dateOnly, dayRangeUtc, fmtDateOnly, todayIn, zonedParts } from '../../common/utils/time'
 import { byDisplayName } from '../../common/crypto/prisma-encryption'
 import { dayTypeFor, partialHoliday } from '../../common/day-type'
-import { BUILTIN_COLUMNS, CORE_ITEMS, DEFAULT_SETTINGS, SLAB_TYPES, computeLine, periodOf, type DayIn, type ItemIn, type Line, type PayrollSettings } from './payroll-calc'
+import { BUILTIN_COLUMNS, CORE_ITEMS, DEFAULT_SETTINGS, INFO_SOURCES, SLAB_TYPES, computeLine, periodOf, type DayIn, type ItemIn, type Line, type PayrollSettings } from './payroll-calc'
 
 const SETTINGS_KEY = 'payroll_settings'
-const KINDS   = ['earning', 'deduction'] as const
+const KINDS   = ['earning', 'deduction', 'info'] as const   // info: shown on the sheet only
 const METHODS = ['manual', 'fixed', 'percent_basic', 'percent_gross'] as const
 export const PAY_METHODS = ['online_transfer', 'cheque', 'cash', 'pay_order'] as const
 const PAY_METHOD_LABEL: Record<string, string> = { online_transfer: 'Online transfer', cheque: 'Cheque', cash: 'Cash', pay_order: 'Pay order' }
@@ -108,11 +108,15 @@ export class PayrollService {
     const name = V.str(b.name, 'Column name', { required: true, max: 60 })!
     const kind = V.oneOf(b.kind, 'Earning or deduction', KINDS, { required: true })!
     if (current && current.kind !== kind && (current._count?.entries ?? 0) > 0) fail('This column already has amounts entered, so it cannot switch between earning and deduction.')
+    const list = (v: unknown) => (Array.isArray(v) ? [...new Set(v.map(String).map(s => s.trim()).filter(Boolean))] : [])
+    if (kind === 'info') {
+      const method = V.oneOf(b.method, 'What it shows', Object.keys(INFO_SOURCES), { required: true })!
+      return { name, kind, method, amount: null, roles: list(b.roles).filter(r => ROLE_ORDER.includes(r)), departments: list(b.departments), accountId: null, isActive: V.bool(b.isActive) ?? true }
+    }
     const method = V.oneOf(b.method, 'How it is worked out', METHODS, { required: true })!
     if (method === 'percent_gross' && kind === 'earning') fail('A percent of gross salary works for deductions only.')
     const amount = method === 'manual' ? null
       : V.num(b.amount, method === 'fixed' ? 'Amount' : 'Percent', { required: true, min: 0, ...(method === 'fixed' ? {} : { max: 100 }) })!
-    const list = (v: unknown) => (Array.isArray(v) ? [...new Set(v.map(String).map(s => s.trim()).filter(Boolean))] : [])
     const roles = list(b.roles).filter(r => ROLE_ORDER.includes(r))
     const accountId = kind === 'deduction' ? V.str(b.accountId, 'Account') ?? null : null
     if (accountId) {
@@ -180,8 +184,8 @@ export class PayrollService {
     const found = await this.prisma.user.count({ where: { id: { in: userIds }, role: { in: STAFF_ROLES } } })
     if (found !== new Set(userIds).size) fail('One of the employees picked is not on the payroll.')
     const itemId = V.str(b.itemId, 'Type', { required: true })!
-    const item = await this.prisma.payrollItem.findUnique({ where: { id: itemId }, select: { isActive: true, deletedAt: true } })
-    if (!item?.isActive) fail('Pick a type that is turned on.')
+    const item = await this.prisma.payrollItem.findUnique({ where: { id: itemId }, select: { isActive: true, deletedAt: true, kind: true } })
+    if (!item?.isActive || item.kind === 'info') fail('Pick a type that is turned on.')
     const amount = V.num(b.amount, 'Amount', { required: true, min: 0.01 })!
     const note = V.str(b.note, 'Note', { max: 255 }) ?? null
     await this.prisma.payrollEntry.createMany({ data: [...new Set(userIds)].map(userId => ({ month, userId, itemId, amount, note, createdById: actor.id })) })
@@ -296,8 +300,37 @@ export class PayrollService {
     }
     const columns: Column[] = allItems.filter(i => i.isActive)
       .map(i => ({ id: i.id, name: i.name, kind: i.kind, method: i.method, amount: num(i.amount), accountId: i.accountId, isActive: i.isActive }))
-    const itemsIn: ItemIn[] = allItems.filter(i => i.isActive).map(i => ({ id: i.id, kind: i.kind as ItemIn['kind'], method: i.method, amount: num(i.amount), roles: i.roles, departments: i.departments }))
+    const itemsIn: ItemIn[] = allItems.filter(i => i.isActive && i.kind !== 'info').map(i => ({ id: i.id, kind: i.kind as ItemIn['kind'], method: i.method, amount: num(i.amount), roles: i.roles, departments: i.departments }))
     const overrides = (run?.overrides ?? {}) as Record<string, Override>
+
+    // Information columns: counts of each person's sales dated in the payroll month, and profile facts
+    const infoCols = allItems.filter(i => i.isActive && i.kind === 'info')
+    const sales = new Map<string, Record<string, number>>()
+    if (infoCols.some(c => c.method.startsWith('sales_'))) {
+      const rows = await this.prisma.customer.groupBy({ by: ['agentId', 'status'], where: { agentId: { in: ids }, createdAt: dayRangeUtc(from, to, BUSINESS_TZ) }, _count: { _all: true } })
+      for (const r of rows) {
+        const m = sales.get(r.agentId) ?? {}
+        m[r.status] = r._count._all
+        sales.set(r.agentId, m)
+      }
+    }
+    const count = (userId: string, statuses: string[] | null) => {
+      const m = sales.get(userId) ?? {}
+      return Object.entries(m).filter(([st]) => !statuses || statuses.includes(st)).reduce((t, [, n]) => t + n, 0)
+    }
+    const infoOf = (source: string, u: (typeof users)[number]): number | string => {
+      switch (source) {
+        case 'sales_submitted':        return count(u.id, null)
+        case 'sales_pending':          return count(u.id, ['PENDING'])
+        case 'sales_manager_approved': return count(u.id, ['APPROVED', 'FINAL_APPROVED', 'FINAL_DISAPPROVED'])
+        case 'sales_final_approved':   return count(u.id, ['FINAL_APPROVED'])
+        case 'sales_rejected':         return count(u.id, ['DISAPPROVED', 'FINAL_DISAPPROVED'])
+        case 'joining_date':           return fmtDateOnly(u.dateOfJoining) ?? ''
+        default:                       return ''
+      }
+    }
+    const applies = (c: { roles: string[]; departments: string[] }, u: { role: string; department: string | null }) =>
+      (!c.roles.length || c.roles.includes(u.role)) && (!c.departments.length || (!!u.department && c.departments.includes(u.department)))
 
     const lines = users.map(u => ({
       ...computeLine({
@@ -312,6 +345,7 @@ export class PayrollService {
         entries: entriesOf.get(u.id) ?? {}, override: overrides[u.id],
       }),
       department: u.department, role: u.role, designation: u.managerType ?? u.agentType ?? ROLE_LABEL[u.role],
+      info: Object.fromEntries(infoCols.filter(c => applies(c, u)).map(c => [c.id, infoOf(c.method, u)])),
     }))
 
     return this.shape({

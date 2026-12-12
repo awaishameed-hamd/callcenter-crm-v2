@@ -16,11 +16,9 @@ import {
 
 export function SettingsView({ month, items, departments, flash, onBack, onChanged }) {
   const [part, setPart] = useState('rules')
-  const [addCol, setAddCol] = useState(0)   // bumped by the heading's Add column button
   return (
     <Panel title="Payroll Settings" onClose={onBack} home={false}
       right={<div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-        {part === 'columns' && <Btn kind="teal" icon={ICON.plus} onClick={() => setAddCol(x => x + 1)}>Add column</Btn>}
         <div style={{ display: 'flex', gap: 4, background: 'rgba(255,255,255,0.15)', borderRadius: 10, padding: 3 }}>
         {[['rules', 'Rules'], ['columns', 'Columns'], ['staff', 'Staff']].map(([k, l]) => (
           <button key={k} onClick={() => setPart(k)} style={{ padding: '5px 16px', borderRadius: 8, border: 'none', cursor: 'pointer', fontSize: 12.5, fontWeight: 700, fontFamily: F, background: part === k ? '#fff' : 'transparent', color: part === k ? NAVY : '#E2E8F0' }}>{l}</button>
@@ -29,7 +27,7 @@ export function SettingsView({ month, items, departments, flash, onBack, onChang
       </div>}>
       {part === 'rules' ? <Rules month={month} flash={flash} onSaved={onChanged} />
         : part === 'staff' ? <StaffApplies flash={flash} onChanged={onChanged} />
-        : <Columns items={items} departments={departments} flash={flash} onChanged={onChanged} addKey={addCol} />}
+        : <Columns items={items} departments={departments} flash={flash} onChanged={onChanged} />}
     </Panel>
   )
 }
@@ -281,13 +279,12 @@ const KIND = {
   detail: { label: 'Sheet details', sub: 'Shown on the sheet, no money involved', tone: [NAVY, '#E3E9F3'], icon: ICON.bank },
 }
 
-function Columns({ items, departments, flash, onChanged, addKey }) {
+function Columns({ items, departments, flash, onChanged }) {
   const [edit, setEdit] = useState(null)          // {} for a new column, or the column
   const [removing, setRemoving] = useState(null)  // key of the card asking "Delete it?"
   const [settings, setSettings] = useState(null)
   const { others } = useAccounts()
   useEffect(() => { get('/payroll/settings').then(setSettings).catch(e => flash(errText(e), false)) }, []) // eslint-disable-line
-  useEffect(() => { if (addKey) setEdit({}) }, [addKey])
 
   const how = (i) => i.method === 'manual' ? 'Entered each month' : i.method === 'fixed' ? `Fixed ${amount(i.amount)}` : `${Number(i.amount)}% of ${i.method === 'percent_basic' ? 'basic' : 'gross'}`
   const who = (i) => [...i.roles.map(r => ROLE_OPTS.find(o => o[0] === r)?.[1] ?? r), ...i.departments].join(', ') || 'Everyone'
@@ -313,44 +310,67 @@ function Columns({ items, departments, flash, onChanged, addKey }) {
       onToggle: v => setBuiltin(k, v ? 'on' : 'off', label), onDelete: () => setBuiltin(k, 'removed', label),
     })),
     ...items.filter(i => !CORE_ITEMS.includes(i.id)).map(i => ({
-      key: i.id, label: i.name, kind: i.kind, sub: `${how(i)}, ${who(i)}${i.accountId ? ', own account' : ''}`, on: i.isActive, item: i,
+      key: i.id, label: i.name, kind: i.kind, sub: i.kind === 'info' ? INFO_LABEL[i.method] ?? i.method : how(i), on: i.isActive, item: i,
       onToggle: v => toggleItem(i, v), onDelete: () => removeItem(i),
     })),
   ]
+  const salary = cards.filter(c => c.kind === 'earning' || c.kind === 'deduction').sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'earning' ? -1 : 1))
+  const info = cards.filter(c => c.kind === 'detail' || c.kind === 'info')
   const removed = BUILTINS.filter(([k]) => settings?.columns?.[k] === 'removed')
 
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-      {edit && <ColumnForm item={edit} departments={departments} accounts={others} onCancel={() => setEdit(null)} onSaved={() => { setEdit(null); onChanged() }} flash={flash} />}
+  const actions = (c) => removing === c.key ? (
+    <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center', fontSize: 12, color: '#991B1B' }}>
+      {c.item?._count?.entries ? 'Delete? Past payrolls keep its amounts.' : 'Delete it?'}
+      <Btn kind="red" style={{ padding: '4px 10px' }} onClick={c.onDelete}>Yes</Btn><Btn style={{ padding: '4px 10px' }} onClick={() => setRemoving(null)}>No</Btn>
+    </span>
+  ) : (
+    <span style={{ display: 'inline-flex', gap: 6 }}>
+      {c.item && <Btn style={{ padding: '4px 11px' }} onClick={() => setEdit(c.item)}>Edit</Btn>}
+      {/* Turn a column off before deleting it, so nothing on the sheet vanishes by accident */}
+      <Btn kind="red" style={{ padding: '4px 11px' }} disabled={c.on} title={c.on ? 'Turn it off first' : undefined} onClick={() => setRemoving(c.key)}>Delete</Btn>
+    </span>
+  )
+  const nameCell = (c) => <td style={td({ fontWeight: 800, color: c.on ? NAVY : '#94A3B8' })}>{c.label}</td>
+  const form = edit && <ColumnForm item={edit} departments={departments} accounts={others} onCancel={() => setEdit(null)} onSaved={() => { setEdit(null); onChanged() }} flash={flash} />
 
-      {!settings ? <p style={{ margin: 0, fontSize: 13, color: '#94A3B8' }}>Loading the columns…</p> : (
+  if (!settings) return <p style={{ margin: 0, fontSize: 13, color: '#94A3B8' }}>Loading the columns…</p>
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
+      {form}
+
+      <ColumnSection icon={ICON.cash} accent={['#1E8496', '#0E5F6E']} title="Salary Columns" sub="Added to or taken off each person's pay"
+        add={<Btn kind="teal" icon={ICON.plus} onClick={() => setEdit({ kind: 'deduction' })}>Add salary column</Btn>}>
         <MiniTable heads={['#', 'Column', 'Type', 'Amount', 'Applies to', 'Entries', 'On', '']}>
-          {Object.keys(KIND).flatMap(kind => cards.filter(c => c.kind === kind)).map((c, n) => {
-            const k = KIND[c.kind]
-            return (
-              <tr key={c.key} style={{ background: n % 2 ? '#FAFCFC' : '#fff', color: c.on ? undefined : '#94A3B8' }}>
-                <td style={td({ textAlign: 'center', color: '#94A3B8', width: 44 })}>{n + 1}</td>
-                <td style={td({ fontWeight: 800, color: c.on ? NAVY : '#94A3B8' })}>{c.label}</td>
-                <td style={td({ textAlign: 'center' })}><Chip tone={k.tone}>{c.kind === 'earning' ? 'Earning' : c.kind === 'deduction' ? 'Deduction' : 'Detail'}</Chip></td>
-                <td style={td()}>{c.item ? how(c.item) : c.sub}{c.item?.accountId ? <span style={{ color: '#94A3B8' }}>, own account</span> : ''}</td>
-                <td style={td()}>{c.item ? who(c.item) : 'Everyone'}</td>
-                <td style={td({ textAlign: 'center' })}>{c.item ? c.item._count?.entries ?? 0 : ''}</td>
-                <td style={td({ textAlign: 'center' })}><Toggle checked={c.on} onChange={c.onToggle} /></td>
-                <td style={td({ textAlign: 'right', whiteSpace: 'nowrap' })}>
-                  {removing === c.key ? <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center', fontSize: 12, color: '#991B1B' }}>
-                    {c.item?._count?.entries ? 'Delete? Past payrolls keep its amounts.' : 'Delete it?'}
-                    <Btn kind="red" style={{ padding: '4px 10px' }} onClick={c.onDelete}>Yes</Btn><Btn style={{ padding: '4px 10px' }} onClick={() => setRemoving(null)}>No</Btn>
-                  </span> : <span style={{ display: 'inline-flex', gap: 6 }}>
-                    {c.item && <Btn style={{ padding: '4px 11px' }} onClick={() => setEdit(c.item)}>Edit</Btn>}
-                    {/* Turn a column off before deleting it, so nothing on the sheet vanishes by accident */}
-                    <Btn kind="red" style={{ padding: '4px 11px' }} disabled={c.on} title={c.on ? 'Turn it off first' : undefined} onClick={() => setRemoving(c.key)}>Delete</Btn>
-                  </span>}
-                </td>
-              </tr>
-            )
-          })}
+          {salary.map((c, n) => (
+            <tr key={c.key} style={{ background: n % 2 ? '#FAFCFC' : '#fff', color: c.on ? undefined : '#94A3B8' }}>
+              <td style={td({ textAlign: 'center', color: '#94A3B8', width: 44 })}>{n + 1}</td>
+              {nameCell(c)}
+              <td style={td({ textAlign: 'center' })}><Chip tone={c.kind === 'earning' ? EARN : DEDUCT}>{c.kind === 'earning' ? 'Earning' : 'Deduction'}</Chip></td>
+              <td style={td()}>{c.sub}{c.item?.accountId ? <span style={{ color: '#94A3B8' }}>, own account</span> : ''}</td>
+              <td style={td()}>{c.item ? who(c.item) : 'Everyone'}</td>
+              <td style={td({ textAlign: 'center' })}>{c.item ? c.item._count?.entries ?? 0 : ''}</td>
+              <td style={td({ textAlign: 'center' })}><Toggle checked={c.on} onChange={c.onToggle} /></td>
+              <td style={td({ textAlign: 'right', whiteSpace: 'nowrap' })}>{actions(c)}</td>
+            </tr>
+          ))}
         </MiniTable>
-      )}
+      </ColumnSection>
+
+      <ColumnSection icon={ICON.bank} accent={[NAVY, '#2B4C7E']} title="Information Columns" sub="Shown on the sheet for reference; no money involved"
+        add={<Btn kind="teal" icon={ICON.plus} onClick={() => setEdit({ kind: 'info', method: 'sales_final_approved' })}>Add information column</Btn>}>
+        <MiniTable heads={['#', 'Column', 'Shows', 'Applies to', 'On', '']}>
+          {info.map((c, n) => (
+            <tr key={c.key} style={{ background: n % 2 ? '#FAFCFC' : '#fff', color: c.on ? undefined : '#94A3B8' }}>
+              <td style={td({ textAlign: 'center', color: '#94A3B8', width: 44 })}>{n + 1}</td>
+              {nameCell(c)}
+              <td style={td()}>{c.sub}</td>
+              <td style={td()}>{c.item ? who(c.item) : 'Everyone'}</td>
+              <td style={td({ textAlign: 'center' })}><Toggle checked={c.on} onChange={c.onToggle} /></td>
+              <td style={td({ textAlign: 'right', whiteSpace: 'nowrap' })}>{actions(c)}</td>
+            </tr>
+          ))}
+        </MiniTable>
+      </ColumnSection>
 
       {removed.length > 0 && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: 12.5, color: '#64748B', paddingTop: 12, borderTop: `1px solid ${P.border}` }}>
@@ -366,9 +386,46 @@ function Columns({ items, departments, flash, onChanged, addKey }) {
   )
 }
 
+/** What an information column can show: counts of the person's sales dated in the payroll month, or a profile fact. */
+const INFO_LABEL = {
+  sales_submitted: 'Sales submitted',
+  sales_pending: 'Sales waiting for manager',
+  sales_manager_approved: 'Sales passed by manager',
+  sales_final_approved: 'Sales final approved',
+  sales_rejected: 'Sales rejected',
+  joining_date: 'Date of joining',
+}
+const INFO_HINT = {
+  sales_submitted: 'Every sale the person submitted in the payroll month.',
+  sales_pending: 'Sales still waiting for a manager to approve or reject.',
+  sales_manager_approved: 'Sales a manager approved, whatever the director decided after.',
+  sales_final_approved: 'Sales the director gave final approval.',
+  sales_rejected: 'Sales rejected by a manager or the director.',
+  joining_date: 'From the employee profile.',
+}
+
+function ColumnSection({ icon, accent, title, sub, add, children }) {
+  const [c1, c2] = accent
+  return (
+    <div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12 }}>
+        <span style={{ width: 36, height: 36, borderRadius: 11, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', background: `linear-gradient(135deg, ${c1}, ${c2})`, boxShadow: `0 5px 12px ${c1}40` }}><Icon d={icon} size={17} stroke={2} /></span>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ fontFamily: "'Outfit', sans-serif", fontSize: 16.5, fontWeight: 700, color: NAVY }}>{title}</div>
+          <div style={{ fontSize: 11.5, color: '#64748B' }}>{sub}</div>
+        </div>
+        {add}
+      </div>
+      {children}
+    </div>
+  )
+}
+
+/** The add or edit form, inline above the tables. Salary columns: type, amount, who; information columns: what it shows, who. */
 function ColumnForm({ item, departments, accounts, onCancel, onSaved, flash }) {
+  const isInfo = item.kind === 'info'
   const [f, setF] = useState({
-    name: item.name ?? '', kind: item.kind ?? 'deduction', method: item.method ?? 'manual', amount: item.amount != null ? String(Number(item.amount)) : '',
+    name: item.name ?? '', kind: item.kind ?? 'deduction', method: item.method ?? (isInfo ? 'sales_final_approved' : 'manual'), amount: item.amount != null ? String(Number(item.amount)) : '',
     roles: item.roles ?? [], departments: item.departments ?? [], accountId: item.accountId ?? '', isActive: item.isActive ?? true,
   })
   const [saving, setSaving] = useState(false)
@@ -377,48 +434,93 @@ function ColumnForm({ item, departments, accounts, onCancel, onSaved, flash }) {
   const set = (k) => (v) => setF(x => ({ ...x, [k]: v, ...(k === 'kind' && v === 'earning' && x.method === 'percent_gross' ? { method: 'manual' } : {}) }))
   const methods = Object.entries(METHOD_LABEL).filter(([m]) => f.kind === 'deduction' || m !== 'percent_gross').map(([value, label]) => ({ value, label }))
   const locked = item._count?.entries > 0
+  const [c1, c2] = isInfo ? [NAVY, '#2B4C7E'] : f.kind === 'earning' ? ['#16A34A', '#166534'] : ['#1E8496', '#0E5F6E']
 
   async function save() {
     setSaving(true)
-    const body = { ...f, amount: f.method === 'manual' ? null : Number(f.amount), accountId: f.kind === 'deduction' ? f.accountId || null : null }
+    const body = { ...f, amount: isInfo || f.method === 'manual' ? null : Number(f.amount), accountId: f.kind === 'deduction' ? f.accountId || null : null }
     try {
       if (item.id) await put(`/payroll/items/${item.id}`, body); else await post('/payroll/items', body)
       flash(item.id ? `${f.name} saved.` : `${f.name} added to the sheet.`); onSaved()
     } catch (e) { flash(errText(e), false) } finally { setSaving(false) }
   }
 
+  const who = (
+    <FormGroup n={isInfo ? 3 : 3} title="Who it applies to">
+      <Field label="Roles"><MultiSelect value={f.roles} onChange={set('roles')} allLabel="All roles" options={ROLE_OPTS.map(([value, label]) => ({ value, label }))} /></Field>
+      <Field label="Campaigns"><MultiSelect value={f.departments} onChange={set('departments')} allLabel="All campaigns" options={campaigns.map(d => ({ value: d, label: d }))} /></Field>
+    </FormGroup>
+  )
+
   return (
-    <div style={{ background: '#fff', borderRadius: 16, border: '1px solid #E6EAF0', boxShadow: '0 6px 22px rgba(19,46,87,0.08)', overflow: 'hidden' }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '14px 20px', background: 'linear-gradient(135deg, #F0FAFB, #FFFFFF)', borderBottom: '1px solid #E6EAF0' }}>
-        <span style={{ width: 38, height: 38, borderRadius: 12, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', background: `linear-gradient(135deg, ${TEAL}, #0E5F6E)`, boxShadow: '0 5px 12px rgba(30,132,150,0.3)' }}><Icon d={item.id ? ICON.cog : ICON.plus} size={18} /></span>
-        <div>
-          <h4 style={{ margin: 0, fontSize: 15, fontWeight: 800, color: NAVY }}>{item.id ? `Edit ${item.name}` : 'New column'}</h4>
-          <p style={{ margin: '2px 0 0', fontSize: 11.5, color: '#64748B' }}>Earnings add to gross salary; deductions come off it.</p>
+    <div style={{ background: '#fff', borderRadius: 18, border: '1px solid #E6EAF0', boxShadow: '0 10px 30px rgba(19,46,87,0.10)', overflow: 'hidden' }}>
+      <div style={{ position: 'relative', overflow: 'hidden', display: 'flex', alignItems: 'center', gap: 14, padding: '18px 22px', background: `linear-gradient(135deg, ${c1}, ${c2})`, color: '#fff' }}>
+        <span aria-hidden style={{ position: 'absolute', right: -30, top: -50, width: 160, height: 160, borderRadius: '50%', background: '#fff', opacity: 0.08 }} />
+        <span aria-hidden style={{ position: 'absolute', right: 110, bottom: -40, width: 90, height: 90, borderRadius: '50%', background: '#fff', opacity: 0.06 }} />
+        <span style={{ width: 44, height: 44, borderRadius: 13, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(255,255,255,0.18)', border: '1px solid rgba(255,255,255,0.3)' }}>
+          <Icon d={item.id ? ICON.cog : isInfo ? ICON.bank : f.kind === 'earning' ? ICON.plus : ICON.minus} size={20} stroke={2.2} />
+        </span>
+        <div style={{ position: 'relative', flex: 1 }}>
+          <div style={{ fontFamily: "'Outfit', sans-serif", fontSize: 19, fontWeight: 700 }}>{item.id ? `Edit ${item.name}` : isInfo ? 'New information column' : 'New salary column'}</div>
+          <div style={{ fontSize: 12, opacity: 0.85, marginTop: 2 }}>{isInfo ? 'Shown on the payroll sheet for reference. It does not change anyone\'s pay.' : 'Earnings add to gross salary; deductions come off it.'}</div>
         </div>
+        <span style={{ position: 'relative', padding: '4px 12px', borderRadius: 99, background: 'rgba(255,255,255,0.18)', fontSize: 11.5, fontWeight: 800, letterSpacing: '0.05em' }}>
+          {isInfo ? 'INFORMATION' : f.kind === 'earning' ? 'EARNING' : 'DEDUCTION'}
+        </span>
       </div>
-      <div style={{ padding: '16px 20px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 16 }}>
-        <Field label="Column name"><input value={f.name} onChange={e => set('name')(e.target.value)} placeholder="For example: Provident Fund, EOBI" style={{ ...inputCss, height: 40 }} maxLength={60} autoFocus /></Field>
-        <Field label="It is" hint={locked ? 'Has amounts entered, so it stays as it is.' : null}>
-          <StyledSelect value={f.kind} onChange={set('kind')} disabled={locked} options={[{ value: 'earning', label: 'Added to salary' }, { value: 'deduction', label: 'Taken off salary' }]} />
-        </Field>
-        <Field label="Amount" hint={f.method === 'manual' ? 'Typed per person under Fines & Bonuses.' : null}>
-          <div style={{ display: 'flex', gap: 8 }}>
-            <div style={{ flex: 1, minWidth: 0 }}><StyledSelect value={f.method} onChange={set('method')} options={methods} /></div>
-            {f.method !== 'manual' && <input type="number" min="0" step="0.01" value={f.amount} onChange={e => set('amount')(e.target.value)} placeholder={f.method === 'fixed' ? 'PKR' : '%'} style={{ ...inputCss, width: 100, height: 40 }} />}
-          </div>
-        </Field>
-        <Field label="Applies to roles"><MultiSelect value={f.roles} onChange={set('roles')} allLabel="All roles" options={ROLE_OPTS.map(([value, label]) => ({ value, label }))} /></Field>
-        <Field label="Applies to campaigns"><MultiSelect value={f.departments} onChange={set('departments')} allLabel="All campaigns" options={campaigns.map(d => ({ value: d, label: d }))} /></Field>
-        {f.kind === 'deduction' && (
-          <Field label="Post to its own account" hint="Optional: for money held for someone, like Provident Fund or an advance.">
-            <StyledSelect value={f.accountId} onChange={set('accountId')} placeholder="No separate account" options={[{ value: '', label: 'No separate account' }, ...accounts]} />
-          </Field>
-        )}
+
+      <div style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 14, background: '#FBFCFD' }}>
+        {isInfo ? <>
+          <FormGroup n={1} title="Name">
+            <Field label="Column name"><input value={f.name} onChange={e => set('name')(e.target.value)} placeholder="For example: Approved Sales" style={{ ...inputCss, height: 40 }} maxLength={60} autoFocus /></Field>
+          </FormGroup>
+          <FormGroup n={2} title="What it shows">
+            <Field label="Shows" hint={INFO_HINT[f.method]}>
+              <StyledSelect value={f.method} onChange={set('method')} options={Object.entries(INFO_LABEL).map(([value, label]) => ({ value, label }))} />
+            </Field>
+          </FormGroup>
+          {who}
+        </> : <>
+          <FormGroup n={1} title="Name and type">
+            <Field label="Column name"><input value={f.name} onChange={e => set('name')(e.target.value)} placeholder="For example: Provident Fund, EOBI" style={{ ...inputCss, height: 40 }} maxLength={60} autoFocus /></Field>
+            <Field label="It is" hint={locked ? 'Has amounts entered, so it stays as it is.' : null}>
+              <StyledSelect value={f.kind} onChange={set('kind')} disabled={locked} options={[{ value: 'earning', label: 'Added to salary' }, { value: 'deduction', label: 'Taken off salary' }]} />
+            </Field>
+          </FormGroup>
+          <FormGroup n={2} title="Amount">
+            <Field label="Worked out as" hint={f.method === 'manual' ? 'Typed per person under Fines & Bonuses.' : null}>
+              <StyledSelect value={f.method} onChange={set('method')} options={methods} />
+            </Field>
+            {f.method !== 'manual' && <Field label={f.method === 'fixed' ? 'Amount (PKR)' : 'Percent'}>
+              <input type="number" min="0" step="0.01" value={f.amount} onChange={e => set('amount')(e.target.value)} placeholder={f.method === 'fixed' ? 'PKR' : '%'} style={{ ...inputCss, height: 40 }} />
+            </Field>}
+            {f.kind === 'deduction' && (
+              <Field label="Post to its own account" hint="Optional: for money held for someone, like Provident Fund or an advance.">
+                <StyledSelect value={f.accountId} onChange={set('accountId')} placeholder="No separate account" options={[{ value: '', label: 'No separate account' }, ...accounts]} />
+              </Field>
+            )}
+          </FormGroup>
+          {who}
+        </>}
       </div>
-      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, padding: '12px 20px', background: '#FAFBFC', borderTop: '1px solid #EEF1F5' }}>
+
+      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, padding: '12px 20px', background: '#fff', borderTop: '1px solid #EEF1F5' }}>
         <Btn onClick={onCancel} disabled={saving}>Cancel</Btn>
-        <Btn kind="teal" icon={ICON.check} onClick={save} disabled={saving || !f.name.trim() || (f.method !== 'manual' && f.amount === '')}>{saving ? 'Saving…' : 'Save column'}</Btn>
+        <Btn kind="teal" icon={ICON.check} onClick={save} disabled={saving || !f.name.trim() || (!isInfo && f.method !== 'manual' && f.amount === '')}>{saving ? 'Saving…' : 'Save column'}</Btn>
       </div>
+    </div>
+  )
+}
+
+/** A numbered step inside the column form. */
+function FormGroup({ n, title, children }) {
+  return (
+    <div style={{ background: '#fff', border: '1px solid #EEF1F5', borderRadius: 14, padding: '14px 16px' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
+        <span style={{ width: 22, height: 22, borderRadius: 7, display: 'flex', alignItems: 'center', justifyContent: 'center', background: `linear-gradient(135deg, ${TEAL}, #0E5F6E)`, color: '#fff', fontSize: 11.5, fontWeight: 800 }}>{n}</span>
+        <span style={{ fontFamily: "'Outfit', sans-serif", fontSize: 14, fontWeight: 700, color: NAVY }}>{title}</span>
+      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: 14 }}>{children}</div>
     </div>
   )
 }

@@ -19,7 +19,7 @@ import {
 // ── Fines & Bonuses ──────────────────────────────────────────────────────────
 
 export function EntriesView({ sheet, month, items, preset, flash, onBack, onChanged }) {
-  const active = items.filter(i => i.isActive)
+  const active = items.filter(i => i.isActive && i.kind !== 'info')
   const [form, setForm] = useState({ itemId: '', userId: preset ?? '', amount: '', note: '', month })
   const [list, setList] = useState(null)
   const [saving, setSaving] = useState(false)

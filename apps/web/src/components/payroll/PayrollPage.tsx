@@ -193,6 +193,7 @@ function sheetColumns(sheet) {
     m('net', 'Net Payable', l => l.net, 'net'),
     ...only('paid', m('paid', 'Paid', l => l.paid)), ...only('balance', m('balance', 'Balance', l => l.balance, 'bold')),
     ...only('bank', s('bank', 'Bank', l => l.bank ?? '')), ...only('accountTitle', s('title', 'Account Title', l => l.accountTitle ?? '')), ...only('accountNo', s('acc', 'Account No', l => l.accountNo ?? l.iban ?? '')),
+    ...sheet.columns.filter(c => c.kind === 'info').map(c => s(`info_${c.id}`, c.name, l => l.info?.[c.id] ?? '')),
   ]
 }
 

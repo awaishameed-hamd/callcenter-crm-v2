@@ -18,14 +18,15 @@ const refuses = async (name, fn, text) => { try { await fn(); check(name, false,
 // The first 2026 month with no approved payroll yet (each run approves one month); payments are dated inside it
 const approved = new Set((await db.payrollRun.findMany({ where: { status: 'approved' }, select: { month: true } })).map(r => r.month))
 // ...whose next month is open too, since held salaries are added to it as arrears
-const MONTH = Array.from({ length: 11 }, (_, i) => `2026-${String(i + 1).padStart(2, '0')}`).find((m, i) => !approved.has(m) && !approved.has(`2026-${String(i + 2).padStart(2, '0')}`))
-if (!MONTH) throw new Error('Every 2026 month is approved in the test database.')
+const MONTHS = Array.from({ length: 36 }, (_, i) => `${2026 + Math.floor(i / 12)}-${String(i % 12 + 1).padStart(2, '0')}`)
+const MONTH = MONTHS.slice(0, -1).find((m, i) => !approved.has(m) && !approved.has(MONTHS[i + 1]))
+if (!MONTH) throw new Error('Every month to 2028 is approved in the test database.')
 const DAY = (d) => `${MONTH}-${d}`
 const stale = await db.payrollRun.findMany({ where: { month: MONTH, status: { not: 'approved' } }, select: { id: true } })
 await db.payrollPayment.deleteMany({ where: { runId: { in: stale.map(r => r.id) } } })
 await db.payrollRun.deleteMany({ where: { id: { in: stale.map(r => r.id) } } })
 await db.payrollEntry.deleteMany({ where: { month: MONTH } })
-const NEXT = MONTH === '2026-12' ? '2027-01' : `2026-${String(Number(MONTH.slice(5)) + 1).padStart(2, '0')}`
+const NEXT = MONTHS[MONTHS.indexOf(MONTH) + 1]
 await db.payrollEntry.deleteMany({ where: { month: NEXT } })
 const staleNext = await db.payrollRun.findMany({ where: { month: NEXT, status: { not: 'approved' } }, select: { id: true } })
 await db.payrollPayment.deleteMany({ where: { runId: { in: staleNext.map(r => r.id) } } })
@@ -44,7 +45,19 @@ const fine = await db.payrollItem.findUnique({ where: { id: 'payroll_item_fine' 
 await payroll.addEntry(accountant, { month: MONTH, userIds: [agent.id], itemId: bonus.id, amount: 4000, note: 'Target' })
 await payroll.addEntry(accountant, { month: MONTH, userId: agent.id, itemId: fine.id, amount: 500, note: 'Late report' })
 
+// Information column: the person's sales in the month, shown on the sheet but not counted in pay
+await db.payrollItem.deleteMany({ where: { name: 'E2E Sales Submitted' } })
+const infoCol = await payroll.createItem({ name: 'E2E Sales Submitted', kind: 'info', method: 'sales_submitted', roles: [], departments: [] })
+const { gte, lt } = (await import('../dist/common/utils/time.js')).dayRangeUtc(`${MONTH}-01`, `${MONTH}-28`, 'America/New_York')
+const sold = await db.customer.count({ where: { agentId: agent.id, createdAt: { gte, lt } } })
 let sheet = await payroll.sheet(MONTH)
+{
+  const l = sheet.lines.find(x => x.userId === agent.id)
+  check('information column: sales count on the sheet', typeof l?.info?.[infoCol.id] === 'number' && l.info[infoCol.id] >= sold, JSON.stringify(l?.info))
+}
+await refuses('no amounts for an information column', () => payroll.addEntry(accountant, { month: MONTH, userId: agent.id, itemId: infoCol.id, amount: 5 }), 'turned on')
+await payroll.deleteItem(infoCol.id)
+sheet = await payroll.sheet(MONTH)
 let me = sheet.lines.find(l => l.userId === agent.id)
 check('draft sheet: basic + 5000 + bonus - fine', me && me.net === 66000 + 5000 + 4000 - 500, JSON.stringify(me && { net: me.net, items: me.items }))
 check('bank details come from the profile, not the snapshot', 'accountNo' in me)
