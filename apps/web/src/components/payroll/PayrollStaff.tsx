@@ -156,12 +156,13 @@ export function Slip({ sheet, l }) {
   const info = sheet.columns.filter(c => c.kind === 'info' && l.info && c.id in l.info)   // only the ones that apply to this person
   const on = (k) => (sheet.settings?.columns?.[k] ?? 'on') === 'on'   // built-in columns switched off in Settings are left out
   const earnings = [
-    ['Basic for the month', l.basicForMonth, l.paidDays < l.workingDays ? `${l.paidDays} of ${l.workingDays} days` : null],
+    ['Basic salary', l.basic],
+    ['Basic for the month', l.basicForMonth],
     ['Punctuality', l.punctuality],
     ...(on('travelling') ? [['Travelling allowance', l.travelling]] : []), ...(on('other') ? [['Other allowance', l.other]] : []),
     ...earn.map(c => [c.name, l.items[c.id] ?? 0]),
   ]
-  const deductions = [...(on('lateDock') ? [['Late coming', l.lateDock, l.lateMinutes ? `${l.lateMinutes} min late` : null]] : []), ...ded.map(c => [c.name, l.items[c.id] ?? 0])]
+  const deductions = [...(on('lateDock') && l.lateDock > 0 ? [['Late coming', l.lateDock, l.lateMinutes ? `${l.lateMinutes} min late` : null]] : []), ...ded.map(c => [c.name, l.items[c.id] ?? 0])]
   const rows = Math.max(earnings.length, deductions.length)
   const mine = (sheet.payments ?? []).flatMap(p => {
     const me = p.people.find(x => x.userId === l.userId)

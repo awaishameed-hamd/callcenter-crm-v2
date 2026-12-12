@@ -1,4 +1,5 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common'
+import { fullName } from '@crm/shared'
 import { Prisma, Role } from '@prisma/client'
 import { PrismaService } from '../prisma/prisma.service'
 import { AccountingService } from '../accounting/accounting.service'
@@ -392,7 +393,7 @@ export class PayrollService {
   private async people(ids: string[]) {
     const rows = await this.prisma.user.findMany({
       where: { id: { in: ids } },
-      select: { id: true, displayName: true, userCode: true, bank: true, accountTitle: true, bankAccountNo: true, ibanNo: true },
+      select: { id: true, displayName: true, firstName: true, midName: true, lastName: true, userCode: true, bank: true, accountTitle: true, bankAccountNo: true, ibanNo: true },
     })
     return new Map(rows.map(r => [r.id, r]))
   }
@@ -412,7 +413,7 @@ export class PayrollService {
       if (!p) missing.add(l.userId)
       return {
         ...l, paid: r2(paidOf.get(l.userId) ?? 0), balance: l.excluded ? 0 : r2(l.net - (paidOf.get(l.userId) ?? 0)),
-        name: p?.displayName ?? 'Unknown', userCode: p?.userCode ?? '',
+        name: (p && fullName(p)) || 'Unknown', userCode: p?.userCode ?? '',
         bank: p?.bank ?? null, accountTitle: p?.accountTitle ?? null, accountNo: p?.bankAccountNo ?? null, iban: p?.ibanNo ?? null,
       }
     }).sort((a, b) => ROLE_ORDER.indexOf(a.role) - ROLE_ORDER.indexOf(b.role)

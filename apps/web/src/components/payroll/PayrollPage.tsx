@@ -217,7 +217,7 @@ function Sheet({ sheet, month, setMonth, departments, onRow }) {
   const columns = useMemo(() => {
     const fit = (c) => {
       const longest = rows.reduce((w, l) => Math.max(w, String(c.money ? amount(c.get(l)) : c.get(l)).length), 0)
-      return Math.min(260, Math.max(56, Math.round(c.label.length * 7.4 + 30), Math.round(longest * 7.3 + 30)))
+      return Math.min(c.key === 'name' ? 380 : 260, Math.max(56, Math.round(c.label.length * 7.4 + 30), Math.round(longest * 7.3 + 30)))
     }
     const tone = { earn: '#166534', ded: '#B91C1C', net: '#0E5F6E' }
     return [
@@ -243,7 +243,7 @@ function Sheet({ sheet, month, setMonth, departments, onRow }) {
         <PillSelect value={dept} onChange={setDept} minWidth={150} options={[{ value: '', label: 'All campaigns' }, ...departments.map(d => ({ value: d, label: d }))]} />
         <PillSelect value={desig} onChange={setDesig} minWidth={150} options={[{ value: '', label: 'All designations' }, ...designations.map(d => ({ value: d, label: d }))]} />
         {sheet && <ColumnPicker columns={all.map(c => ({ key: c.key, label: c.label }))} visible={visible.map(c => c.key)} onChange={setVisible} />}
-        {sheet && <FilterButton onClick={() => exportSheet(sheet)} disabled={!sheet.lines.length}><DownloadIcon />Export</FilterButton>}
+        {sheet && <FilterButton onClick={() => exportSheet(sheet, visible, rows, [dept, desig, q && `"${q}"`].filter(Boolean).join(', '))} disabled={!rows.length}><DownloadIcon />Export</FilterButton>}
         {sheet && <FilterCount>{rows.length} {rows.length === 1 ? 'person' : 'people'}</FilterCount>}
       </FilterBar>
       <DataTable columns={columns} rows={rows} loading={!sheet} rowKey={l => l.userId} onRowClick={onRow} stickyHeader
@@ -266,16 +266,16 @@ function Sheet({ sheet, month, setMonth, departments, onRow }) {
   )
 }
 
-function exportSheet(sheet) {
-  const cols = sheetColumns(sheet)
-  const lines = sheet.lines.filter(l => !l.excluded)
+/** The sheet as it is on screen: only the people the filters show and the columns picked. */
+function exportSheet(sheet, cols, shown, filters) {
+  const lines = shown.filter(l => !l.excluded)
   const value = (c, l) => (c.money ? Math.round(Number(c.get(l) || 0)) : c.get(l))
   makeXLSX({
     filename: `Payroll ${sheet.label}.xlsx`, sheetName: sheet.label, title: `Payroll ${sheet.label}`,
-    subtitle: `${shortDate(sheet.period.from)} to ${shortDate(sheet.period.to)}, ${sheet.workingDays} working days, ${STATUS[sheet.status]?.label ?? sheet.status}`,
+    subtitle: `${shortDate(sheet.period.from)} to ${shortDate(sheet.period.to)}, ${sheet.workingDays} working days, ${STATUS[sheet.status]?.label ?? sheet.status}${filters ? `, filtered: ${filters}` : ''}`,
     headers: ['#', ...cols.map(c => c.label)],
     rows: lines.map((l, i) => [i + 1, ...cols.map(c => value(c, l))]),
-    footerRow: ['', ...cols.map(c => (c.key === 'name' ? 'TOTAL' : c.money ? Math.round(lines.reduce((s, l) => s + (c.get(l) || 0), 0)) : ''))],
+    footerRow: ['', ...cols.map((c, i) => (i === 0 && !c.money ? 'TOTAL' : c.money ? Math.round(lines.reduce((s, l) => s + (c.get(l) || 0), 0)) : ''))],
     colWidths: [5, ...cols.map(c => (['name', 'title', 'acc'].includes(c.key) ? 26 : c.key === 'code' ? 9 : 14))],
   })
 }
