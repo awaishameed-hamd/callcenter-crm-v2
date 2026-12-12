@@ -152,8 +152,8 @@ export const XLSX_MONEY = '_(* #,##0_);_(* (#,##0);_(* 0_);_(@_)'
 const xlsxSide = (side) => `_(* #,##0" ${side}"_);_(* (#,##0)" ${side}";_(* 0" ${side}"_);_(@_)`
 
 /**
- * Wraps text in every cell of every sheet and makes each row tall enough to show all of it, so nothing is
- * cut off (user, 2026-12-12). Excel does not grow a row that has a set height, so the height is worked out
+ * Wraps only the cells whose text is longer than their column and makes those rows tall enough to show it,
+ * so nothing is cut off; every other row keeps its height (user, 2026-12-12). Excel does not grow a row that has a set height, so the height is worked out
  * here: characters per line from the column width (merged cells use their whole span) and the font size.
  * Call it after the column widths are set.
  */
@@ -169,14 +169,17 @@ export function fitXLSX(wb) {
       let need = 0
       row.eachCell((cell) => {
         if (cell.isMerged && cell.master !== cell) return
-        cell.alignment = { ...(cell.alignment ?? {}), wrapText: true }
         const v = cell.value
         const text = v == null || typeof v === 'number' || v instanceof Date ? ''
           : typeof v === 'object' ? (v.richText ? v.richText.map(t => t.text).join('') : '') : String(v)
+        if (!text) return
         const size = cell.font?.size ?? 11
-        const perLine = Math.max(1, Math.floor((span.get(cell.address) ?? 9) * (11 / size) * 0.9) - 1)
-        const lines = text ? text.split('\n').reduce((n, part) => n + Math.max(1, Math.ceil(part.length / perLine)), 0) : 1
-        need = Math.max(need, lines * size * 1.3 + 5)
+        // A column width counts '0' characters; ordinary text runs a little narrower
+        const perLine = Math.max(1, Math.floor((span.get(cell.address) ?? 9) * (11 / size) * 1.1))
+        const lines = text.split('\n').reduce((n, part) => n + Math.max(1, Math.ceil(part.length / perLine)), 0)
+        if (lines < 2) return   // fits on one line: the cell and its row stay as they are
+        cell.alignment = { ...(cell.alignment ?? {}), wrapText: true }
+        need = Math.max(need, lines * size * 1.25 + 4)
       })
       if (need > (row.height ?? 15)) row.height = Math.ceil(need)
     })
