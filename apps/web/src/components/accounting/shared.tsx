@@ -152,6 +152,38 @@ export const XLSX_MONEY = '_(* #,##0_);_(* (#,##0);_(* 0_);_(@_)'
 const xlsxSide = (side) => `_(* #,##0" ${side}"_);_(* (#,##0)" ${side}";_(* 0" ${side}"_);_(@_)`
 
 /**
+ * Wraps text in every cell of every sheet and makes each row tall enough to show all of it, so nothing is
+ * cut off (user, 2026-12-12). Excel does not grow a row that has a set height, so the height is worked out
+ * here: characters per line from the column width (merged cells use their whole span) and the font size.
+ * Call it after the column widths are set.
+ */
+export function fitXLSX(wb) {
+  wb.eachSheet(ws => {
+    const widthOf = (c) => ws.getColumn(c).width ?? 9
+    ws.eachRow((row) => {
+      const span = new Map()   // merged cells: the width of everything they cover
+      row.eachCell({ includeEmpty: true }, (cell, c) => {
+        const m = cell.isMerged ? cell.master : cell
+        span.set(m.address, (span.get(m.address) ?? 0) + widthOf(c))
+      })
+      let need = 0
+      row.eachCell((cell) => {
+        if (cell.isMerged && cell.master !== cell) return
+        cell.alignment = { ...(cell.alignment ?? {}), wrapText: true }
+        const v = cell.value
+        const text = v == null || typeof v === 'number' || v instanceof Date ? ''
+          : typeof v === 'object' ? (v.richText ? v.richText.map(t => t.text).join('') : '') : String(v)
+        const size = cell.font?.size ?? 11
+        const perLine = Math.max(1, Math.floor((span.get(cell.address) ?? 9) * (11 / size) * 0.9) - 1)
+        const lines = text ? text.split('\n').reduce((n, part) => n + Math.max(1, Math.ceil(part.length / perLine)), 0) : 1
+        need = Math.max(need, lines * size * 1.3 + 5)
+      })
+      if (need > (row.height ?? 15)) row.height = Math.ceil(need)
+    })
+  })
+}
+
+/**
  * makeXLSX — generates and downloads a formatted Excel workbook.
  * Amounts get the accounting format: money strings ("1,234.00", "(5.00)", "9.00 Dr") always, and numbers in
  * moneyCols (column indexes), or every number when moneyCols is not given.
@@ -224,6 +256,7 @@ export async function makeXLSX({ filename, sheetName = 'Report', title, subtitle
   const ySplit = subtitle ? 4 : 3
   ws.views = [{ state: 'frozen', xSplit: 0, ySplit }]
 
+  fitXLSX(wb)
   const buf = await wb.xlsx.writeBuffer()
   const url = URL.createObjectURL(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }))
   const a = document.createElement('a')

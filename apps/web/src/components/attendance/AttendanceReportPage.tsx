@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import type ExcelJS from 'exceljs'
+import { fitXLSX } from '@/components/accounting/shared'
 import api from '@/lib/api'
 import { P } from '@/lib/palette'
 import PillSelect from '@/components/ui/PillSelect'
@@ -652,6 +653,7 @@ async function exportExcel(summaries: EmpSummary[], month: number, year: number,
 
   ws.views = [{ state: 'frozen', xSplit: 0, ySplit: 3, activeCell: 'A4' }]
 
+  fitXLSX(wb)
   const buf  = await wb.xlsx.writeBuffer()
   const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
   const url  = URL.createObjectURL(blob)

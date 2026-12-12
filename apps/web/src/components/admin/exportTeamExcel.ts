@@ -2,7 +2,7 @@
 // export): navy title band, gold column headers, coloured section bands, striped rows, real dates
 // and rupee amounts, a totals row, filters, frozen header and name columns, and print setup.
 
-import { XLSX_MONEY } from '@/components/accounting/shared'
+import { XLSX_MONEY, fitXLSX } from '@/components/accounting/shared'
 import type ExcelJS from 'exceljs'
 import { bankCodeOf, fullName } from '@crm/shared'
 import type { User } from '@/types'
@@ -183,6 +183,7 @@ export async function exportTeamExcel(users: User[], filters: { status: string; 
   ws.views = [{ state: 'frozen', xSplit: 3, ySplit: 4, activeCell: 'D5' }]
   ws.pageSetup.printTitlesRow = '3:4'
 
+  fitXLSX(wb)
   const buf = await wb.xlsx.writeBuffer()
   const url = URL.createObjectURL(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }))
   const a = document.createElement('a')

@@ -2,6 +2,7 @@
 // Nothing is uploaded: the rows go to /final-batch/preview as plain text for matching.
 
 import type ExcelJS from 'exceljs'
+import { fitXLSX } from '@/components/accounting/shared'
 
 export type SheetRow = { r: number; cells: string[] }          // r = the row number in Excel
 export type Sheet    = { name: string; rows: SheetRow[]; cols: number }
@@ -193,6 +194,7 @@ export async function downloadTemplate() {
     })
   })
 
+  fitXLSX(wb)
   const buf = await wb.xlsx.writeBuffer()
   const url = URL.createObjectURL(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }))
   const a = document.createElement('a')
