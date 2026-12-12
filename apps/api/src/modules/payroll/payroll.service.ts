@@ -88,6 +88,7 @@ export class PayrollService {
         slabs,
         every: int(l.every ?? 0, 'Late days count', 0, 31),
         everyDays: V.num(l.everyDays ?? 1, 'Days cut', { required: true, min: 0, max: 31 })!,
+        freeDays: int(l.freeDays ?? 0, 'Free late days', 0, 31),
       },
       notOnPayroll: Array.isArray(b.notOnPayroll) ? [...new Set(b.notOnPayroll.map(String))].slice(0, 5000) as string[] : current.notOnPayroll ?? [],
       columns: Object.fromEntries(BUILTIN_COLUMNS.map(k => [k, V.oneOf(b.columns?.[k] ?? current.columns[k], 'Column', ['on', 'off', 'removed'], { required: true })!])) as PayrollSettings['columns'],

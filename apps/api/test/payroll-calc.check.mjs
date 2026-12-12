@@ -86,6 +86,14 @@ check('travelling off by default: not paid', line({ staff: { travelling: 3000 } 
 check('travelling on: paid', line({ staff: { travelling: 3000 }, settings: { columns: { ...DEFAULT_SETTINGS.columns, travelling: 'on' } } }).gross, 74000)
 check('late coming off: nothing cut', line({ days: days({ [working[0]]: { status: 'LATE', minutes: 90 } }), settings: { late: { slabs: [{ from: 16, to: null, type: 'fixed', value: 500 }] }, columns: { ...DEFAULT_SETTINGS.columns, lateDock: 'off' } } }).lateDock, 0)
 
+// Free late days: the first 2 late days of the month cost nothing
+{
+  const late = days({ [working[0]]: { status: 'LATE', minutes: 40 }, [working[1]]: { status: 'LATE', minutes: 40 }, [working[2]]: { status: 'LATE', minutes: 40 } })
+  const rules = { slabs: [{ from: 16, to: null, type: 'fixed', value: 500 }] }
+  check('no free days: 3 late days cut 1500', line({ days: late, settings: { late: rules } }).lateDock, 1500)
+  check('2 free days: only the 3rd is cut', line({ days: late, settings: { late: { ...rules, freeDays: 2 } } }).lateDock, 500)
+}
+
 // Days still to come are paid
 check('upcoming days count as paid', computeLine({ staff: staff(), workingDates: working, days: new Map(), today: '2026-09-30', settings: S(), items: [], entries: {} }).paidDays, 22)
 

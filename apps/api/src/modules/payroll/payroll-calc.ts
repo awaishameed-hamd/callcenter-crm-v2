@@ -31,6 +31,7 @@ export interface PayrollSettings {
     slabs: LateSlab[]
     every: number                  // every N late days ...
     everyDays: number              // ... cut this many days of basic (0 = off)
+    freeDays?: number              // the first late days each month cost nothing (0 = off)
   }
   columns: Record<BuiltinColumn, ColumnState>
   notOnPayroll: string[]          // people whose salary does not apply (e.g. owners): left off the sheet
@@ -41,7 +42,7 @@ export const DEFAULT_SETTINGS: PayrollSettings = {
   paidLeavesPerMonth: 0,
   quotaCoversAbsents: false,
   punctuality: { maxAbsents: 0, maxLateDays: null, leaveKeepsIt: false },
-  late: { spareMinutes: 15, shiftHours: 8, slabs: [], every: 0, everyDays: 1 },
+  late: { spareMinutes: 15, shiftHours: 8, slabs: [], every: 0, everyDays: 1, freeDays: 0 },
   // Travelling and other allowance start switched off (user, 2026-12-12)
   notOnPayroll: [],
   columns: { travelling: 'off', other: 'off', lateDock: 'on', paid: 'on', balance: 'on', bank: 'on', accountTitle: 'on', accountNo: 'on' },
@@ -130,6 +131,9 @@ export function computeLine(a: {
   const basicForMonth = r2(perDay * paidDays)
 
   const lateDays = lateList.length
+  // Free late days: the month's first few late days are not charged by either late rule
+  const free = Math.min(Math.max(0, S.late.freeDays ?? 0), lateDays)
+  for (let i = 0; i < free; i++) lateList[i].dock = 0
   const misses = notEmployed + absent + leave - (S.punctuality.leaveKeepsIt ? paidLeave + coveredAbsent : 0)
   const P = S.punctuality
   const punctualityRate = staff.punctuality ?? 0   // only staff whose profile has a punctuality amount (user, 2026-12-11)
@@ -155,7 +159,7 @@ export function computeLine(a: {
   for (const [id, v] of Object.entries(a.entries)) if (!(id in items)) items[id] = r2(v)
 
   const kindOf = (id: string) => a.items.find(i => i.id === id)?.kind ?? 'deduction'
-  const countDock = S.late.every > 0 ? Math.floor(lateDays / S.late.every) * S.late.everyDays * perDay : 0
+  const countDock = S.late.every > 0 ? Math.floor((lateDays - free) / S.late.every) * S.late.everyDays * perDay : 0
   const lateDock_ = columnOn(S, 'lateDock') ? r2(lateList.reduce((s, l) => s + l.dock, 0) + countDock) : 0
   const deductionItems = Object.entries(items).filter(([id]) => kindOf(id) === 'deduction').reduce((s, [, v]) => s + v, 0)
   const extraEarnings = Object.entries(items).filter(([id]) => kindOf(id) === 'earning' && !own.some(o => o.id === id)).reduce((s, [, v]) => s + v, 0)

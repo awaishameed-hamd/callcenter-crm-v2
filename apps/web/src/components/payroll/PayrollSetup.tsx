@@ -91,13 +91,6 @@ function Rules({ month, flash, onSaved }) {
   const [s, setS] = useState(null)
   const [saving, setSaving] = useState(false)
   useEffect(() => { get('/payroll/settings').then(setS).catch(e => flash(errText(e), false)) }, []) // eslint-disable-line
-  // This month's late coming as the saved rules count it, refreshed after each save
-  const [lateNow, setLateNow] = useState(null)
-  const loadLate = () => get(`/payroll/runs/${month}`).then(sh => {
-    const late = sh.lines.filter(l => !l.excluded && l.lateDays > 0)
-    setLateNow({ cut: sh.totals.lateDock, people: late.length, days: late.reduce((t, l) => t + l.lateDays, 0), minutes: late.reduce((t, l) => t + l.lateMinutes, 0), status: sh.status })
-  }).catch(() => setLateNow(null))
-  useEffect(() => { loadLate() }, [month]) // eslint-disable-line
   if (!s) return <p style={{ margin: 0, fontSize: 13, color: '#94A3B8' }}>Loading the rules…</p>
 
   const set = (path, v) => setS(x => {
@@ -114,13 +107,14 @@ function Rules({ month, flash, onSaved }) {
   async function save() {
     setSaving(true)
     try {
-      const body = { ...s, late: { ...s.late, slabs: slabs.map(x => ({ ...x, from: Math.max(Number(x.from) || 0, spare + 1), to: num(x.to) })) }, punctuality: { ...s.punctuality, maxLateDays: num(s.punctuality.maxLateDays) } }
-      setS(await put('/payroll/settings', body)); flash('Rules saved. Draft months use them straight away.'); onSaved(); loadLate()
+      const body = { ...s, late: { ...s.late, every: Number(s.late.every) || 0, freeDays: Number(s.late.freeDays) || 0, slabs: slabs.map(x => ({ ...x, from: Math.max(Number(x.from) || 0, spare + 1), to: num(x.to) })) }, punctuality: { ...s.punctuality, maxLateDays: num(s.punctuality.maxLateDays) } }
+      setS(await put('/payroll/settings', body)); flash('Rules saved. Draft months use them straight away.'); onSaved()
     } catch (e) { flash(errText(e), false) } finally { setSaving(false) }
   }
 
   const spare = Number(s.late.spareMinutes) || 0
   const everyOn = Number(s.late.every) > 0
+  const freeOn = Number(s.late.freeDays) > 0
   // Ready-made rules: adding one trims or replaces the rules it overlaps
   const PRESETS: [string, { from: number; to: number | null; type: string; value: number }][] = [
     ['Over 60 minutes cuts half a day', { from: 61, to: null, type: 'day_fraction', value: 0.5 }],
@@ -188,20 +182,15 @@ function Rules({ month, flash, onSaved }) {
               : <div style={{ marginTop: 10, fontSize: 12.5, color: '#94A3B8', lineHeight: 1.5 }}>Off. Switch on to cut a day of basic for every few late days, for example every 2 late days cut 1 day.</div>}
           </div>
 
-          <div style={tile('#FFFBEB', '#FDE68A')}>
-            <div style={{ ...tileLabel, color: '#B45309' }}>{monthLabel(month)} so far</div>
-            {!lateNow ? <div style={{ marginTop: 10, fontSize: 12.5, color: '#B45309' }}>Loading…</div> : <>
-              <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, marginTop: 6 }}>
-                <span style={{ fontFamily: "'Outfit', sans-serif", fontSize: 26, fontWeight: 700, color: '#B91C1C', lineHeight: 1 }}>PKR {amount(lateNow.cut)}</span>
-                <span style={{ fontSize: 12.5, fontWeight: 700, color: '#92400E' }}>cut for late coming</span>
-              </div>
-              <div style={{ marginTop: 8, fontSize: 12.5, color: '#92400E', fontWeight: 600 }}>
-                {lateNow.people ? `${lateNow.people} ${lateNow.people === 1 ? 'person' : 'people'} late on ${lateNow.days} ${lateNow.days === 1 ? 'day' : 'days'}, ${lateNow.minutes} minutes in all` : 'Nobody has been late past the grace time.'}
-              </div>
-              <div style={{ marginTop: 6, fontSize: 11, color: '#B45309' }}>{lateNow.status === 'draft' ? 'Using the saved rules. Save to see changes here.' : 'This month is sent, so it keeps the rules it was sent with.'}</div>
-            </>}
+          <div style={tile(freeOn ? '#F0FDF4' : '#F8FAFC', freeOn ? '#BBF7D0' : '#E2E8F0')}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <div style={tileLabel}>Free late days</div>
+              <Toggle checked={freeOn} onChange={v => set('late.freeDays', v ? 3 : 0)} />
+            </div>
+            {freeOn
+              ? <div style={{ ...line, marginTop: 10 }}>The first {n('late.freeDays', s.late.freeDays, 58)} late days each month cost nothing</div>
+              : <div style={{ marginTop: 10, fontSize: 12.5, color: '#94A3B8', lineHeight: 1.5 }}>Off. Switch on to forgive the first few late days each month, for example the first 3.</div>}
           </div>
-
         </div>
 
         <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 10 }}>
