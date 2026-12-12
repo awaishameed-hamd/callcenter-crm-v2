@@ -29,7 +29,7 @@ const COLS_KEY = 'payroll:columns'
 export default function PayrollPage() {
   const { user } = useAuth()
   const canApprove = user?.role === 'ADMIN' || user?.role === 'DIRECTOR'
-  const [month, setMonth] = useState(thisMonth)
+  const [month, setMonth] = useState(null)   // picked on open, below
   const [sheet, setSheet] = useState(null)
   const [error, setError] = useState('')
   const [items, setItems] = useState([])
@@ -37,7 +37,17 @@ export default function PayrollPage() {
   const [toast, setToast] = useState(null)
   const flash = (message, ok = true) => setToast({ message, type: ok ? 'success' : 'error' })
 
+  // Opens on last month until its salary is approved and paid in full, then on this month
+  useEffect(() => {
+    const now = thisMonth(), [y, m] = now.split('-').map(Number)
+    const prev = m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`
+    get(`/payroll/runs/${prev}`)
+      .then(s => setMonth(s.lines.length && (s.status !== 'approved' || s.lines.some(l => l.balance > 0)) ? prev : now))
+      .catch(() => setMonth(now))
+  }, [])
+
   const load = useCallback(() => {
+    if (!month) return
     setError('')
     return get(`/payroll/runs/${month}`).then(setSheet).catch(e => setError(errText(e, 'The payroll could not be loaded.')))
   }, [month])
@@ -63,7 +73,7 @@ export default function PayrollPage() {
         {view.name === 'payments' && sheet && <PaymentsView {...common} preset={view.preset} />}
         {view.name === 'settings' && <SettingsView month={month} items={items} departments={departments} flash={flash} onBack={back} onChanged={() => { loadItems(); load() }} />}
 
-        {view.name === 'sheet' && (
+        {view.name === 'sheet' && month && (
           <SheetHome sheet={sheet} month={month} setMonth={setMonth} canApprove={canApprove} departments={departments} flash={flash}
             onSheet={setSheet} go={(name, extra = {}) => setView({ name, ...extra })} />
         )}
