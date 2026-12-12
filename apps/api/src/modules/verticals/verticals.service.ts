@@ -75,6 +75,10 @@ export class VerticalsService {
         await tx.customer.updateMany({ where: { verticalType: v.name }, data: { verticalType: name } })
         await tx.client.updateMany({ where: { campaign: v.name }, data: { campaign: name } })
         await tx.did.updateMany({ where: { campaign: v.name }, data: { campaign: name } })
+        // Staff departments, holidays and payroll campaign rules use the name too
+        await tx.user.updateMany({ where: { department: v.name }, data: { department: name } })
+        await tx.$executeRaw`UPDATE "working_days" SET "holidayFor" = array_replace("holidayFor", ${v.name}, ${name}) WHERE ${v.name} = ANY("holidayFor")`
+        await tx.$executeRaw`UPDATE "payroll_items" SET "departments" = array_replace("departments", ${v.name}, ${name}) WHERE ${v.name} = ANY("departments")`
       }
       return tx.vertical.update({
         where: { id },

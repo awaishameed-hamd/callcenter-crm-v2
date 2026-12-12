@@ -70,7 +70,7 @@ export default function VerticalsManager({ onChanged }: { onChanged?: () => void
   const rename = (v: Vertical) => {
     const name = (names[v.id] ?? '').trim()
     if (!name || name === v.name) { setNames(p => ({ ...p, [v.id]: v.name })); return }
-    run(() => apiPut(`/verticals/${v.id}`, { name }), `Renamed to ${name}. Sales, clients and DIDs moved with it.`)
+    run(() => apiPut(`/verticals/${v.id}`, { name }), `Renamed to ${name}. Sales, clients, DIDs, staff, holidays and payroll moved with it.`)
   }
   const move = (index: number, dir: -1 | 1) => {
     const list = verticals.filter(v => !v.isOther)
@@ -127,10 +127,16 @@ export default function VerticalsManager({ onChanged }: { onChanged?: () => void
               {v.isOther ? (
                 <span style={{ fontSize: 13, fontWeight: 700, color: P.navy }}>{v.name} <span style={{ fontWeight: 400, color: P.textMuted, fontSize: 11.5 }}>(free text, no DIDs)</span></span>
               ) : (
-                <input value={names[v.id] ?? v.name} maxLength={40} onChange={e => setNames(p => ({ ...p, [v.id]: e.target.value }))}
-                  onBlur={() => rename(v)} onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }}
-                  className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-sm font-semibold outline-none transition focus:bg-white focus:border-teal-500 focus:ring-2 focus:ring-teal-500/20"
-                  style={{ color: P.navy }} />
+                <label title="Click to rename" style={{ position: 'relative', display: 'block' }}>
+                  <input value={names[v.id] ?? v.name} maxLength={40} onChange={e => setNames(p => ({ ...p, [v.id]: e.target.value }))}
+                    onBlur={() => rename(v)} onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }}
+                    className="w-full rounded-lg border border-slate-200 bg-slate-50 pl-3 pr-8 py-1.5 text-sm font-semibold outline-none transition focus:bg-white focus:border-teal-500 focus:ring-2 focus:ring-teal-500/20"
+                    style={{ color: P.navy }} />
+                  {/* Pencil so it is clear the name can be edited in place */}
+                  <svg width={14} height={14} fill="none" viewBox="0 0 24 24" stroke={P.teal} strokeWidth={2} style={{ position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="m16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L10.582 16.07a4.5 4.5 0 0 1-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 0 1 1.13-1.897l8.932-8.931zm0 0L19.5 7.125" />
+                  </svg>
+                </label>
               )}
               <button type="button" disabled={v.isOther || busy} onClick={() => run(() => apiPut(`/verticals/${v.id}`, { isActive: !v.isActive }), v.isActive ? `${v.name} turned off.` : `${v.name} turned on.`)}
                 style={{ padding: '3px 10px', borderRadius: 99, fontSize: 11.5, fontWeight: 700, border: 'none', cursor: v.isOther ? 'default' : 'pointer', width: 'fit-content',

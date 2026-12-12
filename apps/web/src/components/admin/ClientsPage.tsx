@@ -252,6 +252,18 @@ function DidPoolModal({ onClose, setToast }: { onClose: () => void; setToast: (t
   const toggle = async (id: string) => {
     try { await apiPost(`/dids/${id}/toggle-active`); load() } catch (err) { setToast({ message: errMsg(err, 'Failed to update DID.'), type: 'error' }) }
   }
+  const [editing, setEditing] = useState<{ id: string; code: string } | null>(null)
+  const rename = async () => {
+    if (!editing) return
+    const row = rows.find(r => r.id === editing.id)
+    const next = editing.code.trim().toUpperCase()
+    if (!next || next === row?.didCode) { setEditing(null); return }
+    try {
+      await apiPut(`/dids/${editing.id}`, { didCode: next })
+      setEditing(null); load()
+      setToast({ message: `Renamed to ${next}. Its line and sales moved with it.`, type: 'success' })
+    } catch (err) { setToast({ message: errMsg(err, 'Failed to rename DID.'), type: 'error' }) }
+  }
 
   return (
     <Modal title="DID Pool" onClose={onClose} wide>
@@ -268,11 +280,18 @@ function DidPoolModal({ onClose, setToast }: { onClose: () => void; setToast: (t
           <tbody className="divide-y divide-gray-100">
             {rows.map(d => (
               <tr key={d.id} className={d.isActive ? '' : 'opacity-50'}>
-                <td className="px-3 py-2 font-semibold">{d.didCode}</td>
+                <td className="px-3 py-2 font-semibold">{editing?.id === d.id
+                  ? <input autoFocus value={editing.code} maxLength={10} onChange={e => setEditing({ id: d.id, code: e.target.value })}
+                      onKeyDown={e => { if (e.key === 'Enter') rename(); if (e.key === 'Escape') setEditing(null) }} className={`${inputCls} py-1`} style={{ width: 110 }} />
+                  : d.didCode}</td>
                 <td className="px-3 py-2 text-xs"><span style={verticalBadgeStyle(colorOf(verticals, d.campaign))}>{d.campaign}</span></td>
                 <td className="px-3 py-2 text-xs text-gray-600">{d.assignedTo ?? 'Available'}</td>
                 <td className="px-3 py-2 text-xs">{d.isActive ? 'Active' : 'Inactive'}</td>
-                <td className="px-3 py-2 text-right">
+                <td className="px-3 py-2 text-right whitespace-nowrap">
+                  {editing?.id === d.id ? <>
+                    <button onClick={rename} className="text-xs font-semibold text-blue-600 hover:text-blue-800 mr-3">Save</button>
+                    <button onClick={() => setEditing(null)} className="text-xs font-semibold text-gray-500 hover:text-gray-700 mr-3">Cancel</button>
+                  </> : <button onClick={() => setEditing({ id: d.id, code: d.didCode })} className="text-xs font-semibold text-blue-600 hover:text-blue-800 mr-3">Edit</button>}
                   <button onClick={() => toggle(d.id)} disabled={!!d.assignedTo && d.isActive} title={d.assignedTo && d.isActive ? 'Unassign it from the line first' : ''}
                     className="text-xs font-semibold text-blue-600 hover:text-blue-800 disabled:text-gray-300">{d.isActive ? 'Deactivate' : 'Activate'}</button>
                 </td>

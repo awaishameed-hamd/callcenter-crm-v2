@@ -277,6 +277,20 @@ export class ClientsService {
     return this.prisma.did.create({ data: { didCode, campaign } })
   }
 
+  /** Renames a DID. Lines and sales store the code, so they move with it. */
+  async renameDid(id: string, b: Record<string, any>) {
+    const did = await this.prisma.did.findUnique({ where: { id } })
+    if (!did) throw new NotFoundException('DID not found.')
+    const didCode = V.str(b.didCode, 'DID code', { required: true, max: 10 })!.toUpperCase()
+    if (didCode === did.didCode) return did
+    if (await this.prisma.did.findUnique({ where: { didCode } })) throw new ConflictException('DID code already exists.')
+    return this.prisma.$transaction(async tx => {
+      await tx.client.updateMany({ where: { didCode: did.didCode }, data: { didCode } })
+      await tx.customer.updateMany({ where: { saleDidCode: did.didCode }, data: { saleDidCode: didCode } })
+      return tx.did.update({ where: { id }, data: { didCode } })
+    })
+  }
+
   async toggleDid(id: string) {
     const did = await this.prisma.did.findUnique({ where: { id } })
     if (!did) throw new NotFoundException('DID not found.')

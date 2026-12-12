@@ -71,6 +71,10 @@ export class DidsController {
   create(@Body() body: Record<string, any>) { return this.clients.createDid(body) }
 
   @Roles(Role.ADMIN, Role.DIRECTOR)
+  @Put(':id')
+  rename(@Param('id') id: string, @Body() body: Record<string, any>) { return this.clients.renameDid(id, body) }
+
+  @Roles(Role.ADMIN, Role.DIRECTOR)
   @Post(':id/toggle-active')
   toggle(@Param('id') id: string) { return this.clients.toggleDid(id) }
 }
