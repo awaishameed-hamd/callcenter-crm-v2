@@ -8,7 +8,8 @@ import DataTable, { type Column } from '@/components/ui/DataTable'
 import { PageShell, PageHeader, FilterBar, FilterSep, FilterSearch, FilterDate, FilterButton, FilterCount, SecondaryButton, DownloadIcon, ColumnPicker, Pager } from '@/components/ui/PageChrome'
 import { P } from '@/lib/palette'
 import { useAuth } from '@/contexts/AuthContext'
-import { apiGet, downloadBlob } from '@/lib/api'
+import { apiGet } from '@/lib/api'
+import { makeXLSX } from '@/components/accounting/shared'
 import { STATUS_BADGE, STATUS_LABEL, periodDates, stampTime, fmtDay, BUSINESS_TZ, type PeriodKey } from '@/lib/format'
 import { isFinalApprover } from '@/lib/roles'
 import type { Customer, Page, Client } from '@/types'
@@ -269,7 +270,23 @@ export default function ReportsPage() {
   const handleExport = async () => {
     setExporting(true)
     try {
-      await downloadBlob('/reports/export', filters, `report_${new Date().toISOString().slice(0, 10)}.csv`)
+      // Every sale the filters match, all pages; the search as typed even if it has not applied yet
+      const f = { ...filters, search: searchInput.trim() }
+      const { headers, rows: all } = await apiGet<{ headers: string[]; rows: (string | number)[][] }>('/reports/export', f)
+      const st = headers.indexOf('Status')
+      const agent = agents.find(a => a.id === f.agentId)
+      const shownFilters = [
+        f.status && (STATUS_LABEL[f.status as CustomerStatus] ?? f.status), agent && fullName(agent),
+        f.verticalType, dids.find(d => d.id === f.clientId)?.didCode, f.companyName, f.search && `"${f.search}"`,
+      ].filter(Boolean)
+      const wide: Record<string, number> = { Agent: 22, Address: 30, Comments: 30, 'QA Comments': 30, 'Rejection Reason': 26, Reason: 18, Company: 22 }
+      await makeXLSX({
+        filename: `Sales Report ${f.dateFrom || 'start'} to ${f.dateTo || 'today'}.xlsx`, sheetName: 'Sales Report', title: 'Sales Report',
+        subtitle: `${f.dateFrom ? fmtDay(f.dateFrom) : 'From the start'} to ${f.dateTo ? fmtDay(f.dateTo) : 'today'}, ${all.length} ${all.length === 1 ? 'sale' : 'sales'}${shownFilters.length ? `, filtered: ${shownFilters.join(', ')}` : ''}`,
+        headers: ['#', ...headers],
+        rows: all.map((r, i) => [i + 1, ...r.map((v, j) => (j === st ? STATUS_LABEL[v as CustomerStatus] ?? v : v))]),
+        colWidths: [6, ...headers.map(h => wide[h] ?? Math.max(12, h.length + 4))],
+      })
     } catch {
       setToast({ message: 'Export failed. Please try again.', type: 'error' })
     } finally {
@@ -298,7 +315,7 @@ export default function ReportsPage() {
       {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
       <PageShell>
         <PageHeader title="Sales Report" actions={
-          <SecondaryButton onClick={handleExport} disabled={exporting}><DownloadIcon /> {exporting ? 'Exporting' : 'Export CSV'}</SecondaryButton>
+          <SecondaryButton onClick={handleExport} disabled={exporting}><DownloadIcon /> {exporting ? 'Exporting' : 'Export Excel'}</SecondaryButton>
         } />
 
         <FilterBar>

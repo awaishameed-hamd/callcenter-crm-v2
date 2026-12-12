@@ -3,7 +3,7 @@ import { Prisma } from '@prisma/client'
 import { CustomerStatus, Role, fullName } from '@crm/shared'
 import { PrismaService } from '../prisma/prisma.service'
 import { clientSelect } from '../customers/customers.service'
-import { V, pageArgs, toPage, csvRow } from '../../common/utils/validate'
+import { V, pageArgs, toPage } from '../../common/utils/validate'
 import { BUSINESS_TZ, dayRangeUtc, fmtDateOnly, todayIn } from '../../common/utils/time'
 import { searchFilter } from '../../common/crypto/crypto'
 
@@ -62,7 +62,8 @@ export class ReportsService {
     return toPage(rows.map(r => this.mask(r, actor.role)), total, page, 20)
   }
 
-  async exportCsv(actor: Actor, q: Record<string, string | undefined>): Promise<string> {
+  /** Every sale matching the filters (all pages), as rows for the Excel export the browser builds. */
+  async exportRows(actor: Actor, q: Record<string, string | undefined>): Promise<{ headers: string[]; rows: unknown[][] }> {
     const showCommercial = FINAL_ROLES.includes(actor.role)
     const rows = await this.prisma.customer.findMany({
       where: this.where(actor, q),
@@ -81,7 +82,7 @@ export class ReportsService {
       ...(showCommercial ? ['Company', 'Rate', 'Rate Type'] : []),
       'Status', 'Pak Time (PKT)', 'USA Time (EST)', 'Date Submitted',
     ]
-    const lines = [csvRow(header)]
+    const lines: unknown[][] = []
     for (const c of rows) {
       const frozen = FROZEN.includes(c.status as CustomerStatus)
       const did     = frozen && c.saleDidCode ? c.saleDidCode : c.client?.didCode
@@ -92,15 +93,15 @@ export class ReportsService {
         c.status === CustomerStatus.DISAPPROVED       ? c.managerNote :
         c.status === CustomerStatus.FINAL_DISAPPROVED ? c.finalNote :
         c.status === CustomerStatus.AGENT_REJECTED    ? c.reason : ''
-      lines.push(csvRow([
+      lines.push([
         fullName(c.agent), c.firstName, c.midName, c.lastName,
         c.age, fmtDateOnly(c.dateOfBirth), c.phone, c.address, c.city, c.state, c.postalCode,
         c.verticalType, c.verticalOther, c.didComments, c.transferredFrom, c.qaComments,
         c.reason, rejection, did, c.client?.saleType,
-        ...(showCommercial ? [company, rate, rateTyp] : []),
-        c.status.toLowerCase(), c.submittedAtPak, c.submittedAtEst, todayIn(BUSINESS_TZ, c.createdAt),
-      ]))
+        ...(showCommercial ? [company, rate == null ? null : Number(rate), rateTyp] : []),
+        c.status, c.submittedAtPak, c.submittedAtEst, todayIn(BUSINESS_TZ, c.createdAt),
+      ].map(v => v ?? ''))
     }
-    return lines.join('\n')
+    return { headers: header, rows: lines }
   }
 }
