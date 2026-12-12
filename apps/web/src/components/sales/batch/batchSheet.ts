@@ -190,7 +190,6 @@ export async function downloadTemplate() {
       const c = row.getCell(2 + j)
       c.value = v
       c.font = { name: 'Aptos', size: 11 }
-      if (i % 2 === 0) c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF0F9FA' } }
     })
   })
 

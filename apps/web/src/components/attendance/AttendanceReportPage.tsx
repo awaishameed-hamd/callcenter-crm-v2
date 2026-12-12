@@ -622,14 +622,12 @@ async function exportExcel(summaries: EmpSummary[], month: number, year: number,
 
   summaries.forEach((s, idx) => {
     const row  = ws.addRow([])
-    const bg   = idx % 2 === 0 ? 'FFFFFFFF' : 'FFF0F9FA'
     const total = s.present + s.absent + s.leave
     const rowData: (string | number)[] = [idx + 1, s.userName, staffRole(s.userRole, s.userType), s.present, s.late, s.absent, s.leave, s.holiday, total]
     cols.forEach((c, i) => {
       const cell = row.getCell(i + 1)
       cell.value = rowData[i] as ExcelJS.CellValue
       cell.font  = { name: 'Aptos', size: 10, color: { argb: 'FF' + NAVY_HEX } }
-      cell.fill  = { type: 'pattern', pattern: 'solid', fgColor: { argb: bg } }
       cell.alignment = { horizontal: c.isNum ? 'center' : 'left', vertical: 'middle' }
       cell.border = { bottom: { style: 'hair', color: { argb: 'FFE2E8F0' } } }
     })

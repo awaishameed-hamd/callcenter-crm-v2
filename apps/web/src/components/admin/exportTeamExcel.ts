@@ -7,7 +7,7 @@ import type ExcelJS from 'exceljs'
 import { bankCodeOf, fullName } from '@crm/shared'
 import type { User } from '@/types'
 
-const NAVY = '132E57', GOLD = 'F2AC18', TEAL = '1E8496', LIGHT_GOLD = 'FEF3C7', STRIPE = 'F0F9FA', LINE = 'E2E8F0'
+const NAVY = '132E57', GOLD = 'F2AC18', TEAL = '1E8496', LIGHT_GOLD = 'FEF3C7', LINE = 'E2E8F0'
 const argb = (hex: string) => ({ argb: 'FF' + hex })
 const FONT = 'Aptos'
 const HEAD_FONT = 'Amasis MT Pro'   // headings: title, section bands, column headings
@@ -139,13 +139,11 @@ export async function exportTeamExcel(users: User[], filters: { status: string; 
   const first = 5
   users.forEach((u, idx) => {
     const row = ws.getRow(first + idx)
-    const bg = idx % 2 ? STRIPE : 'FFFFFF'
     cols.forEach((c, i) => {
       const cell = row.getCell(i + 1)
       const v = i === 0 ? idx + 1 : c.value(u)
       cell.value = (v === '' ? null : v) as ExcelJS.CellValue
       cell.font = { name: FONT, size: 10, color: argb(NAVY), bold: c.header === 'Name' }
-      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: argb(bg) }
       cell.alignment = {
         vertical: 'middle', wrapText: c.kind === 'wrap',
         horizontal: c.kind === 'money' ? 'right' : c.kind === 'num' || c.kind === 'date' || c.kind === 'status' || c.header === 'Bank Code' || c.header === 'User ID' ? 'center' : 'left',
@@ -155,7 +153,6 @@ export async function exportTeamExcel(users: User[], filters: { status: string; 
       if (c.kind === 'status') {
         const on = v === 'Active'
         cell.font = { name: FONT, size: 10, bold: true, color: argb(on ? '065F46' : '991B1B') }
-        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: argb(on ? 'D1FAE5' : 'FEE2E2') }
       }
       border(cell)
     })

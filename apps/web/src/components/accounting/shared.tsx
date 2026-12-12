@@ -229,13 +229,12 @@ export async function makeXLSX({ filename, sheetName = 'Report', title, subtitle
     cell.numFmt = side ? xlsxSide(side) : XLSX_MONEY
     return true
   }
-  const KIND = { group: 'FFD6ECEF', total: 'FFE2E8F2', opening: 'FFFFFFFF' }
   rows.forEach((values, i) => {
     const r = ws.addRow(values)
     const kind = rowKinds?.[i]
     for (let c = 1; c <= n; c++) {
       const cell = r.getCell(c), v = cell.value
-      cell.fill = fill(kind ? KIND[kind] : i % 2 ? 'FFF0F8F9' : 'FFFFFFFF')
+      // Table rows have no fill (user, 2026-12-12): headings, title and totals keep their colours
       cell.border = { top: line, bottom: line, left: line, right: line }
       const drcr = DRCR(v)
       cell.font = {
