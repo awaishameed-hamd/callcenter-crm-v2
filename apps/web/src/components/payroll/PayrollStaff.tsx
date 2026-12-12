@@ -153,6 +153,7 @@ function Box({ icon, label, value, note = null, tone }) {
 
 export function Slip({ sheet, l }) {
   const earn = sheet.columns.filter(c => c.kind === 'earning'), ded = sheet.columns.filter(c => c.kind === 'deduction')
+  const info = sheet.columns.filter(c => c.kind === 'info' && l.info && c.id in l.info)   // only the ones that apply to this person
   const on = (k) => (sheet.settings?.columns?.[k] ?? 'on') === 'on'   // built-in columns switched off in Settings are left out
   const earnings = [
     ['Basic for the month', l.basicForMonth, l.paidDays < l.workingDays ? `${l.paidDays} of ${l.workingDays} days` : null],
@@ -211,11 +212,18 @@ export function Slip({ sheet, l }) {
           </div>
           <div>
             <Heading>BANK</Heading>
-            <KV k="Bank" v={l.bank} />
-            <KV k="Account title" v={l.accountTitle} />
-            <KV k="Account number" v={l.accountNo ?? l.iban} />
+            {/* Information columns switched off in Settings are left off the slip too */}
+            {on('bank') && <KV k="Bank" v={l.bank} />}
+            {on('accountTitle') && <KV k="Account title" v={l.accountTitle} />}
+            {on('accountNo') && <KV k="Account number" v={l.accountNo ?? l.iban} />}
             <KV k="Paid days" v={`${l.paidDays} of ${l.workingDays}`} />
           </div>
+          {info.length > 0 && (
+            <div>
+              <Heading>DETAILS</Heading>
+              {info.map(c => <KV key={c.id} k={c.name} v={String(l.info[c.id])} />)}
+            </div>
+          )}
         </div>
 
         {/* Attendance */}

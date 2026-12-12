@@ -7,7 +7,7 @@ import { Actor } from '../../common/utils/staff-policy'
 import { BUSINESS_TZ, PKT_TZ, addDays, addMonths, dateOnly, dayRangeUtc, fmtDateOnly, todayIn, zonedParts } from '../../common/utils/time'
 import { byDisplayName } from '../../common/crypto/prisma-encryption'
 import { dayTypeFor, partialHoliday } from '../../common/day-type'
-import { BUILTIN_COLUMNS, CORE_ITEMS, DEFAULT_SETTINGS, INFO_SOURCES, SLAB_TYPES, computeLine, periodOf, type DayIn, type ItemIn, type Line, type PayrollSettings } from './payroll-calc'
+import { BUILTIN_COLUMNS, BUILTIN_ENTRY_ITEMS, CORE_ITEMS, DEFAULT_SETTINGS, INFO_SOURCES, columnOn, SLAB_TYPES, computeLine, periodOf, type DayIn, type ItemIn, type Line, type PayrollSettings } from './payroll-calc'
 
 const SETTINGS_KEY = 'payroll_settings'
 const KINDS   = ['earning', 'deduction', 'info'] as const   // info: shown on the sheet only
@@ -100,8 +100,13 @@ export class PayrollService {
 
   // ── Columns ────────────────────────────────────────────────────────────────
 
-  items() {
-    return this.prisma.payrollItem.findMany({ where: { deletedAt: null }, orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }], include: { _count: { select: { entries: true } } } })
+  async items() {
+    const [rows, S] = await Promise.all([
+      this.prisma.payrollItem.findMany({ where: { deletedAt: null }, orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }], include: { _count: { select: { entries: true } } } }),
+      this.settings(),
+    ])
+    // Travelling, Other allowance and Late coming entry types follow their column's switch in Settings
+    return rows.map(i => (BUILTIN_ENTRY_ITEMS[i.id] ? { ...i, isActive: columnOn(S, BUILTIN_ENTRY_ITEMS[i.id]), builtin: BUILTIN_ENTRY_ITEMS[i.id] } : i))
   }
 
   private async readItem(b: Record<string, any>, current?: { kind: string; isSystem: boolean; _count?: { entries: number } }) {
@@ -144,6 +149,7 @@ export class PayrollService {
   async updateItem(id: string, b: Record<string, any>) {
     const cur = await this.prisma.payrollItem.findUnique({ where: { id }, include: { _count: { select: { entries: true } } } })
     if (!cur) throw new NotFoundException('Column not found.')
+    if (BUILTIN_ENTRY_ITEMS[id]) fail(`${cur.name} follows its column: switch it on or off in Settings, Columns.`)
     const data = await this.readItem(b, cur)
     if (CORE_ITEMS.includes(id)) data.isActive = true   // core: always on
     await this.uniqueName(data.name, id)
@@ -153,6 +159,7 @@ export class PayrollService {
   async deleteItem(id: string) {
     const cur = await this.prisma.payrollItem.findUnique({ where: { id }, include: { _count: { select: { entries: true } } } })
     if (!cur) throw new NotFoundException('Column not found.')
+    if (BUILTIN_ENTRY_ITEMS[id]) fail(`${cur.name} follows its column: switch it on or off in Settings, Columns.`)
     if (CORE_ITEMS.includes(id)) fail(`${cur.name} is a core column and stays on the sheet.`)
     // With amounts entered it is hidden rather than removed, so past payrolls and those amounts stay intact
     if (cur._count.entries) await this.prisma.payrollItem.update({ where: { id }, data: { deletedAt: new Date(), isActive: false } })
@@ -184,7 +191,7 @@ export class PayrollService {
     const found = await this.prisma.user.count({ where: { id: { in: userIds }, role: { in: STAFF_ROLES } } })
     if (found !== new Set(userIds).size) fail('One of the employees picked is not on the payroll.')
     const itemId = V.str(b.itemId, 'Type', { required: true })!
-    const item = await this.prisma.payrollItem.findUnique({ where: { id: itemId }, select: { isActive: true, deletedAt: true, kind: true } })
+    const item = (await this.items()).find(i => i.id === itemId)   // built-in types follow their column's switch
     if (!item?.isActive || item.kind === 'info') fail('Pick a type that is turned on.')
     const amount = V.num(b.amount, 'Amount', { required: true, min: 0.01 })!
     const note = V.str(b.note, 'Note', { max: 255 }) ?? null
@@ -293,14 +300,22 @@ export class PayrollService {
     const entriesOf = new Map<string, Record<string, number>>()
     // A column switched off or deleted in Settings is neither shown nor counted
     const live = new Set(allItems.filter(i => i.isActive).map(i => i.id))
+    const extraOf = new Map<string, { travelling?: number; other?: number; lateDock?: number }>()
     for (const s of sums) {
       if (!live.has(s.itemId)) continue
+      const builtin = BUILTIN_ENTRY_ITEMS[s.itemId]
+      if (builtin) {   // added to the built-in column, not a column of its own
+        const e = extraOf.get(s.userId) ?? {}
+        e[builtin] = (e[builtin] ?? 0) + num(s._sum.amount)
+        extraOf.set(s.userId, e)
+        continue
+      }
       if (!entriesOf.has(s.userId)) entriesOf.set(s.userId, {})
       entriesOf.get(s.userId)![s.itemId] = num(s._sum.amount)
     }
-    const columns: Column[] = allItems.filter(i => i.isActive)
+    const columns: Column[] = allItems.filter(i => i.isActive && !BUILTIN_ENTRY_ITEMS[i.id])
       .map(i => ({ id: i.id, name: i.name, kind: i.kind, method: i.method, amount: num(i.amount), accountId: i.accountId, isActive: i.isActive }))
-    const itemsIn: ItemIn[] = allItems.filter(i => i.isActive && i.kind !== 'info').map(i => ({ id: i.id, kind: i.kind as ItemIn['kind'], method: i.method, amount: num(i.amount), roles: i.roles, departments: i.departments }))
+    const itemsIn: ItemIn[] = allItems.filter(i => i.isActive && i.kind !== 'info' && !BUILTIN_ENTRY_ITEMS[i.id]).map(i => ({ id: i.id, kind: i.kind as ItemIn['kind'], method: i.method, amount: num(i.amount), roles: i.roles, departments: i.departments }))
     const overrides = (run?.overrides ?? {}) as Record<string, Override>
 
     // Information columns: counts of each person's sales dated in the payroll month, and profile facts
@@ -342,7 +357,7 @@ export class PayrollService {
           joined: fmtDateOnly(u.dateOfJoining), left: u.isActive ? null : fmtDateOnly(u.inactiveSince),
         },
         workingDates: datesFor(u.department), days: days.get(u.id) ?? new Map(), today, settings: S, items: itemsIn,
-        entries: entriesOf.get(u.id) ?? {}, override: overrides[u.id],
+        entries: entriesOf.get(u.id) ?? {}, override: overrides[u.id], extra: extraOf.get(u.id),
       }),
       department: u.department, role: u.role, designation: u.managerType ?? u.agentType ?? ROLE_LABEL[u.role],
       info: Object.fromEntries(infoCols.filter(c => applies(c, u)).map(c => [c.id, infoOf(c.method, u)])),

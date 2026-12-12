@@ -309,7 +309,7 @@ function Columns({ items, departments, flash, onChanged }) {
       key: k, label, kind, sub, on: settings?.columns?.[k] === 'on', builtin: true,
       onToggle: v => setBuiltin(k, v ? 'on' : 'off', label), onDelete: () => setBuiltin(k, 'removed', label),
     })),
-    ...items.filter(i => !CORE_ITEMS.includes(i.id)).map(i => ({
+    ...items.filter(i => !CORE_ITEMS.includes(i.id) && !i.builtin).map(i => ({
       key: i.id, label: i.name, kind: i.kind, sub: i.kind === 'info' ? INFO_LABEL[i.method] ?? i.method : how(i), on: i.isActive, item: i,
       onToggle: v => toggleItem(i, v), onDelete: () => removeItem(i),
     })),

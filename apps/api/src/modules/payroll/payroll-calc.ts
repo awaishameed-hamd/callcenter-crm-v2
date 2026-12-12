@@ -23,6 +23,11 @@ export const INFO_SOURCES: Record<string, string> = {
   joining_date: 'Date of joining',
 }
 
+/** Entry types that add to a built-in salary column instead of being a column of their own. */
+export const BUILTIN_ENTRY_ITEMS: Record<string, 'travelling' | 'other' | 'lateDock'> = {
+  payroll_item_travelling: 'travelling', payroll_item_other: 'other', payroll_item_late: 'lateDock',
+}
+
 /** Arrears and Bonus are core: always on the sheet, so Settings does not list them. */
 export const CORE_ITEMS = ['payroll_item_arrears', 'payroll_item_bonus']
 
@@ -112,6 +117,7 @@ export const applies = (it: ItemIn, s: StaffIn) =>
 
 export function computeLine(a: {
   staff: StaffIn; workingDates: string[]; days: Map<string, DayIn>; today: string
+  extra?: { travelling?: number; other?: number; lateDock?: number }   // Fines & Bonuses entries under the built-in columns
   settings: PayrollSettings; items: ItemIn[]; entries: Record<string, number>
   override?: { extraPaidLeaves?: number; excluded?: boolean; held?: boolean }
 }): Line {
@@ -162,7 +168,8 @@ export function computeLine(a: {
   // Earnings first, so a percent-of-gross deduction sees the full gross
   for (const it of own.filter(i => i.kind === 'earning')) items[it.id] = valueOf(it, 0)
   const earnings = Object.values(items).reduce((s, v) => s + v, 0)
-  const travelling = columnOn(S, 'travelling') ? staff.travelling : 0, other = columnOn(S, 'other') ? staff.other : 0
+  const travelling = columnOn(S, 'travelling') ? staff.travelling + (a.extra?.travelling ?? 0) : 0
+  const other = columnOn(S, 'other') ? staff.other + (a.extra?.other ?? 0) : 0
   const gross = r2(basicForMonth + punctuality + travelling + other + earnings)
   for (const it of own.filter(i => i.kind === 'deduction')) items[it.id] = valueOf(it, gross)
   // Entries for a column that no longer applies to this person still count, so nothing typed is lost
@@ -170,7 +177,7 @@ export function computeLine(a: {
 
   const kindOf = (id: string) => a.items.find(i => i.id === id)?.kind ?? 'deduction'
   const countDock = S.late.every > 0 ? Math.floor((lateDays - free) / S.late.every) * S.late.everyDays * perDay : 0
-  const lateDock_ = columnOn(S, 'lateDock') ? r2(lateList.reduce((s, l) => s + l.dock, 0) + countDock) : 0
+  const lateDock_ = columnOn(S, 'lateDock') ? r2(lateList.reduce((s, l) => s + l.dock, 0) + countDock + (a.extra?.lateDock ?? 0)) : 0
   const deductionItems = Object.entries(items).filter(([id]) => kindOf(id) === 'deduction').reduce((s, [, v]) => s + v, 0)
   const extraEarnings = Object.entries(items).filter(([id]) => kindOf(id) === 'earning' && !own.some(o => o.id === id)).reduce((s, [, v]) => s + v, 0)
   const grossAll = r2(gross + extraEarnings)

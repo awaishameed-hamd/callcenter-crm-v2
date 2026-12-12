@@ -57,6 +57,13 @@ let sheet = await payroll.sheet(MONTH)
 }
 await refuses('no amounts for an information column', () => payroll.addEntry(accountant, { month: MONTH, userId: agent.id, itemId: infoCol.id, amount: 5 }), 'turned on')
 await payroll.deleteItem(infoCol.id)
+// A Late coming entry under Fines & Bonuses adds to that person's late cut
+await payroll.addEntry(accountant, { month: MONTH, userId: agent.id, itemId: 'payroll_item_late', amount: 300, note: 'E2E late' })
+{
+  const l = (await payroll.sheet(MONTH)).lines.find(x => x.userId === agent.id)
+  check('late coming entry: in the late cut, not a column of its own', l.lateDock === 300 && !('payroll_item_late' in l.items), JSON.stringify({ lateDock: l.lateDock, items: l.items }))
+}
+await db.payrollEntry.deleteMany({ where: { month: MONTH, itemId: 'payroll_item_late' } })
 sheet = await payroll.sheet(MONTH)
 let me = sheet.lines.find(l => l.userId === agent.id)
 check('draft sheet: basic + 5000 + bonus - fine', me && me.net === 66000 + 5000 + 4000 - 500, JSON.stringify(me && { net: me.net, items: me.items }))

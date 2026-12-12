@@ -94,6 +94,15 @@ check('late coming off: nothing cut', line({ days: days({ [working[0]]: { status
   check('2 free days: only the 3rd is cut', line({ days: late, settings: { late: { ...rules, freeDays: 2 } } }).lateDock, 500)
 }
 
+// Fines & Bonuses entries under Late coming or Travelling add to those columns (only while the column is on)
+{
+  const base = { staff: staff({ travelling: 1000 }), workingDates: working, days: days({}), today: '2026-12-31', items: [], entries: {} }
+  const on = S({ columns: { ...DEFAULT_SETTINGS.columns, travelling: 'on' } })
+  check('late coming entry adds to the late cut', computeLine({ ...base, settings: S(), extra: { lateDock: 300 } }).lateDock, 300)
+  check('travelling entry adds to travelling', computeLine({ ...base, settings: on, extra: { travelling: 500 } }).travelling, 1500)
+  check('travelling off: entry not paid either', computeLine({ ...base, settings: S(), extra: { travelling: 500 } }).travelling, 0)
+}
+
 // Days still to come are paid
 check('upcoming days count as paid', computeLine({ staff: staff(), workingDates: working, days: new Map(), today: '2026-09-30', settings: S(), items: [], entries: {} }).paidDays, 22)
 
