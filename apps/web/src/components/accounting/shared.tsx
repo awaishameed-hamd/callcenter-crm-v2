@@ -147,10 +147,16 @@ export async function makePDF({ title, subtitle, cols, body, footerRow = null, o
   doc.save(`${title.replace(/\s+/g, '_')}.pdf`)
 }
 
+/** Excel accounting format, whole numbers (user, 2026-12-12): negatives in brackets, zero shown as 0 (no dashes). */
+export const XLSX_MONEY = '_(* #,##0_);_(* (#,##0);_(* 0_);_(@_)'
+const xlsxSide = (side) => `_(* #,##0" ${side}"_);_(* (#,##0)" ${side}";_(* 0" ${side}"_);_(@_)`
+
 /**
  * makeXLSX — generates and downloads a formatted Excel workbook.
+ * Amounts get the accounting format: money strings ("1,234.00", "(5.00)", "9.00 Dr") always, and numbers in
+ * moneyCols (column indexes), or every number when moneyCols is not given.
  */
-export async function makeXLSX({ filename, sheetName = 'Report', title, subtitle, headers, rows, footerRow = null, colWidths, rowKinds = null }) {
+export async function makeXLSX({ filename, sheetName = 'Report', title, subtitle, headers, rows, footerRow = null, colWidths, rowKinds = null, moneyCols = null as number[] | null }) {
   const { default: ExcelJS } = await import('exceljs')
   const wb = new ExcelJS.Workbook()
   // Excel rejects sheet names with : \ / ? * [ ]
@@ -174,6 +180,20 @@ export async function makeXLSX({ filename, sheetName = 'Report', title, subtitle
     c.font = { name: 'Amasis MT Pro', bold: true, color: { argb: 'FF1A1A1A' } }; c.fill = fill('FFF2AC18')
     c.alignment = { vertical: 'middle', horizontal: 'center' }; c.border = { top: line, bottom: line, left: line, right: line }
   })
+  // Turns an amount into a number with the accounting format; false when the cell is not an amount
+  const asMoney = (cell, col) => {
+    const v = cell.value
+    if (typeof v === 'number') {
+      if (moneyCols && !moneyCols.includes(col)) return false
+      cell.numFmt = XLSX_MONEY
+      return true
+    }
+    if (typeof v !== 'string' || !NUMERIC.test(v)) return false
+    const side = / (Dr|Cr)$/.exec(v)?.[1]
+    cell.value = (/^\(|^-/.test(v) ? -1 : 1) * Number(v.replace(/ (Dr|Cr)$/, '').replace(/[^\d.]/g, ''))
+    cell.numFmt = side ? xlsxSide(side) : XLSX_MONEY
+    return true
+  }
   const KIND = { group: 'FFD6ECEF', total: 'FFE2E8F2', opening: 'FFFFFFFF' }
   rows.forEach((values, i) => {
     const r = ws.addRow(values)
@@ -188,7 +208,7 @@ export async function makeXLSX({ filename, sheetName = 'Report', title, subtitle
         ...(kind && kind !== 'opening' ? { bold: true, color: { argb: 'FF132E57' } } : {}),
         ...(drcr ? { color: { argb: drcr === 'cr' ? 'FFD62828' : 'FF0E7482' } } : {}),
       }
-      if (typeof v === 'number' || NUMERIC.test(String(v ?? ''))) cell.alignment = { horizontal: 'right' }
+      if (!asMoney(cell, c - 1) && typeof v === 'number') cell.alignment = { horizontal: 'right' }
     }
   })
   if (footerRow) {
@@ -196,7 +216,7 @@ export async function makeXLSX({ filename, sheetName = 'Report', title, subtitle
     for (let c = 1; c <= n; c++) {
       const cell = f.getCell(c)
       cell.font = { name: 'Aptos', bold: true, color: { argb: 'FFFFFFFF' } }; cell.fill = fill('FF132E57')
-      if (typeof cell.value === 'number' || NUMERIC.test(String(cell.value ?? ''))) cell.alignment = { horizontal: 'right' }
+      if (!asMoney(cell, c - 1) && typeof cell.value === 'number') cell.alignment = { horizontal: 'right' }
     }
   }
   if (colWidths) colWidths.forEach((w, i) => { ws.getColumn(i + 1).width = w })

@@ -285,6 +285,7 @@ export default function ReportsPage() {
         subtitle: `${f.dateFrom ? fmtDay(f.dateFrom) : 'From the start'} to ${f.dateTo ? fmtDay(f.dateTo) : 'today'}, ${all.length} ${all.length === 1 ? 'sale' : 'sales'}${shownFilters.length ? `, filtered: ${shownFilters.join(', ')}` : ''}`,
         headers: ['#', ...headers],
         rows: all.map((r, i) => [i + 1, ...r.map((v, j) => (j === st ? STATUS_LABEL[v as CustomerStatus] ?? v : v))]),
+        moneyCols: headers.includes('Rate') ? [headers.indexOf('Rate') + 1] : [],
         colWidths: [6, ...headers.map(h => wide[h] ?? Math.max(12, h.length + 4))],
       })
     } catch {

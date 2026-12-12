@@ -379,7 +379,7 @@ function Ageing({ side }) {
       headers: [`${doc} #`, who, 'Date', 'Due', 'Total', 'Outstanding', 'Bucket', 'Days Overdue'],
       rows: rows.map(r => [r.voucher_number, r.party ?? '', r.date, r.due_date ?? '', r.total, r.outstanding, r.bucket, r.days_overdue]),
       footerRow: ['', 'TOTAL', '', '', '', rows.reduce((s, r) => s + r.outstanding, 0), '', ''],
-      colWidths: [16, 30, 12, 12, 16, 16, 12, 12],
+      colWidths: [16, 30, 12, 12, 16, 16, 12, 12], moneyCols: [4, 5],
     })
   }
 

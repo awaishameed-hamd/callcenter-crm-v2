@@ -286,6 +286,7 @@ function exportSheet(sheet, cols, shown, filters) {
     headers: ['#', ...cols.map(c => c.label)],
     rows: lines.map((l, i) => [i + 1, ...cols.map(c => value(c, l))]),
     footerRow: ['', ...cols.map((c, i) => (i === 0 && !c.money ? 'TOTAL' : c.money ? Math.round(lines.reduce((s, l) => s + (c.get(l) || 0), 0)) : ''))],
+    moneyCols: cols.flatMap((c, i) => (c.money ? [i + 1] : [])),
     colWidths: [5, ...cols.map(c => (['name', 'title', 'acc'].includes(c.key) ? 26 : c.key === 'code' ? 9 : 14))],
   })
 }

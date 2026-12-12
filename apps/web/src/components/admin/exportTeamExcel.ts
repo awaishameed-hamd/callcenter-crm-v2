@@ -2,6 +2,7 @@
 // export): navy title band, gold column headers, coloured section bands, striped rows, real dates
 // and rupee amounts, a totals row, filters, frozen header and name columns, and print setup.
 
+import { XLSX_MONEY } from '@/components/accounting/shared'
 import type ExcelJS from 'exceljs'
 import { bankCodeOf, fullName } from '@crm/shared'
 import type { User } from '@/types'
@@ -150,7 +151,7 @@ export async function exportTeamExcel(users: User[], filters: { status: string; 
         horizontal: c.kind === 'money' ? 'right' : c.kind === 'num' || c.kind === 'date' || c.kind === 'status' || c.header === 'Bank Code' || c.header === 'User ID' ? 'center' : 'left',
       }
       if (c.kind === 'date') cell.numFmt = 'dd-mmm-yyyy'
-      if (c.kind === 'money') cell.numFmt = '#,##0'
+      if (c.kind === 'money') cell.numFmt = XLSX_MONEY
       if (c.kind === 'status') {
         const on = v === 'Active'
         cell.font = { name: FONT, size: 10, bold: true, color: argb(on ? '065F46' : '991B1B') }
@@ -172,7 +173,7 @@ export async function exportTeamExcel(users: User[], filters: { status: string; 
     cell.font = { name: FONT, size: 10, bold: true, color: argb(NAVY) }
     cell.fill = { type: 'pattern', pattern: 'solid', fgColor: argb(LIGHT_GOLD) }
     cell.alignment = { horizontal: c.kind === 'money' ? 'right' : 'left', vertical: 'middle' }
-    if (c.kind === 'money') cell.numFmt = '#,##0'
+    if (c.kind === 'money') cell.numFmt = XLSX_MONEY
     cell.border = { top: { style: 'medium', color: argb(GOLD) }, bottom: { style: 'medium', color: argb(GOLD) } }
   })
   tot.height = 22
