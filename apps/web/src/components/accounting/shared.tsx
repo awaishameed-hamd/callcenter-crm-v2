@@ -164,13 +164,14 @@ export async function makeXLSX({ filename, sheetName = 'Report', title, subtitle
     r.height = height
     r.getCell(1).font = font; r.getCell(1).fill = fill(bg); r.getCell(1).alignment = { vertical: 'middle', horizontal: 'center' }
   }
-  banner([title.toUpperCase()], { bold: true, size: 14, color: { argb: 'FFFFFFFF' } }, 'FF1E8496', 28)
-  if (subtitle) banner([subtitle], { italic: true, size: 10, color: { argb: 'FF132E57' } }, 'FFFCEFD0', 18)
+  // Every Excel file: headings in Amasis MT Pro, body text in Aptos (user, 2026-12-12)
+  banner([title.toUpperCase()], { name: 'Amasis MT Pro', bold: true, size: 14, color: { argb: 'FFFFFFFF' } }, 'FF1E8496', 28)
+  if (subtitle) banner([subtitle], { name: 'Aptos', italic: true, size: 10, color: { argb: 'FF132E57' } }, 'FFFCEFD0', 18)
   ws.addRow([])   // blank separator
   const head = ws.addRow(headers)
   head.height = 20
   head.eachCell(c => {
-    c.font = { bold: true, color: { argb: 'FF1A1A1A' } }; c.fill = fill('FFF2AC18')
+    c.font = { name: 'Amasis MT Pro', bold: true, color: { argb: 'FF1A1A1A' } }; c.fill = fill('FFF2AC18')
     c.alignment = { vertical: 'middle', horizontal: 'center' }; c.border = { top: line, bottom: line, left: line, right: line }
   })
   const KIND = { group: 'FFD6ECEF', total: 'FFE2E8F2', opening: 'FFFFFFFF' }
@@ -183,6 +184,7 @@ export async function makeXLSX({ filename, sheetName = 'Report', title, subtitle
       cell.border = { top: line, bottom: line, left: line, right: line }
       const drcr = DRCR(v)
       cell.font = {
+        name: 'Aptos',
         ...(kind && kind !== 'opening' ? { bold: true, color: { argb: 'FF132E57' } } : {}),
         ...(drcr ? { color: { argb: drcr === 'cr' ? 'FFD62828' : 'FF0E7482' } } : {}),
       }
@@ -193,7 +195,7 @@ export async function makeXLSX({ filename, sheetName = 'Report', title, subtitle
     const f = ws.addRow(footerRow)
     for (let c = 1; c <= n; c++) {
       const cell = f.getCell(c)
-      cell.font = { bold: true, color: { argb: 'FFFFFFFF' } }; cell.fill = fill('FF132E57')
+      cell.font = { name: 'Aptos', bold: true, color: { argb: 'FFFFFFFF' } }; cell.fill = fill('FF132E57')
       if (typeof cell.value === 'number' || NUMERIC.test(String(cell.value ?? ''))) cell.alignment = { horizontal: 'right' }
     }
   }

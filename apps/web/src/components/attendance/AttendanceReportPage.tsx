@@ -595,7 +595,7 @@ async function exportExcel(summaries: EmpSummary[], month: number, year: number,
   ws.mergeCells(1, 1, 1, cols.length)
   const titleCell = ws.getCell('A1')
   titleCell.value = `Attendance Report  |  ${periodLabel}`
-  titleCell.font  = { name: 'Aptos', bold: true, size: 14, color: { argb: 'FF' + NAVY_HEX } }
+  titleCell.font  = { name: 'Amasis MT Pro', bold: true, size: 14, color: { argb: 'FF' + NAVY_HEX } }
   titleCell.fill  = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF' + GOLD_HEX } }
   titleCell.alignment = { horizontal: 'center', vertical: 'middle' }
   ws.getRow(1).height = 28
@@ -612,7 +612,7 @@ async function exportExcel(summaries: EmpSummary[], month: number, year: number,
   cols.forEach((c, i) => {
     const cell = headerRow.getCell(i + 1)
     cell.value = c.header
-    cell.font  = { name: 'Aptos', bold: true, size: 10, color: { argb: 'FF' + NAVY_HEX } }
+    cell.font  = { name: 'Amasis MT Pro', bold: true, size: 10, color: { argb: 'FF' + NAVY_HEX } }
     cell.fill  = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF' + GOLD_HEX } }
     cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true }
     cell.border = { bottom: { style: 'medium', color: { argb: 'FF' + NAVY_HEX } } }

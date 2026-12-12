@@ -140,7 +140,7 @@ export async function downloadTemplate() {
   const head = ws.getRow(1)
   head.height = 24
   head.eachCell(c => {
-    c.font = { name: 'Aptos', size: 11, bold: true, color: { argb: 'FFFFFFFF' } }
+    c.font = { name: 'Amasis MT Pro', size: 11, bold: true, color: { argb: 'FFFFFFFF' } }
     c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: NAVY } }
     c.alignment = { vertical: 'middle', horizontal: 'center' }
     c.border = { bottom: { style: 'medium', color: { argb: GOLD } } }
@@ -154,7 +154,7 @@ export async function downloadTemplate() {
   help.getColumn(5).width = 60
   const title = help.getCell('B2')
   title.value = 'Batch Final Approval template'
-  title.font = { name: 'Aptos', size: 16, bold: true, color: { argb: NAVY } }
+  title.font = { name: 'Amasis MT Pro', size: 16, bold: true, color: { argb: NAVY } }
   const lines = [
     'Fill the Sales sheet, one sale per row, starting at row 2. Keep the header row as it is.',
     'Phone Number: the full number (4788361234) or the way the client shows it (478-836-XXXX).',
@@ -169,12 +169,12 @@ export async function downloadTemplate() {
 
   const ex = 4 + lines.length + 1
   help.getCell(`B${ex}`).value = 'Examples'
-  help.getCell(`B${ex}`).font = { name: 'Aptos', size: 12, bold: true, color: { argb: NAVY } }
+  help.getCell(`B${ex}`).font = { name: 'Amasis MT Pro', size: 12, bold: true, color: { argb: NAVY } }
   const exHead = help.getRow(ex + 1)
   ;['Phone Number', 'Rate (USD)', 'Call Date', 'What happens'].forEach((t, i) => {
     const c = exHead.getCell(2 + i)
     c.value = t
-    c.font = { name: 'Aptos', size: 11, bold: true, color: { argb: 'FFFFFFFF' } }
+    c.font = { name: 'Amasis MT Pro', size: 11, bold: true, color: { argb: 'FFFFFFFF' } }
     c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: NAVY } }
   })
   const examples: [string, number | string, string, string][] = [

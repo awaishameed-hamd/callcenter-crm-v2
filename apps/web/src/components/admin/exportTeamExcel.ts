@@ -9,6 +9,7 @@ import type { User } from '@/types'
 const NAVY = '132E57', GOLD = 'F2AC18', TEAL = '1E8496', LIGHT_GOLD = 'FEF3C7', STRIPE = 'F0F9FA', LINE = 'E2E8F0'
 const argb = (hex: string) => ({ argb: 'FF' + hex })
 const FONT = 'Aptos'
+const HEAD_FONT = 'Amasis MT Pro'   // headings: title, section bands, column headings
 
 type Kind = 'text' | 'date' | 'money' | 'num' | 'wrap' | 'status'
 type Col = { header: string; width: number; kind?: Kind; value: (u: User) => unknown }
@@ -85,7 +86,7 @@ export async function exportTeamExcel(users: User[], filters: { status: string; 
   ws.mergeCells(1, 1, 1, n)
   const title = ws.getCell(1, 1)
   title.value = 'META VOICE  |  TEAM DIRECTORY'
-  title.font = { name: FONT, size: 16, bold: true, color: argb('FFFFFF') }
+  title.font = { name: HEAD_FONT, size: 16, bold: true, color: argb('FFFFFF') }
   title.fill = { type: 'pattern', pattern: 'solid', fgColor: argb(NAVY) }
   title.alignment = { horizontal: 'left', vertical: 'middle', indent: 1 }
   ws.getRow(1).height = 32
@@ -113,7 +114,7 @@ export async function exportTeamExcel(users: User[], filters: { status: string; 
     if (end > start) ws.mergeCells(3, start, 3, end)
     const c = ws.getCell(3, start)
     c.value = g.title
-    c.font = { name: FONT, size: 10, bold: true, color: argb('FFFFFF') }
+    c.font = { name: HEAD_FONT, size: 10, bold: true, color: argb('FFFFFF') }
     c.fill = { type: 'pattern', pattern: 'solid', fgColor: argb(g.color) }
     c.alignment = { horizontal: 'center', vertical: 'middle' }
     for (let i = start; i <= end; i++) ws.getCell(3, i).border = { left: { style: 'thin', color: argb('FFFFFF') }, right: { style: 'thin', color: argb('FFFFFF') } }
@@ -126,7 +127,7 @@ export async function exportTeamExcel(users: User[], filters: { status: string; 
   cols.forEach((c, i) => {
     const cell = head.getCell(i + 1)
     cell.value = c.header
-    cell.font = { name: FONT, size: 10, bold: true, color: argb(NAVY) }
+    cell.font = { name: HEAD_FONT, size: 10, bold: true, color: argb(NAVY) }
     cell.fill = { type: 'pattern', pattern: 'solid', fgColor: argb(GOLD) }
     cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true }
     border(cell, { style: 'medium', color: argb(NAVY) })
