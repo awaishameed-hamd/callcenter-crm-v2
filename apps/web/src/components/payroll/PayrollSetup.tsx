@@ -16,16 +16,20 @@ import {
 
 export function SettingsView({ month, items, departments, flash, onBack, onChanged }) {
   const [part, setPart] = useState('rules')
+  const [addCol, setAddCol] = useState(0)   // bumped by the heading's Add column button
   return (
     <Panel title="Payroll Settings" onClose={onBack} home={false}
-      right={<div style={{ display: 'flex', gap: 4, background: 'rgba(255,255,255,0.15)', borderRadius: 10, padding: 3 }}>
+      right={<div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+        {part === 'columns' && <Btn kind="teal" icon={ICON.plus} onClick={() => setAddCol(x => x + 1)}>Add column</Btn>}
+        <div style={{ display: 'flex', gap: 4, background: 'rgba(255,255,255,0.15)', borderRadius: 10, padding: 3 }}>
         {[['rules', 'Rules'], ['columns', 'Columns'], ['staff', 'Staff']].map(([k, l]) => (
           <button key={k} onClick={() => setPart(k)} style={{ padding: '5px 16px', borderRadius: 8, border: 'none', cursor: 'pointer', fontSize: 12.5, fontWeight: 700, fontFamily: F, background: part === k ? '#fff' : 'transparent', color: part === k ? NAVY : '#E2E8F0' }}>{l}</button>
         ))}
+        </div>
       </div>}>
       {part === 'rules' ? <Rules month={month} flash={flash} onSaved={onChanged} />
         : part === 'staff' ? <StaffApplies flash={flash} onChanged={onChanged} />
-        : <Columns items={items} departments={departments} flash={flash} onChanged={onChanged} />}
+        : <Columns items={items} departments={departments} flash={flash} onChanged={onChanged} addKey={addCol} />}
     </Panel>
   )
 }
@@ -110,41 +114,90 @@ function Rules({ month, flash, onSaved }) {
     } catch (e) { flash(errText(e), false) } finally { setSaving(false) }
   }
 
+  const spare = Number(s.late.spareMinutes) || 0
+  const everyOn = Number(s.late.every) > 0
+  // Ready-made rules: adding one trims or replaces the rules it overlaps
+  const PRESETS: [string, { from: number; to: number | null; type: string; value: number }][] = [
+    ['Over 60 minutes cuts half a day', { from: 61, to: null, type: 'day_fraction', value: 0.5 }],
+    ['Over 120 minutes cuts a full day', { from: 121, to: null, type: 'day_fraction', value: 1 }],
+    ['31 to 60 minutes cuts a quarter day', { from: 31, to: 60, type: 'day_fraction', value: 0.25 }],
+    ['PKR 10 a minute up to 30 minutes', { from: spare + 1, to: 30, type: 'per_minute', value: 10 }],
+    ['PKR 500 for each late day', { from: spare + 1, to: null, type: 'fixed', value: 500 }],
+  ]
+  function addPreset(np) {
+    const end = (x) => (num(x.to) == null ? Infinity : Number(x.to))
+    const pe = np.to == null ? Infinity : np.to
+    const kept = []
+    for (const x of slabs) {
+      const xf = Number(x.from), xe = end(x)
+      if (xf >= np.from && xe <= pe) continue
+      if (xf < np.from && xe >= np.from) { kept.push({ ...x, to: np.from - 1 }); if (xe > pe) kept.push({ ...x, from: pe + 1 }); continue }
+      if (xf <= pe && xe > pe) { kept.push({ ...x, from: pe + 1 }); continue }
+      kept.push(x)
+    }
+    set('late.slabs', [...kept, { ...np, to: np.to ?? '' }].sort((x, y) => Number(x.from) - Number(y.from)))
+  }
+
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 16 }}>
-        <div style={box}>
-          <H sub="The day each payroll month starts.">Salary cycle</H>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 18 }}>
+        <RuleCard icon={CAL} accent={['#1E8496', '#0E5F6E']} title="Salary Cycle" sub="The day each payroll month starts">
           <StyledSelect value={String(s.cycleStartDay)} onChange={v => set('cycleStartDay', Number(v))}
             options={Array.from({ length: 28 }, (_, i) => ({ value: String(i + 1), label: i === 0 ? '1st of the month (calendar month)' : `${ordinal(i + 1)} of the month` }))} />
-          <div style={{ marginTop: 10, padding: '9px 12px', borderRadius: 10, background: '#F0FAFB', border: '1px solid #BFE3E8', fontSize: 12.5, color: '#0E5F6E', fontWeight: 700 }}>
-            {monthLabel(month)} runs {shortDate(p.from)} to {shortDate(p.to)}
+          <div style={{ marginTop: 12, display: 'flex', alignItems: 'center', gap: 8, padding: '10px 12px', borderRadius: 12, background: 'linear-gradient(135deg, #F0FAFB, #E3F4F6)', border: '1px solid #BFE3E8', fontSize: 12.5, color: '#0E5F6E', fontWeight: 700 }}>
+            <Icon d={CAL} size={15} />{monthLabel(month)} runs {shortDate(p.from)} to {shortDate(p.to)}
+          </div>
+        </RuleCard>
+
+        <RuleCard icon={ICON.gift} accent={['#16A34A', '#166534']} title="Paid Leaves" sub="Approved leave days that are still paid">
+          <div style={line}>Everyone gets {n('paidLeavesPerMonth', s.paidLeavesPerMonth, 70)} paid leaves a month</div>
+          <label style={{ ...line, marginTop: 14 }}><Toggle checked={s.quotaCoversAbsents} onChange={v => set('quotaCoversAbsents', v)} />Unused paid leaves also cover absents</label>
+          <div style={{ marginTop: 10, fontSize: 11.5, color: '#94A3B8' }}>More for one person: open their row on the sheet.</div>
+        </RuleCard>
+
+        <RuleCard icon={ICON.check} accent={['#F2AC18', '#C2410C']} title="Punctuality" sub="Paid only to staff with a punctuality amount in their profile">
+          <div style={line}>Lost after more than {n('punctuality.maxAbsents', s.punctuality.maxAbsents, 60)} absents</div>
+          <div style={{ ...line, marginTop: 10 }}>or more than {n('punctuality.maxLateDays', s.punctuality.maxLateDays, 60)} late days <span style={{ fontSize: 11, color: '#94A3B8', fontWeight: 500 }}>(blank: lates never cost it)</span></div>
+          <label style={{ ...line, marginTop: 14 }}><Toggle checked={s.punctuality.leaveKeepsIt} onChange={v => set('punctuality.leaveKeepsIt', v)} />Paid leave does not count as absent</label>
+        </RuleCard>
+      </div>
+
+      <RuleCard icon={ICON.clock} accent={['#DC2626', '#991B1B']} title="Late Coming" sub="Minutes late come from the attendance login times">
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 14, marginBottom: 18 }}>
+          <div style={tile('#F8FAFC', '#E2E8F0')}>
+            <div style={tileLabel}>Grace time</div>
+            <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, marginTop: 6 }}>
+              <span style={{ fontFamily: "'Outfit', sans-serif", fontSize: 30, fontWeight: 700, color: NAVY, lineHeight: 1 }}>{spare}</span>
+              <span style={{ fontSize: 13, fontWeight: 700, color: '#64748B' }}>minutes forgiven every day</span>
+            </div>
+            <span style={{ display: 'inline-block', marginTop: 10, padding: '3px 10px', borderRadius: 99, background: '#E3E9F3', color: NAVY, fontSize: 11, fontWeight: 700 }}>Set in CRM Management, Attendance</span>
+          </div>
+
+          <div style={tile(everyOn ? '#FEF2F2' : '#F8FAFC', everyOn ? '#FECACA' : '#E2E8F0')}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <div style={tileLabel}>Late days rule</div>
+              <Toggle checked={everyOn} onChange={v => { set('late.every', v ? 2 : 0); if (v && !Number(s.late.everyDays)) set('late.everyDays', 1) }} />
+            </div>
+            {everyOn
+              ? <div style={{ ...line, marginTop: 10 }}>Every {n('late.every', s.late.every, 58)} late days cut {n('late.everyDays', s.late.everyDays, 58)} day of basic</div>
+              : <div style={{ marginTop: 10, fontSize: 12.5, color: '#94A3B8', lineHeight: 1.5 }}>Off. Switch on to cut a day of basic for every few late days, for example every 2 late days cut 1 day.</div>}
+          </div>
+
+          <div style={tile('#FFFBEB', '#FDE68A')}>
+            <div style={{ ...tileLabel, color: '#B45309' }}>Try it</div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginTop: 8, fontSize: 12.5, color: '#92400E', fontWeight: 600 }}>
+              Basic <input type="number" value={eg.basic} onChange={e => setEg({ ...eg, basic: Number(e.target.value) })} style={{ ...inputCss, width: 90, height: 30 }} />
+              over <input type="number" value={eg.days} onChange={e => setEg({ ...eg, days: Number(e.target.value) })} style={{ ...inputCss, width: 50, height: 30 }} /> days,
+              late <input type="number" value={eg.minutes} onChange={e => setEg({ ...eg, minutes: e.target.value })} style={{ ...inputCss, width: 56, height: 30 }} /> min
+            </div>
+            <div style={{ marginTop: 8, fontSize: 12.5, color: '#92400E', fontWeight: 700 }}>Cuts <b style={{ fontFamily: "'Outfit', sans-serif", fontSize: 20, color: '#B91C1C' }}>PKR {amount(egCut)}</b></div>
           </div>
         </div>
 
-        <div style={box}>
-          <H sub="Approved leave days that are still paid.">Paid leaves</H>
-          <div style={line}>Everyone gets {n('paidLeavesPerMonth', s.paidLeavesPerMonth, 70)} paid leaves a month</div>
-          <label style={{ ...line, marginTop: 12 }}><Toggle checked={s.quotaCoversAbsents} onChange={v => set('quotaCoversAbsents', v)} />Unused paid leaves also cover absents</label>
-          <div style={{ marginTop: 8, fontSize: 11.5, color: '#94A3B8' }}>More for one person: open their row on the sheet.</div>
+        <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 10 }}>
+          <span style={{ fontFamily: "'Outfit', sans-serif", fontSize: 14.5, fontWeight: 700, color: NAVY }}>Cut for each late day</span>
+          <span style={{ fontSize: 11.5, color: '#94A3B8' }}>By how many minutes late; the grace minutes are never charged</span>
         </div>
-
-        <div style={box}>
-          <H sub="Paid only to staff whose profile has a punctuality amount.">Punctuality</H>
-          <div style={line}>Lost after more than {n('punctuality.maxAbsents', s.punctuality.maxAbsents, 60)} absents</div>
-          <div style={{ ...line, marginTop: 10 }}>or more than {n('punctuality.maxLateDays', s.punctuality.maxLateDays, 60)} late days <span style={{ fontSize: 11, color: '#94A3B8', fontWeight: 500 }}>(blank: lates never cost it)</span></div>
-          <label style={{ ...line, marginTop: 12 }}><Toggle checked={s.punctuality.leaveKeepsIt} onChange={v => set('punctuality.leaveKeepsIt', v)} />Paid leave does not count as absent</label>
-        </div>
-      </div>
-
-      <div style={box}>
-        <H sub="Minutes late come from the attendance login times.">Late coming</H>
-        <div style={{ display: 'flex', gap: 28, flexWrap: 'wrap', marginBottom: 14 }}>
-          <div style={line}>Forgive the first {n('late.spareMinutes', s.late.spareMinutes, 64)} minutes every day</div>
-          <div style={line}>Shift length {n('late.shiftHours', s.late.shiftHours, 64)} hours</div>
-          <div style={line}>Every {n('late.every', s.late.every, 60)} late days cut {n('late.everyDays', s.late.everyDays, 60)} days of basic <span style={{ fontSize: 11, color: '#94A3B8', fontWeight: 500 }}>(0: off)</span></div>
-        </div>
-
         <MiniTable heads={['#', 'From minute', 'To minute', 'Cut', 'Value', '']}>
           {slabs.length === 0 && <tr><td colSpan={6} style={td({ textAlign: 'center', color: '#94A3B8', padding: 18 })}>No rules yet: being late cuts nothing per day.</td></tr>}
           {slabs.map((x, i) => (
@@ -163,25 +216,17 @@ function Rules({ month, flash, onSaved }) {
             </tr>
           ))}
         </MiniTable>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', margin: '10px 0 14px' }}>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginTop: 12 }}>
           <Btn icon={ICON.plus} style={{ padding: '6px 12px' }} onClick={() => {
-            const last = slabs.at(-1), from = last ? (num(last.to) == null ? Number(last.from) + 30 : Number(last.to) + 1) : Number(s.late.spareMinutes) + 1
+            const last = slabs.at(-1), from = last ? (num(last.to) == null ? Number(last.from) + 30 : Number(last.to) + 1) : spare + 1
             set('late.slabs', [...slabs, { from, to: '', type: 'per_minute', value: 10 }])
           }}>Add rule</Btn>
-          <Btn style={{ padding: '6px 12px' }} onClick={() => set('late.slabs', [...slabs.filter(x => num(x.to) != null && Number(x.to) <= 60), { from: 61, to: '', type: 'day_fraction', value: 0.5 }])}>
-            Over 60 minutes cuts half a day
-          </Btn>
+          <span style={{ fontSize: 11, fontWeight: 800, letterSpacing: '0.08em', color: '#94A3B8', margin: '0 4px 0 8px' }}>QUICK ADD</span>
+          {PRESETS.map(([label, np]) => (
+            <button key={label} onClick={() => addPreset(np)} style={{ padding: '6px 12px', borderRadius: 99, border: '1px solid #FECACA', background: '#FFF5F5', color: '#991B1B', fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: F }}>{label}</button>
+          ))}
         </div>
-        <div style={{ padding: '10px 14px', borderRadius: 12, background: '#FFFBEB', border: '1px solid #FDE68A', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: 12.5, color: '#92400E', fontWeight: 600 }}>
-          Try it: basic
-          <input type="number" value={eg.basic} onChange={e => setEg({ ...eg, basic: Number(e.target.value) })} style={{ ...inputCss, width: 96, height: 30 }} />
-          with
-          <input type="number" value={eg.days} onChange={e => setEg({ ...eg, days: Number(e.target.value) })} style={{ ...inputCss, width: 56, height: 30 }} />
-          working days, late
-          <input type="number" value={eg.minutes} onChange={e => setEg({ ...eg, minutes: e.target.value })} style={{ ...inputCss, width: 64, height: 30 }} />
-          minutes cuts <b style={{ fontSize: 15, color: '#B91C1C' }}>PKR {amount(egCut)}</b>
-        </div>
-      </div>
+      </RuleCard>
 
       <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 12 }}>
         <span style={{ fontSize: 11.5, color: '#94A3B8' }}>Months already sent or approved keep their own rules.</span>
@@ -191,10 +236,33 @@ function Rules({ month, flash, onSaved }) {
   )
 }
 
+const CAL = 'M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 012.25-2.25h13.5A2.25 2.25 0 0121 7.5v11.25m-18 0A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75m-18 0v-7.5A2.25 2.25 0 015.25 9h13.5A2.25 2.25 0 0121 11.25v7.5'
+const tile = (bg, border) => ({ borderRadius: 14, background: bg, border: `1px solid ${border}`, padding: '13px 15px' })
+const tileLabel = { fontSize: 10.5, fontWeight: 800, letterSpacing: '0.09em', color: '#64748B', textTransform: 'uppercase' as const }
+
+/** A settings card in the Profile style: accent bar, gradient icon tile, soft circles, Outfit title. */
+function RuleCard({ icon, title, sub, accent, children }) {
+  const [c1, c2] = accent
+  return (
+    <div style={{ position: 'relative', overflow: 'hidden', background: '#fff', borderRadius: 18, border: '1px solid #E6EAF0', boxShadow: '0 6px 20px rgba(19,46,87,0.06)' }}>
+      <span aria-hidden style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: 4, background: `linear-gradient(180deg, ${c1}, ${c2})` }} />
+      <span aria-hidden style={{ position: 'absolute', right: -40, top: -46, width: 130, height: 130, borderRadius: '50%', background: c1, opacity: 0.07 }} />
+      <span aria-hidden style={{ position: 'absolute', right: 46, top: -26, width: 62, height: 62, borderRadius: '50%', background: c2, opacity: 0.06 }} />
+      <div style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 12, padding: '16px 20px 13px 22px', borderBottom: '1px solid #F1F4F8' }}>
+        <span style={{ width: 40, height: 40, borderRadius: 12, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', background: `linear-gradient(135deg, ${c1}, ${c2})`, boxShadow: `0 6px 14px ${c1}45` }}><Icon d={icon} size={19} stroke={2} /></span>
+        <div style={{ minWidth: 0 }}>
+          <div style={{ fontFamily: "'Outfit', sans-serif", fontSize: 16.5, fontWeight: 700, color: NAVY, letterSpacing: '0.01em' }}>{title}</div>
+          <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 1 }}>{sub}</div>
+        </div>
+      </div>
+      <div style={{ position: 'relative', padding: '16px 20px 18px 22px' }}>{children}</div>
+    </div>
+  )
+}
+
 // ── Columns ──────────────────────────────────────────────────────────────────
 
-// Always on the sheet, so they are not listed below (user, 2026-12-12)
-const CORE = ['ID', 'Name', 'Campaign', 'Designation', 'Basic salary', 'Attendance days', 'Basic for month', 'Punctuality', 'Arrears', 'Bonus', 'Gross salary', 'Total deductions', 'Net payable']
+// Arrears and Bonus are core (always on the sheet), so they are not listed (user, 2026-12-12)
 const CORE_ITEMS = ['payroll_item_arrears', 'payroll_item_bonus']
 /** Sheet columns that are not fines or bonuses; on or off lives in the payroll settings. */
 const BUILTINS = [
@@ -213,12 +281,13 @@ const KIND = {
   detail: { label: 'Sheet details', sub: 'Shown on the sheet, no money involved', tone: [NAVY, '#E3E9F3'], icon: ICON.bank },
 }
 
-function Columns({ items, departments, flash, onChanged }) {
+function Columns({ items, departments, flash, onChanged, addKey }) {
   const [edit, setEdit] = useState(null)          // {} for a new column, or the column
   const [removing, setRemoving] = useState(null)  // key of the card asking "Delete it?"
   const [settings, setSettings] = useState(null)
   const { others } = useAccounts()
   useEffect(() => { get('/payroll/settings').then(setSettings).catch(e => flash(errText(e), false)) }, []) // eslint-disable-line
+  useEffect(() => { if (addKey) setEdit({}) }, [addKey])
 
   const how = (i) => i.method === 'manual' ? 'Entered each month' : i.method === 'fixed' ? `Fixed ${amount(i.amount)}` : `${Number(i.amount)}% of ${i.method === 'percent_basic' ? 'basic' : 'gross'}`
   const who = (i) => [...i.roles.map(r => ROLE_OPTS.find(o => o[0] === r)?.[1] ?? r), ...i.departments].join(', ') || 'Everyone'
@@ -252,16 +321,6 @@ function Columns({ items, departments, flash, onChanged }) {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 14, flexWrap: 'wrap' }}>
-        <div style={{ flex: 1, minWidth: 280 }}>
-          <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: '0.08em', color: '#8A97AB', marginBottom: 7 }}>ALWAYS ON THE SHEET</div>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-            {CORE.map(c => <span key={c} style={{ padding: '3px 10px', borderRadius: 99, background: '#F1F5F9', color: '#475569', fontSize: 11.5, fontWeight: 600 }}>{c}</span>)}
-          </div>
-        </div>
-        {!edit && <Btn kind="teal" icon={ICON.plus} onClick={() => setEdit({})}>Add column</Btn>}
-      </div>
-
       {edit && <ColumnForm item={edit} departments={departments} accounts={others} onCancel={() => setEdit(null)} onSaved={() => { setEdit(null); onChanged() }} flash={flash} />}
 
       {!settings ? <p style={{ margin: 0, fontSize: 13, color: '#94A3B8' }}>Loading the columns…</p> : (
@@ -269,9 +328,9 @@ function Columns({ items, departments, flash, onChanged }) {
           {Object.keys(KIND).flatMap(kind => cards.filter(c => c.kind === kind)).map((c, n) => {
             const k = KIND[c.kind]
             return (
-              <tr key={c.key} style={{ background: n % 2 ? '#FAFCFC' : '#fff', opacity: c.on ? 1 : 0.6 }}>
+              <tr key={c.key} style={{ background: n % 2 ? '#FAFCFC' : '#fff', color: c.on ? undefined : '#94A3B8' }}>
                 <td style={td({ textAlign: 'center', color: '#94A3B8', width: 44 })}>{n + 1}</td>
-                <td style={td({ fontWeight: 800, color: NAVY })}>{c.label}</td>
+                <td style={td({ fontWeight: 800, color: c.on ? NAVY : '#94A3B8' })}>{c.label}</td>
                 <td style={td({ textAlign: 'center' })}><Chip tone={k.tone}>{c.kind === 'earning' ? 'Earning' : c.kind === 'deduction' ? 'Deduction' : 'Detail'}</Chip></td>
                 <td style={td()}>{c.item ? how(c.item) : c.sub}{c.item?.accountId ? <span style={{ color: '#94A3B8' }}>, own account</span> : ''}</td>
                 <td style={td()}>{c.item ? who(c.item) : 'Everyone'}</td>
@@ -283,7 +342,8 @@ function Columns({ items, departments, flash, onChanged }) {
                     <Btn kind="red" style={{ padding: '4px 10px' }} onClick={c.onDelete}>Yes</Btn><Btn style={{ padding: '4px 10px' }} onClick={() => setRemoving(null)}>No</Btn>
                   </span> : <span style={{ display: 'inline-flex', gap: 6 }}>
                     {c.item && <Btn style={{ padding: '4px 11px' }} onClick={() => setEdit(c.item)}>Edit</Btn>}
-                    <Btn kind="red" style={{ padding: '4px 11px' }} onClick={() => setRemoving(c.key)}>Delete</Btn>
+                    {/* Turn a column off before deleting it, so nothing on the sheet vanishes by accident */}
+                    <Btn kind="red" style={{ padding: '4px 11px' }} disabled={c.on} title={c.on ? 'Turn it off first' : undefined} onClick={() => setRemoving(c.key)}>Delete</Btn>
                   </span>}
                 </td>
               </tr>

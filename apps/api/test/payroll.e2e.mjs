@@ -17,7 +17,8 @@ const refuses = async (name, fn, text) => { try { await fn(); check(name, false,
 
 // The first 2026 month with no approved payroll yet (each run approves one month); payments are dated inside it
 const approved = new Set((await db.payrollRun.findMany({ where: { status: 'approved' }, select: { month: true } })).map(r => r.month))
-const MONTH = Array.from({ length: 12 }, (_, i) => `2026-${String(i + 1).padStart(2, '0')}`).find(m => !approved.has(m))
+// ...whose next month is open too, since held salaries are added to it as arrears
+const MONTH = Array.from({ length: 11 }, (_, i) => `2026-${String(i + 1).padStart(2, '0')}`).find((m, i) => !approved.has(m) && !approved.has(`2026-${String(i + 2).padStart(2, '0')}`))
 if (!MONTH) throw new Error('Every 2026 month is approved in the test database.')
 const DAY = (d) => `${MONTH}-${d}`
 const stale = await db.payrollRun.findMany({ where: { month: MONTH, status: { not: 'approved' } }, select: { id: true } })
@@ -26,6 +27,9 @@ await db.payrollRun.deleteMany({ where: { id: { in: stale.map(r => r.id) } } })
 await db.payrollEntry.deleteMany({ where: { month: MONTH } })
 const NEXT = MONTH === '2026-12' ? '2027-01' : `2026-${String(Number(MONTH.slice(5)) + 1).padStart(2, '0')}`
 await db.payrollEntry.deleteMany({ where: { month: NEXT } })
+const staleNext = await db.payrollRun.findMany({ where: { month: NEXT, status: { not: 'approved' } }, select: { id: true } })
+await db.payrollPayment.deleteMany({ where: { runId: { in: staleNext.map(r => r.id) } } })
+await db.payrollRun.deleteMany({ where: { id: { in: staleNext.map(r => r.id) } } })
 
 const director = await db.user.findFirst({ where: { role: 'DIRECTOR' } })
 const accountant = { id: director.id, role: 'MANAGER', managerType: 'Accountant' }
