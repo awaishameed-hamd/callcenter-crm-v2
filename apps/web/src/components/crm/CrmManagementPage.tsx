@@ -4,7 +4,7 @@
 
 import { useState, useCallback } from 'react'
 import Toast from '@/components/ui/Toast'
-import AttendanceSettings from '@/components/settings/AttendanceSettings'
+import AttendanceSettings, { WorkingDaysSettings } from '@/components/settings/AttendanceSettings'
 import AttendanceApplicabilitySettings from '@/components/settings/AttendanceApplicabilitySettings'
 import { PageTitle } from '@/components/ui/PageChrome'
 import { P } from '@/lib/palette'
@@ -32,6 +32,7 @@ const NAV = [
 const ATT_SUB = [
   { key: 'att-time',  label: 'Attendance Time', color: TEAL },
   { key: 'att-apply', label: 'Applicability',   color: P.purple },
+  { key: 'att-days',  label: 'Working Days',    color: P.brick },
 ] as const
 
 type NavKey = typeof NAV[number]['key'] | typeof ATT_SUB[number]['key']
@@ -139,6 +140,7 @@ export default function CrmManagementPage() {
           {active === 'profile'   && <FormManagementTab key="user" formType="user" formLabel="Profile Form" setToast={setToast} />}
           {active === 'att-time'  && <AttendanceSettings />}
           {active === 'att-apply' && <AttendanceApplicabilitySettings />}
+          {active === 'att-days'  && <WorkingDaysSettings />}
         </div>
       </div>
     </>

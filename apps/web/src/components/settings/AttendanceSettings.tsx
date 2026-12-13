@@ -283,6 +283,64 @@ function EditDaysCard({ initVal, icon, onSave }: { initVal?: string; icon: React
   )
 }
 
+// How many past and upcoming days the Working Days page can change (today always can). Admin and director decide.
+export function WorkingDaysSettings() {
+  const [win,     setWin]     = useState({ past: 1, future: 365 })
+  const [loading, setLoading] = useState(true)
+  const [saving,  setSaving]  = useState(false)
+  const [toast,   setToast]   = useState<{ msg: string; ok: boolean } | null>(null)
+
+  useEffect(() => {
+    api.get('/attendance/settings')
+      .then(({ data }) => { try { setWin(w => ({ ...w, ...JSON.parse((data.data ?? data).working_days_edit ?? '{}') })) } catch { /* defaults */ } })
+      .catch(() => setToast({ msg: 'Failed to load attendance settings.', ok: false }))
+      .finally(() => setLoading(false))
+  }, [])
+
+  const set = (k: 'past' | 'future', n: number) => setWin(w => ({ ...w, [k]: Math.max(0, Math.min(365, Math.round(n) || 0)) }))
+  async function save() {
+    setSaving(true)
+    try {
+      await api.patch('/attendance/settings/working_days_edit', { value: JSON.stringify(win) })
+      setToast({ msg: 'Setting saved successfully.', ok: true })
+    } catch (e: any) {
+      setToast({ msg: e?.response?.data?.message ?? 'Failed to save. Please try again.', ok: false })
+    } finally { setSaving(false) }
+  }
+
+  if (loading) return <div className="flex items-center justify-center py-20"><div className="w-8 h-8 rounded-full border-4 border-teal-200 border-t-teal-600 animate-spin" /></div>
+
+  const rows: ['past' | 'future', string, string][] = [['past', 'Past Days', 'days back'], ['future', 'Upcoming Days', 'days ahead']]
+  return (
+    <div style={{ maxWidth: 620 }}>
+      {toast && <Toast msg={toast.msg} ok={toast.ok} onDone={() => setToast(null)} />}
+      <CardShell title="Working Days Editing" subtitle="How many past and upcoming days can be changed on the Working Days page"
+        icon={
+          <svg viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" style={{ width: 18, height: 18 }}>
+            <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>
+          </svg>
+        }>
+        <div style={{ padding: '6px 20px 16px' }}>
+          {rows.map(([k, label, unit]) => (
+            <div key={k} style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '11px 0', borderBottom: `1px solid ${P.border}80` }}>
+              <span style={{ flex: 1, fontSize: 13.5, fontWeight: 700, color: NAVY }}>{label}</span>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 12.5, color: '#64748B' }}>
+                <input type="number" min={0} max={365} value={win[k]} onChange={e => set(k, Number(e.target.value))} aria-label={label}
+                  style={{ width: 70, height: 34, padding: '0 10px', borderRadius: 8, border: `1.5px solid ${P.border}`, fontSize: 13, fontWeight: 700, color: NAVY, textAlign: 'center', outline: 'none' }} />
+                {unit}
+              </span>
+            </div>
+          ))}
+          <p style={{ margin: '10px 0 0', fontSize: 12, color: '#64748B' }}>Today can always be changed. 0 past days means nothing before today.</p>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 14 }}>
+            <button onClick={save} disabled={saving} style={saveBtn(saving)}>{saving ? 'Saving…' : 'Save'}</button>
+          </div>
+        </div>
+      </CardShell>
+    </div>
+  )
+}
+
 export default function AttendanceSettings() {
   const [settings,    setSettings]    = useState<Record<string, string>>({})
   const [loading,     setLoading]     = useState(true)

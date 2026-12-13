@@ -55,8 +55,9 @@ export class WorkingDaysService {
     }
   }
 
-  async setupMonth(dto: SetupWorkingDaysDto) {
-    const ops = dto.days.map(d => {
+  async setupMonth(dto: SetupWorkingDaysDto, win: { from: string; to: string }) {
+    // Days outside the editing window (CRM Management, Attendance, Working Days) stay as they are
+    const ops = dto.days.filter(d => d.date >= win.from && d.date <= win.to).map(d => {
       const date = new Date(d.date + 'T00:00:00Z')
       return this.prisma.workingDay.upsert({
         where:  { date },

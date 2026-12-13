@@ -68,6 +68,7 @@ export default function WorkingDaysPage() {
   const [toast,     setToast]     = useState<{ msg: string; type: string } | null>(null)
   const [loginTime, setLoginTime] = useState('10:00')
   const [satEnabled,   setSatEnabled]   = useState(false)
+  const [editWin,      setEditWin]      = useState({ past: 1, future: 365 })
   const [sunEnabled,   setSunEnabled]   = useState(false)
   const [satLoginTime, setSatLoginTime] = useState('10:00')
   const [sunLoginTime, setSunLoginTime] = useState('10:00')
@@ -113,6 +114,7 @@ export default function WorkingDaysPage() {
       setSunEnabled(s?.sunday_attendance_enabled   === 'true')
       setSatLoginTime(s?.saturday_login_time ?? globalLoginTime)
       setSunLoginTime(s?.sunday_login_time   ?? globalLoginTime)
+      try { setEditWin({ past: 1, future: 365, ...JSON.parse(s?.working_days_edit ?? '{}') }) } catch { /* defaults */ }
 
       const today    = pktToday()
       const rawDays  = wdRes.data.data?.days ?? []
@@ -243,7 +245,8 @@ export default function WorkingDaysPage() {
                 : days.length === 0
                   ? <tr><td colSpan={6} style={{ padding: '48px 16px', textAlign: 'center', color: P.textMuted }}>No data.</td></tr>
                   : days.map((row, idx) => {
-                    const isLocked = row.date < pktToday(-1)
+                    // Editable window: set in CRM Management, Attendance, Working Days
+                    const isLocked = row.date < pktToday(-editWin.past) || row.date > pktToday(editWin.future)
                     const dayType  = row.dayType ?? (row.status === 'working_day' ? 'WORKING_DAY' : row.status === 'weekend' ? 'WEEKEND' : 'HOLIDAY')
 
                     const rowBg = dayType === 'HOLIDAY' ? 'rgba(73,49,30,0.06)' : dayType === 'WEEKEND' ? '#F8FAFC' : idx % 2 === 0 ? '#fff' : '#F9FAFB'

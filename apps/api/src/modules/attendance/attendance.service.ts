@@ -12,6 +12,17 @@ import { fail } from '../../common/utils/validate'
 /** Who may add or edit attendance, and how many days back (CRM Management › Attendance). 0 = cannot. */
 export const EDIT_ROLES = ['ADMIN', 'DIRECTOR', 'HR_MANAGER', 'MANAGER'] as const
 const DEFAULT_EDIT_DAYS: Record<string, number> = { ADMIN: 30, DIRECTOR: 30, HR_MANAGER: 7, MANAGER: 7 }
+/** Which days the Working Days page may change: this many days back and ahead of today (Pakistan date).
+ *  Set in CRM Management, Attendance, Working Days; the default keeps the old rule (yesterday onwards). */
+const DEFAULT_WORKING_DAYS_EDIT = { past: 1, future: 365 }
+export function workingDaysWindow(raw: string | undefined): { from: string; to: string } {
+  let w: any = {}
+  try { w = JSON.parse(raw ?? '{}') } catch { /* defaults */ }
+  const pick = (n: unknown, d: number) => (Number.isInteger(n) && (n as number) >= 0 ? (n as number) : d)
+  const today = todayIn(PKT_TZ)
+  return { from: addDays(today, -pick(w.past, DEFAULT_WORKING_DAYS_EDIT.past)), to: addDays(today, pick(w.future, DEFAULT_WORKING_DAYS_EDIT.future)) }
+}
+
 export function editDaysOf(raw: string | undefined, role: string, managerType?: string | null): number {
   let map = DEFAULT_EDIT_DAYS
   try { if (raw) map = { ...DEFAULT_EDIT_DAYS, ...JSON.parse(raw) } } catch { /* bad value: defaults */ }
@@ -40,6 +51,7 @@ export const DEFAULT_SETTINGS = {
   auto_mark_on_login:   'true',
   timezone:             'Asia/Karachi',
   edit_days:            JSON.stringify(DEFAULT_EDIT_DAYS),
+  working_days_edit:    JSON.stringify(DEFAULT_WORKING_DAYS_EDIT),
 }
 
 let settingsCache: Record<string, string> | null = null
@@ -70,6 +82,13 @@ export class AttendanceService {
         if (!Number.isInteger(n) || n < 0 || n > 365) fail('Days must be a whole number from 0 to 365.')
         return [r, n]
       })))
+    }
+    if (key === 'working_days_edit') {
+      let p: any = {}
+      try { p = JSON.parse(value) } catch { fail('Give the days back and the days ahead.') }
+      const past = Number(p.past), future = Number(p.future)
+      if (![past, future].every(n => Number.isInteger(n) && n >= 0 && n <= 365)) fail('Days must be a whole number from 0 to 365.')
+      value = JSON.stringify({ past, future })
     }
     settingsCache = null
 

@@ -6,7 +6,8 @@ import { JwtAuthGuard }       from '../../common/guards/jwt-auth.guard'
 import { RolesGuard }         from '../../common/guards/roles.guard'
 import { Roles }              from '../../common/decorators/roles.decorator'
 import { WorkingDaysService } from './working-days.service'
-import { AttendanceService }  from '../attendance/attendance.service'
+import { AttendanceService, workingDaysWindow } from '../attendance/attendance.service'
+import { fail } from '../../common/utils/validate'
 import { SetupWorkingDaysDto } from './dto/setup-working-days.dto'
 import { Role } from '@crm/shared'
 import { CurrentUser } from '../../common/decorators/current-user.decorator'
@@ -31,19 +32,21 @@ export class WorkingDaysController {
 
   @Post('setup')
   @Roles(Role.ADMIN, Role.DIRECTOR, Role.MANAGER)
-  setup(@CurrentUser() user: any, @Body() dto: SetupWorkingDaysDto) {
+  async setup(@CurrentUser() user: any, @Body() dto: SetupWorkingDaysDto) {
     assertHrDesk(user)
-    return this.svc.setupMonth(dto)
+    return this.svc.setupMonth(dto, workingDaysWindow((await this.attendance.getSettings()).working_days_edit))
   }
 
   @Patch(':date/login-time')
   @Roles(Role.ADMIN, Role.DIRECTOR, Role.MANAGER)
-  updateLoginTime(
+  async updateLoginTime(
     @CurrentUser() user: any,
     @Param('date') date: string,
     @Body('login_time') loginTime: string,
   ) {
     assertHrDesk(user)
+    const win = workingDaysWindow((await this.attendance.getSettings()).working_days_edit)
+    if (date < win.from || date > win.to) fail('This day is outside the working days editing window.')
     return this.svc.updateLoginTime(date, loginTime)
   }
 

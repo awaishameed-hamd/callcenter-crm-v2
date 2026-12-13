@@ -121,7 +121,7 @@ export class AttendanceController {
   ) {
     assertHrDesk(user)
     // Who may edit attendance, and how far back, is for an admin or director to decide
-    if (key === 'edit_days' && user.role !== Role.ADMIN && user.role !== Role.DIRECTOR) throw new ForbiddenException('Only an admin or director can change who edits attendance.')
+    if ((key === 'edit_days' || key === 'working_days_edit') && user.role !== Role.ADMIN && user.role !== Role.DIRECTOR) throw new ForbiddenException('Only an admin or director can change who edits attendance.')
     return this.svc.updateSetting(key, value, label)
   }
 
