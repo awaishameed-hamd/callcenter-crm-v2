@@ -119,7 +119,8 @@ export default function AttendanceApprovalPage() {
     try {
       if (!range.dateFrom || !range.dateTo) { setRecords([]); return }
       const { data } = await api.get('/attendance/report', { params: { dateFrom: range.dateFrom, dateTo: range.dateTo } })
-      const all: any[] = data.data ?? []
+      // The report shows unapproved days as PENDING; approval works on what was marked (Present or Late)
+      const all: any[] = (data.data ?? []).map((r: any) => ({ ...r, status: r.markedStatus ?? r.status }))
       // Approval is only for people who actually logged in that day (PRESENT or
       // LATE). Absent rows are system-generated no-shows with nothing to approve,
       // and they get locked at 6pm on their own, so they do not belong here.

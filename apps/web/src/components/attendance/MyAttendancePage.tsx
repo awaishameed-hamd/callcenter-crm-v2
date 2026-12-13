@@ -24,6 +24,7 @@ const STATUS_BADGE: Record<string, { bg: string; color: string; label: string }>
   holiday:    { bg: '#F3E5F5', color: '#6A1B9A',    label: 'Holiday'    },
   upcoming:   { bg: '#F1F5F9', color: '#475569',    label: 'N/A'        },
   not_joined: { bg: '#FEF3C7', color: '#B45309',    label: 'Not Joined' },
+  pending:    { bg: '#E0E7FF', color: '#3730A3',    label: 'Pending'    },
 }
 
 function StatusPill({ status }: { status: string }) {
@@ -51,11 +52,12 @@ const CAL: Record<string, { bg: string; pill: string; pillText: string; dayColor
   weekend:    { bg: '#e2e8f0', pill: '#64748b', pillText: '#fff',    dayColor: '#475569' },
   upcoming:   { bg: '#FFFFFF', pill: '',        pillText: '',        dayColor: '#cbd5e1' },
   not_joined: { bg: '#fef3c7', pill: '#b45309', pillText: '#fff',    dayColor: '#78350f' },
+  pending:    { bg: '#e0e7ff', pill: '#4f46e5', pillText: '#fff',    dayColor: '#312e81' },   // not approved yet: counted nowhere
 }
 
 const CAL_LABEL: Record<string, string> = {
   present: 'Present', late: 'Late', absent: 'Absent',
-  leave: 'Leave', holiday: 'Holiday', weekend: 'Off', upcoming: '', not_joined: 'Not Joined',
+  leave: 'Leave', holiday: 'Holiday', weekend: 'Off', upcoming: '', not_joined: 'Not Joined', pending: 'Pending',
 }
 
 function CalendarView({ calendar, year, month, userName, userRole, summary }: {

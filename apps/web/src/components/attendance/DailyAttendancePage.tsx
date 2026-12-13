@@ -23,7 +23,7 @@ function StatCard({ label, value, border, fill, textColor }: { label: string; va
 }
 
 // ── Unified attendance table ──────────────────────────────────────────────────
-function AttendanceTable({ present, absent, leave }: { present: any[]; absent: any[]; leave: any[] }) {
+function AttendanceTable({ present, pending, absent, leave }: { present: any[]; pending: any[]; absent: any[]; leave: any[] }) {
   const roleStyle = rolePill
   const cw = useColumnWidths('daily-attendance', [50, 240, 170, 130, 180])
 
@@ -33,6 +33,7 @@ function AttendanceTable({ present, absent, leave }: { present: any[]; absent: a
     status === 'ABSENT'  ? { bg: '#FFEBEE', color: '#C62828', label: 'Absent'  } :
     status === 'LEAVE'   ? { bg: '#E3F2FD', color: '#1565C0', label: 'Leave'   } :
     status === 'HOLIDAY' ? { bg: '#F3E5F5', color: '#6A1B9A', label: 'Holiday' } :
+    status === 'PENDING' ? { bg: '#E0E7FF', color: '#3730A3', label: 'Pending' } :
     { bg: '#F5F5F5', color: '#9E9E9E', label: status }
 
   const tdBase: React.CSSProperties = {
@@ -43,6 +44,7 @@ function AttendanceTable({ present, absent, leave }: { present: any[]; absent: a
 
   const sections = [
     { users: present, label: 'Present', count: present.length, borderColor: P.teal,  bgColor: '#EAF5F7' },
+    { users: pending, label: 'Pending approval', count: pending.length, borderColor: '#4F46E5', bgColor: '#EEF2FF' },
     { users: absent,  label: 'Absent',  count: absent.length,  borderColor: '#DC2626', bgColor: '#FEF2F2' },
     { users: leave,   label: 'Leave / Holiday', count: leave.length, borderColor: '#1565C0', bgColor: '#EBF3FD' },
   ].filter(s => s.count > 0)
@@ -128,6 +130,7 @@ export default function DailyAttendancePage() {
   useAutoRefresh(() => fetchData(true))
 
   const present: any[] = data?.users?.filter((u: any) => u.status === 'PRESENT' || u.status === 'LATE') ?? []
+  const pending: any[] = data?.users?.filter((u: any) => u.status === 'PENDING') ?? []   // logged in, not approved yet
   const absent:  any[] = data?.users?.filter((u: any) => u.status === 'ABSENT')  ?? []
   const leave:   any[] = data?.users?.filter((u: any) => u.status === 'LEAVE' || u.status === 'HOLIDAY') ?? []
 
@@ -136,7 +139,8 @@ export default function DailyAttendancePage() {
     present: present.length,
     absent:  absent.length,
     leave:   leave.length,
-    late:    data?.users?.filter((u: any) => u.isLate).length ?? 0,
+    pending: pending.length,
+    late:    data?.users?.filter((u: any) => u.isLate && u.status !== 'PENDING').length ?? 0,
   }
 
   const dateLabel = (() => {
@@ -161,6 +165,7 @@ export default function DailyAttendancePage() {
       <div style={{ display: 'flex', gap: 12, flexShrink: 0, marginBottom: 16 }}>
         <StatCard label="Total"   value={summary.total}   border="#0891B2" fill="#A5D8DD" textColor="#111827" />
         <StatCard label="Present" value={summary.present} border="#16A34A" fill="#BBF0D6" textColor="#111827" />
+        <StatCard label="Pending" value={summary.pending} border="#4F46E5" fill="#C7D2FE" textColor="#111827" />
         <StatCard label="Absent"  value={summary.absent}  border="#DC2626" fill="#FECACA" textColor="#111827" />
         <StatCard label="Leave"   value={summary.leave}   border="#1565C0" fill="#BDDAF8" textColor="#111827" />
         <StatCard label="Late"    value={summary.late}    border="#64748B" fill="#D4DAE3" textColor="#111827" />
@@ -199,8 +204,8 @@ export default function DailyAttendancePage() {
           </div>
         ) : (
           <>
-            <AttendanceTable present={present} absent={absent} leave={leave} />
-            {present.length === 0 && absent.length === 0 && leave.length === 0 && (
+            <AttendanceTable present={present} pending={pending} absent={absent} leave={leave} />
+            {present.length === 0 && pending.length === 0 && absent.length === 0 && leave.length === 0 && (
               <div style={{ background: '#fff', borderRadius: 12, padding: '48px 16px', textAlign: 'center', color: '#94A3B8', fontSize: 13, fontFamily: '"Aptos", sans-serif', boxShadow: '0 1px 4px rgba(0,0,0,0.08)' }}>
                 {data.isWorkingDay ? 'No attendance data recorded for this date yet.' : 'This date is not configured as a working day.'}
               </div>

@@ -18,6 +18,11 @@ export function editDaysOf(raw: string | undefined, role: string, managerType?: 
   return map[role === Role.MANAGER && managerType === ManagerType.HR ? 'HR_MANAGER' : role] ?? 0
 }
 
+/** A logged-in day the HR desk has not approved yet: shown as Pending and counted nowhere (reports, daily, payroll)
+ *  until it is approved (user, 2026-12-13). Auto-marked absents never go through approval, so they stay Absent. */
+const awaiting = (a?: { status: string; approvalStatus: string } | null) =>
+  !!a && a.approvalStatus === 'pending' && (a.status === AttendanceStatus.PRESENT || a.status === AttendanceStatus.LATE)
+
 const attendanceRoles = (a: Actor) => policyAttendanceRoles(a) as Role[]
 const leaveRoles      = (a: Actor) => policyLeaveRoles(a) as Role[]
 // Accountants never appear on attendance screens (same as the Laravel CRM).
@@ -351,7 +356,7 @@ export class AttendanceService {
       : null
 
     const calendar = []
-    const summary  = { present: 0, absent: 0, late: 0, leave: 0, weekend: 0, working_days: 0, not_joined: 0 }
+    const summary  = { present: 0, absent: 0, late: 0, leave: 0, weekend: 0, working_days: 0, not_joined: 0, pending: 0 }
 
     for (let d = 1; d <= daysInMonth; d++) {
       const dateStr   = `${year}-${String(month).padStart(2,'0')}-${String(d).padStart(2,'0')}`
@@ -376,6 +381,8 @@ export class AttendanceService {
         status = 'upcoming'
       } else if (!att) {
         status = 'absent'
+      } else if (awaiting(att)) {
+        status = 'pending'
       } else if (att.status === AttendanceStatus.LATE) {
         status = 'late'
       } else if (att.status === AttendanceStatus.LEAVE) {
@@ -390,6 +397,7 @@ export class AttendanceService {
       else if (status === 'leave')   summary.leave++
       else if (status === 'weekend') summary.weekend++
       else if (status === 'not_joined') summary.not_joined++
+      else if (status === 'pending') summary.pending++
 
       if (!isNotJoined) {
         if (myType === DayType.WORKING_DAY) summary.working_days++
@@ -470,7 +478,8 @@ export class AttendanceService {
       loginTime:   r.loginTime
         ? new Date(r.loginTime).toLocaleTimeString('en-PK', { timeZone: 'Asia/Karachi', hour: '2-digit', minute: '2-digit', hour12: false })
         : null,
-      status:      r.status,
+      status:      awaiting(r) ? 'PENDING' : r.status,
+      markedStatus: r.status,   // what was marked, for the Approval page
       isLate:      r.isLate,
       lateMinutes: r.lateMinutes,
       approvalStatus: r.approvalStatus,
@@ -552,7 +561,8 @@ export class AttendanceService {
           displayName: u.displayName,
           role:        u.role,
           roleType:    u.managerType ?? u.agentType ?? null,
-          status:      att?.status ?? (mine === DayType.WORKING_DAY ? 'ABSENT' : mine === DayType.HOLIDAY ? 'HOLIDAY' : 'N/A'),
+          status:      awaiting(att) ? 'PENDING' : att?.status ?? (mine === DayType.WORKING_DAY ? 'ABSENT' : mine === DayType.HOLIDAY ? 'HOLIDAY' : 'N/A'),
+          markedStatus: att?.status ?? null,   // what was marked, for the Approval page
           loginTime:   att?.loginTime
             ? new Date(att.loginTime).toLocaleTimeString('en-PK', { timeZone: 'Asia/Karachi', hour: '2-digit', minute: '2-digit', hour12: false })
             : null,

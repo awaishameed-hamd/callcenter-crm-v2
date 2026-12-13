@@ -25,6 +25,7 @@ function statusLabel(s: string) {
   if (s === 'ABSENT')  return 'Absent'
   if (s === 'LEAVE')   return 'Leave'
   if (s === 'HOLIDAY') return 'Holiday'
+  if (s === 'PENDING') return 'Pending'
   return s
 }
 
@@ -34,6 +35,7 @@ const STATUS_STYLE: Record<string, { bg: string; color: string }> = {
   ABSENT:  { bg: '#FEE2E2', color: '#991B1B' },
   LEAVE:   { bg: '#DBEAFE', color: '#1E40AF' },
   HOLIDAY: { bg: '#EDE9FE', color: '#5B21B6' },
+  PENDING: { bg: '#E0E7FF', color: '#3730A3' },
 }
 
 // ── Per-employee aggregated summary ───────────────────────────────────────────
@@ -341,13 +343,14 @@ function DetailModal({ emp, month, year, onClose }: { emp: EmpSummary; month: nu
     HOLIDAY:    { bg: '#ddd6fe', pill: '#7c3aed', pillText: '#fff', dayColor: '#4c1d95', label: 'Holiday'    },
     WEEKEND:    { bg: '#e2e8f0', pill: '#64748b', pillText: '#fff', dayColor: '#475569', label: 'Off'        },
     NOT_JOINED: { bg: '#fef3c7', pill: '#b45309', pillText: '#fff', dayColor: '#78350f', label: 'Not Joined' },
+    PENDING:    { bg: '#e0e7ff', pill: '#4f46e5', pillText: '#fff', dayColor: '#312e81', label: 'Pending'    },   // not approved yet: counted nowhere
   }
   const todayStr = new Date().toISOString().split('T')[0]
 
   function openEdit(rec: any) {
     setEditId(rec.id)
     setEditDate('')
-    setEditForm({ status: rec.status, loginTime: rec.loginTime ?? '', notes: rec.notes ?? '' })
+    setEditForm({ status: rec.markedStatus ?? rec.status, loginTime: rec.loginTime ?? '', notes: rec.notes ?? '' })
   }
 
   function openCreate(dateStr: string) {
