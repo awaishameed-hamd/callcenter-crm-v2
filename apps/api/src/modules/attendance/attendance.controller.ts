@@ -11,6 +11,7 @@ import { UpdateAttendanceDto, CreateAttendanceDto } from './dto/update-attendanc
 import { Role } from '@crm/shared'
 import { assertHrDesk } from '../../common/utils/staff-policy'
 import { PKT_TZ, todayIn } from '../../common/utils/time'
+import { V } from '../../common/utils/validate'
 
 @Controller('attendance')
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -47,10 +48,14 @@ export class AttendanceController {
     @Query('month',  new DefaultValuePipe(new Date().getMonth() + 1), ParseIntPipe) month: number = 0,
     @Query('year',   new DefaultValuePipe(new Date().getFullYear()),  ParseIntPipe) year:  number = 0,
     @Query('userId') userId?: string,
+    @Query('dateFrom') dateFrom?: string,
+    @Query('dateTo')   dateTo?: string,
   ) {
     const all = mode === 'all'
     assertHrDesk(user)
-    return this.svc.getReport(all ? null : month, all ? null : year, user, userId)
+    // A date range (Attendance Approval's Today, This Week, This Month or custom dates) wins over month and year
+    const from = V.date(dateFrom, 'Date from'), to = V.date(dateTo, 'Date to')
+    return this.svc.getReport(all ? null : month, all ? null : year, user, userId, from && to ? { from, to } : undefined)
   }
 
   @Get('daily')

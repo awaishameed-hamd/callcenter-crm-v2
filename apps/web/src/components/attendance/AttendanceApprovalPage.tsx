@@ -8,6 +8,9 @@ import DataTable from '@/components/ui/DataTable'
 import { formatTime12h } from '@/lib/utils'
 import { staffRole, rolePill, hasHrDesk } from '@/lib/roles'
 import { useAuth } from '@/contexts/AuthContext'
+import PillSelect from '@/components/ui/PillSelect'
+import { FilterDate } from '@/components/ui/PageChrome'
+import { periodDates, pktToday, type PeriodKey } from '@/lib/format'
 
 const STATUS_TABS = [
   { key: 'all',      label: 'All'      },
@@ -76,16 +79,21 @@ function EditTimeCell({ rec, onSaved }: { rec: any; onSaved: (id: string, time: 
   )
 }
 
-function todayStr() {
-  return new Date().toISOString().split('T')[0]
-}
+// The date filter: a dropdown, Today first and by default (user, 2026-12-13); dates are Pakistan dates
+const PERIODS: { value: PeriodKey; label: string }[] = [
+  { value: 'today', label: 'Today' }, { value: 'week', label: 'This Week' },
+  { value: 'month', label: 'This Month' }, { value: 'custom', label: 'Custom Dates' },
+]
 
 // ── Main ──────────────────────────────────────────────────────────────────────
 export default function AttendanceApprovalPage() {
   // Attendance approval is the HR desk's job; Floor and QA managers only review their agents' leaves here.
   const { user } = useAuth()
   const hrDesk = hasHrDesk(user)
-  const [date,      setDate]      = useState(todayStr())
+  const [period,    setPeriod]    = useState<PeriodKey>('today')
+  const [range,     setRange]     = useState(() => periodDates('today', pktToday())!)
+  const pickPeriod = (p: PeriodKey) => { setPeriod(p); const d = periodDates(p, pktToday()); if (d) setRange(d) }
+  const rangeLabel = range.dateFrom === range.dateTo ? range.dateFrom : `${range.dateFrom} to ${range.dateTo}`
   const [search,    setSearch]    = useState('')
   const [statusTab, setStatusTab] = useState('all')
   const [records,   setRecords]   = useState<any[]>([])
@@ -109,17 +117,15 @@ export default function AttendanceApprovalPage() {
     if (!hrDesk) { setLoading(false); return }
     if (!silent) setLoading(true)
     try {
-      const d    = new Date(date)
-      const month = d.getUTCMonth() + 1
-      const year  = d.getUTCFullYear()
-      const { data } = await api.get('/attendance/report', { params: { month, year } })
+      if (!range.dateFrom || !range.dateTo) { setRecords([]); return }
+      const { data } = await api.get('/attendance/report', { params: { dateFrom: range.dateFrom, dateTo: range.dateTo } })
       const all: any[] = data.data ?? []
       // Approval is only for people who actually logged in that day (PRESENT or
       // LATE). Absent rows are system-generated no-shows with nothing to approve,
       // and they get locked at 6pm on their own, so they do not belong here.
-      setRecords(all.filter(r => r.date === date && (r.status === 'PRESENT' || r.status === 'LATE')))
+      setRecords(all.filter(r => r.date >= range.dateFrom && r.date <= range.dateTo && (r.status === 'PRESENT' || r.status === 'LATE')))
     } catch { /* ignore */ } finally { if (!silent) setLoading(false) }
-  }, [date, hrDesk])
+  }, [range, hrDesk])
 
   useEffect(() => { fetchData() }, [fetchData])
 
@@ -269,8 +275,13 @@ export default function AttendanceApprovalPage() {
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, background: P.teal, borderRadius: 40, padding: '5px 8px', flexWrap: 'wrap' }}>
 
           {/* Date */}
-          <input type="date" value={date} onChange={e => setDate(e.target.value)}
-            style={{ flexShrink: 0, padding: '4px 10px', borderRadius: 30, border: 'none', cursor: 'pointer', fontSize: 12, fontWeight: 600, fontFamily: '"Aptos", sans-serif', background: date ? P.navy : 'rgba(255,255,255,0.18)', color: '#fff', outline: 'none', colorScheme: 'dark' }} />
+          <PillSelect value={period} onChange={v => pickPeriod(v as PeriodKey)} dimValue="today" minWidth={140} searchable={false} options={PERIODS} />
+          {period === 'custom' && (
+            <>
+              <FilterDate value={range.dateFrom} onChange={v => setRange(r => ({ ...r, dateFrom: v }))} title="From" />
+              <FilterDate value={range.dateTo} onChange={v => setRange(r => ({ ...r, dateTo: v }))} title="To" />
+            </>
+          )}
 
           {/* Separator */}
           <div style={{ width: 1, height: 22, background: 'rgba(255,255,255,0.3)', flexShrink: 0, margin: '0 2px' }} />
@@ -468,7 +479,7 @@ export default function AttendanceApprovalPage() {
             <p className="text-2xl font-black mb-1" style={{ color: '#15803d', fontFamily: '"Aptos", sans-serif' }}>
               {pendingRecords.length} record{pendingRecords.length !== 1 ? 's' : ''}
             </p>
-            <p className="text-xs text-gray-400 mb-5">for {date}</p>
+            <p className="text-xs text-gray-400 mb-5">for {rangeLabel}</p>
             <div className="flex gap-3 justify-center">
               <button onClick={() => setBulkConfirm(false)} disabled={bulkActing}
                 className="px-4 py-2 rounded-lg border border-gray-300 text-sm text-gray-600 hover:bg-gray-50 transition-colors disabled:opacity-50">

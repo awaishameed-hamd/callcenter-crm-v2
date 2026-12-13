@@ -6,7 +6,7 @@ import { UpdateAttendanceDto } from './dto/update-attendance.dto'
 import { Actor, attendanceRoles as policyAttendanceRoles, leaveRoles as policyLeaveRoles, assertCanManage } from '../../common/utils/staff-policy'
 import { byDisplayName } from '../../common/crypto/prisma-encryption'
 import { dayTypeFor, partialHoliday } from '../../common/day-type'
-import { PKT_TZ, addDays, fmtDateOnly, todayIn } from '../../common/utils/time'
+import { PKT_TZ, addDays, dateOnly, fmtDateOnly, todayIn } from '../../common/utils/time'
 import { fail } from '../../common/utils/validate'
 
 /** Who may add or edit attendance, and how many days back (CRM Management › Attendance). 0 = cannot. */
@@ -438,9 +438,10 @@ export class AttendanceService {
     return attCount + leaveCount
   }
 
-  async getReport(month: number | null, year: number | null, actor: Actor, targetUserId?: string) {
+  async getReport(month: number | null, year: number | null, actor: Actor, targetUserId?: string, range?: { from: string; to: string }) {
     const where: any = { user: this.scopeUsers(actor) }
-    if (month && year) {
+    if (range) where.date = { gte: dateOnly(range.from), lte: dateOnly(range.to) }
+    else if (month && year) {
       const startDate = new Date(`${year}-${String(month).padStart(2,'0')}-01T00:00:00Z`)
       const endDate   = new Date(year, month, 1)
       where.date = { gte: startDate, lt: endDate }
