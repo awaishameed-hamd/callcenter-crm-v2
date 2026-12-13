@@ -10,6 +10,7 @@ import { useColumnWidths } from '@/components/ui/useColumnWidths'
 import { useAuth } from '@/contexts/AuthContext'
 import { useAutoRefresh } from '@/hooks/useAutoRefresh'
 import { formatTime12h } from '@/lib/utils'
+import { pktToday, addDaysStr } from '@/lib/format'
 import { staffRole, rolePill, hasHrDesk, canManageAttendance } from '@/lib/roles'
 
 const MONTH_NAMES = ['January','February','March','April','May','June','July','August','September','October','November','December']
@@ -313,12 +314,18 @@ function DetailModal({ emp, month, year, onClose }: { emp: EmpSummary; month: nu
   const daysInMonth = new Date(year, month, 0).getDate()
   const firstDay    = new Date(year, month - 1, 1).getDay()
 
-  const sevenDaysAgo = (() => {
-    const d = new Date()
-    d.setDate(d.getDate() - 6)
-    return d.toISOString().split('T')[0]
-  })()
-  const todayStr2 = new Date().toISOString().split('T')[0]
+  // Days that can be added or edited: CRM Management > Attendance Editing for this role, the same rule the
+  // server checks (editDaysOf in attendance.service); Pakistan dates, as on the server
+  const [editDays, setEditDays] = useState(0)
+  useEffect(() => {
+    api.get('/attendance/settings').then(r => {
+      let map: Record<string, number> = { ADMIN: 30, DIRECTOR: 30, HR_MANAGER: 7, MANAGER: 7 }
+      try { map = { ...map, ...JSON.parse((r.data?.data ?? r.data)?.edit_days ?? '{}') } } catch { /* bad value: defaults */ }
+      setEditDays(map[authUser?.role === 'MANAGER' && authUser?.managerType === 'HR' ? 'HR_MANAGER' : authUser?.role ?? ''] ?? 0)
+    }).catch(() => {})
+  }, [authUser?.role, authUser?.managerType])
+  const todayStr2 = pktToday()
+  const sevenDaysAgo = editDays > 0 ? addDaysStr(todayStr2, -editDays) : '9999-12-31'   // 0 days: nothing editable
 
   const dayMap = useMemo(() => {
     const m: Record<number, any> = {}
