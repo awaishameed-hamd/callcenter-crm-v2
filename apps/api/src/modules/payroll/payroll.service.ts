@@ -14,8 +14,7 @@ import { BUILTIN_COLUMNS, BUILTIN_ENTRY_ITEMS, CORE_ITEMS, DEFAULT_SETTINGS, INF
 const SETTINGS_KEY = 'payroll_settings'
 const KINDS   = ['earning', 'deduction', 'info'] as const   // info: shown on the sheet only
 const METHODS = ['manual', 'fixed', 'percent_basic', 'percent_gross'] as const
-export const PAY_METHODS = ['online_transfer', 'cheque', 'cash', 'pay_order'] as const
-const PAY_METHOD_LABEL: Record<string, string> = { online_transfer: 'Online transfer', cheque: 'Cheque', cash: 'Cash', pay_order: 'Pay order' }
+const PAY_METHOD_LABEL: Record<string, string> = { online_transfer: 'Online transfer', cheque: 'Cheque', cash: 'Cash', pay_order: 'Pay order', bank_transfer: 'Bank transfer', other: 'Other', journal: 'Journal entry' }
 const STAFF_ROLES: Role[] = [Role.ADMIN, Role.DIRECTOR, Role.MANAGER, Role.AGENT, Role.SUPPORT]
 const ROLE_ORDER = STAFF_ROLES as string[]
 // A sheet line in the shared staff order: an agent's designation is their agent type
@@ -94,6 +93,7 @@ export class PayrollService {
         everyDays: V.num(l.everyDays ?? 1, 'Days cut', { required: true, min: 0, max: 31 })!,
         freeDays: int(l.freeDays ?? 0, 'Free late days', 0, 31),
       },
+      payableAccountId: current.payableAccountId ?? null,
       notOnPayroll: Array.isArray(b.notOnPayroll) ? [...new Set(b.notOnPayroll.map(String))].slice(0, 5000) as string[] : current.notOnPayroll ?? [],
       columns: Object.fromEntries(BUILTIN_COLUMNS.map(k => [k, V.oneOf(b.columns?.[k] ?? current.columns[k], 'Column', ['on', 'off', 'removed'], { required: true })!])) as PayrollSettings['columns'],
       // A blank name goes back to the built-in one
@@ -575,7 +575,7 @@ export class PayrollService {
       if (nextRun && nextRun.status !== 'draft') fail(`${monthLabel(next)} payroll has already been sent, so the held salaries cannot be added to it as arrears.`)
     }
     const [agentExp, staffExp, payable] = await Promise.all([
-      this.account(ACCOUNTS.agent), this.account(ACCOUNTS.staff), this.account(ACCOUNTS.payable),
+      this.account(ACCOUNTS.agent), this.account(ACCOUNTS.staff), this.payableAccount().then(a => a.id),
     ])
     const toAccount = new Map<string, number>()
     let agent = 0, staff = 0, net = 0
@@ -623,7 +623,29 @@ export class PayrollService {
     })
   }
 
-  /** Pays one person or many: a payment voucher out of the bank or cash account, with the slips attached. */
+  /** The GL payroll is linked to: approval credits it and payments take salaries off it. "Salaries Payable" until one is picked. */
+  async payableAccount() {
+    const S = await this.settings()
+    const picked = S.payableAccountId
+      ? await this.prisma.account.findFirst({ where: { id: S.payableAccountId, isPosting: true, isActive: true }, select: { id: true } })
+      : null
+    return { id: picked?.id ?? await this.account(ACCOUNTS.payable) }
+  }
+
+  async setPayableAccount(b: Record<string, any>) {
+    const id = V.str(b.accountId, 'GL account', { required: true })!
+    const a = await this.prisma.account.findUnique({ where: { id }, select: { isPosting: true, isActive: true, accountType: true } })
+    if (!a?.isPosting || !a.isActive) fail('Pick an active account that takes entries.')
+    if (a.accountType !== 'liability') fail('Pick a liability account, like Salaries Payable.')
+    const value = JSON.stringify({ ...(await this.settings()), payableAccountId: id })
+    await this.prisma.appSetting.upsert({ where: { key: SETTINGS_KEY }, update: { value }, create: { key: SETTINGS_KEY, value } })
+    return { id }
+  }
+
+  /**
+   * Pays one person or many through a Record Transaction entry (user, 2026-12-14): a bank payment, cash
+   * payment or journal entry that takes exactly their balance off the payroll GL, with the slips attached.
+   */
   async pay(actor: Actor, m: string, b: Record<string, any>) {
     const month = this.month(m)
     const wanted = b.all === true ? null : new Set((Array.isArray(b.userIds) ? b.userIds : []).map(String))
@@ -632,26 +654,32 @@ export class PayrollService {
     const sheet = await this.sheet(month)
     const lines = sheet.lines.filter(l => l.balance > 0 && (!wanted || wanted.has(l.userId)))
     if (!lines.length) fail('Everyone picked has already been paid.')
-    const date = V.date(b.date, 'Payment date', { required: true })!
-    const method = V.oneOf(b.method, 'Payment method', PAY_METHODS, { required: true })!
-    const paymentAccountId = V.str(b.paymentAccountId, 'Paid from', { required: true })!
-    if (!(await this.paymentAccounts()).some(a => a.id === paymentAccountId)) fail('Pick a bank or cash account to pay from.')
-    const reference = V.str(b.reference, method === 'cheque' ? 'Cheque number' : 'Reference', { max: 100 }) ?? null
-    const note = V.str(b.note, 'Note', { max: 255 }) ?? null
     const amount = r2(lines.reduce((t, l) => t + l.balance, 0))
-    const payable = await this.account(ACCOUNTS.payable)
     const label = monthLabel(month)
 
+    const v = (b.voucher ?? {}) as Record<string, any>
+    const form = V.oneOf(v.formType, 'Payment type', ['expense', 'journal'], { required: true })!
+    if ((v.currency ?? 'PKR') !== 'PKR') fail('Salaries are paid in PKR.')
+    const gl = (await this.payableAccount()).id
+    const vLines: Record<string, any>[] = Array.isArray(v.lines) ? v.lines : []
+    const onGl = r2(vLines.filter(l => l?.accountId === gl)
+      .reduce((t, l) => t + (form === 'journal' ? Number(l.debit || 0) - Number(l.credit || 0) : Number(l.amount || 0)), 0))
+    if (Math.abs(onGl - amount) > 0.01) {
+      const name = (await this.prisma.account.findUnique({ where: { id: gl }, select: { accountName: true } }))?.accountName ?? 'the payroll GL'
+      const rs = (n: number) => `PKR ${n.toLocaleString('en-US')}`
+      fail(`The entry must take ${rs(amount)} off ${name}, what is left to pay the ${lines.length === 1 ? 'person' : `${lines.length} people`} picked. It takes ${rs(onGl)}.`)
+    }
     const voucher = await this.acc.vouchersStore(actor.id, {
-      formType: 'expense', date, currency: 'PKR', paymentAccountId, paymentMethod: PAY_METHOD_LABEL[method], referenceNumber: reference,
-      memo: `Salary ${label}, ${lines.length} employee${lines.length === 1 ? '' : 's'}${note ? `. ${note}` : ''}`,
-      lines: [{ accountId: payable, amount, description: `Salaries for ${label}` }],
+      ...v, memo: String(v.memo ?? '').trim() || `Salary ${label}, ${lines.length === 1 ? lines[0].name : `${lines.length} employees`}`,
     })
-    await this.acc.attachFiles([voucher.id], b.attachments, actor.id)
+    await this.acc.attachFiles([voucher.id], v.attachments, actor.id)
+    // What the payment list shows: how it was paid, and the bank or cash account (for a journal, the account credited)
+    const method = form === 'journal' ? 'journal' : v.paymentMethod === 'cash' ? 'cash' : v.paymentMethod === 'online' ? 'online_transfer' : v.paymentMethod === 'other' ? 'other' : 'bank_transfer'
+    const paymentAccountId = form === 'journal' ? (vLines.find(l => Number(l.credit || 0) > 0 && l.accountId !== gl)?.accountId ?? gl) : v.paymentAccountId
     const run = await this.prisma.payrollRun.upsert({ where: { month }, update: {}, create: { month } })
     const payment = await this.prisma.payrollPayment.create({
       data: {
-        runId: run.id, date: dateOnly(date), method, paymentAccountId, reference, amount, note, voucherId: voucher.id, createdById: actor.id,
+        runId: run.id, date: voucher.date, method, paymentAccountId, reference: voucher.referenceNumber ?? null, amount, note: null, voucherId: voucher.id, createdById: actor.id,
         people: { create: lines.map(l => ({ userId: l.userId, amount: l.balance })) },
       },
     })

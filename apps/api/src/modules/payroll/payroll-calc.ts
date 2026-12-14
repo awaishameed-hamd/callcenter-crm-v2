@@ -68,6 +68,7 @@ export interface PayrollSettings {
   columns: Record<BuiltinColumn, ColumnState>
   labels: Partial<Record<BuiltinColumn, string>>   // built-in columns renamed in Settings (user, 2026-12-14)
   notOnPayroll: string[]          // people whose salary does not apply (e.g. owners): left off the sheet
+  payableAccountId?: string | null // the GL payroll is linked to (Payments page, user 2026-12-14); none = "Salaries Payable"
 }
 
 export const DEFAULT_SETTINGS: PayrollSettings = {

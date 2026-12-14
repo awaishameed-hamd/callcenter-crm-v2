@@ -45,6 +45,16 @@ function carry(from, to, s) {
   return { ...s, lines: lines.length ? lines : [LINE()], paymentAccId: other.length === 1 ? other[0].account_id : s.paymentAccId }
 }
 
+/** A payroll payment as this form (user, 2026-12-14): the salaries come off the payroll GL, on the debit side. */
+function fromPayroll(p) {
+  const description = `Salaries for ${p.label}`
+  return {
+    type: 'bank_payment', paymentAccId: '',
+    lines: [{ ...LINE(), account_id: p.glId, amount: amt(p.amount), description }],
+    jvLines: [{ ...JV(), account_id: p.glId, debit: amt(p.amount), description }, JV()],
+  }
+}
+
 /** A WhatsApp Inbox item as this form: the voucher type it would make, its lines and payee (user, 2026-12-09). */
 function fromInbox(item) {
   const TYPE = { CPV: 'cash_payment', BPV: 'bank_payment', CRV: 'cash_receipt', BRV: 'bank_receipt', JV: 'journal' }
@@ -426,9 +436,10 @@ function JournalGrid({ lines, setLines, parties = [], costCentres = [], projects
  * `inbox`: a WhatsApp Inbox item to record, prefilled from its suggestion; Save posts it through the
  * inbox (receipt attached, item linked) and calls `onSaved`. `onPayBill` / `onDeposit` replace the
  * Pay Bill and Deposit buttons' default (the Vendors and Customers screens). `voucher`: a posted WhatsApp
- * entry's voucher (with `inbox`), opened here to be edited; Save changes it in place.
+ * entry's voucher (with `inbox`), opened here to be edited; Save changes it in place. `payroll`: salaries being paid from
+ * payroll Payments ({ month, label, target, glId, amount, count, memo, onDone }); Save pays them through payroll.
  */
-export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inbox = null, voucher = null, onSaved = null, onPayBill = null, onDeposit = null }) {
+export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inbox = null, voucher = null, onSaved = null, onPayBill = null, onDeposit = null, payroll = null }) {
   // ── Form type definitions ─────────────────────────────────────────────────
   const FORM_TYPES = [
     { key: 'cash_payment',  label: 'Cash Payment',  voucher: 'CPV', payAccFilter: 'cash', party: 'supplier', lines: 'expense'  },
@@ -438,6 +449,9 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
     { key: 'invoice',       label: 'Sales Invoice', voucher: 'INV', payAccFilter: null,   party: 'customer', lines: 'revenue'  },
     { key: 'journal',       label: 'Journal Entry', voucher: 'JV',  payAccFilter: null,   party: null,       lines: 'all'      },
   ]
+
+  // From payroll only the three ways salaries are paid (user, 2026-12-14)
+  const TYPES = payroll ? ['bank_payment', 'cash_payment', 'journal'].map(k => FORM_TYPES.find(f => f.key === k)) : FORM_TYPES
 
   // ── Backend form_type mapping (unchanged API) ─────────────────────────────
   const BACKEND_TYPE = {
@@ -457,7 +471,7 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
   const projects    = useDimension('/accounting/dimensions/projects')
   const locations   = useDimension('/accounting/dimensions/locations')
 
-  const [start] = useState(() => (voucher ? fromVoucher(voucher) : inbox ? fromInbox(inbox) : null))
+  const [start] = useState(() => (voucher ? fromVoucher(voucher) : inbox ? fromInbox(inbox) : payroll ? fromPayroll(payroll) : null))
   const head = voucher ? start : null   // an edited voucher's own header
   const [formType, setFormType]             = useState(start?.type ?? initialFormType)
   const [saving, setSaving]                 = useState(false)
@@ -465,7 +479,7 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
   const [errorMsg, setErrorMsg]             = useState(null)
 
   const [date, setDate]                 = useState(head?.date ?? (inbox ? inbox.date ?? new Date(inbox.receivedAt).toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' }) : today()))
-  const [memo, setMemo]                 = useState(head ? head.memo : inbox?.memo ?? '')
+  const [memo, setMemo]                 = useState(head ? head.memo : inbox?.memo ?? payroll?.memo ?? '')
   const [currency, setCurrency]         = useState(head?.currency ?? inbox?.currency ?? 'PKR')
   const [exchangeRate, setExchangeRate] = useState(head?.exchangeRate ?? String(inbox?.exchangeRate ?? 1))
   const [partyId, setPartyId]           = useState(head ? head.partyId : inbox?.partyId ?? '')
@@ -513,7 +527,8 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
     : def.payAccFilter === 'bank' ? bankAccounts
     : []
 
-  const lineAccounts = def.lines === 'expense' ? expenseAccounts
+  const lineAccounts = payroll ? all   // the payroll GL is a liability
+    : def.lines === 'expense' ? expenseAccounts
     : def.lines === 'revenue' ? revenueAccounts
     : all
 
@@ -603,6 +618,11 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
         onSaved?.()
         return
       }
+      if (payroll) {   // payroll records who it paid against the voucher
+        await api.post(`/payroll/runs/${payroll.month}/pay`, { ...payroll.target, voucher: payload })
+        payroll.onDone()
+        return
+      }
       if (voucher) {   // opened from the General Ledger: changed in place
         await api.put(`/accounting/vouchers/${voucher.id}`, payload)
         onSaved?.()
@@ -622,8 +642,9 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
 
   return (
     // Same teal heading band as Receive Payment and Deposit, with Home in the corner
-    <Panel title={voucher ? `Edit ${def.label}` : def.label} chip={voucher && FORM_OF[voucher.voucherType] === formType ? voucher.voucherNumber : def.voucher} onClose={inbox || voucher ? onClose : null}
+    <Panel title={voucher ? `Edit ${def.label}` : def.label} chip={voucher && FORM_OF[voucher.voucherType] === formType ? voucher.voucherNumber : def.voucher} onClose={inbox || voucher || payroll ? onClose : null} home={!payroll}
       right={<>
+        {payroll && <span style={{ color: '#E2E8F0', fontSize: 12, fontWeight: 600 }}>Salaries {payroll.label}: {payroll.count} {payroll.count === 1 ? 'person' : 'people'}, PKR {Math.round(payroll.amount).toLocaleString('en-US')}</span>}
         {inbox && <span style={{ color: '#E2E8F0', fontSize: 12, fontWeight: 600 }}>From WhatsApp: {inbox.senderName ?? inbox.chatName}</span>}
         {locked && (
           <button type="button" onClick={() => setLocked(false)}
@@ -639,7 +660,7 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
       <fieldset disabled={locked} className="min-w-0" style={lockBox}>
       {/* ── Which voucher: one pill per type ── */}
       <div className="flex flex-wrap gap-2 mb-4">
-        {FORM_TYPES.map(f => (
+        {TYPES.map(f => (
           <button key={f.key} type="button" onClick={() => f.key !== formType && switchType(f.key)}
             className="px-3.5 py-1.5 text-xs font-bold transition-all"
             style={formType === f.key
@@ -842,10 +863,11 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
             </div>
           {/* Actions: Pay Bill and Deposit open those screens (from WhatsApp, with the item); an edited voucher stays a voucher */}
           <div className="flex justify-end gap-2 ml-auto self-end">
-            {!voucher && <Btn variant="ghost" type="button" onClick={onPayBill ?? (() => goAccounting('vendors', 'pay'))}>Pay Bill</Btn>}
-            {!voucher && <Btn variant="ghost" type="button" onClick={onDeposit ?? (() => goAccounting('customers', 'deposit'))}>Deposit</Btn>}
-            {!voucher && <Btn variant="ghost" type="button" onClick={() => reset()}>Clear</Btn>}
-            {!inbox && !voucher && (
+            {!voucher && !payroll && <Btn variant="ghost" type="button" onClick={onPayBill ?? (() => goAccounting('vendors', 'pay'))}>Pay Bill</Btn>}
+            {!voucher && !payroll && <Btn variant="ghost" type="button" onClick={onDeposit ?? (() => goAccounting('customers', 'deposit'))}>Deposit</Btn>}
+            {!voucher && !payroll && <Btn variant="ghost" type="button" onClick={() => reset()}>Clear</Btn>}
+            {payroll && <Btn variant="ghost" type="button" disabled={saving} onClick={onClose}>Cancel</Btn>}
+            {!inbox && !voucher && !payroll && (
               <Btn variant="ghost" type="button" disabled={saving || payAccMissing}
                 onClick={() => save('new')}>
                 {saving ? 'Saving…' : 'Save & New'}
@@ -854,7 +876,7 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
             {!locked && (
               <Btn type="button" disabled={saving || payAccMissing}
                 onClick={() => save('close')}>
-                {saving ? 'Saving…' : voucher ? 'Save Changes' : 'Save & Close'}
+                {saving ? 'Saving…' : voucher ? 'Save Changes' : payroll ? 'Save Payment' : 'Save & Close'}
               </Btn>
             )}
           </div>

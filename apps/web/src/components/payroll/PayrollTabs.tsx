@@ -7,14 +7,15 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import StyledSelect from '@/components/ui/StyledSelect'
-import DateInput from '@/components/ui/DateInput'
 import AttachBox, { attachments } from '@/components/accounting/AttachBox'
 import { FilterBar, FilterSearch, FilterCount } from '@/components/ui/PageChrome'
+import PillSelect from '@/components/ui/PillSelect'
+import { TransactionsTab } from '@/components/accounting/TransactionsTab'
 import { fileHref } from '@/lib/storage'
-import { Panel, get, post, del, errText, todayPk } from '@/components/accounting/arShared'
+import { Panel, get, post, put, del, errText } from '@/components/accounting/arShared'
 import {
-  F, NAVY, TEAL, P, monthLabel, amount, whole, shortDate, EARN, DEDUCT, ICON, Icon, PAY_METHODS, monthOptions, yearOptions,
-  Card, Btn, Chip, Choice, Field, inputCss, MiniTable, td, card,
+  F, NAVY, TEAL, P, monthLabel, amount, whole, shortDate, EARN, DEDUCT, ICON, Icon, monthOptions, yearOptions,
+  Card, Btn, Chip, Field, inputCss, MiniTable, td, card,
 } from './payrollShared'
 
 // ── Fines & Bonuses ──────────────────────────────────────────────────────────
@@ -123,12 +124,21 @@ export function EntriesView({ sheet, month, items, preset, flash, onBack, onChan
 // ── Payments ─────────────────────────────────────────────────────────────────
 
 export function PaymentsView({ sheet, month, preset, flash, onBack, onChanged }) {
-  const [accounts, setAccounts] = useState([])
   const [picked, setPicked] = useState(preset ?? [])
   const [paying, setPaying] = useState(preset?.length ? { userIds: preset } : null)
   const [slipFor, setSlipFor] = useState(null)
   const [undoFor, setUndoFor] = useState(null)
-  useEffect(() => { get('/payroll/payment-accounts').then(setAccounts).catch(() => {}) }, [])
+  // The GL payroll is linked to (user, 2026-12-14): Salaries Payable until another liability account is picked here
+  const [gl, setGl] = useState('')
+  const [liabilities, setLiabilities] = useState([])
+  useEffect(() => {
+    get('/payroll/payable-account').then(r => setGl(r.id)).catch(e => flash(errText(e), false))
+    get('/accounting/accounts', { postingOnly: 1, active: 1 }).then(list => setLiabilities((list ?? []).filter(a => a.accountType === 'liability'))).catch(() => {})
+  }, []) // eslint-disable-line
+  async function linkGl(id) {
+    try { await put('/payroll/payable-account', { accountId: id }); setGl(id); flash(`Payroll is now linked to ${liabilities.find(a => a.id === id)?.accountName ?? 'that account'}.`) }
+    catch (e) { flash(errText(e), false) }
+  }
 
   const [q, setQ] = useState('')
   const unpaid = sheet.lines.filter(l => l.balance > 0)
@@ -139,12 +149,28 @@ export function PaymentsView({ sheet, month, preset, flash, onBack, onChanged })
   const toggle = (id) => setPicked(p => (p.includes(id) ? p.filter(x => x !== id) : [...p, id]))
   const done = () => { setPaying(null); setPicked([]); onChanged() }
 
+  // Pay opens Record Transaction (bank payment, cash payment or journal entry) with the payroll GL debited
+  if (paying && gl) {
+    const lines = paying.all ? unpaid : unpaid.filter(l => paying.userIds.includes(l.userId))
+    const total = lines.reduce((s, l) => s + l.balance, 0)
+    return (
+      <TransactionsTab onClose={() => setPaying(null)}
+        payroll={{
+          month, label: sheet.label, target: paying.all ? { all: true } : { userIds: paying.userIds }, glId: gl, amount: total, count: lines.length,
+          memo: `Salary ${sheet.label}, ${lines.length === 1 ? lines[0].name : `${lines.length} employees`}`,
+          onDone: () => { flash(`Paid ${lines.length} ${lines.length === 1 ? 'person' : 'people'}, ${whole(total)}.`); done() },
+        }} />
+    )
+  }
+
   return (
     <Panel title="Payments" chip={sheet.label} onClose={onBack} home={false}
       right={<span style={{ color: '#E2E8F0', fontSize: 12, fontWeight: 700 }}>Paid {whole(t.paid)} of {whole(t.net)}</span>}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
         <FilterBar style={{ marginBottom: 0 }}>
           <FilterSearch value={q} onChange={setQ} placeholder="Name, ID, bank or account" width={260} />
+          <PillSelect value={gl} onChange={linkGl} minWidth={240} searchable
+            options={liabilities.map(a => ({ value: a.id, label: `GL: ${a.accountCode}  ${a.accountName}` }))} />
           <FilterCount>{shown.length} of {unpaid.length} left to pay</FilterCount>
         </FilterBar>
         <div>
@@ -156,8 +182,6 @@ export function PaymentsView({ sheet, month, preset, flash, onBack, onChanged })
           </div>
         </div>
 
-        {paying && <PayForm sheet={sheet} month={month} accounts={accounts} target={paying}
-          lines={paying.all ? unpaid : unpaid.filter(l => paying.userIds.includes(l.userId))} onCancel={() => setPaying(null)} onDone={done} flash={flash} />}
 
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10, flexWrap: 'wrap' }}>
@@ -230,52 +254,6 @@ export function PaymentsView({ sheet, month, preset, flash, onBack, onChanged })
         </div>
       </div>
     </Panel>
-  )
-}
-
-function PayForm({ sheet, month, accounts, target, lines, onCancel, onDone, flash }) {
-  const [f, setF] = useState({ date: todayPk(), method: 'online_transfer', paymentAccountId: '', reference: '', note: '' })
-  const [files, setFiles] = useState([])
-  const [saving, setSaving] = useState(false)
-  useEffect(() => { if (!f.paymentAccountId && accounts[0]) setF(x => ({ ...x, paymentAccountId: accounts[0].id })) }, [accounts]) // eslint-disable-line
-  const set = (k) => (v) => setF(x => ({ ...x, [k]: v }))
-  const total = lines.reduce((s, l) => s + l.balance, 0)
-
-  async function pay() {
-    if (!f.paymentAccountId) return flash('Pick the account the money is paid from.', false)
-    setSaving(true)
-    try {
-      const r = await post(`/payroll/runs/${month}/pay`, { ...target, ...f, reference: f.reference.trim() || null, note: f.note.trim() || null, attachments: attachments(files) })
-      flash(`Paid ${r.count} ${r.count === 1 ? 'person' : 'people'}, ${whole(r.amount)}.`); onDone()
-    } catch (e) { flash(errText(e), false) } finally { setSaving(false) }
-  }
-
-  return (
-    <div style={{ ...card, padding: 16, borderLeft: `4px solid ${TEAL}` }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14, flexWrap: 'wrap' }}>
-        <h4 style={{ margin: 0, flex: 1, fontSize: 14.5, fontWeight: 800, color: NAVY }}>
-          {target.all ? `Pay everyone left for ${sheet.label}` : lines.length === 1 ? `Pay ${lines[0].name}` : `Pay ${lines.length} people`}
-        </h4>
-        <span style={{ fontSize: 22, fontWeight: 900, color: NAVY }}>{whole(total)}</span>
-      </div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
-        <Field label="Payment method" style={{ gridColumn: '1 / -1' }}><Choice value={f.method} onChange={set('method')} options={PAY_METHODS} /></Field>
-        <Field label="Date"><DateInput value={f.date} onChange={e => set('date')(e.target.value)} style={inputCss} /></Field>
-        <Field label="Paid from">
-          <StyledSelect value={f.paymentAccountId} onChange={set('paymentAccountId')} placeholder="Pick a bank or cash account"
-            options={accounts.map(a => ({ value: a.id, label: `${a.accountCode}  ${a.accountName}` }))} />
-        </Field>
-        <Field label={f.method === 'cheque' ? 'Cheque number' : 'Reference'}>
-          <input value={f.reference} onChange={e => set('reference')(e.target.value)} placeholder={f.method === 'cheque' ? '000123' : 'Transfer ID'} style={inputCss} maxLength={100} />
-        </Field>
-        <Field label="Note (optional)"><input value={f.note} onChange={e => set('note')(e.target.value)} style={inputCss} maxLength={200} /></Field>
-        <Field label="Payment slip" style={{ gridColumn: '1 / -1' }}><AttachBox files={files} setFiles={setFiles} /></Field>
-      </div>
-      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 14 }}>
-        <Btn onClick={onCancel} disabled={saving}>Cancel</Btn>
-        <Btn kind="teal" icon={ICON.cash} onClick={pay} disabled={saving || !lines.length}>{saving ? 'Paying…' : `Pay ${whole(total)}`}</Btn>
-      </div>
-    </div>
   )
 }
 

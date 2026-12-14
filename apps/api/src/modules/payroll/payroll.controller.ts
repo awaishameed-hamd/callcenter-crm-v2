@@ -25,6 +25,8 @@ export class PayrollController {
   @Get('history')         history() { return this.payroll.history() }
   @Get('staff')           staff() { return this.payroll.staff() }
   @Get('payment-accounts') paymentAccounts() { return this.payroll.paymentAccounts() }
+  @Get('payable-account')  payableAccount() { return this.payroll.payableAccount() }
+  @Put('payable-account')  setPayableAccount(@Body() b: Record<string, any>) { return this.payroll.setPayableAccount(b) }
 
   @Get('runs/:month')                       sheet(@Param('month') month: string) { return this.payroll.sheet(month) }
   @Put('runs/:month/staff/:userId')         setOverride(@Param('month') month: string, @Param('userId') userId: string, @Body() b: Record<string, any>) { return this.payroll.setOverride(month, userId, b) }
