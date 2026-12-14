@@ -219,14 +219,15 @@ export async function callAi(keys: AiKeys, ask: string, file: { data: Buffer; mi
     if (file) parts.push({ inline_data: { mime_type: file.mimeType, data: file.data.toString('base64') } })
     for (const model of GEMINI_MODELS) {
       if ((resting.get(model) ?? 0) > Date.now()) { limited = true; continue }
-      // A model that is slow (90 s) or unreachable: the next one is asked, never the whole read failed (user, 2026-12-15)
+      // A model that is slow (45 s) or unreachable: the next one is asked, and the slow one is skipped for 10 minutes,
+      // so a question (three asks) is not held up by it each time (user, 2026-12-15)
       const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-goog-api-key': keys.gemini },
         body: JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig: { responseMimeType: 'application/json', temperature: 0.1 } }),
-        signal: AbortSignal.timeout(90_000),
+        signal: AbortSignal.timeout(45_000),
       }).catch(() => null)
-      if (!res) { limited = true; continue }
+      if (!res) { resting.set(model, Date.now() + 10 * 60_000); limited = true; continue }
       if (!res.ok) {
         const body = await res.text().catch(() => '')
         if (res.status === 403) throw new Error(`Gemini refused the key (403): ${body.slice(0, 200)}`)   // no model will take it
