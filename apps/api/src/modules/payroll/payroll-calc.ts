@@ -69,6 +69,8 @@ export const DEFAULT_SETTINGS: PayrollSettings = {
 export const columnOn = (S: PayrollSettings, k: BuiltinColumn) => (S.columns?.[k] ?? DEFAULT_SETTINGS.columns[k]) === 'on'
 
 const r2 = (n: number) => Math.round(n * 100) / 100
+// Every amount on the sheet is whole rupees, so gross minus deductions always equals net (user, 2026-12-14)
+const rs = (n: number) => Math.round(n)
 
 /** The dates a payroll month covers. It is named after the month it ends in. */
 export function periodOf(month: string, startDay: number): { from: string; to: string } {
@@ -138,7 +140,7 @@ export function computeLine(a: {
     if (day.status === 'LEAVE') { leave++; continue }
     present++
     const m = day.minutes ?? 0
-    if (m > S.late.spareMinutes) lateList.push({ date: d, minutes: m, dock: lateDock(m, perDay, S.late) })
+    if (m > S.late.spareMinutes) lateList.push({ date: d, minutes: m, dock: rs(lateDock(m, perDay, S.late)) })
   }
 
   const extraPaidLeaves = Math.max(0, a.override?.extraPaidLeaves ?? 0)
@@ -146,7 +148,7 @@ export function computeLine(a: {
   const paidLeave = Math.min(leave, quota)
   const coveredAbsent = S.quotaCoversAbsents ? Math.min(absent, quota - paidLeave) : 0
   const paidDays = present + upcoming + paidLeave + coveredAbsent
-  const basicForMonth = r2(perDay * paidDays)
+  const basicForMonth = rs(perDay * paidDays)
 
   const lateDays = lateList.length
   // Free late days: the month's first few late days are not charged by either late rule
@@ -156,7 +158,7 @@ export function computeLine(a: {
   const P = S.punctuality
   const punctualityRate = staff.punctuality ?? 0   // only staff whose profile has a punctuality amount (user, 2026-12-11)
   const keepsPunctuality = misses <= P.maxAbsents && (P.maxLateDays == null || lateDays <= P.maxLateDays)
-  const punctuality = staff.basic > 0 && keepsPunctuality ? r2(punctualityRate) : 0
+  const punctuality = staff.basic > 0 && keepsPunctuality ? rs(punctualityRate) : 0
 
   const items: Record<string, number> = {}
   const own = a.items.filter(it => applies(it, staff))
@@ -165,31 +167,31 @@ export function computeLine(a: {
       : it.method === 'fixed' ? it.amount
       : it.method === 'percent_basic' ? staff.basic * it.amount / 100
       : it.method === 'percent_gross' ? gross * it.amount / 100 : 0
-    return r2(auto + (a.entries[it.id] ?? 0))
+    return rs(auto + (a.entries[it.id] ?? 0))
   }
   // Earnings first, so a percent-of-gross deduction sees the full gross
   for (const it of own.filter(i => i.kind === 'earning')) items[it.id] = valueOf(it, 0)
   const earnings = Object.values(items).reduce((s, v) => s + v, 0)
-  const travelling = columnOn(S, 'travelling') ? staff.travelling + (a.extra?.travelling ?? 0) : 0
-  const other = columnOn(S, 'other') ? staff.other + (a.extra?.other ?? 0) : 0
-  const gross = r2(basicForMonth + punctuality + travelling + other + earnings)
+  const travelling = columnOn(S, 'travelling') ? rs(staff.travelling + (a.extra?.travelling ?? 0)) : 0
+  const other = columnOn(S, 'other') ? rs(staff.other + (a.extra?.other ?? 0)) : 0
+  const gross = basicForMonth + punctuality + travelling + other + earnings
   for (const it of own.filter(i => i.kind === 'deduction')) items[it.id] = valueOf(it, gross)
   // Entries for a column that no longer applies to this person still count, so nothing typed is lost
-  for (const [id, v] of Object.entries(a.entries)) if (!(id in items)) items[id] = r2(v)
+  for (const [id, v] of Object.entries(a.entries)) if (!(id in items)) items[id] = rs(v)
 
   const kindOf = (id: string) => a.items.find(i => i.id === id)?.kind ?? 'deduction'
   const countDock = S.late.every > 0 ? Math.floor((lateDays - free) / S.late.every) * S.late.everyDays * perDay : 0
-  const lateDock_ = columnOn(S, 'lateDock') ? r2(lateList.reduce((s, l) => s + l.dock, 0) + countDock + (a.extra?.lateDock ?? 0)) : 0
+  const lateDock_ = columnOn(S, 'lateDock') ? lateList.reduce((s, l) => s + l.dock, 0) + rs(countDock) + rs(a.extra?.lateDock ?? 0) : 0
   const deductionItems = Object.entries(items).filter(([id]) => kindOf(id) === 'deduction').reduce((s, [, v]) => s + v, 0)
   const extraEarnings = Object.entries(items).filter(([id]) => kindOf(id) === 'earning' && !own.some(o => o.id === id)).reduce((s, [, v]) => s + v, 0)
-  const grossAll = r2(gross + extraEarnings)
-  const deductions = r2(lateDock_ + deductionItems)
+  const grossAll = gross + extraEarnings
+  const deductions = lateDock_ + deductionItems
 
   return {
     userId: staff.id, workingDays, present, upcoming, leave, paidLeave, absent, coveredAbsent, notEmployed, paidDays,
     lateDays, lateMinutes: lateList.reduce((s, l) => s + l.minutes, 0), lateList,
     basic: staff.basic, perDay: r2(perDay), basicForMonth, punctuality, travelling, other,
-    items, lateDock: lateDock_, gross: grossAll, deductions, net: Math.round(grossAll - deductions),
+    items, lateDock: lateDock_, gross: grossAll, deductions, net: grossAll - deductions,
     // Held = paid as arrears next month: left out of this month's totals like an excluded line
     extraPaidLeaves, excluded: !!(a.override?.excluded || a.override?.held), held: !!a.override?.held, salaryMissing: staff.basic <= 0,
   }
