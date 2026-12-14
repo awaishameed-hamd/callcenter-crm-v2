@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useEffect, useCallback, useMemo } from 'react'
-import { Role, AGENT_TYPES, MANAGER_TYPES, DEPARTMENTS, STANDARD_FIELD_KEYS, snakeToCamel, fullName, SUPPORT_TYPES } from '@crm/shared'
+import { Role, AGENT_TYPES, MANAGER_TYPES, DEPARTMENTS, STANDARD_FIELD_KEYS, snakeToCamel, fullName, SUPPORT_TYPES, IT_TYPES, DIRECTOR_TYPES } from '@crm/shared'
 import Toast from '@/components/ui/Toast'
 import DateInput from '@/components/ui/DateInput'
 import StyledSelect from '@/components/ui/StyledSelect'
@@ -125,7 +125,7 @@ function UserForm({ initial, allowedRoles, onSubmit, onCancel, loading, errors }
     e.preventDefault()
     const payload: Record<string, unknown> = {
       userCode: form.userCode || null, role: form.role, displayName: form.displayName,
-      agentType: form.role === Role.AGENT || form.role === Role.SUPPORT ? form.agentType || null : null,
+      agentType: [Role.AGENT, Role.SUPPORT, Role.IT, Role.DIRECTOR].includes(form.role as Role) ? form.agentType || null : null,
       managerType: form.role === Role.MANAGER ? form.managerType || null : null,
     }
     if (form.password && form.role !== Role.SUPPORT) payload.password = form.password
@@ -181,6 +181,9 @@ function UserForm({ initial, allowedRoles, onSubmit, onCancel, loading, errors }
               ) : form.role === Role.AGENT ? (
                 <StyledSelect value={form.agentType} onChange={v => setAccount('agentType', v)} placeholder="Select Type"
                   options={[{ value: '', label: 'Select Type' }, ...AGENT_TYPES.map(t => ({ value: t, label: t }))]} />
+              ) : form.role === Role.IT || form.role === Role.DIRECTOR ? (
+                <StyledSelect value={form.agentType} onChange={v => setAccount('agentType', v)} placeholder="Select Type"
+                  options={[{ value: '', label: 'Select Type' }, ...(form.role === Role.IT ? IT_TYPES : DIRECTOR_TYPES).map(t => ({ value: t, label: t }))]} />
               ) : form.role === Role.MANAGER ? (
                 <StyledSelect value={form.managerType} onChange={v => setAccount('managerType', v)} placeholder="Select Type"
                   options={[{ value: '', label: 'Select Type' }, ...MANAGER_TYPES.map(t => ({ value: t, label: t }))]} />

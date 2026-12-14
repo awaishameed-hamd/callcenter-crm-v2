@@ -23,7 +23,7 @@ export const ROLE_NAME: Record<string, string> = { ADMIN: 'Admin', DIRECTOR: 'Di
 /** Call-center role with its manager or agent type, e.g. "Manager (HR Manager)", "Agent (Closer)". */
 export function staffRole(role?: string | null, type?: string | null) {
   const name = ROLE_NAME[String(role ?? '')] ?? String(role ?? '')
-  return type ? `${name} (${type})` : name
+  return type && type !== name ? `${name} (${type})` : name   // IT Manager, not "IT Manager (IT Manager)"
 }
 
 const ROLE_PILL: Record<string, { bg: string; color: string }> = {

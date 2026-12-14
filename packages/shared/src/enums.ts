@@ -18,6 +18,9 @@ export const MANAGER_TYPES: string[] = [ManagerType.FLOOR, ManagerType.QA, Manag
 export const AGENT_TYPES = ['Closer', 'Verifier', 'Self Closer', 'Fronter']
 /** Support staff designations (user, 2026-12-14) */
 export const SUPPORT_TYPES = ['Office Boy', 'Security Guard', 'Cook', 'Cleaner', 'Driver', 'Gardener', 'Maintenance']
+/** IT and director types (user, 2026-12-15); kept, like the support designations, in agentType */
+export const IT_TYPES = ['IT Manager']
+export const DIRECTOR_TYPES = ['CEO', 'Executive Director', 'Non Executive Director']
 export const DEPARTMENTS = ['Medicare', 'Final Expense', 'Auto', 'Management']
 
 export enum MessageType {

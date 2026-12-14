@@ -2,7 +2,7 @@ import { randomBytes } from 'crypto'
 import { Injectable, NotFoundException, ForbiddenException } from '@nestjs/common'
 import { Prisma, Role } from '@prisma/client'
 import { hashSecret } from '../../common/crypto/password'
-import { ManagerType, MANAGER_TYPES, AGENT_TYPES, SUPPORT_TYPES, findBank, bankCodeOf, byStaffOrder } from '@crm/shared'
+import { ManagerType, MANAGER_TYPES, AGENT_TYPES, SUPPORT_TYPES, IT_TYPES, DIRECTOR_TYPES, findBank, bankCodeOf, byStaffOrder } from '@crm/shared'
 import { PrismaService } from '../prisma/prisma.service'
 import { V, fail, defined, pageArgs, toPage, csvRow } from '../../common/utils/validate'
 import { dateOnly, fmtDateOnly } from '../../common/utils/time'
@@ -143,7 +143,7 @@ export class UsersService {
       permanentAddress:     V.str(b.permanentAddress, 'Permanent address'),
       currentAddress:       V.str(b.currentAddress, 'Current address'),
       department:           V.str(b.department, 'Department', { max: 40 }),   // checked against the verticals in assertDepartment
-      agentType:            V.oneOf(b.agentType, 'Type', [...AGENT_TYPES, ...SUPPORT_TYPES]),   // an agent's type or a support staff designation
+      agentType:            V.oneOf(b.agentType, 'Type', [...AGENT_TYPES, ...SUPPORT_TYPES, ...IT_TYPES, ...DIRECTOR_TYPES]),   // an agent's type, a support staff designation, or an IT / director type
       managerType:          V.oneOf(b.managerType, 'Manager type', MANAGER_TYPES),
       bank:                 readBank(b.bank, currentBank),
       bankAccountNo:        V.str(b.bankAccountNo, 'Account number', { max: 100 }),
