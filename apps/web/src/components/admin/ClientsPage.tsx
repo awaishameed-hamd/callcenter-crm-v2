@@ -294,7 +294,7 @@ function DidPoolModal({ onClose, setToast }: { onClose: () => void; setToast: (t
           <thead><tr style={{ background: '#F2AC18' }}>{['DID', 'Campaign', 'Assigned To', 'Status', ''].map(h => <th key={h} className="px-3 py-2 text-xs font-bold uppercase text-gray-900">{h}</th>)}</tr></thead>
           <tbody className="divide-y divide-gray-100">
             {rows.map(d => (
-              <tr key={d.id} className={d.isActive ? '' : 'opacity-50'}>
+              <tr key={d.id} className={d.isActive ? '' : 'bg-gray-50 text-gray-400'}>
                 <td className="px-3 py-2 font-semibold">{editing?.id === d.id
                   ? <input autoFocus value={editing.code} maxLength={10} onChange={e => setEditing({ id: d.id, code: e.target.value })}
                       onKeyDown={e => { if (e.key === 'Enter') rename(); if (e.key === 'Escape') setEditing(null) }} className={`${inputCls} py-1`} style={{ width: 110 }} />
@@ -308,7 +308,7 @@ function DidPoolModal({ onClose, setToast }: { onClose: () => void; setToast: (t
                     <button onClick={() => setEditing(null)} className="text-xs font-semibold text-gray-500 hover:text-gray-700 mr-3">Cancel</button>
                   </> : <button onClick={() => setEditing({ id: d.id, code: d.didCode })} className="text-xs font-semibold text-blue-600 hover:text-blue-800 mr-3">Edit</button>}
                   <button onClick={() => toggle(d.id)} disabled={!!d.assignedTo && d.isActive} title={d.assignedTo && d.isActive ? 'Unassign it from the line first' : ''}
-                    className="text-xs font-semibold text-blue-600 hover:text-blue-800 disabled:text-gray-300">{d.isActive ? 'Deactivate' : 'Activate'}</button>
+                    className={`text-xs font-semibold ${d.isActive ? 'text-amber-600 hover:text-amber-800' : 'text-green-600 hover:text-green-800'} disabled:text-gray-300`}>{d.isActive ? 'Deactivate' : 'Activate'}</button>
                   <button onClick={() => setDel(d)} disabled={d.linked} title={d.linked ? 'Linked to a line: take it off the line first' : 'Delete'}
                     className="ml-3 text-xs font-semibold text-red-600 hover:text-red-800 disabled:text-gray-300">Delete</button>
                 </td>
@@ -497,13 +497,13 @@ export default function ClientsPage() {
               <tbody className="divide-y divide-gray-100">
                 {!listClients.length && <tr><td colSpan={4} className="px-3 py-6 text-center text-xs text-gray-400">{companies.length ? 'No client matches the search.' : 'No clients yet.'}</td></tr>}
                 {listClients.map(c => (
-                  <tr key={c.id} className={c.isActive ? '' : 'opacity-50'}>
+                  <tr key={c.id} className={c.isActive ? '' : 'bg-gray-50 text-gray-400'}>
                     <td className="px-3 py-2 font-semibold">{c.name}</td>
                     <td className="px-3 py-2 text-xs text-center">{c.lines.length}</td>
                     <td className="px-3 py-2 text-xs text-center">{c.isActive ? 'Active' : 'Inactive'}</td>
                     <td className="px-3 py-2 text-right whitespace-nowrap space-x-3">
                       <button onClick={() => { setCompanyModal({ company: c }); setFormErrors({}) }} className={linkBtn('text-blue-600 hover:text-blue-800')}>Edit</button>
-                      <button onClick={() => toggleCompany(c)} className={linkBtn('text-amber-600 hover:text-amber-800')}>{c.isActive ? 'Deactivate' : 'Activate'}</button>
+                      <button onClick={() => toggleCompany(c)} className={linkBtn(c.isActive ? 'text-amber-600 hover:text-amber-800' : 'text-green-600 hover:text-green-800')}>{c.isActive ? 'Deactivate' : 'Activate'}</button>
                       <button onClick={() => removeCompany(c)} disabled={c.used} title={c.used ? 'Has sales, invoices or payments: deactivate it instead' : 'Delete'} className={linkBtn('text-red-600 hover:text-red-800')}>Delete</button>
                     </td>
                   </tr>
@@ -526,14 +526,14 @@ export default function ClientsPage() {
               <tbody className="divide-y divide-gray-100">
                 {!allLines.length && <tr><td colSpan={5} className="px-3 py-6 text-center text-xs text-gray-400">{lq ? 'No line matches the search.' : 'No lines yet.'}</td></tr>}
                 {allLines.map(l => (
-                  <tr key={l.id} className={l.isActive ? '' : 'opacity-50'}>
+                  <tr key={l.id} className={l.isActive ? '' : 'bg-gray-50 text-gray-400'}>
                     <td className="px-3 py-2 font-semibold">{l.companyName}</td>
                     <td className="px-3 py-2 text-xs text-center">{l.campaign ? <span style={verticalBadgeStyle(colorOf(verticals, l.campaign))}>{l.campaign}</span> : 'N/A'}</td>
                     <td className="px-3 py-2 text-xs text-center font-semibold">{l.didCode ?? 'N/A'}</td>
                     <td className="px-3 py-2 text-xs text-center">{l.isActive ? 'Active' : 'Inactive'}</td>
                     <td className="px-3 py-2 text-right whitespace-nowrap space-x-3">
                       <button onClick={() => { setLineModal({ line: l }); setFormErrors({}) }} className={linkBtn('text-blue-600 hover:text-blue-800')}>Edit</button>
-                      <button onClick={() => setConfirmToggle(l)} className={linkBtn('text-amber-600 hover:text-amber-800')}>{l.isActive ? 'Deactivate' : 'Activate'}</button>
+                      <button onClick={() => setConfirmToggle(l)} className={linkBtn(l.isActive ? 'text-amber-600 hover:text-amber-800' : 'text-green-600 hover:text-green-800')}>{l.isActive ? 'Deactivate' : 'Activate'}</button>
                       <button onClick={() => removeLine(l)} disabled={l.used} title={l.used ? 'Has sales, invoices or payments: deactivate it instead' : 'Delete'} className={linkBtn('text-red-600 hover:text-red-800')}>Delete</button>
                     </td>
                   </tr>
