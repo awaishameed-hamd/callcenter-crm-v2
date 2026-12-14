@@ -21,7 +21,8 @@ const TABLES: Record<string, string[]> = {
   inbox_items: ['fileKey', 'fileHash'],
   ...Object.fromEntries(['attendances', 'attendance_openings', 'working_days', 'leave_applications', 'verticals', 'dids', 'companies', 'clients', 'invoices',
     'payment_allocations', 'invoice_items', 'accounts', 'coa_classes', 'exchange_rates', 'vouchers', 'voucher_applications', 'voucher_lines', 'accounting_budgets',
-    'locations', 'cost_centres', 'projects', 'interviews', 'inbox_lines'].map(t => [t, []])),
+    'locations', 'cost_centres', 'projects', 'interviews', 'inbox_lines',
+    'payroll_items', 'payroll_entries'].map(t => [t, []])),   // advances, bonuses, fines per employee and payroll month (user, 2026-12-15)
 }
 const MAX_ROWS = 50
 // Functions that read files, settings or other tables by name, out of the plan's sight

@@ -215,12 +215,14 @@ export async function callAi(keys: AiKeys, ask: string, file: { data: Buffer; mi
     if (file) parts.push({ inline_data: { mime_type: file.mimeType, data: file.data.toString('base64') } })
     for (const model of GEMINI_MODELS) {
       if ((resting.get(model) ?? 0) > Date.now()) { limited = true; continue }
+      // A model that is slow (90 s) or unreachable: the next one is asked, never the whole read failed (user, 2026-12-15)
       const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-goog-api-key': keys.gemini },
         body: JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig: { responseMimeType: 'application/json', temperature: 0.1 } }),
         signal: AbortSignal.timeout(90_000),
-      })
+      }).catch(() => null)
+      if (!res) { limited = true; continue }
       if (!res.ok) {
         const body = await res.text().catch(() => '')
         if (res.status === 403) throw new Error(`Gemini refused the key (403): ${body.slice(0, 200)}`)   // no model will take it
@@ -246,8 +248,8 @@ export async function callAi(keys: AiKeys, ask: string, file: { data: Buffer; mi
         const form = new FormData()
         form.append('file', new Blob([new Uint8Array(file.data)], { type: file.mimeType }), `voice.${file.mimeType.split('/')[1].replace('mpeg', 'mp3').replace('mp4', 'm4a')}`)
         form.append('model', model)
-        const t = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', { method: 'POST', headers: { Authorization: `Bearer ${keys.groq}` }, body: form, signal: AbortSignal.timeout(90_000) })
-        if (!t.ok) continue   // this model's limit: the next has its own
+        const t = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', { method: 'POST', headers: { Authorization: `Bearer ${keys.groq}` }, body: form, signal: AbortSignal.timeout(90_000) }).catch(() => null)
+        if (!t?.ok) continue   // this model's limit: the next has its own
         text = `${ask}\nThe voice note, written out (fill heard and saidMeta from it): ${JSON.stringify(String(((await t.json()) as any)?.text ?? ''))}`
         break
       }
@@ -259,7 +261,7 @@ export async function callAi(keys: AiKeys, ask: string, file: { data: Buffer; mi
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${keys.groq}` },
       body: JSON.stringify({ model: GROQ_MODEL, messages: [{ role: 'user', content }], response_format: { type: 'json_object' }, temperature: 0.1 }),
       signal: AbortSignal.timeout(90_000),
-    })
+    }).catch(() => null)
     if (res?.ok) {
       const json: any = await res.json()
       return parseJson(String(json?.choices?.[0]?.message?.content ?? ''), 'Groq')
