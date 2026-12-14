@@ -5,7 +5,8 @@ import { STANDARD_FIELD_KEYS } from '@crm/shared'
 import Toast from '@/components/ui/Toast'
 import DateInput from '@/components/ui/DateInput'
 import StyledSelect from '@/components/ui/StyledSelect'
-import { PageShell, PageHeader, FilterBar, FilterSep, FilterPills, FilterSearch, FilterCount, PlusIcon } from '@/components/ui/PageChrome'
+import { PageShell, PageHeader, FilterBar, FilterSep, FilterSearch, FilterCount, PlusIcon } from '@/components/ui/PageChrome'
+import PillSelect from '@/components/ui/PillSelect'
 import { P } from '@/lib/palette'
 import { useVerticals, campaignsOf, colorOf, verticalBadgeStyle } from '@/lib/verticals'
 import VerticalsManager from './VerticalsManager'
@@ -364,6 +365,7 @@ export default function ClientsPage() {
   const [companies, setCompanies] = useState<Company[]>([])
   const [search, setSearch]       = useState('')
   const [campaignFilter, setCampaignFilter] = useState('')
+  const [typeFilter, setTypeFilter]         = useState('')   // CPA or CPL
   const [loading, setLoading]     = useState(true)
   const [lineModal, setLineModal] = useState<{ line?: Client; companyId?: string } | null>(null)
   const [companyModal, setCompanyModal] = useState<{ company?: Company } | null>(null)
@@ -467,6 +469,7 @@ export default function ClientsPage() {
   const lineShown = (l: Client, nameHit: boolean) =>
     l.isActive &&
     (!campaignFilter || l.campaign === campaignFilter) &&
+    (!typeFilter || l.saleType === typeFilter) &&
     (!q || nameHit || l.lineName.toLowerCase().includes(q) || (l.didCode ?? '').toLowerCase().includes(q))
   const groups = companies
     .filter(c => c.isActive)
@@ -474,7 +477,7 @@ export default function ClientsPage() {
       const nameHit = !!q && c.name.toLowerCase().includes(q)
       return { company: c, lines: c.lines.filter(l => lineShown(l, nameHit)), nameHit }
     })
-    .filter(g => g.lines.length > 0 || (!campaignFilter && (!q || g.nameHit)))
+    .filter(g => g.lines.length > 0 || (!campaignFilter && !typeFilter && (!q || g.nameHit)))
   const lineCount = groups.reduce((s, g) => s + g.lines.length, 0)
 
   const na = <span style={{ fontSize: 12, color: '#9CA3AF' }}>N/A</span>
@@ -590,8 +593,10 @@ export default function ClientsPage() {
         </>} />
 
         <FilterBar>
-          <FilterPills value={campaignFilter} onChange={setCampaignFilter}
-            options={[{ value: '', label: 'All Campaigns' }, ...verticals.filter(v => !v.isOther).map(v => ({ value: v.name, label: v.name }))]} />
+          <PillSelect value={campaignFilter} onChange={setCampaignFilter} dimValue="" minWidth={160} searchable={false}
+            options={[{ value: '', label: 'All Verticals' }, ...verticals.filter(v => !v.isOther).map(v => ({ value: v.name, label: v.name }))]} />
+          <PillSelect value={typeFilter} onChange={setTypeFilter} dimValue="" minWidth={120} searchable={false}
+            options={[{ value: '', label: 'CPA and CPL' }, { value: 'CPA', label: 'CPA' }, { value: 'CPL', label: 'CPL' }]} />
           <FilterSep />
           <FilterSearch value={search} onChange={setSearch} placeholder="Client, line or DID" width={220} />
           <FilterCount>{groups.length} client{groups.length !== 1 ? 's' : ''}, {lineCount} line{lineCount !== 1 ? 's' : ''}</FilterCount>
