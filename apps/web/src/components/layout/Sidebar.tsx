@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useRef, useCallback, useEffect, useLayoutEffect } from 'react'
+import { createPortal } from 'react-dom'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { Role } from '@crm/shared'
@@ -217,15 +218,13 @@ export default function Sidebar({ collapsed, onToggle, compact = false }: Sideba
   const [unreadCount, setUnreadCount] = useState(0)
   const [showNotifs, setShowNotifs] = useState(false)
   const [notifFilter, setNotifFilter] = useState<'all' | 'unread'>('all')
-  const notifRef = useRef<HTMLDivElement>(null)
 
+  // The notifications open as a popup in the middle of the screen (user, 2026-12-14): Esc or a click outside closes it
   useEffect(() => {
     if (!showNotifs) return
-    const onClickOutside = (e: MouseEvent) => {
-      if (notifRef.current && !notifRef.current.contains(e.target as Node)) setShowNotifs(false)
-    }
-    document.addEventListener('mousedown', onClickOutside)
-    return () => document.removeEventListener('mousedown', onClickOutside)
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setShowNotifs(false) }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
   }, [showNotifs])
 
   useEffect(() => {
@@ -508,48 +507,58 @@ export default function Sidebar({ collapsed, onToggle, compact = false }: Sideba
       )}
 
       {/* Notifications */}
-      <div ref={notifRef} style={{ position: 'relative', padding: '0 12px', minWidth: 256, flexShrink: 0 }}>
-        {showNotifs && (
-          <div style={{ position: 'absolute', bottom: '100%', left: 12, right: 12, zIndex: 300, background: '#fff', border: `1px solid ${C.border}`, borderRadius: 10, maxHeight: 320, display: 'flex', flexDirection: 'column', boxShadow: '0 -8px 24px rgba(0,0,0,0.10)' }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 12px 6px', flexShrink: 0 }}>
-              <span style={{ fontSize: 12, fontWeight: 700, color: C.navy }}>Notifications</span>
-              {notifs.length > 0 && (
-                <button onClick={deleteAllNotifs} style={{ fontSize: 10, color: '#DC2626', background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}>Delete all</button>
-              )}
+      <div style={{ position: 'relative', padding: '0 12px', minWidth: 256, flexShrink: 0 }}>
+        {/* Portal: the sidebar slides with a transform on small screens, which would pin a fixed popup to it */}
+        {showNotifs && createPortal(
+          <div onMouseDown={() => setShowNotifs(false)}
+            style={{ position: 'fixed', inset: 0, zIndex: 1000, background: 'rgba(15,23,42,0.45)', backdropFilter: 'blur(2px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+            <div role="dialog" aria-label="Notifications" onMouseDown={e => e.stopPropagation()}
+              style={{ width: '100%', maxWidth: 580, maxHeight: '80vh', background: '#fff', borderRadius: 16, display: 'flex', flexDirection: 'column', overflow: 'hidden', boxShadow: '0 30px 60px -20px rgba(19,46,87,0.45)', fontFamily: "'Aptos', sans-serif" }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '14px 20px', background: `linear-gradient(135deg, ${C.teal} 0%, #0E5F6E 100%)`, color: '#fff', flexShrink: 0 }}>
+                <svg width={22} height={22} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
+                </svg>
+                <span style={{ flex: 1, fontSize: 19, fontWeight: 800, letterSpacing: '0.02em' }}>Notifications</span>
+                {notifs.length > 0 && (
+                  <button onClick={deleteAllNotifs} style={{ padding: '5px 12px', borderRadius: 8, border: 0, background: '#fff', color: '#DC2626', fontSize: 12.5, fontWeight: 700, cursor: 'pointer' }}>Delete all</button>
+                )}
+                <button onClick={() => setShowNotifs(false)} aria-label="Close" style={{ background: 'none', border: 0, color: '#fff', fontSize: 26, lineHeight: 1, cursor: 'pointer', padding: '0 2px' }}>×</button>
+              </div>
+              <div style={{ display: 'flex', gap: 8, padding: '12px 20px', flexShrink: 0, borderBottom: `1px solid ${C.border}` }}>
+                {(['all', 'unread'] as const).map(f => {
+                  const active = notifFilter === f
+                  return (
+                    <button key={f} onClick={() => setNotifFilter(f)}
+                      style={{ border: 0, borderRadius: 14, padding: '5px 14px', fontSize: 13, fontWeight: 700, cursor: 'pointer', background: active ? C.tealDim : '#F1F5F9', color: active ? C.teal : C.slate }}>
+                      {f === 'all' ? 'All' : `Unread${unreadCount > 0 ? ` (${unreadCount})` : ''}`}
+                    </button>
+                  )
+                })}
+              </div>
+              <div style={{ overflowY: 'auto', flex: 1 }}>
+                {(() => {
+                  const filtered = notifFilter === 'unread' ? notifs.filter(n => !n.isRead) : notifs
+                  if (filtered.length === 0) {
+                    return <p style={{ margin: 0, padding: '36px 20px', fontSize: 14, color: C.gray, textAlign: 'center' }}>{notifFilter === 'unread' ? 'No unread notifications' : 'No notifications'}</p>
+                  }
+                  return filtered.map(n => (
+                    <div key={n.id} style={{ position: 'relative', padding: '14px 48px 14px 20px', borderBottom: '1px solid #EEF2F6', background: n.isRead ? 'transparent' : '#EFF6FF', borderLeft: `4px solid ${n.isRead ? 'transparent' : C.teal}` }}>
+                      <button onClick={e => { e.stopPropagation(); deleteNotif(n.id) }} title="Delete notification"
+                        style={{ position: 'absolute', top: 12, right: 14, width: 26, height: 26, display: 'flex', alignItems: 'center', justifyContent: 'center', border: 0, borderRadius: 6, background: 'transparent', color: C.gray, cursor: 'pointer', fontSize: 18, lineHeight: 1, padding: 0 }}
+                        onMouseEnter={e => { e.currentTarget.style.background = '#FEE2E2'; e.currentTarget.style.color = '#DC2626' }}
+                        onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = C.gray }}>×</button>
+                      <p style={{ margin: 0, fontSize: 15.5, fontWeight: 700, color: C.navy }}>{n.title}</p>
+                      <p style={{ margin: '4px 0 0', fontSize: 14, color: C.slate, lineHeight: 1.55 }}>{n.body}</p>
+                      <p style={{ margin: '6px 0 0', fontSize: 12, color: C.gray }}>
+                        {new Date(n.createdAt).toLocaleString('en-PK', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: true })}
+                      </p>
+                    </div>
+                  ))
+                })()}
+              </div>
             </div>
-            <div style={{ display: 'flex', gap: 6, padding: '6px 12px', flexShrink: 0 }}>
-              {(['all', 'unread'] as const).map(f => {
-                const active = notifFilter === f
-                return (
-                  <button key={f} onClick={() => setNotifFilter(f)}
-                    style={{ border: 0, borderRadius: 12, padding: '3px 10px', fontSize: 10.5, fontWeight: 700, cursor: 'pointer', background: active ? C.tealDim : '#F1F5F9', color: active ? C.teal : C.slate }}>
-                    {f === 'all' ? 'All' : `Unread${unreadCount > 0 ? ` (${unreadCount})` : ''}`}
-                  </button>
-                )
-              })}
-            </div>
-            <div style={{ overflowY: 'auto', flex: 1 }}>
-              {(() => {
-                const filtered = notifFilter === 'unread' ? notifs.filter(n => !n.isRead) : notifs
-                if (filtered.length === 0) {
-                  return <p style={{ margin: 0, padding: '14px 12px', fontSize: 12, color: C.gray, textAlign: 'center' }}>{notifFilter === 'unread' ? 'No unread notifications' : 'No notifications'}</p>
-                }
-                return filtered.map(n => (
-                  <div key={n.id} style={{ position: 'relative', padding: '8px 28px 8px 12px', borderBottom: '1px solid #f0f0f0', background: n.isRead ? 'transparent' : '#EFF6FF', borderLeft: `3px solid ${n.isRead ? 'transparent' : C.teal}` }}>
-                    <button onClick={e => { e.stopPropagation(); deleteNotif(n.id) }} title="Delete notification"
-                      style={{ position: 'absolute', top: 6, right: 6, width: 18, height: 18, display: 'flex', alignItems: 'center', justifyContent: 'center', border: 0, borderRadius: 4, background: 'transparent', color: C.gray, cursor: 'pointer', fontSize: 13, lineHeight: 1, padding: 0 }}
-                      onMouseEnter={e => { e.currentTarget.style.background = '#FEE2E2'; e.currentTarget.style.color = '#DC2626' }}
-                      onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = C.gray }}>×</button>
-                    <p style={{ margin: 0, fontSize: 12, fontWeight: 700, color: C.navy }}>{n.title}</p>
-                    <p style={{ margin: 0, fontSize: 11, color: C.slate, lineHeight: 1.4, marginTop: 1 }}>{n.body}</p>
-                    <p style={{ margin: 0, fontSize: 10, color: C.gray, marginTop: 2 }}>
-                      {new Date(n.createdAt).toLocaleString('en-PK', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: true })}
-                    </p>
-                  </div>
-                ))
-              })()}
-            </div>
-          </div>
+          </div>,
+          document.body,
         )}
         <button onClick={() => { setShowNotifs(v => !v); markAllReadOnOpen() }} title="Notifications"
           style={{ display: 'flex', alignItems: 'center', gap: 10, width: '100%', padding: '0.5rem 0.75rem', borderRadius: 8, border: 0, background: showNotifs ? C.tealDim : 'transparent', cursor: 'pointer', fontSize: 16, fontFamily: "'Rajdhani', sans-serif", fontWeight: 600, letterSpacing: '0.03em', color: showNotifs ? C.teal : C.slate, transition: 'background .15s, color .15s', position: 'relative' }}
