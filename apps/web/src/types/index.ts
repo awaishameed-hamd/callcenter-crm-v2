@@ -119,6 +119,7 @@ export interface Client {
   nextInvoiceDue?:       string | null   // the running period's due day (from /companies)
   notes:                 string | null
   isActive:              boolean
+  used?:                 boolean   // has sales, invoices or payments: can be deactivated, not deleted
   extraFields:           Record<string, unknown> | null
   createdAt:             string
 }
@@ -131,6 +132,7 @@ export interface Company {
   isActive:  boolean
   createdAt: string
   lines:     Client[]
+  used?:     boolean   // it or a line has sales, invoices or payments: can be deactivated, not deleted
 }
 
 export interface FormField {

@@ -38,6 +38,10 @@ export class ClientsController {
   @Roles(Role.ADMIN, Role.DIRECTOR)
   @Post(':id/toggle-active')
   toggleActive(@Param('id') id: string) { return this.clients.toggleActive(id) }
+
+  @Roles(Role.ADMIN, Role.DIRECTOR)
+  @Delete(':id')
+  remove(@Param('id') id: string) { return this.clients.remove(id) }
 }
 
 /** Clients: the companies that own the lines (the `/clients` routes above are the lines). */
@@ -55,6 +59,12 @@ export class CompaniesController {
 
   @Put(':id')
   update(@Param('id') id: string, @Body() body: Record<string, any>) { return this.clients.updateCompany(id, body) }
+
+  @Post(':id/toggle-active')
+  toggle(@Param('id') id: string) { return this.clients.toggleCompany(id) }
+
+  @Delete(':id')
+  remove(@Param('id') id: string) { return this.clients.removeCompany(id) }
 }
 
 @UseGuards(JwtAuthGuard, RolesGuard)

@@ -196,6 +196,16 @@ export class ClientsService {
     return { isActive: updated.isActive }
   }
 
+  /** Deletes a line no sale, invoice or payment uses (user, 2026-12-14); otherwise deactivate it. */
+  async remove(id: string) {
+    const l = await this.prisma.client.findUnique({ where: { id }, include: { _count: { select: { customers: true, invoices: true, payments: true } } } })
+    if (!l) throw new NotFoundException('Line not found.')
+    if (l._count.customers) fail(`${l.companyName} has ${l._count.customers} sales. Deactivate it instead of deleting it.`)
+    if (l._count.invoices || l._count.payments) fail(`${l.companyName} has invoices or payments. Deactivate it instead of deleting it.`)
+    await this.prisma.client.delete({ where: { id } })
+    return { message: `${l.companyName} deleted.` }
+  }
+
   // ── Clients (the companies that own the lines) ─────────────────────────────
 
   /**
@@ -204,15 +214,21 @@ export class ClientsService {
    */
   async companies() {
     const rows = await this.prisma.company.findMany({
-      include: { lines: { orderBy: [{ createdAt: 'asc' }] } },
+      include: {
+        lines:  { orderBy: [{ createdAt: 'asc' }], include: { _count: { select: { customers: true, invoices: true, payments: true } } } },
+        _count: { select: { invoices: true, payments: true } },
+      },
       orderBy: { name: 'asc' },
     })
+    // used: has sales, invoices or payments, so it can be deactivated but not deleted
+    const lineUsed = (l: (typeof rows)[number]['lines'][number]) => l._count.customers + l._count.invoices + l._count.payments > 0
     const due = new Map<string, string | null>()
     for (const l of rows.flatMap(c => c.lines)) due.set(l.id, (await this.invoices.nextCycleOf(l.id))?.dueOn ?? null)
     return rows.map(c => ({
       ...c,
       isActive: c.isActive && (!c.lines.length || c.lines.some(l => l.isActive)),
-      lines: c.lines.map(l => ({ ...l, nextBillingDate: fmtDateOnly(l.nextBillingDate), nextInvoiceDue: due.get(l.id) ?? null })),
+      used: c._count.invoices + c._count.payments > 0 || c.lines.some(lineUsed),
+      lines: c.lines.map(l => ({ ...l, used: lineUsed(l), nextBillingDate: fmtDateOnly(l.nextBillingDate), nextInvoiceDue: due.get(l.id) ?? null })),
     }))
   }
 
@@ -254,6 +270,45 @@ export class ClientsService {
       return u
     })
     return { company: updated }
+  }
+
+  /** Deactivating a client deactivates its lines (their DIDs become free). Activating it turns back on
+   *  each line whose DID is still free; the rest stay off. */
+  async toggleCompany(id: string) {
+    const c = await this.prisma.company.findUnique({ where: { id }, include: { lines: true } })
+    if (!c) throw new NotFoundException('Client not found.')
+    const active = c.isActive && (!c.lines.length || c.lines.some(l => l.isActive))
+    if (active) {
+      await this.prisma.$transaction([
+        this.prisma.company.update({ where: { id }, data: { isActive: false } }),
+        this.prisma.client.updateMany({ where: { companyId: id }, data: { isActive: false } }),
+      ])
+      return { isActive: false, linesLeftOff: 0 }
+    }
+    let linesLeftOff = 0
+    await this.prisma.$transaction(async tx => {
+      await tx.company.update({ where: { id }, data: { isActive: true } })
+      for (const l of c.lines.filter(x => !x.isActive)) {
+        const taken = l.didCode && await tx.client.findFirst({ where: { isActive: true, didCode: l.didCode, id: { not: l.id } }, select: { id: true } })
+        if (taken) linesLeftOff++
+        else await tx.client.update({ where: { id: l.id }, data: { isActive: true } })
+      }
+    })
+    return { isActive: true, linesLeftOff }
+  }
+
+  /** Deletes a client with no sales, invoices or payments (user, 2026-12-14), with its lines. */
+  async removeCompany(id: string) {
+    const c = await this.prisma.company.findUnique({ where: { id }, include: { _count: { select: { invoices: true, payments: true } }, lines: { select: { id: true } } } })
+    if (!c) throw new NotFoundException('Client not found.')
+    const sales = await this.prisma.customer.count({ where: { clientId: { in: c.lines.map(l => l.id) } } })
+    if (sales) fail(`${c.name} has ${sales} sales. Deactivate it instead of deleting it.`)
+    if (c._count.invoices || c._count.payments) fail(`${c.name} has invoices or payments. Deactivate it instead of deleting it.`)
+    await this.prisma.$transaction([
+      this.prisma.client.deleteMany({ where: { companyId: id } }),
+      this.prisma.company.delete({ where: { id } }),
+    ])
+    return { message: `${c.name} deleted${c.lines.length ? ` with its ${c.lines.length} line${c.lines.length > 1 ? 's' : ''}` : ''}.` }
   }
 
   // ── DID pool ────────────────────────────────────────────────────────────────

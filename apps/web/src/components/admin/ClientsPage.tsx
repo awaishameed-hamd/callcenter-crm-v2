@@ -5,7 +5,7 @@ import { STANDARD_FIELD_KEYS } from '@crm/shared'
 import Toast from '@/components/ui/Toast'
 import DateInput from '@/components/ui/DateInput'
 import StyledSelect from '@/components/ui/StyledSelect'
-import { PageShell, PageHeader, FilterBar, FilterSep, FilterPills, FilterSearch, FilterCount, PrimaryButton, SecondaryButton, PlusIcon } from '@/components/ui/PageChrome'
+import { PageShell, PageHeader, FilterBar, FilterSep, FilterPills, FilterSearch, FilterCount, PlusIcon } from '@/components/ui/PageChrome'
 import { P } from '@/lib/palette'
 import { useVerticals, campaignsOf, colorOf, verticalBadgeStyle } from '@/lib/verticals'
 import VerticalsManager from './VerticalsManager'
@@ -337,6 +337,17 @@ const TH: React.CSSProperties = { padding: '7px 12px', textAlign: 'center', font
 const TD: React.CSSProperties = { padding: '6px 12px', fontSize: 12, fontFamily: F, color: '#1a1a1a', borderBottom: `1px solid ${P.border}50`, whiteSpace: 'nowrap' }
 const EDIT_ICON = 'm16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L10.582 16.07a4.5 4.5 0 0 1-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 0 1 1.13-1.897l8.932-8.931zm0 0L19.5 7.125'
 const HEADS = ['Line', 'Campaign', 'Assigned DID', 'Type', 'Rate Type', 'Rate', 'Opening Bal.', 'Cycle', 'Next Invoice', 'Status', 'Actions']
+// Header buttons, each in its own colour (user, 2026-12-14)
+function HeadButton({ from, to, onClick, children }: { from: string; to: string; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button type="button" onClick={onClick}
+      style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '9px 18px', borderRadius: 9, border: 0, background: `linear-gradient(135deg, ${from} 0%, ${to} 100%)`, color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: F, letterSpacing: '0.04em', whiteSpace: 'nowrap', boxShadow: `0 2px 8px ${from}40` }}>
+      {children}
+    </button>
+  )
+}
+const LIST_TH = 'px-3 py-2 text-xs font-bold uppercase text-gray-900 text-center'
+const linkBtn = (color: string) => `text-xs font-semibold ${color} disabled:text-gray-300 disabled:cursor-not-allowed`
 const shortDate = (ymd?: string | null) => (ymd ? new Date(`${ymd}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '')
 
 export default function ClientsPage() {
@@ -350,6 +361,8 @@ export default function ClientsPage() {
   const [confirmToggle, setConfirmToggle] = useState<Client | null>(null)
   const [showPool, setShowPool]   = useState(false)
   const [showVerticals, setShowVerticals] = useState(false)
+  const [showClients, setShowClients] = useState(false)
+  const [showLines, setShowLines]     = useState(false)
   const { verticals, reload: reloadVerticals } = useVerticals()
   const [busy, setBusy]           = useState(false)
   const [formErrors, setFormErrors] = useState<Record<string, string[]>>({})
@@ -410,6 +423,28 @@ export default function ClientsPage() {
     }
   }
 
+  // Delete only what nothing uses (the API checks again); otherwise deactivate
+  const removeLine = async (l: Client) => {
+    if (!window.confirm(`Delete line ${l.companyName}? This cannot be undone.`)) return
+    try { await apiDelete(`/clients/${l.id}`); setToast({ message: `${l.companyName} deleted.`, type: 'success' }); fetchAll() }
+    catch (e) { setToast({ message: errMsg(e, 'Failed to delete line.'), type: 'error' }) }
+  }
+  const toggleCompany = async (c: Company) => {
+    if (!window.confirm(c.isActive ? `Deactivate ${c.name}? All its lines are deactivated and their DIDs become available.` : `Activate ${c.name} and its lines?`)) return
+    try {
+      const r = await apiPost<{ isActive: boolean; linesLeftOff: number }>(`/companies/${c.id}/toggle-active`)
+      const off = r.linesLeftOff ? ` ${r.linesLeftOff} line${r.linesLeftOff > 1 ? 's' : ''} stayed off: the DID is on another line now.` : ''
+      setToast({ message: `${c.name} ${r.isActive ? 'activated' : 'deactivated'}.${off}`, type: 'success' })
+      fetchAll()
+    } catch (e) { setToast({ message: errMsg(e, 'Failed to update client.'), type: 'error' }) }
+  }
+  const removeCompany = async (c: Company) => {
+    if (!window.confirm(`Delete client ${c.name}${c.lines.length ? ` and its ${c.lines.length} line${c.lines.length > 1 ? 's' : ''}` : ''}? This cannot be undone.`)) return
+    try { await apiDelete(`/companies/${c.id}`); setToast({ message: `${c.name} deleted.`, type: 'success' }); fetchAll() }
+    catch (e) { setToast({ message: errMsg(e, 'Failed to delete client.'), type: 'error' }) }
+  }
+  const allLines = companies.flatMap(c => c.lines)
+
   // Filters apply to the lines; a client shows when its name matches or any of its lines does
   const q = search.trim().toLowerCase()
   const lineShown = (l: Client, nameHit: boolean) =>
@@ -440,6 +475,63 @@ export default function ClientsPage() {
   return (
     <>
       {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
+      {/* The Clients and Lines lists come before the forms so an Edit or New form opens on top of them */}
+      {showClients && (
+        <Modal title="Clients" wide onClose={() => setShowClients(false)}>
+          <div className="flex justify-end mb-3">
+            <button onClick={() => { setCompanyModal({}); setFormErrors({}) }} className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-blue-600 text-sm font-semibold text-white hover:bg-blue-700"><PlusIcon /> New Client</button>
+          </div>
+          <div className="rounded-lg border border-gray-200 overflow-hidden">
+            <table className="w-full text-sm">
+              <thead><tr style={{ background: '#F2AC18' }}>{['Client', 'Lines', 'Status', 'Actions'].map(h => <th key={h} className={LIST_TH}>{h}</th>)}</tr></thead>
+              <tbody className="divide-y divide-gray-100">
+                {!companies.length && <tr><td colSpan={4} className="px-3 py-6 text-center text-xs text-gray-400">No clients yet.</td></tr>}
+                {companies.map(c => (
+                  <tr key={c.id} className={c.isActive ? '' : 'opacity-50'}>
+                    <td className="px-3 py-2 font-semibold">{c.name}</td>
+                    <td className="px-3 py-2 text-xs text-center">{c.lines.length}</td>
+                    <td className="px-3 py-2 text-xs text-center">{c.isActive ? 'Active' : 'Inactive'}</td>
+                    <td className="px-3 py-2 text-right whitespace-nowrap space-x-3">
+                      <button onClick={() => { setCompanyModal({ company: c }); setFormErrors({}) }} className={linkBtn('text-blue-600 hover:text-blue-800')}>Edit</button>
+                      <button onClick={() => toggleCompany(c)} className={linkBtn('text-amber-600 hover:text-amber-800')}>{c.isActive ? 'Deactivate' : 'Activate'}</button>
+                      <button onClick={() => removeCompany(c)} disabled={c.used} title={c.used ? 'Has sales, invoices or payments: deactivate it instead' : 'Delete'} className={linkBtn('text-red-600 hover:text-red-800')}>Delete</button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Modal>
+      )}
+      {showLines && (
+        <Modal title="Lines" wide onClose={() => setShowLines(false)}>
+          <div className="flex justify-end mb-3">
+            <button onClick={() => { setLineModal({}); setFormErrors({}) }} disabled={!companies.length} title={companies.length ? '' : 'Add a client first'}
+              className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-blue-600 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-60"><PlusIcon /> New Line</button>
+          </div>
+          <div className="rounded-lg border border-gray-200 overflow-hidden">
+            <table className="w-full text-sm">
+              <thead><tr style={{ background: '#F2AC18' }}>{['Line', 'Campaign', 'DID', 'Status', 'Actions'].map(h => <th key={h} className={LIST_TH}>{h}</th>)}</tr></thead>
+              <tbody className="divide-y divide-gray-100">
+                {!allLines.length && <tr><td colSpan={5} className="px-3 py-6 text-center text-xs text-gray-400">No lines yet.</td></tr>}
+                {allLines.map(l => (
+                  <tr key={l.id} className={l.isActive ? '' : 'opacity-50'}>
+                    <td className="px-3 py-2 font-semibold">{l.companyName}</td>
+                    <td className="px-3 py-2 text-xs text-center">{l.campaign ? <span style={verticalBadgeStyle(colorOf(verticals, l.campaign))}>{l.campaign}</span> : 'N/A'}</td>
+                    <td className="px-3 py-2 text-xs text-center font-semibold">{l.didCode ?? 'N/A'}</td>
+                    <td className="px-3 py-2 text-xs text-center">{l.isActive ? 'Active' : 'Inactive'}</td>
+                    <td className="px-3 py-2 text-right whitespace-nowrap space-x-3">
+                      <button onClick={() => { setLineModal({ line: l }); setFormErrors({}) }} className={linkBtn('text-blue-600 hover:text-blue-800')}>Edit</button>
+                      <button onClick={() => setConfirmToggle(l)} className={linkBtn('text-amber-600 hover:text-amber-800')}>{l.isActive ? 'Deactivate' : 'Activate'}</button>
+                      <button onClick={() => removeLine(l)} disabled={l.used} title={l.used ? 'Has sales, invoices or payments: deactivate it instead' : 'Delete'} className={linkBtn('text-red-600 hover:text-red-800')}>Delete</button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Modal>
+      )}
       {lineModal && (
         <Modal title={lineModal.line ? `Edit Line: ${lineModal.line.companyName}` : 'New Line'} onClose={() => { setLineModal(null); setFormErrors({}) }}>
           <LineForm initial={lineModal.line} companies={companies} companyId={lineModal.companyId} onSubmit={saveLine} loading={busy} errors={formErrors} />
@@ -474,10 +566,10 @@ export default function ClientsPage() {
 
       <PageShell>
         <PageHeader title="Client Management" actions={<>
-          <SecondaryButton onClick={() => setShowVerticals(true)}>Verticals</SecondaryButton>
-          <SecondaryButton onClick={() => setShowPool(true)}>DID Pool</SecondaryButton>
-          <SecondaryButton onClick={() => { setCompanyModal({}); setFormErrors({}) }}><PlusIcon /> New Client</SecondaryButton>
-          <PrimaryButton onClick={() => { setLineModal({}); setFormErrors({}) }} disabled={!companies.length}><PlusIcon /> New Line</PrimaryButton>
+          <HeadButton from={P.purple} to="#5B1F6A" onClick={() => setShowVerticals(true)}>Verticals</HeadButton>
+          <HeadButton from={P.brick} to="#9A4416" onClick={() => setShowPool(true)}>DID Pool</HeadButton>
+          <HeadButton from="#1565C0" to="#0D47A1" onClick={() => setShowClients(true)}>Clients</HeadButton>
+          <HeadButton from={P.teal} to="#0E5F6E" onClick={() => setShowLines(true)}>Lines</HeadButton>
         </>} />
 
         <FilterBar>

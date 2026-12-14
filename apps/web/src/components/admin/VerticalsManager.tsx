@@ -108,13 +108,13 @@ export default function VerticalsManager({ onChanged }: { onChanged?: () => void
       </p>
 
       <div style={{ background: '#fff', border: `1px solid ${P.border}`, borderRadius: 12, overflow: 'visible' }}>
-        <div style={{ display: 'grid', gridTemplateColumns: '56px 40px minmax(170px, 1fr) 76px 150px 36px', gap: 10, alignItems: 'center', padding: '8px 14px', background: P.gold, borderRadius: '11px 11px 0 0', fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.07em', color: '#1a1a1a' }}>
-          <span>Order</span><span>Colour</span><span>Name</span><span>Status</span><span>Used by</span><span />
+        <div style={{ display: 'grid', gridTemplateColumns: '56px 40px minmax(170px, 1fr) 76px 150px 120px', gap: 10, alignItems: 'center', padding: '8px 14px', background: P.gold, borderRadius: '11px 11px 0 0', fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.07em', color: '#1a1a1a' }}>
+          <span>Order</span><span>Colour</span><span>Name</span><span>Status</span><span>Used by</span><span style={{ textAlign: 'right' }}>Actions</span>
         </div>
         {ordered.map((v, i) => {
           const used = v.usage?.sales ?? 0   // only sales stop a delete; its DIDs and clients go with it
           return (
-            <div key={v.id} style={{ display: 'grid', gridTemplateColumns: '56px 40px minmax(170px, 1fr) 76px 150px 36px', gap: 10, alignItems: 'center', padding: '8px 14px', borderBottom: `1px solid ${P.border}60`, background: i % 2 ? '#FAFCFC' : '#fff', opacity: v.isActive ? 1 : 0.6 }}>
+            <div key={v.id} style={{ display: 'grid', gridTemplateColumns: '56px 40px minmax(170px, 1fr) 76px 150px 120px', gap: 10, alignItems: 'center', padding: '8px 14px', borderBottom: `1px solid ${P.border}60`, background: i % 2 ? '#FAFCFC' : '#fff', opacity: v.isActive ? 1 : 0.6 }}>
               <div style={{ display: 'flex', gap: 4 }}>
                 {v.isOther ? <span style={{ fontSize: 11, color: P.textMuted }}>Last</span> : (
                   <>
@@ -146,7 +146,14 @@ export default function VerticalsManager({ onChanged }: { onChanged?: () => void
               <span style={{ fontSize: 11.5, color: P.slate, lineHeight: 1.35 }}>
                 {v.usage ? `${v.usage.sales} sales, ${v.usage.clients} clients, ${v.usage.dids} DIDs` : ''}
               </span>
-              <div style={{ textAlign: 'right' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 4 }}>
+                {!v.isOther && (
+                  <button type="button" disabled={busy}
+                    onClick={() => run(() => apiPut(`/verticals/${v.id}`, { isActive: !v.isActive }), v.isActive ? `${v.name} deactivated. It is hidden from new sales, clients and DIDs.` : `${v.name} activated.`)}
+                    style={{ padding: '3px 8px', borderRadius: 7, border: 0, background: 'transparent', color: v.isActive ? '#D97706' : '#16A34A', fontSize: 11.5, fontWeight: 700, cursor: 'pointer', fontFamily: FONT }}>
+                    {v.isActive ? 'Deactivate' : 'Activate'}
+                  </button>
+                )}
                 {!v.isOther && (
                   <button type="button" disabled={used > 0 || busy} title={used > 0 ? 'Has sales: turn it off instead' : 'Delete'}
                     onClick={() => {
