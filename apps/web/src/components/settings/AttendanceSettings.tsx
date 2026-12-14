@@ -294,21 +294,35 @@ function AttLoading() {
   )
 }
 
-// How many past and upcoming days the Working Days page can change (today always can). Admin decides, on that page.
-export function WorkingDaysSettings({ onSaved }: { onSaved?: (win: { past: number; future: number }) => void }) {
-  const [win,     setWin]     = useState({ past: 1, future: 365 })
+// Who may change working days, and how many past and upcoming days each (today always, when on). Per role since
+// 2026-12-14 (user); a saved single window counts for every role. Same parsing as the API's workingDaysRules.
+type DaysWin = { past: number; future: number } | null
+const WD_ROLES: [string, string][] = [['ADMIN', 'Admin'], ['DIRECTOR', 'Director'], ['HR_MANAGER', 'HR Manager']]
+const WD_DEFAULT = { past: 1, future: 365 }
+export function workingDaysRules(raw?: string): Record<string, DaysWin> {
+  let w: any = {}
+  try { w = JSON.parse(raw ?? '{}') ?? {} } catch { /* defaults */ }
+  const one = (x: any): DaysWin => (x === null ? null : { ...WD_DEFAULT, ...x })
+  const single = 'past' in w || 'future' in w
+  return Object.fromEntries(WD_ROLES.map(([r]) => [r, single ? one(w) : r in w ? one(w[r]) : { ...WD_DEFAULT }]))
+}
+export const workingDaysKey = (u: any) => (u?.role === 'MANAGER' ? 'HR_MANAGER' : u?.role)
+
+export function WorkingDaysSettings({ onSaved }: { onSaved?: (rules: Record<string, DaysWin>) => void }) {
+  const [win,     setWin]     = useState<Record<string, DaysWin>>(() => workingDaysRules())
   const [loading, setLoading] = useState(true)
   const [saving,  setSaving]  = useState(false)
   const [toast,   setToast]   = useState<{ msg: string; ok: boolean } | null>(null)
 
   useEffect(() => {
     api.get('/attendance/settings')
-      .then(({ data }) => { try { setWin(w => ({ ...w, ...JSON.parse((data.data ?? data).working_days_edit ?? '{}') })) } catch { /* defaults */ } })
+      .then(({ data }) => setWin(workingDaysRules((data.data ?? data).working_days_edit)))
       .catch(() => setToast({ msg: 'Failed to load attendance settings.', ok: false }))
       .finally(() => setLoading(false))
   }, [])
 
-  const set = (k: 'past' | 'future', n: number) => setWin(w => ({ ...w, [k]: Math.max(0, Math.min(365, Math.round(n) || 0)) }))
+  const set = (r: string, k: 'past' | 'future', n: number) => setWin(w => ({ ...w, [r]: { ...(w[r] ?? WD_DEFAULT), [k]: Math.max(0, Math.min(365, Math.round(n) || 0)) } }))
+  const turn = (r: string, on: boolean) => setWin(w => ({ ...w, [r]: on ? { ...WD_DEFAULT } : null }))
   async function save() {
     setSaving(true)
     try {
@@ -322,28 +336,34 @@ export function WorkingDaysSettings({ onSaved }: { onSaved?: (win: { past: numbe
 
   if (loading) return <AttLoading />
 
-  const rows: ['past' | 'future', string, string][] = [['past', 'Past Days', 'days back'], ['future', 'Upcoming Days', 'days ahead']]
+  const num = (r: string, k: 'past' | 'future', unit: string) => (
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5, color: '#64748B' }}>
+      <input type="number" min={0} max={365} value={win[r]![k]} onChange={e => set(r, k, Number(e.target.value))} aria-label={unit}
+        style={{ width: 64, height: 34, padding: '0 8px', borderRadius: 8, border: `1.5px solid ${P.border}`, fontSize: 13, fontWeight: 700, color: NAVY, textAlign: 'center', outline: 'none' }} />
+      {unit}
+    </span>
+  )
   return (
     <div style={{ maxWidth: 620 }}>
       {toast && <Toast msg={toast.msg} ok={toast.ok} onDone={() => setToast(null)} />}
-      <CardShell title="Working Days Editing" subtitle="How many past and upcoming days can be changed on the Working Days page"
+      <CardShell title="Working Days Editing" subtitle="Who can change working days, and how many past and upcoming days"
         icon={
           <svg viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" style={{ width: 18, height: 18 }}>
             <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>
           </svg>
         }>
         <div style={{ padding: '6px 20px 16px' }}>
-          {rows.map(([k, label, unit]) => (
-            <div key={k} style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '11px 0', borderBottom: `1px solid ${P.border}80` }}>
-              <span style={{ flex: 1, fontSize: 13.5, fontWeight: 700, color: NAVY }}>{label}</span>
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 12.5, color: '#64748B' }}>
-                <input type="number" min={0} max={365} value={win[k]} onChange={e => set(k, Number(e.target.value))} aria-label={label}
-                  style={{ width: 70, height: 34, padding: '0 10px', borderRadius: 8, border: `1.5px solid ${P.border}`, fontSize: 13, fontWeight: 700, color: NAVY, textAlign: 'center', outline: 'none' }} />
-                {unit}
-              </span>
-            </div>
-          ))}
-          <p style={{ margin: '10px 0 0', fontSize: 12, color: '#64748B' }}>Today can always be changed. 0 past days means nothing before today.</p>
+          {WD_ROLES.map(([r, label]) => {
+            const on = !!win[r]
+            return (
+              <div key={r} style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '11px 0', borderBottom: `1px solid ${P.border}80` }}>
+                <Toggle checked={on} onChange={v => turn(r, v)} />
+                <span style={{ flex: 1, fontSize: 13.5, fontWeight: 700, color: on ? NAVY : '#94A3B8' }}>{label}</span>
+                {on ? <>{num(r, 'past', 'days back')}{num(r, 'future', 'days ahead')}</> : <span style={{ fontSize: 12.5, color: '#94A3B8' }}>Cannot edit</span>}
+              </div>
+            )
+          })}
+          <p style={{ margin: '10px 0 0', fontSize: 12, color: '#64748B' }}>A role turned on can always change today. 0 days back means nothing before today.</p>
           <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 14 }}>
             <button onClick={save} disabled={saving} style={saveBtn(saving)}>{saving ? 'Saving…' : 'Save'}</button>
           </div>

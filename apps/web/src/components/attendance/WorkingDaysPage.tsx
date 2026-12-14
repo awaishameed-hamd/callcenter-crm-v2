@@ -9,7 +9,7 @@ import { useVerticals } from '@/lib/verticals'
 import MultiSelect from '@/components/ui/MultiSelect'
 import { useAuth } from '@/contexts/AuthContext'
 import AttTabs from './AttTabs'
-import { WorkingDaysSettings } from '@/components/settings/AttendanceSettings'
+import { WorkingDaysSettings, workingDaysRules, workingDaysKey } from '@/components/settings/AttendanceSettings'
 
 const MONTH_NAMES = ['January','February','March','April','May','June','July','August','September','October','November','December']
 const DAY_NAMES   = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday']
@@ -74,7 +74,7 @@ export default function WorkingDaysPage() {
   const [view, setView] = useState<'days' | 'window'>('days')
   const [loginTime, setLoginTime] = useState('10:00')
   const [satEnabled,   setSatEnabled]   = useState(false)
-  const [editWin,      setEditWin]      = useState({ past: 1, future: 365 })
+  const [editWin,      setEditWin]      = useState<{ past: number; future: number } | null>({ past: 1, future: 365 })   // null: my role cannot edit
   const [sunEnabled,   setSunEnabled]   = useState(false)
   const [satLoginTime, setSatLoginTime] = useState('10:00')
   const [sunLoginTime, setSunLoginTime] = useState('10:00')
@@ -120,7 +120,7 @@ export default function WorkingDaysPage() {
       setSunEnabled(s?.sunday_attendance_enabled   === 'true')
       setSatLoginTime(s?.saturday_login_time ?? globalLoginTime)
       setSunLoginTime(s?.sunday_login_time   ?? globalLoginTime)
-      try { setEditWin({ past: 1, future: 365, ...JSON.parse(s?.working_days_edit ?? '{}') }) } catch { /* defaults */ }
+      setEditWin(workingDaysRules(s?.working_days_edit)[workingDaysKey(user)] ?? null)
 
       const today    = pktToday()
       const rawDays  = wdRes.data.data?.days ?? []
@@ -180,7 +180,7 @@ export default function WorkingDaysPage() {
           <AttTabs value={view} onChange={setView}
             tabs={user?.role === 'ADMIN' ? [{ key: 'days', label: 'Working Days' }, { key: 'window', label: 'Editing Window' }] : []} />
         </div>
-        {view === 'days' && <button onClick={handleSave} disabled={saving || loading}
+        {view === 'days' && editWin && <button onClick={handleSave} disabled={saving || loading}
           style={{
             padding: '9px 20px', border: 0, borderRadius: 8, cursor: 'pointer',
             background: `linear-gradient(135deg, ${P.teal} 0%, ${P.deepTeal} 100%)`,
@@ -192,7 +192,7 @@ export default function WorkingDaysPage() {
         </button>}
       </div>
 
-      {view === 'window' ? <WorkingDaysSettings onSaved={setEditWin} /> : <>
+      {view === 'window' ? <WorkingDaysSettings onSaved={rules => setEditWin(rules[workingDaysKey(user)] ?? null)} /> : <>
 
       {/* Stat cards */}
       <div style={{ display: 'flex', gap: 12, flexShrink: 0, marginBottom: 16 }}>
@@ -256,7 +256,7 @@ export default function WorkingDaysPage() {
                   ? <tr><td colSpan={6} style={{ padding: '48px 16px', textAlign: 'center', color: P.textMuted }}>No data.</td></tr>
                   : days.map((row, idx) => {
                     // Editable window: set on this page's Editing Window tab (admin)
-                    const isLocked = row.date < pktToday(-editWin.past) || row.date > pktToday(editWin.future)
+                    const isLocked = !editWin || row.date < pktToday(-editWin.past) || row.date > pktToday(editWin.future)
                     const dayType  = row.dayType ?? (row.status === 'working_day' ? 'WORKING_DAY' : row.status === 'weekend' ? 'WEEKEND' : 'HOLIDAY')
 
                     const rowBg = dayType === 'HOLIDAY' ? 'rgba(73,49,30,0.06)' : dayType === 'WEEKEND' ? '#F8FAFC' : idx % 2 === 0 ? '#fff' : '#F9FAFB'

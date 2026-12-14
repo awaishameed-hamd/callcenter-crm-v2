@@ -175,7 +175,7 @@ export function EntriesView({ sheet, month, items, preset, flash, onBack, onChan
           <div className="fixed inset-0 z-40" onClick={() => setCtx(null)} onContextMenu={ev => { ev.preventDefault(); setCtx(null) }} />
           <div className="fixed z-50 bg-white rounded-lg border shadow-xl py-1 w-44" style={{ left: ctx.x, top: ctx.y, borderColor: P.border }}>
             <button className="w-full text-left px-3 py-2 text-xs font-bold hover:bg-gray-50 transition-colors" style={{ color: NAVY }}
-              onClick={() => { startEdit(ctx.e); setCtx(null) }}>{ctx.e.voucher ? `Edit in Accounting (${ctx.e.voucher.voucherNumber})` : 'Edit'}</button>
+              onClick={() => { startEdit(ctx.e); setCtx(null) }}>Edit</button>
             <div style={{ height: 1, background: P.border }} />
             <button className="w-full text-left px-3 py-2 text-xs font-bold hover:bg-red-50 transition-colors" style={{ color: P.red }}
               onClick={() => { setDeleting(ctx.e); setCtx(null) }}>Delete</button>

@@ -30,11 +30,18 @@ export class WorkingDaysController {
     return this.svc.getMonth(month, year)
   }
 
+  /** Editing Window (per role): refuses a role that is turned off. */
+  private async windowFor(user: any) {
+    const win = workingDaysWindow((await this.attendance.getSettings()).working_days_edit, user.role, user.managerType)
+    if (!win) fail('Your role cannot change working days. An admin can allow it under Editing Window.')
+    return win!
+  }
+
   @Post('setup')
   @Roles(Role.ADMIN, Role.DIRECTOR, Role.MANAGER)
   async setup(@CurrentUser() user: any, @Body() dto: SetupWorkingDaysDto) {
     assertHrDesk(user)
-    return this.svc.setupMonth(dto, workingDaysWindow((await this.attendance.getSettings()).working_days_edit))
+    return this.svc.setupMonth(dto, await this.windowFor(user))
   }
 
   @Patch(':date/login-time')
@@ -45,7 +52,7 @@ export class WorkingDaysController {
     @Body('login_time') loginTime: string,
   ) {
     assertHrDesk(user)
-    const win = workingDaysWindow((await this.attendance.getSettings()).working_days_edit)
+    const win = await this.windowFor(user)
     if (date < win.from || date > win.to) fail('This day is outside the working days editing window.')
     return this.svc.updateLoginTime(date, loginTime)
   }

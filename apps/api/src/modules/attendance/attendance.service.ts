@@ -14,12 +14,24 @@ const DEFAULT_EDIT_DAYS: Record<string, number> = { ADMIN: 30, DIRECTOR: 30, HR_
 /** Which days the Working Days page may change: this many days back and ahead of today (Pakistan date).
  *  Set on Manage Working Days › Editing Window (admin); the default keeps the old rule (yesterday onwards). */
 const DEFAULT_WORKING_DAYS_EDIT = { past: 1, future: 365 }
-export function workingDaysWindow(raw: string | undefined): { from: string; to: string } {
+/** Per role since 2026-12-14 (user): who may change working days (null = cannot), and how far back and ahead.
+ *  The page is for the HR desk: admin, director and the HR manager. A saved single window applies to all three. */
+export const WORKING_DAYS_ROLES = ['ADMIN', 'DIRECTOR', 'HR_MANAGER'] as const
+type DaysWindow = { past: number; future: number } | null
+export function workingDaysRules(raw: string | undefined): Record<string, DaysWindow> {
   let w: any = {}
-  try { w = JSON.parse(raw ?? '{}') } catch { /* defaults */ }
-  const pick = (n: unknown, d: number) => (Number.isInteger(n) && (n as number) >= 0 ? (n as number) : d)
+  try { w = JSON.parse(raw ?? '{}') ?? {} } catch { /* defaults */ }
+  const pick = (n: unknown, d: number) => (Number.isInteger(n) && (n as number) >= 0 && (n as number) <= 365 ? (n as number) : d)
+  const one = (x: any): DaysWindow => (x === null ? null : { past: pick(x?.past, DEFAULT_WORKING_DAYS_EDIT.past), future: pick(x?.future, DEFAULT_WORKING_DAYS_EDIT.future) })
+  const single = 'past' in w || 'future' in w
+  return Object.fromEntries(WORKING_DAYS_ROLES.map(r => [r, single ? one(w) : r in w ? one(w[r]) : { ...DEFAULT_WORKING_DAYS_EDIT }]))
+}
+/** The dates this person may change on the Working Days page, or null when their role cannot. */
+export function workingDaysWindow(raw: string | undefined, role: string, managerType?: string | null): { from: string; to: string } | null {
+  const w = workingDaysRules(raw)[role === Role.MANAGER && managerType === ManagerType.HR ? 'HR_MANAGER' : role]
+  if (!w) return null
   const today = todayIn(PKT_TZ)
-  return { from: addDays(today, -pick(w.past, DEFAULT_WORKING_DAYS_EDIT.past)), to: addDays(today, pick(w.future, DEFAULT_WORKING_DAYS_EDIT.future)) }
+  return { from: addDays(today, -w.past), to: addDays(today, w.future) }
 }
 
 export function editDaysOf(raw: string | undefined, role: string, managerType?: string | null): number {
@@ -84,10 +96,14 @@ export class AttendanceService {
     }
     if (key === 'working_days_edit') {
       let p: any = {}
-      try { p = JSON.parse(value) } catch { fail('Give the days back and the days ahead.') }
-      const past = Number(p.past), future = Number(p.future)
-      if (![past, future].every(n => Number.isInteger(n) && n >= 0 && n <= 365)) fail('Days must be a whole number from 0 to 365.')
-      value = JSON.stringify({ past, future })
+      try { p = JSON.parse(value) ?? {} } catch { fail('Give each role its days back and days ahead.') }
+      value = JSON.stringify(Object.fromEntries(WORKING_DAYS_ROLES.map(r => {
+        const x = p[r]
+        if (x === null || x === undefined) return [r, null]   // that role cannot change working days
+        const past = Number(x.past), future = Number(x.future)
+        if (![past, future].every(n => Number.isInteger(n) && n >= 0 && n <= 365)) fail('Days must be a whole number from 0 to 365.')
+        return [r, { past, future }]
+      })))
     }
     settingsCache = null
 

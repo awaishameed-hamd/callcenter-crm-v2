@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common'
 import { PrismaService } from '../prisma/prisma.service'
-import { DayType } from '@prisma/client'
+import { AttendanceStatus, DayType } from '@prisma/client'
+import { dayTypeFor } from '../../common/day-type'
 import { SetupWorkingDaysDto } from './dto/setup-working-days.dto'
 import { AttendanceService } from '../attendance/attendance.service'
 
@@ -78,7 +79,25 @@ export class WorkingDaysService {
     })
 
     await this.prisma.$transaction(ops)
+    await this.clearAbsentOff(dto.days.filter(d => d.date >= win.from && d.date <= win.to).map(d => d.date))
     return { message: `Working days for month ${dto.month}/${dto.year} saved successfully.` }
+  }
+
+  /**
+   * A day made a holiday or weekend after it passed still had the absent marks the daily job wrote, and those showed
+   * instead of the holiday (user, 2026-12-14). Marks with no login on days that are now off for that person go; a
+   * login, leave or anything else stays. No mark is what a working day shows as Absent, so a day turned back is right too.
+   */
+  async clearAbsentOff(dates: string[]) {
+    if (!dates.length) return 0
+    const when = dates.map(d => new Date(d + 'T00:00:00Z'))
+    const [wds, marks] = await Promise.all([
+      this.prisma.workingDay.findMany({ where: { date: { in: when } } }),
+      this.prisma.attendance.findMany({ where: { date: { in: when }, status: AttendanceStatus.ABSENT, loginTime: null }, select: { id: true, date: true, user: { select: { department: true } } } }),
+    ])
+    const ids = marks.filter(m => dayTypeFor(wds.find(w => +w.date === +m.date), m.date.getUTCDay(), m.user.department) !== DayType.WORKING_DAY).map(m => m.id)
+    if (ids.length) await this.prisma.attendance.deleteMany({ where: { id: { in: ids } } })
+    return ids.length
   }
 
   async updateLoginTime(date: string, loginTime: string) {
