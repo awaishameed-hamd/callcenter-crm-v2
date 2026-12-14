@@ -20,8 +20,25 @@ export const INFO_SOURCES: Record<string, string> = {
   sales_manager_approved: 'Sales passed by manager',
   sales_final_approved: 'Sales final approved',
   sales_rejected: 'Sales rejected',
+  // Pay facts (user, 2026-12-14)
+  paid: 'Paid so far',
+  balance: 'Balance still to pay',
+  per_day: 'Per day salary',
+  total_package: 'Total package',
+  // Bank, from the profile
+  bank: 'Bank',
+  account_title: 'Account title',
+  account_no: 'Account number',
+  iban: 'IBAN',
+  // The person, from the profile
   joining_date: 'Date of joining',
+  leaving_date: 'Date of leaving',
+  cnic: 'CNIC',
+  father_name: 'Father name',
+  phone: 'Phone',
 }
+/** Information columns filled when the sheet is shaped (payments, today's bank details), not when it is worked out. */
+export const SHAPE_INFO = ['paid', 'balance', 'bank', 'account_title', 'account_no', 'iban']
 
 /** Entry types that add to a built-in salary column instead of being a column of their own. */
 export const BUILTIN_ENTRY_ITEMS: Record<string, 'travelling' | 'other' | 'lateDock'> = {

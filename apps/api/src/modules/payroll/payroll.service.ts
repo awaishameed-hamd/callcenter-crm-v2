@@ -8,7 +8,7 @@ import { Actor } from '../../common/utils/staff-policy'
 import { BUSINESS_TZ, PKT_TZ, addDays, addMonths, dateOnly, dayRangeUtc, fmtDateOnly, todayIn, zonedParts } from '../../common/utils/time'
 import { byDisplayName } from '../../common/crypto/prisma-encryption'
 import { dayTypeFor, partialHoliday } from '../../common/day-type'
-import { BUILTIN_COLUMNS, BUILTIN_ENTRY_ITEMS, CORE_ITEMS, DEFAULT_SETTINGS, INFO_SOURCES, columnOn, SLAB_TYPES, computeLine, periodOf, type DayIn, type ItemIn, type Line, type PayrollSettings } from './payroll-calc'
+import { BUILTIN_COLUMNS, BUILTIN_ENTRY_ITEMS, CORE_ITEMS, DEFAULT_SETTINGS, INFO_SOURCES, SHAPE_INFO, columnOn, SLAB_TYPES, computeLine, periodOf, type DayIn, type ItemIn, type Line, type PayrollSettings } from './payroll-calc'
 
 const SETTINGS_KEY = 'payroll_settings'
 const KINDS   = ['earning', 'deduction', 'info'] as const   // info: shown on the sheet only
@@ -271,7 +271,7 @@ export class PayrollService {
       },
       select: {
         id: true, displayName: true, userCode: true, role: true, department: true, managerType: true, agentType: true,
-        dateOfJoining: true, inactiveSince: true, isActive: true, attendanceApplicable: true,
+        dateOfJoining: true, inactiveSince: true, isActive: true, attendanceApplicable: true, cnic: true, fatherName: true, phone: true,
         basicSalary: true, punctualityAllowance: true, travellingAllowance: true, otherAllowance: true,
       },
     })
@@ -339,7 +339,7 @@ export class PayrollService {
       const m = sales.get(userId) ?? {}
       return Object.entries(m).filter(([st]) => !statuses || statuses.includes(st)).reduce((t, [, n]) => t + n, 0)
     }
-    const infoOf = (source: string, u: (typeof users)[number]): number | string => {
+    const infoOf = (source: string, u: (typeof users)[number], line: Line): number | string => {
       switch (source) {
         case 'sales_submitted':        return count(u.id, null)
         case 'sales_pending':          return count(u.id, ['PENDING'])
@@ -347,14 +347,19 @@ export class PayrollService {
         case 'sales_final_approved':   return count(u.id, ['FINAL_APPROVED'])
         case 'sales_rejected':         return count(u.id, ['DISAPPROVED', 'FINAL_DISAPPROVED'])
         case 'joining_date':           return fmtDateOnly(u.dateOfJoining) ?? ''
-        default:                       return ''
+        case 'leaving_date':           return u.isActive ? '' : fmtDateOnly(u.inactiveSince) ?? ''
+        case 'cnic':                   return u.cnic ?? ''
+        case 'father_name':            return u.fatherName ?? ''
+        case 'phone':                  return u.phone ?? ''
+        case 'per_day':                return Math.round(line.perDay)
+        case 'total_package':          return Math.round(num(u.basicSalary) + num(u.punctualityAllowance) + num(u.travellingAllowance) + num(u.otherAllowance))
+        default:                       return ''   // SHAPE_INFO ones are filled in shape()
       }
     }
     const applies = (c: { roles: string[]; departments: string[] }, u: { role: string; department: string | null }) =>
       (!c.roles.length || c.roles.includes(u.role)) && (!c.departments.length || (!!u.department && c.departments.includes(u.department)))
 
-    const lines = users.map(u => ({
-      ...computeLine({
+    const lines = users.map(u => { const line = computeLine({
         staff: {
           id: u.id, role: u.role, department: u.department,
           basic: num(u.basicSalary), punctuality: u.punctualityAllowance == null ? null : num(u.punctualityAllowance),
@@ -364,10 +369,13 @@ export class PayrollService {
         },
         workingDates: datesFor(u.department), days: days.get(u.id) ?? new Map(), today, settings: S, items: itemsIn,
         entries: entriesOf.get(u.id) ?? {}, override: overrides[u.id], extra: extraOf.get(u.id),
-      }),
-      department: u.department, role: u.role, designation: u.managerType ?? u.agentType ?? ROLE_LABEL[u.role],
-      info: Object.fromEntries(infoCols.filter(c => applies(c, u)).map(c => [c.id, infoOf(c.method, u)])),
-    }))
+      })
+      return {
+        ...line,
+        department: u.department, role: u.role, designation: u.managerType ?? u.agentType ?? ROLE_LABEL[u.role],
+        info: Object.fromEntries(infoCols.filter(c => applies(c, u)).map(c => [c.id, infoOf(c.method, u, line)])),
+      }
+    })
 
     return this.shape({
       month, status: run?.status ?? 'draft', returnNote: run?.returnNote ?? null, period: { from, to },
@@ -413,14 +421,20 @@ export class PayrollService {
     const paidOf = new Map<string, number>()
     for (const p of s.payments) for (const x of p.people) paidOf.set(x.userId, (paidOf.get(x.userId) ?? 0) + x.amount)
     const missing = new Set<string>()
+    const methodOf = new Map(s.columns.filter(c => c.kind === 'info').map(c => [c.id, c.method]))
     const lines = s.lines.map(l => {
       const p = people.get(l.userId)
       if (!p) missing.add(l.userId)
-      return {
+      const out: typeof l & Record<string, any> = {
         ...l, paid: r2(paidOf.get(l.userId) ?? 0), balance: l.excluded ? 0 : r2(l.net - (paidOf.get(l.userId) ?? 0)),
         name: (p && fullName(p)) || 'Unknown', userCode: p?.userCode ?? '',
         bank: p?.bank ?? null, accountTitle: p?.accountTitle ?? null, accountNo: p?.bankAccountNo ?? null, iban: p?.ibanNo ?? null,
       }
+      // Information columns showing payments or bank details read them now, so a frozen month stays current too
+      const fresh: Record<string, number | string> = { paid: out.paid, balance: out.balance, bank: out.bank ?? '', account_title: out.accountTitle ?? '', account_no: out.accountNo ?? '', iban: out.iban ?? '' }
+      const info = (l as any).info as Record<string, number | string> | undefined
+      if (info) out.info = Object.fromEntries(Object.entries(info).map(([id, v]) => { const m = methodOf.get(id); return [id, m && SHAPE_INFO.includes(m) ? fresh[m] : v] }))
+      return out
     }).sort((a, b) => ROLE_ORDER.indexOf(a.role) - ROLE_ORDER.indexOf(b.role)
       || String(a.department ?? '').localeCompare(String(b.department ?? '')) || byDisplayName({ displayName: a.name }, { displayName: b.name }))
 

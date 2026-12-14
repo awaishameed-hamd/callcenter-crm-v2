@@ -7,7 +7,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { Panel, get, put, del, errText } from '@/components/accounting/arShared'
-import { F, NAVY, TEAL, P, shortDate, amount, whole, EARN, DEDUCT, ICON, Icon, Btn, Chip, MiniTable, td, card, Toggle, colName } from './payrollShared'
+import { F, NAVY, TEAL, P, shortDate, amount, whole, EARN, DEDUCT, ICON, Icon, Btn, Chip, MiniTable, td, card, Toggle, colName, MONEY_INFO } from './payrollShared'
 
 const RAJ = "'Rajdhani', sans-serif"
 
@@ -223,7 +223,7 @@ export function Slip({ sheet, l }) {
           {info.length > 0 && (
             <div>
               <Heading>DETAILS</Heading>
-              {info.map(c => <KV key={c.id} k={c.name} v={String(l.info[c.id])} />)}
+              {info.map(c => <KV key={c.id} k={c.name} v={MONEY_INFO.includes(c.method) ? amount(l.info[c.id]) : String(l.info[c.id])} />)}
             </div>
           )}
         </div>

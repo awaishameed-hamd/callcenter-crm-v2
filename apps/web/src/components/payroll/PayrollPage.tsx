@@ -18,7 +18,7 @@ import { makeXLSX } from '@/components/accounting/shared'
 import { get, post, errText } from '@/components/accounting/arShared'
 import {
   F, NAVY, TEAL, P, thisMonth, shortDate, amount, whole, STATUS, EARN, ICON, Icon, monthOptions, yearOptions,
-  Card, Kpi, Btn, Chip, inputCss, card, colName,
+  Card, Kpi, Btn, Chip, inputCss, card, colName, MONEY_INFO,
 } from './payrollShared'
 import { StaffView } from './PayrollStaff'
 import { EntriesView, PaymentsView } from './PayrollTabs'
@@ -204,7 +204,7 @@ function sheetColumns(sheet) {
     m('net', 'Net Payable', l => l.net, 'net'),
     ...only('paid', m('paid', nm('paid', 'Paid'), l => l.paid)), ...only('balance', m('balance', nm('balance', 'Balance'), l => l.balance, 'bold')),
     ...only('bank', s('bank', nm('bank', 'Bank'), l => l.bank ?? '')), ...only('accountTitle', s('title', nm('accountTitle', 'Account Title'), l => l.accountTitle ?? '')), ...only('accountNo', s('acc', nm('accountNo', 'Account No'), l => l.accountNo ?? l.iban ?? '')),
-    ...sheet.columns.filter(c => c.kind === 'info').map(c => s(`info_${c.id}`, c.name, l => l.info?.[c.id] ?? '')),
+    ...sheet.columns.filter(c => c.kind === 'info').map(c => (MONEY_INFO.includes(c.method) ? m : s)(`info_${c.id}`, c.name, l => l.info?.[c.id] ?? '')),
   ]
 }
 
