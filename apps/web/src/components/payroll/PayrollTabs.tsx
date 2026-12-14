@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import StyledSelect from '@/components/ui/StyledSelect'
 import AttachBox, { attachments } from '@/components/accounting/AttachBox'
-import { FilterBar, FilterSearch, FilterCount } from '@/components/ui/PageChrome'
+import { FilterBar, FilterSearch, FilterCount, FilterButton } from '@/components/ui/PageChrome'
 import PillSelect from '@/components/ui/PillSelect'
 import { TransactionsTab } from '@/components/accounting/TransactionsTab'
 import { DeleteConfirm } from '@/components/ui/DeleteConfirm'
@@ -240,7 +240,7 @@ export function PaymentsView({ sheet, month, preset, flash, onBack, onChanged })
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
         <FilterBar style={{ marginBottom: 0 }}>
           <FilterSearch value={q} onChange={setQ} placeholder="Name, ID, bank or account" width={260} />
-          <Btn icon={ICON.bank} onClick={() => setLinkTo(linkTo == null ? gl : null)}>Linked Account</Btn>
+          <FilterButton onClick={() => setLinkTo(linkTo == null ? gl : null)}><Icon d={ICON.bank} size={13} />Linked Account</FilterButton>
           <FilterCount>{shown.length} of {unpaid.length} left to pay</FilterCount>
         </FilterBar>
         {/* The account payroll posts to and pays from (Salaries Payable until changed here) */}
