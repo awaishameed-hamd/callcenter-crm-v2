@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common'
+import { Cron } from '@nestjs/schedule'
 import { NotificationType } from '@crm/shared'
 import { PrismaService } from '../prisma/prisma.service'
 
@@ -13,6 +14,12 @@ interface CreateNotificationDto {
 @Injectable()
 export class NotificationsService {
   constructor(private prisma: PrismaService) {}
+
+  /** Notifications older than 10 days are deleted for good, every night (user, 2026-12-15). */
+  @Cron('40 3 * * *')
+  async pruneOld() {
+    await this.prisma.notification.deleteMany({ where: { createdAt: { lt: new Date(Date.now() - 10 * 24 * 60 * 60 * 1000) } } }).catch(() => {})
+  }
 
   async create(dto: CreateNotificationDto) {
     return this.prisma.notification.create({
