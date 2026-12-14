@@ -7,7 +7,13 @@ import { useState, useEffect, useCallback, useMemo } from 'react'
 import api from './accApi'
 import StyledSelect from '@/components/ui/StyledSelect'
 import { FilterBar, FilterPills, FilterSearch, FilterCount, PrimaryButton, PlusIcon } from '@/components/ui/PageChrome'
+import DateInput from '@/components/ui/DateInput'
 import { P, today, fmt, makePDF, makeXLSX, ExportBtn, COA_STRUCTURE, L1_OPTIONS, L1_TO_TYPE, L1_TO_L2, L4_REQUIRED, CODE_L1, CODE_L2, CODE_L3, CODE_L4_FIXED, CODE_L5_FIXED, COA_L1_COLORS, COA_L1_TEXT, ACCOUNT_TYPE_OPTS, Btn, Input, Select, Modal, AccHeader } from './shared'
+import { Panel, Field, Actions, inputStyle, NAVY, TEAL } from './arShared'
+
+// AR, AP and Undeposited Funds use customers, vendors and deposits instead of sub-accounts (the API refuses them too)
+const NO_SUB = ['Accounts Receivable', 'Accounts Payable', 'Undeposited Funds']
+const ACCOUNT_TYPES = [{ value: 'asset', label: 'Asset' }, { value: 'liability', label: 'Liability' }, { value: 'equity', label: 'Equity' }, { value: 'revenue', label: 'Revenue' }, { value: 'expense', label: 'Expense' }]
 // ══════════════════════════════════════════════════════════════════════════════
 // MODULE 1: CHART OF ACCOUNTS
 // ── QB-style Account Ledger Drawer ────────────────────────────────────────────
@@ -160,6 +166,8 @@ export function CoaTab() {
   const [customL2, setCustomL2] = useState(false) // true when editing an account whose L2 is not in coa_classes
   const [classes, setClasses]   = useState([])    // coa_classes rows from API
   const [subOf, setSubOf]       = useState(null)  // the parent account while adding or editing a sub-account
+  const [isSub, setIsSub]       = useState(false) // "Is a sub-account" ticked (QuickBooks style), the parent may not be picked yet
+  const [formErr, setFormErr]   = useState('')
   // Quick-Add Classification mini-modal state
   const [quickAdd, setQuickAdd]         = useState(null)  // { level, parentId, fieldKey, needsType? }
   const [quickAddName, setQuickAddName] = useState('')
@@ -351,20 +359,21 @@ export function CoaTab() {
   const openAdd  = () => {
     setEditing(null)
     setCustomL2(false)
-    setSubOf(null)
+    setSubOf(null); setIsSub(false); setFormErr('')
     setForm({ ...blankForm, account_code: '' })
     setModal(true)
   }
   const openAddSub = (parent) => {
     setEditing(null)
     setCustomL2(false)
-    setSubOf(parent)
+    setSubOf(parent); setIsSub(true); setFormErr('')
     setForm({ ...blankForm, account_type: parent.account_type, level_2: parent.level_2, level_3: parent.level_3, level_4: parent.level_4 ?? '', level_5: parent.level_5 ?? '', currency: parent.currency })
     setModal(true)
   }
   const openEdit = (acc) => {
     setEditing(acc)
     setSubOf(acc.parent_id ? accounts.find(a => a.id === acc.parent_id) ?? null : null)
+    setIsSub(!!acc.parent_id); setFormErr('')
     setCustomL2(!isPredefinedL2(acc.level_2))   // custom mode if level_2 not in predefined list
     setForm({
       account_code: acc.account_code,
@@ -382,8 +391,27 @@ export function CoaTab() {
     setModal(true)
   }
 
+  // Ticking "Is a sub-account" and picking the main account: the classification comes from it
+  const toggleSub = (on) => {
+    setIsSub(on); setSubOf(null)
+    setForm(p => ({ ...blankForm, account_name: p.account_name, description: p.description, currency: p.currency, ob_amount: p.ob_amount, ob_date: p.ob_date }))
+  }
+  const pickParent = (id) => {
+    const parent = accounts.find(a => a.id === id)
+    if (!parent) return
+    setSubOf(parent)
+    setForm(p => ({ ...p, account_type: parent.account_type, level_2: parent.level_2, level_3: parent.level_3, level_4: parent.level_4 ?? '', level_5: parent.level_5 ?? '', currency: parent.currency }))
+  }
+
   const save = async (e) => {
-    e.preventDefault(); setSaving(true)
+    e?.preventDefault?.()
+    const missing = !form.account_name.trim() ? 'Account name'
+      : isSub && !subOf ? 'The main account'
+      : subOf ? null
+      : !form.level_2 ? 'Main classification' : !form.level_3 ? 'Sub classification' : !form.level_4 ? 'Notes classification'
+      : needsL4 && !form.level_5 ? 'Sub notes classification' : null
+    if (missing) { setFormErr(`${missing} is required.`); return }
+    setFormErr(''); setSaving(true)
     try {
       const payload = {
         account_code: form.account_code,
@@ -466,7 +494,7 @@ export function CoaTab() {
 
       fetch()
     } catch (err) {
-      setMsg({ type: 'error', text: err.response?.data?.message ?? 'Save failed.' })
+      setFormErr(err.response?.data?.message ?? 'Save failed.')
     } finally { setSaving(false) }
   }
 
@@ -813,177 +841,126 @@ export function CoaTab() {
         </Modal>
       )}
 
-      {/* Add/Edit Modal */}
-      <Modal
-        open={modal}
-        onClose={() => setModal(false)}
-        title={editing ? 'Edit Account' : subOf ? 'Add Sub-account' : 'Add Account'}
-        width="max-w-3xl"
-        headerStyle={{ background: `linear-gradient(135deg, ${P.tealDk} 0%, ${P.tealGr} 100%)` }}>
-        <form onSubmit={save} className="space-y-3">
+      {/* Add / Edit Account: the Accounting panel look (as New Vendor), bigger (user, 2026-12-14); "Is a sub-account" as in QuickBooks */}
+      {modal && (() => {
+        const parents = accounts.filter(a => !a.parent_id && a.is_active !== false && !NO_SUB.includes(a.level_3) && a.id !== editing?.id)
+        const span2 = { gridColumn: 'span 2' }
+        const sel = (label, key, opts, addKey, addSpec, extra = {}) => (
+          <Field label={label} required={extra.required ?? true}>
+            <StyledSelect value={form[key]} disabled={extra.disabled} placeholder="Select"
+              onChange={v => {
+                if (v === addKey) { setQuickAdd(addSpec); setQuickAddName(''); if (addSpec.needsType) setQuickAddType('asset'); return }
+                extra.onPick ? extra.onPick(v) : setF(key, v)
+              }}
+              options={[...opts.map(c => ({ value: c.name, label: c.name })), { value: addKey, label: `+ Add ${label}` }]} />
+          </Field>
+        )
+        const obAccount = accounts.find(a => a.account_name?.toLowerCase().includes('opening balance') || a.account_name?.toLowerCase().includes('brought forward'))
+        return (
+          <div style={{ position: 'fixed', inset: 0, zIndex: 60, background: 'rgba(0,0,0,0.45)', display: 'flex', alignItems: 'flex-start', justifyContent: 'center', paddingTop: 40, overflowY: 'auto' }}>
+            <div style={{ width: '100%', maxWidth: 940, margin: '0 16px 32px' }}>
+              <Panel title={editing ? 'Edit Account' : isSub ? 'Add Sub-account' : 'Add Account'} chip={(!isSub || subOf) && form.account_code ? form.account_code : null} onClose={() => setModal(false)} home={false}>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
 
-          {/* Row 1: Account Code (auto-generated, read-only) + Currency */}
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-bold mb-1" style={{ color: '#3D4A5C' }}>Account Code (auto-generated)</label>
-              <div className="px-3 py-2 rounded border text-xs" style={{ background: '#F5F6F8', borderColor: P.border, color: P.muted }}>
-                {form.account_code || ''}
-              </div>
-            </div>
-            <Select label="Currency" value={form.currency} onChange={v => setF('currency', v)}
-              options={['PKR', 'USD', 'GBP', 'EUR'].map(c => ({ value: c, label: c }))} />
-          </div>
+                  {/* Sub-account: ticked, then the main account it sits under */}
+                  {editing ? (subOf && (
+                    <Field label="Sub-account of" style={span2}>
+                      <input readOnly value={`${subOf.account_code}  ${subOf.account_name}`} style={{ ...inputStyle, background: '#F8FAFC', cursor: 'default' }} />
+                    </Field>
+                  )) : (
+                    <>
+                      <label style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer', fontSize: 13.5, fontWeight: 800, color: NAVY, alignSelf: 'end', minHeight: 38 }}>
+                        <input type="checkbox" checked={isSub} onChange={e => toggleSub(e.target.checked)} style={{ width: 17, height: 17, accentColor: TEAL, cursor: 'pointer' }} />
+                        Is a sub-account
+                      </label>
+                      {isSub ? (
+                        <Field label="Sub-account of" required>
+                          <StyledSelect value={subOf?.id ?? ''} onChange={pickParent} placeholder="Pick the main account"
+                            options={parents.map(a => ({ value: a.id, label: `${a.account_code}  ${a.account_name}` }))} />
+                        </Field>
+                      ) : <div />}
+                    </>
+                  )}
 
-          {/* ── Classification Rows ── */}
-          {subOf ? (
-            /* ── Sub-account: classification comes from the parent and cannot change ── */
-            <div className="rounded-lg border px-3 py-2.5 space-y-1" style={{ borderColor: P.tealGr + '50', background: P.tealGr + '05' }}>
-              <div className="text-xs" style={{ color: P.text }}>
-                <span className="font-black" style={{ color: P.tealDk }}>Sub-account of </span>
-                {subOf.account_code} · {subOf.account_name}
-              </div>
-              <div className="text-xs" style={{ color: P.muted }}>
-                {[subOf.level_2, subOf.level_3, subOf.level_4, subOf.level_5].filter(Boolean).join(' › ')}
-              </div>
-            </div>
-          ) : customL2 ? (
-            /* ── Custom mode: editing an account whose L2 is not in coa_classes ── */
-            <div className="rounded-lg border p-3 space-y-2" style={{ borderColor: P.tealGr + '50', background: P.tealGr + '05' }}>
-              <div className="flex items-center justify-between mb-1">
-                <span className="text-xs font-black" style={{ color: P.tealDk }}>Custom Classification</span>
-                <button type="button" className="text-xs font-bold" style={{ color: P.tealGr }}
-                  onClick={() => { setCustomL2(false); setForm(p => ({ ...p, level_2: '', level_3: '', level_4: '', level_5: '', account_type: 'asset' })) }}>
-                  ← Back to standard list
-                </button>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <Select label="Account Type" value={form.account_type} onChange={v => setF('account_type', v)} required
-                  options={[{ value:'asset',label:'Asset'},{ value:'liability',label:'Liability'},{ value:'equity',label:'Equity'},{ value:'revenue',label:'Revenue'},{ value:'expense',label:'Expense'}]} />
-                <Input label="Main Classification" value={form.level_2}
-                  onChange={v => { setF('level_2', v); setF('level_3', ''); setF('level_4', ''); setF('level_5', '') }}
-                  required placeholder="e.g. R&D Costs, Deferred Revenue…" />
-              </div>
-              <Input label="Sub Classification" value={form.level_3}
-                onChange={v => { setF('level_3', v); setF('level_4', ''); setF('level_5', '') }}
-                required placeholder="e.g. HR Costs, Office Overheads…" />
-              <Input label="Notes Classification" value={form.level_4}
-                onChange={v => { setF('level_4', v); setF('level_5', '') }}
-                required placeholder="e.g. Cost, Accumulated Depreciation, Petty Cash…" />
-              <Input label={needsL4 ? 'Sub Notes Classification' : 'Sub Notes Classification (optional)'}
-                value={form.level_5} onChange={v => setF('level_5', v)} required={needsL4}
-                placeholder="e.g. Land, Building, Computer & IT Equipment…" />
-            </div>
-          ) : (
-            /* ── Standard dropdown mode — all levels from coa_classes DB ── */
-            <div className="space-y-3">
-              <div className="grid grid-cols-2 gap-3">
-                {/* Main Classification */}
-                <Select label="Main Classification" value={form.level_2}
-                  onChange={v => {
-                    if (v === '__add_l2__') {
-                      setQuickAdd({ level: 2, parentId: null, fieldKey: 'level_2', needsType: true })
-                      setQuickAddName(''); setQuickAddType('asset'); return
-                    }
-                    const type = L1_TO_TYPE[v] ?? 'asset'
-                    setForm(p => ({ ...p, level_2: v, level_3: '', level_4: '', level_5: '', account_type: type }))
-                  }}
-                  options={[
-                    ...l2OptionsFromDB.map(c => ({ value: c.name, label: c.name })),
-                    { value: '__add_l2__', label: '+ Add Main Classification…' },
-                  ]} required />
-                {/* Sub Classification */}
-                <Select label="Sub Classification" value={form.level_3}
-                  onChange={v => {
-                    if (v === '__add_l3__') {
-                      setQuickAdd({ level: 3, parentId: l2Class?.id ?? null, fieldKey: 'level_3' })
-                      setQuickAddName(''); return
-                    }
-                    setForm(p => ({ ...p, level_3: v, level_4: '', level_5: '' }))
-                  }}
-                  options={[
-                    ...l3OptionsFromDB.map(c => ({ value: c.name, label: c.name })),
-                    { value: '__add_l3__', label: '+ Add Sub Classification…' },
-                  ]} required disabled={!form.level_2} />
-              </div>
+                  <Field label="Account code (auto-generated)">
+                    <input readOnly value={isSub && !subOf ? '' : form.account_code} placeholder={isSub && !subOf ? 'Pick the main account first' : ''} style={{ ...inputStyle, background: '#F8FAFC', cursor: 'default', fontWeight: 700, color: TEAL }} />
+                  </Field>
+                  <Field label="Currency">
+                    <StyledSelect value={form.currency} onChange={v => setF('currency', v)} options={['PKR', 'USD', 'GBP', 'EUR'].map(c => ({ value: c, label: c }))} />
+                  </Field>
 
-              {/* Notes + Sub Notes Classification — side by side */}
-              {form.level_3 && (
-                <div className="grid grid-cols-2 gap-3">
-                  <Select label="Notes Classification" value={form.level_4}
-                    onChange={v => {
-                      if (v === '__add_l4__') {
-                        setQuickAdd({ level: 4, parentId: l3Class?.id ?? null, fieldKey: 'level_4' })
-                        setQuickAddName(''); return
-                      }
-                      setForm(p => ({ ...p, level_4: v, level_5: '' }))
-                    }}
-                    options={[
-                      ...l4Options.map(c => ({ value: c.name, label: c.name })),
-                      { value: '__add_l4__', label: '+ Add Notes Classification…' },
-                    ]} required />
+                  {/* Classification: from the main account for a sub-account, otherwise picked */}
+                  {isSub ? (subOf && (
+                    <div style={{ ...span2, border: `1px solid ${P.border}`, borderRadius: 10, background: '#F8FAFC', padding: '10px 14px', fontSize: 12.5, color: P.text }}>
+                      <span style={{ fontWeight: 800, color: TEAL }}>Classification from {subOf.account_name}: </span>
+                      {[subOf.level_2, subOf.level_3, subOf.level_4, subOf.level_5].filter(Boolean).join(' › ')}
+                    </div>
+                  )) : customL2 ? (
+                    <>
+                      <div style={{ ...span2, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <span style={{ fontSize: 12.5, fontWeight: 800, color: TEAL }}>Custom classification</span>
+                        <button type="button" style={{ fontSize: 12, fontWeight: 700, color: TEAL, background: 'none', border: 'none', cursor: 'pointer' }}
+                          onClick={() => { setCustomL2(false); setForm(p => ({ ...p, level_2: '', level_3: '', level_4: '', level_5: '', account_type: 'asset' })) }}>
+                          Back to the standard list
+                        </button>
+                      </div>
+                      <Field label="Account type" required><StyledSelect value={form.account_type} onChange={v => setF('account_type', v)} options={ACCOUNT_TYPES} /></Field>
+                      <Field label="Main classification" required>
+                        <input value={form.level_2} onChange={e => setForm(p => ({ ...p, level_2: e.target.value, level_3: '', level_4: '', level_5: '' }))} placeholder="For example: Deferred Revenue" style={inputStyle} />
+                      </Field>
+                      <Field label="Sub classification" required>
+                        <input value={form.level_3} onChange={e => setForm(p => ({ ...p, level_3: e.target.value, level_4: '', level_5: '' }))} placeholder="For example: Office Overheads" style={inputStyle} />
+                      </Field>
+                      <Field label="Notes classification" required>
+                        <input value={form.level_4} onChange={e => setForm(p => ({ ...p, level_4: e.target.value, level_5: '' }))} placeholder="For example: Petty Cash" style={inputStyle} />
+                      </Field>
+                      <Field label={needsL4 ? 'Sub notes classification' : 'Sub notes classification (optional)'} required={needsL4} style={span2}>
+                        <input value={form.level_5} onChange={e => setF('level_5', e.target.value)} placeholder="For example: Computer & IT Equipment" style={inputStyle} />
+                      </Field>
+                    </>
+                  ) : (
+                    <>
+                      {sel('Main classification', 'level_2', l2OptionsFromDB, '__add_l2__', { level: 2, parentId: null, fieldKey: 'level_2', needsType: true },
+                        { onPick: v => setForm(p => ({ ...p, level_2: v, level_3: '', level_4: '', level_5: '', account_type: L1_TO_TYPE[v] ?? 'asset' })) })}
+                      {sel('Sub classification', 'level_3', l3OptionsFromDB, '__add_l3__', { level: 3, parentId: l2Class?.id ?? null, fieldKey: 'level_3' },
+                        { disabled: !form.level_2, onPick: v => setForm(p => ({ ...p, level_3: v, level_4: '', level_5: '' })) })}
+                      {form.level_3 && sel('Notes classification', 'level_4', l4Options, '__add_l4__', { level: 4, parentId: l3Class?.id ?? null, fieldKey: 'level_4' },
+                        { onPick: v => setForm(p => ({ ...p, level_4: v, level_5: '' })) })}
+                      {form.level_3 && sel(needsL4 ? 'Sub notes classification' : 'Sub notes classification (optional)', 'level_5', l5Options, '__add_l5__', { level: 5, parentId: l4Class?.id ?? null, fieldKey: 'level_5' },
+                        { required: needsL4, disabled: !form.level_4 })}
+                    </>
+                  )}
 
-                  <Select label={needsL4 ? 'Sub Notes Classification' : 'Sub Notes Classification (optional)'}
-                    value={form.level_5}
-                    onChange={v => {
-                      if (v === '__add_l5__') {
-                        setQuickAdd({ level: 5, parentId: l4Class?.id ?? null, fieldKey: 'level_5' })
-                        setQuickAddName(''); return
-                      }
-                      setF('level_5', v)
-                    }}
-                    options={[
-                      ...l5Options.map(c => ({ value: c.name, label: c.name })),
-                      { value: '__add_l5__', label: '+ Add Sub Notes Classification…' },
-                    ]} required={needsL4} disabled={!form.level_4} />
+                  <Field label="Account name" required>
+                    <input value={form.account_name} onChange={e => setF('account_name', e.target.value)} style={inputStyle} autoFocus />
+                  </Field>
+                  <Field label="Description (optional)">
+                    <input value={form.description} onChange={e => setF('description', e.target.value)} placeholder="Internal notes" style={inputStyle} />
+                  </Field>
+
+                  {/* Opening balance, posted against Opening Balances Brought Forward */}
+                  {obAccount ? (
+                    <div style={{ ...span2, border: `1px solid ${P.border}`, borderRadius: 10, background: '#F8FAFC', padding: 14, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+                      <div style={{ ...span2, fontSize: 12.5, fontWeight: 800, color: NAVY }}>Opening balance (optional)</div>
+                      <Field label={`Amount (${form.currency})`}>
+                        <input type="number" step="0.01" min="0" value={form.ob_amount} onChange={e => setF('ob_amount', e.target.value)} placeholder="0.00" style={{ ...inputStyle, background: '#fff' }} />
+                      </Field>
+                      <Field label="As of date">
+                        <DateInput value={form.ob_date} onChange={e => setF('ob_date', e.target.value)} style={{ ...inputStyle, background: '#fff' }} />
+                      </Field>
+                    </div>
+                  ) : (
+                    <div style={{ ...span2, border: '1px solid #FBC02D', background: '#FFFDE7', borderRadius: 10, padding: '10px 14px', fontSize: 12.5, color: '#795548' }}>
+                      An opening balance cannot be posted yet. First add an account named <strong>Opening Balances Brought Forward</strong> under <strong>Equity</strong>.
+                    </div>
+                  )}
                 </div>
-              )}
+                <Actions onClose={() => setModal(false)} onSave={save} saving={saving} label={editing ? 'Save changes' : isSub ? 'Create sub-account' : 'Create account'} error={formErr} />
+              </Panel>
             </div>
-          )}
-
-          {/* Row 5: Account Name + Description */}
-          <div className="grid grid-cols-2 gap-3">
-            <Input label="Account Name" value={form.account_name}
-              onChange={v => setF('account_name', v)} required />
-            <Input label="Description (optional)" value={form.description}
-              onChange={v => setF('description', v)} placeholder="Internal notes…" />
           </div>
-
-          {/* Row 6: Opening Balance */}
-          {(() => {
-            const obAccount = accounts.find(a =>
-              a.account_name?.toLowerCase().includes('opening balance') ||
-              a.account_name?.toLowerCase().includes('brought forward')
-            )
-            return obAccount ? (
-              <div className="rounded-lg border p-3 space-y-2" style={{ borderColor: P.tealGr + '40', background: P.tealGr + '06' }}>
-                <p className="text-xs font-black" style={{ color: P.tealDk }}>Opening Balance (optional)</p>
-                <div className="grid grid-cols-2 gap-3">
-                  <Input label="Amount (PKR)" type="number" step="0.01" min="0"
-                    value={form.ob_amount} onChange={v => setF('ob_amount', v)}
-                    placeholder="0.00" />
-                  <Input label="As Of Date" type="date"
-                    value={form.ob_date} onChange={v => setF('ob_date', v)} />
-                </div>
-              </div>
-            ) : (
-              <div className="rounded-lg border px-3 py-2.5 flex items-start gap-2"
-                style={{ borderColor: '#FBC02D', background: '#FFFDE7' }}>
-                <span style={{ color: '#F9A825', fontSize: 14, lineHeight: 1.3 }}>⚠</span>
-                <p className="text-xs" style={{ color: '#795548' }}>
-                  Opening balance cannot be posted yet. First create an account named{' '}
-                  <strong>"Opening Balances Brought Forward"</strong> under{' '}
-                  <strong>Equity</strong> in the Chart of Accounts.
-                </p>
-              </div>
-            )
-          })()}
-
-          <div className="flex justify-end gap-2 pt-1">
-            <Btn variant="ghost" onClick={() => setModal(false)}>Cancel</Btn>
-            <Btn type="submit" disabled={saving}>{saving ? 'Saving…' : (editing ? 'Update Account' : 'Create Account')}</Btn>
-          </div>
-        </form>
-      </Modal>
+        )
+      })()}
 
       {/* ── Quick-Add Classification Mini-Modal ────────────────────────────── */}
       {quickAdd && (
