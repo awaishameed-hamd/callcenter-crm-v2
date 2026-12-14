@@ -3,6 +3,8 @@ import { fullName, byStaffOrder } from '@crm/shared'
 import { Prisma, Role } from '@prisma/client'
 import { PrismaService } from '../prisma/prisma.service'
 import { AccountingService } from '../accounting/accounting.service'
+import { NotificationsService } from '../notifications/notifications.service'
+import { pushToUser } from '../live/user-events'
 import { V, fail } from '../../common/utils/validate'
 import { Actor } from '../../common/utils/staff-policy'
 import { BUSINESS_TZ, PKT_TZ, addDays, addMonths, dateOnly, dayRangeUtc, fmtDateOnly, todayIn, zonedParts } from '../../common/utils/time'
@@ -36,7 +38,7 @@ type Payment = Awaited<ReturnType<PayrollService["paymentsOf"]>>[number]
 
 @Injectable()
 export class PayrollService {
-  constructor(private prisma: PrismaService, private acc: AccountingService) {}
+  constructor(private prisma: PrismaService, private acc: AccountingService, private notifications: NotificationsService) {}
 
   private month(m: unknown) {
     if (typeof m !== 'string' || !MONTH_RE.test(m)) fail('Pick a valid month.')
@@ -183,11 +185,12 @@ export class PayrollService {
     }
   }
 
-  entries(month: string) {
-    return this.prisma.payrollEntry.findMany({
+  async entries(month: string) {
+    const rows = await this.prisma.payrollEntry.findMany({
       where: { month: this.month(month) }, orderBy: { createdAt: 'desc' },
-      include: { item: { select: { id: true, name: true, kind: true } }, user: { select: { id: true, displayName: true, userCode: true, department: true } } },
+      include: { item: { select: { id: true, name: true, kind: true } }, user: { select: { id: true, displayName: true, userCode: true, department: true, role: true, agentType: true } } },
     })
+    return rows.sort((a, b) => byStaffOrder(a.user, b.user))   // stable: newest first for the same person
   }
 
   async addEntry(actor: Actor, b: Record<string, any>) {
@@ -195,14 +198,26 @@ export class PayrollService {
     await this.assertDraft(month)
     const userIds = (Array.isArray(b.userIds) ? b.userIds : [b.userId]).map(String).filter(Boolean)
     if (!userIds.length) fail('Pick an employee.')
-    const found = await this.prisma.user.count({ where: { id: { in: userIds }, role: { in: STAFF_ROLES } } })
-    if (found !== new Set(userIds).size) fail('One of the employees picked is not on the payroll.')
+    const staff = await this.prisma.user.findMany({ where: { id: { in: userIds }, role: { in: STAFF_ROLES } }, select: { id: true, role: true } })
+    if (staff.length !== new Set(userIds).size) fail('One of the employees picked is not on the payroll.')
     const itemId = V.str(b.itemId, 'Type', { required: true })!
     const item = (await this.items()).find(i => i.id === itemId)   // built-in types follow their column's switch
     if (!item?.isActive || item.kind === 'info') fail('Pick a type that is turned on.')
     const amount = V.num(b.amount, 'Amount', { required: true, min: 0.01 })!
     const note = V.str(b.note, 'Note', { max: 255 }) ?? null
     await this.prisma.payrollEntry.createMany({ data: [...new Set(userIds)].map(userId => ({ month, userId, itemId, amount, note, createdById: actor.id })) })
+
+    // Tell each person what was booked against their salary (user, 2026-12-14). Support staff do not sign in.
+    const rs = `Rs ${amount.toLocaleString('en-US', { maximumFractionDigits: 2 })}`
+    const title = itemId === 'payroll_item_advance' ? 'Advance booked'
+      : item!.kind === 'earning' ? `${item!.name} added to your salary` : `${item!.name} taken off your salary`
+    const body = (itemId === 'payroll_item_advance'
+      ? `${rs} advance booked for you. It will be taken off your ${monthLabel(month)} salary.`
+      : `${rs} for ${monthLabel(month)}.`) + (note ? ` Note: ${note}` : '')
+    for (const u of staff.filter(s => s.role !== Role.SUPPORT)) {
+      await this.notifications.create({ userId: u.id, title, body, type: 'SYSTEM', data: { kind: 'payroll_entry', month, itemId } }).catch(() => {})
+      pushToUser(u.id, 'notification', { title, body })
+    }
     return { added: new Set(userIds).size }
   }
 

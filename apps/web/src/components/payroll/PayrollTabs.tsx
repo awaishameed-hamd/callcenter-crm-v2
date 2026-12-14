@@ -18,9 +18,23 @@ import {
 
 // ── Fines & Bonuses ──────────────────────────────────────────────────────────
 
+// Three tabs (user, 2026-12-14): Advance (the Advance type only), Bonus (types added to salary), Fines (other types taken off)
+const ADVANCE = 'payroll_item_advance'
+const ENTRY_TABS = [
+  { key: 'advance', label: 'Advance', heading: 'Book an advance', none: 'advances', of: i => i.id === ADVANCE, pick: ADVANCE },
+  { key: 'bonus', label: 'Bonus', heading: 'Add a bonus', none: 'bonuses', of: i => i.kind === 'earning', pick: 'payroll_item_bonus' },
+  { key: 'fine', label: 'Fines', heading: 'Add a fine', none: 'fines', of: i => i.kind === 'deduction' && i.id !== ADVANCE, pick: 'payroll_item_fine' },
+]
+
 export function EntriesView({ sheet, month, items, preset, flash, onBack, onChanged }) {
   const active = items.filter(i => i.isActive && i.kind !== 'info')
-  const [form, setForm] = useState({ itemId: '', userId: preset ?? '', amount: '', note: '', month })
+  const tabs = ENTRY_TABS.filter(t => active.some(t.of))
+  const [tabKey, setTabKey] = useState(tabs[0]?.key ?? 'bonus')
+  const tab = ENTRY_TABS.find(t => t.key === tabKey)
+  const types = active.filter(tab.of)
+  const firstType = (t) => (active.some(i => i.id === t.pick && t.of(i)) ? t.pick : active.filter(t.of).length === 1 ? active.find(t.of).id : '')
+  const [form, setForm] = useState({ itemId: firstType(tab), userId: preset ?? '', amount: '', note: '', month })
+  const switchTab = (k) => { const t = ENTRY_TABS.find(x => x.key === k); setTabKey(k); setForm(f => ({ ...f, itemId: firstType(t) })) }
   const [list, setList] = useState(null)
   const [saving, setSaving] = useState(false)
   const set = (k) => (v) => setForm(f => ({ ...f, [k]: v }))
@@ -43,18 +57,30 @@ export function EntriesView({ sheet, month, items, preset, flash, onBack, onChan
   async function remove(id) {
     try { await del(`/payroll/entries/${id}`); changed(); flash('Removed.') } catch (e) { flash(errText(e), false) }
   }
-  const added = (list ?? []).filter(e => e.item.kind === 'earning').reduce((s, e) => s + Number(e.amount), 0)
-  const taken = (list ?? []).filter(e => e.item.kind === 'deduction').reduce((s, e) => s + Number(e.amount), 0)
+  const shown = list?.filter(e => tab.of(e.item)) ?? null
+  const countOf = (t) => (list ?? []).filter(e => t.of(e.item)).length
 
   return (
     <Panel title="Fines & Bonuses" chip={monthLabel(form.month)} onClose={onBack} home={false}>
+      <div style={{ display: 'inline-flex', gap: 4, background: '#EEF3F6', borderRadius: 12, padding: 4, marginBottom: 16 }}>
+        {tabs.map(t => {
+          const on = t.key === tabKey
+          return (
+            <button key={t.key} type="button" onClick={() => switchTab(t.key)}
+              style={{ padding: '8px 22px', borderRadius: 9, border: 'none', cursor: 'pointer', fontFamily: F, fontSize: 13, fontWeight: 800, background: on ? TEAL : 'transparent', color: on ? '#fff' : NAVY, boxShadow: on ? '0 2px 6px rgba(30,132,150,0.3)' : 'none' }}>
+              {t.label}{list ? <span style={{ marginLeft: 6, opacity: 0.75, fontWeight: 700 }}>{countOf(t)}</span> : null}
+            </button>
+          )
+        })}
+      </div>
       <div style={{ display: 'grid', gridTemplateColumns: 'minmax(300px, 360px) minmax(0, 1fr)', gap: 18, alignItems: 'start' }}>
         <div style={{ ...card, boxShadow: 'none', padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <h4 style={{ margin: 0, fontSize: 14, fontWeight: 800, color: NAVY }}>Add a fine or bonus</h4>
-          <Field label="Type">
-            <StyledSelect value={form.itemId} onChange={set('itemId')} placeholder="Pick a type"
-              options={active.map(i => ({ value: i.id, label: `${i.name}  (${i.kind === 'earning' ? 'added to salary' : 'taken off salary'})` }))} />
-          </Field>
+          <h4 style={{ margin: 0, fontSize: 14, fontWeight: 800, color: NAVY }}>{tab.heading}</h4>
+          {tab.key !== 'advance' && (
+            <Field label="Type">
+              <StyledSelect value={form.itemId} onChange={set('itemId')} placeholder="Pick a type" options={types.map(i => ({ value: i.id, label: i.name }))} />
+            </Field>
+          )}
           <Field label="Employee"><StyledSelect value={form.userId} onChange={set('userId')} placeholder="Type a name or ID" options={people} /></Field>
           <Field label="Amount (PKR)">
             <input type="number" min="0" step="1" value={form.amount} onChange={e => set('amount')(e.target.value)} placeholder="0"
@@ -66,17 +92,17 @@ export function EntriesView({ sheet, month, items, preset, flash, onBack, onChan
           </div>
           <Field label="Note (optional)"><input value={form.note} onChange={e => set('note')(e.target.value)} placeholder="For example: QA score below target" style={inputCss} maxLength={200} /></Field>
           <Btn kind="teal" icon={ICON.plus} onClick={save} disabled={saving} style={{ justifyContent: 'center', padding: '10px 16px' }}>{saving ? 'Saving…' : 'Save'}</Btn>
-          <div style={{ fontSize: 11, color: '#94A3B8' }}>A new type, like Provident Fund or EOBI, is added under Settings, Columns.</div>
+          {tab.key !== 'advance' && <div style={{ fontSize: 11, color: '#94A3B8' }}>A new type, like Provident Fund or EOBI, is added under Settings, Columns.</div>}
+          <div style={{ fontSize: 11, color: '#94A3B8' }}>The employee gets a notification when this is saved.</div>
         </div>
 
         <div style={{ minWidth: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10, flexWrap: 'wrap' }}>
-            <h4 style={{ margin: 0, flex: 1, fontSize: 14, fontWeight: 800, color: NAVY }}>{monthLabel(form.month)} <span style={{ color: '#94A3B8', fontWeight: 600, fontSize: 12 }}>{list ? `${list.length} entries` : 'Loading…'}</span></h4>
-            <Chip tone={EARN}>Added {amount(added)}</Chip><Chip tone={DEDUCT}>Taken off {amount(taken)}</Chip>
+            <h4 style={{ margin: 0, flex: 1, fontSize: 14, fontWeight: 800, color: NAVY }}>{monthLabel(form.month)} <span style={{ color: '#94A3B8', fontWeight: 600, fontSize: 12 }}>{shown ? `${shown.length} entries` : 'Loading…'}</span></h4>
           </div>
           <MiniTable heads={['#', 'ID', 'Employee', 'Type', 'Note', 'Amount', '']}>
-            {list?.length === 0 && <tr><td colSpan={7} style={td({ textAlign: 'center', color: '#94A3B8', padding: 28 })}>No fines or bonuses for {monthLabel(form.month)} yet.</td></tr>}
-            {(list ?? []).map((e, i) => (
+            {shown?.length === 0 && <tr><td colSpan={7} style={td({ textAlign: 'center', color: '#94A3B8', padding: 28 })}>No {tab.none} for {monthLabel(form.month)} yet.</td></tr>}
+            {(shown ?? []).map((e, i) => (
               <tr key={e.id} style={{ background: i % 2 ? '#FAFCFC' : '#fff' }}>
                 <td style={td({ textAlign: 'center', color: '#94A3B8', width: 44 })}>{i + 1}</td>
                 <td style={td()}>{e.user.userCode}</td>
