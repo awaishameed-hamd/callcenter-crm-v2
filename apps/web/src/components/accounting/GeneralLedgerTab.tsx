@@ -38,7 +38,7 @@ const td = { padding: '4px 10px', fontSize: 11, fontFamily: "'Aptos', sans-serif
 
 export function GLTab({ initial = null }) {
   const all = useAccounts()
-  // `initial`: a Trial Balance row opens its account's ledger for the same period (user, 2026-12-11)
+  // `initial`: a Trial Balance row opens its account's ledger for the same period (user, 2026-12-11); a payroll sheet voucher link opens that entry
   const start = (() => { try { return JSON.parse(initial ?? 'null') ?? {} } catch { return {} } })()
   const [accountId, setAccountId] = useState(start.accountId ?? '')
   const period = usePeriod(start.preset ?? 'last30', null, start.preset === 'custom' ? [start.from, start.to] : null)
@@ -58,6 +58,7 @@ export function GLTab({ initial = null }) {
     finally { setLoading(false) }
   }, [accountId, from, to, vType])
   useEffect(() => { load() }, [load])
+  useEffect(() => { if (start.voucherId) open(start.voucherId) }, []) // eslint-disable-line   -- a voucher link from the payroll sheet
 
   async function open(voucherId) {
     try {

@@ -469,6 +469,17 @@ export class PayrollService {
     const people = s.peopleCache ?? await this.people(s.lines.map(l => l.userId))
     const paidOf = new Map<string, number>()
     for (const p of s.payments) for (const x of p.people) paidOf.set(x.userId, (paidOf.get(x.userId) ?? 0) + x.amount)
+    // Each person's voucher trail (user, 2026-12-14): the salary journal, entries booked with a voucher (an advance), payments
+    const booked = await this.prisma.payrollEntry.findMany({ where: { month: s.month, voucherId: { not: null } }, select: { userId: true, voucherId: true } })
+    const trail = await this.prisma.voucher.findMany({
+      where: { id: { in: [s.meta.journal?.id, ...booked.map(e => e.voucherId), ...s.payments.map(p => p.voucher?.id)].filter((x): x is string => !!x) }, status: 'posted' },
+      select: { id: true, voucherNumber: true }, orderBy: [{ date: 'asc' }, { voucherNumber: 'asc' }],
+    })
+    const vouchersOf = (userId: string, excluded: boolean) => {
+      const ids = new Set([...(excluded ? [] : [s.meta.journal?.id]), ...booked.filter(e => e.userId === userId).map(e => e.voucherId),
+        ...s.payments.filter(p => p.people.some(x => x.userId === userId)).map(p => p.voucher?.id)])
+      return trail.filter(v => ids.has(v.id))
+    }
     const missing = new Set<string>()
     const methodOf = new Map(s.columns.filter(c => c.kind === 'info').map(c => [c.id, c.method]))
     const lines = s.lines.map(l => {
@@ -478,6 +489,7 @@ export class PayrollService {
         ...l, info: (l as any).info as Record<string, number | string> | undefined, paid: r2(paidOf.get(l.userId) ?? 0), balance: l.excluded ? 0 : r2(l.net - (paidOf.get(l.userId) ?? 0)),
         name: (p && fullName(p)) || 'Unknown', userCode: p?.userCode ?? '',
         bank: p?.bank ?? null, accountTitle: p?.accountTitle ?? null, accountNo: p?.bankAccountNo ?? null, iban: p?.ibanNo ?? null,
+        vouchers: vouchersOf(l.userId, !!l.excluded),
       }
       // Information columns showing payments or bank details read them now, so a frozen month stays current too
       const fresh: Record<string, number | string> = { paid: out.paid, balance: out.balance, bank: out.bank ?? '', account_title: out.accountTitle ?? '', account_no: out.accountNo ?? '', iban: out.iban ?? '' }
@@ -551,8 +563,8 @@ export class PayrollService {
     const settings = { ...sheet.settings, period: sheet.period, workingDays: sheet.workingDays, upcomingDays: sheet.upcomingDays }
     const keep = (l: (typeof sheet.lines)[number]) => {
       // Names and bank details are left out: they stay encrypted on the user. Paid amounts are read live.
-      const { name, userCode, bank, accountTitle, accountNo, iban, paid, balance, ...numbers } = l
-      void name; void userCode; void bank; void accountTitle; void accountNo; void iban; void paid; void balance
+      const { name, userCode, bank, accountTitle, accountNo, iban, paid, balance, vouchers, ...numbers } = l
+      void name; void userCode; void bank; void accountTitle; void accountNo; void iban; void paid; void balance; void vouchers
       return numbers
     }
     await this.prisma.$transaction(async tx => {

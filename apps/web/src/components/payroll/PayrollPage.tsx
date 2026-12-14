@@ -8,6 +8,9 @@
 // Payments do not wait for approval.
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import Link from 'next/link'
+import { usePathname } from 'next/navigation'
+import { goAccounting } from '@/lib/accountingNav'
 import { useAuth } from '@/contexts/AuthContext'
 import PillSelect from '@/components/ui/PillSelect'
 import DataTable from '@/components/ui/DataTable'
@@ -203,6 +206,7 @@ function sheetColumns(sheet) {
     m('ded', 'Total Deductions', l => l.deductions, 'ded'),
     m('net', 'Net Payable', l => l.net, 'net'),
     ...only('paid', m('paid', nm('paid', 'Paid'), l => l.paid)), ...only('balance', m('balance', nm('balance', 'Balance'), l => l.balance, 'bold')),
+    s('vouchers', 'Payment Vouchers', l => (l.vouchers ?? []).map(v => v.voucherNumber).join(', ')),
     ...only('bank', s('bank', nm('bank', 'Bank'), l => l.bank ?? '')), ...only('accountTitle', s('title', nm('accountTitle', 'Account Title'), l => l.accountTitle ?? '')), ...only('accountNo', s('acc', nm('accountNo', 'Account No'), l => l.accountNo ?? l.iban ?? '')),
     ...sheet.columns.filter(c => c.kind === 'info').map(c => (MONEY_INFO.includes(c.method) ? m : s)(`info_${c.id}`, c.name, l => l.info?.[c.id] ?? '')),
   ]
@@ -213,6 +217,7 @@ function Sheet({ sheet, month, setMonth, departments, onRow }) {
   const [dept, setDept] = useState('')
   const [desig, setDesig] = useState('')
   const [hidden, setHidden] = useState([])   // hidden rather than shown, so a new column appears by itself
+  const accounting = usePathname().replace(/\/payroll.*$/, '/accounting')   // same role area: /admin, /director, /manager
   useEffect(() => { try { setHidden(JSON.parse(localStorage.getItem(COLS_KEY) ?? '[]')) } catch { /* private mode */ } }, [])
   const all = useMemo(() => (sheet ? sheetColumns(sheet) : []), [sheet])
   const visible = useMemo(() => all.filter(c => !hidden.includes(c.key)), [all, hidden])
@@ -228,7 +233,7 @@ function Sheet({ sheet, month, setMonth, departments, onRow }) {
   const columns = useMemo(() => {
     const fit = (c) => {
       const longest = rows.reduce((w, l) => Math.max(w, String(c.money ? amount(c.get(l)) : c.get(l)).length), 0)
-      return Math.min(c.key === 'name' ? 380 : 260, Math.max(56, Math.round(c.label.length * 7.4 + 30), Math.round(longest * 7.3 + 30)))
+      return Math.min(c.key === 'name' || c.key === 'vouchers' ? 380 : 260, Math.max(56, Math.round(c.label.length * 7.4 + 30), Math.round(longest * 7.3 + 30)))
     }
     const tone = { earn: '#166534', ded: '#B91C1C', net: '#0E5F6E' }
     return [
@@ -236,10 +241,11 @@ function Sheet({ sheet, month, setMonth, departments, onRow }) {
       ...visible.map(c => ({
         key: c.key, label: c.label, width: fit(c), align: c.money ? 'right' : c.days ? 'center' : 'left',
         cellStyle: { fontWeight: c.tone === 'bold' || c.tone === 'net' || c.key === 'name' ? 800 : c.money || c.days ? 600 : 500, color: tone[c.tone] ?? (c.key === 'name' ? NAVY : '#1a1a1a'), background: c.tone === 'net' ? '#F0FAFB' : undefined },
-        render: l => c.key === 'name' && l.excluded ? <span>{l.name} <Chip>{l.held ? 'Arrears next month' : 'Left out'}</Chip></span> : c.money ? amount(c.get(l)) : c.get(l),
+        render: l => c.key === 'vouchers' ? <span title={c.get(l)}>{(l.vouchers ?? []).map((v, i) => <span key={v.id}>{i > 0 && ', '}<Link href={accounting} onClick={e => { e.stopPropagation(); goAccounting('gl', JSON.stringify({ voucherId: v.id })) }} style={{ color: '#0E5F6E', fontWeight: 700, textDecoration: 'underline' }}>{v.voucherNumber}</Link></span>)}</span>
+          : c.key === 'name' && l.excluded ? <span>{l.name} <Chip>{l.held ? 'Arrears next month' : 'Left out'}</Chip></span> : c.money ? amount(c.get(l)) : c.get(l),
       })),
     ]
-  }, [visible, rows])
+  }, [visible, rows, accounting])
 
   const counted = rows.filter(l => !l.excluded)
   const foot = { padding: '8px 12px', fontSize: 12, fontWeight: 800, color: '#0E5F6E', borderTop: `2px solid ${TEAL}`, background: '#E0F2F4', whiteSpace: 'nowrap', position: 'sticky', bottom: 0 }
