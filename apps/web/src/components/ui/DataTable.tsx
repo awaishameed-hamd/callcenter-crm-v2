@@ -101,7 +101,8 @@ export default function DataTable<T>({
     <div style={{ background: '#fff', borderRadius: 12, border: `1px solid ${P.border}`, overflowX: 'auto', ...containerStyle }}>
       <table style={{ width: '100%', minWidth, borderCollapse: 'separate', borderSpacing: 0, fontSize: 13, tableLayout: 'fixed' }}>
         <colgroup>
-          {columns.map(c => <col key={c.key} style={{ width: widths[c.key] ?? c.width ?? 140 }} />)}
+          {/* A fixed column always takes its width from the code, never an old saved one */}
+          {columns.map(c => <col key={c.key} style={{ width: (c.resizable === false ? c.width : widths[c.key]) ?? c.width ?? 140 }} />)}
         </colgroup>
         <thead style={stickyHeader ? { position: 'sticky', top: 0, zIndex: 10 } : undefined}>
           <tr style={{ background: '#F2AC18' }}>

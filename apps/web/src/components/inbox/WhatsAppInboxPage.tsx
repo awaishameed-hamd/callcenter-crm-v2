@@ -120,7 +120,6 @@ export default function WhatsAppInboxPage({ embedded = false, initialTab = null 
     { key: 'sel', label: '', width: 36, resizable: false, render: r => <input type="checkbox" checked={sel.has(r.id)} onClick={e => e.stopPropagation()} onChange={() => toggle(r.id)} style={{ accentColor: P.teal, cursor: 'pointer' }} /> },
     { key: 'date', label: 'Date', width: 100, render: r => <span style={{ color: '#475569' }}>{fmtDay(r.date ?? r.receivedAt)}</span> },
     { key: 'from', label: 'From', width: 150, render: r => <div style={{ lineHeight: 1.25 }}><div style={{ fontWeight: 600, color: P.navy }}>{r.senderName ?? ''}</div><div style={{ fontSize: 11, color: P.textMuted }}>{r.chatName}</div></div> },
-    { key: 'payee', label: 'Payee', width: 150, render: r => <span style={{ fontWeight: 600 }}>{r.payee ?? ''}</span> },
     { key: 'memo', label: 'Description', width: 220, render: r => <span style={{ color: '#334155' }}>{(r.memo ?? r.text ?? '').split('\n')[0]}</span> },
     { key: 'account', label: 'Debit / Credit', width: 220, render: r => {
       if (r.status === 'reading') return <span style={chip('#DBEAFE', '#1D4ED8')}>Reading…</span>
@@ -146,7 +145,7 @@ export default function WhatsAppInboxPage({ embedded = false, initialTab = null 
         {r.error && r.status !== 'reading' && <span title={r.error} style={chip('#FEF3C7', '#92400E')}>Check</span>}
       </div>
     ) },
-    { key: 'actions', label: 'Actions', width: 200, align: 'center', resizable: false, render: r => (
+    { key: 'actions', label: 'Actions', width: 260, align: 'center', resizable: false, render: r => (
       <div style={{ display: 'flex', gap: 5, justifyContent: 'center' }} onClick={e => e.stopPropagation()}>
         {r.status === 'review' && <><button onClick={() => one(r.id, 'post')} style={smallBtn(P.teal)}>Post</button><button onClick={() => one(r.id, 'exclude')} style={smallBtn('#fff', '#DC2626', `1px solid ${P.border}`)}>Exclude</button></>}
         {r.status === 'draft' && <><button onClick={() => one(r.id, 'post')} style={smallBtn(P.teal)}>Post</button><button onClick={() => one(r.id, 'delete-draft')} style={smallBtn('#fff', '#DC2626', `1px solid ${P.border}`)}>Delete</button></>}
