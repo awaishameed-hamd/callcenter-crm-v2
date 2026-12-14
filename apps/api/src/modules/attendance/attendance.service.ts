@@ -45,6 +45,13 @@ export function editDaysOf(raw: string | undefined, role: string, managerType?: 
 const awaiting = (a?: { status: string; approvalStatus: string } | null) =>
   !!a && a.approvalStatus === 'pending' && (a.status === AttendanceStatus.PRESENT || a.status === AttendanceStatus.LATE)
 
+/** A holiday for everyone or for the person's department shows as Holiday only: no present, late, leave or absent,
+ *  whatever was marked (user, 2026-12-14). The mark stays saved, so a holiday taken back shows it again. */
+function holidayRow<T extends Record<string, any>>(wd: (Parameters<typeof dayTypeFor>[0] & { leaveReason?: string | null }) | undefined, date: Date, department: string | null, row: T): T {
+  if (!wd || dayTypeFor(wd, date.getUTCDay(), department) !== DayType.HOLIDAY) return row
+  return { ...row, status: 'HOLIDAY', markedStatus: 'HOLIDAY', loginTime: null, isLate: false, lateMinutes: null, approvalStatus: 'approved', notes: wd.leaveReason ?? row.notes }
+}
+
 const attendanceRoles = (a: Actor) => policyAttendanceRoles(a) as Role[]
 const leaveRoles      = (a: Actor) => policyLeaveRoles(a) as Role[]
 // Accountants never appear on attendance screens (same as the Laravel CRM).
@@ -250,6 +257,7 @@ export class AttendanceService {
       where: { userId_date: { userId, date: today } },
     })
     if (existing) return null
+    if (await this.holidayFor(today, user.department)) return null   // a holiday marks nothing, login or not (user, 2026-12-14)
 
     if (await this.isOnApprovedLeave(userId, today)) {
       await this.prisma.attendance.create({
@@ -313,7 +321,7 @@ export class AttendanceService {
   async selfCheckin(userId: string, userRole: Role) {
     if (!INTERNAL_STAFF_ROLES.includes(userRole)) return null
 
-    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { attendanceApplicable: true } })
+    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { attendanceApplicable: true, department: true } })
     if (!user?.attendanceApplicable) return null
 
     const settings = await this.getSettings()
@@ -328,6 +336,7 @@ export class AttendanceService {
 
     if (dayOfWeek === 6 && settings.saturday_attendance_enabled !== 'true') return null
     if (dayOfWeek === 0 && settings.sunday_attendance_enabled   !== 'true') return null
+    if (await this.holidayFor(today, user.department)) return null   // a holiday marks nothing (user, 2026-12-14)
 
     const existing = await this.prisma.attendance.findUnique({
       where: { userId_date: { userId, date: today } },
@@ -477,6 +486,19 @@ export class AttendanceService {
     return { calendar, summary, joining_date: joinDateStr }
   }
 
+  /** True when the day is a holiday for everyone or for this department. */
+  private async holidayFor(day: Date, department: string | null) {
+    const wd = await this.prisma.workingDay.findUnique({ where: { date: day } })
+    return !!wd && dayTypeFor(wd, day.getUTCDay(), department) === DayType.HOLIDAY
+  }
+
+  /** Pending logins, leaving out days that are a holiday for that person: a holiday shows as Holiday only. */
+  private async pendingOffHolidays(where: any) {
+    const rows = await this.prisma.attendance.findMany({ where, select: { date: true, user: { select: { department: true } } } })
+    const holidays = await this.prisma.workingDay.findMany({ where: { dayType: DayType.HOLIDAY, date: { in: [...new Set(rows.map(r => +r.date))].map(t => new Date(t)) } } })
+    return rows.filter(r => dayTypeFor(holidays.find(h => +h.date === +r.date), r.date.getUTCDay(), r.user.department) !== DayType.HOLIDAY).length
+  }
+
   /** Staff the actor may see on attendance screens: their call-center scope, never themselves. */
   private scopeUsers(actor: Actor) {
     return { attendanceApplicable: true, role: { in: attendanceRoles(actor) }, id: { not: actor.id }, ...NOT_ACCOUNTANT }
@@ -497,7 +519,7 @@ export class AttendanceService {
     }
 
     const [attCount, leaveCount] = await Promise.all([
-      attRoles.length ? this.prisma.attendance.count({ where: attWhere }) : Promise.resolve(0),
+      attRoles.length ? this.pendingOffHolidays(attWhere) : Promise.resolve(0),
       this.prisma.leaveApplication.count({ where: { status: 'pending', applicant: { role: { in: lvRoles }, id: { not: actor.id } } } }),
     ])
     return attCount + leaveCount
@@ -517,12 +539,14 @@ export class AttendanceService {
     const records = await this.prisma.attendance.findMany({
       where,
       include: {
-        user: { select: { id: true, displayName: true, firstName: true, midName: true, lastName: true, userCode: true, role: true, managerType: true, agentType: true, isActive: true, dateOfJoining: true } },
+        user: { select: { id: true, displayName: true, firstName: true, midName: true, lastName: true, userCode: true, role: true, managerType: true, agentType: true, isActive: true, dateOfJoining: true, department: true } },
       },
       orderBy: [{ date: 'asc' }],
     })
+    const holidays = await this.prisma.workingDay.findMany({ where: { dayType: DayType.HOLIDAY, ...(where.date ? { date: where.date } : {}) } })
+    const holidayOn = new Map(holidays.map(h => [h.date.toISOString().split('T')[0], h]))
 
-    const rows: any[] = records.map(r => ({
+    const rows: any[] = records.map(r => holidayRow(holidayOn.get(r.date.toISOString().split('T')[0]), r.date, r.user.department, {
       id:          r.id,
       userId:      r.userId,
       userName:    fullName(r.user),   // full name on every attendance screen (user, 2026-12-14)
@@ -545,7 +569,6 @@ export class AttendanceService {
 
     // Holidays have no attendance row: add one per person for each holiday that is theirs (their department,
     // after joining, before leaving), so the report shows a Holiday count and the calendar marks the day
-    const holidays = await this.prisma.workingDay.findMany({ where: { dayType: DayType.HOLIDAY, ...(where.date ? { date: where.date } : {}) } })
     // By date, then the shared staff order (directors, managers, support, verifiers, fronters; by ID)
     const inOrder = (list: any[]) => list.sort((a, b) => a.date.localeCompare(b.date)
       || byStaffOrder({ role: a.userRole, agentType: a.userRole === 'AGENT' ? a.userType : null, userCode: a.userCode, displayName: a.userName },
@@ -622,13 +645,13 @@ export class AttendanceService {
           displayName: fullName(u),
           role:        u.role,
           roleType:    u.managerType ?? u.agentType ?? null,
-          status:      awaiting(att) ? 'PENDING' : att?.status ?? (mine === DayType.WORKING_DAY ? 'ABSENT' : mine === DayType.HOLIDAY ? 'HOLIDAY' : 'N/A'),
-          markedStatus: att?.status ?? null,   // what was marked, for the Approval page
-          loginTime:   att?.loginTime
+          status:      mine === DayType.HOLIDAY ? 'HOLIDAY' : awaiting(att) ? 'PENDING' : att?.status ?? (mine === DayType.WORKING_DAY ? 'ABSENT' : 'N/A'),
+          markedStatus: mine === DayType.HOLIDAY ? null : att?.status ?? null,   // what was marked, for the Approval page
+          loginTime:   mine !== DayType.HOLIDAY && att?.loginTime
             ? new Date(att.loginTime).toLocaleTimeString('en-PK', { timeZone: 'Asia/Karachi', hour: '2-digit', minute: '2-digit', hour12: false })
             : null,
-          isLate:      att?.isLate ?? false,
-          lateMinutes: att?.lateMinutes ?? null,
+          isLate:      mine !== DayType.HOLIDAY && (att?.isLate ?? false),
+          lateMinutes: mine === DayType.HOLIDAY ? null : att?.lateMinutes ?? null,
         }
       }),
     }
