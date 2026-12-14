@@ -57,6 +57,9 @@ const leaveRoles      = (a: Actor) => policyLeaveRoles(a) as Role[]
 // Accountants never appear on attendance screens (same as the Laravel CRM).
 const NOT_ACCOUNTANT = { OR: [{ managerType: null }, { managerType: { not: ManagerType.ACCOUNTANT } }] }
 
+/** Attendance before this day was deleted (user, 2026-12-15: payroll starts with November 2026): nothing before it is shown or re-created. */
+export const ATTENDANCE_START = '2026-11-01'
+
 const DAY_NAMES = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday']
 
 const INTERNAL_STAFF_ROLES: Role[] = [Role.ADMIN, Role.DIRECTOR, Role.MANAGER, Role.AGENT, Role.IT]
@@ -192,7 +195,7 @@ export class AttendanceService {
   async markSupportPresent(): Promise<number> {
     const people = await this.prisma.user.findMany({ where: { role: Role.SUPPORT, isActive: true }, select: { id: true, department: true, dateOfJoining: true } })
     if (!people.length) return 0
-    const to = todayIn(PKT_TZ), from = addDays(to, -62)
+    const to = todayIn(PKT_TZ), back = addDays(to, -62), from = back < ATTENDANCE_START ? ATTENDANCE_START : back
     const wds = await this.prisma.workingDay.findMany({ where: { date: { gte: dateOnly(from), lte: dateOnly(to) } } })
     const wdMap = new Map(wds.map(w => [fmtDateOnly(w.date)!, w]))
     const data: { userId: string; workingDayId?: string; date: Date; status: AttendanceStatus; isLate: boolean; approvalStatus: string; notes: string }[] = []
@@ -399,6 +402,8 @@ export class AttendanceService {
   async getMyAttendance(userId: string, month: number, year: number) {
     const startDate = new Date(`${year}-${String(month).padStart(2,'0')}-01T00:00:00Z`)
     const endDate   = new Date(year, month, 1)
+    if (`${year}-${String(month).padStart(2,'0')}-31` < ATTENDANCE_START)
+      return { calendar: [], summary: { present: 0, absent: 0, late: 0, leave: 0, weekend: 0, working_days: 0, not_joined: 0, pending: 0 }, joining_date: null }
 
     const records = await this.prisma.attendance.findMany({
       where: { userId, date: { gte: startDate, lt: endDate } },
@@ -533,6 +538,9 @@ export class AttendanceService {
       const endDate   = new Date(year, month, 1)
       where.date = { gte: startDate, lt: endDate }
     }
+    const start = dateOnly(ATTENDANCE_START)
+    where.date = { ...where.date, gte: where.date?.gte && where.date.gte > start ? where.date.gte : start }
+    if ((where.date.lte && where.date.lte < start) || (where.date.lt && where.date.lt <= start)) return []
 
     if (targetUserId) where.userId = targetUserId
 
@@ -615,7 +623,7 @@ export class AttendanceService {
     const nextDay   = new Date(day.getTime() + 24 * 60 * 60 * 1000)
     const dayOfWeek = day.getUTCDay()
 
-    const users = await this.prisma.user.findMany({
+    const users = date < ATTENDANCE_START ? [] : await this.prisma.user.findMany({
       where:   { AND: [this.scopeUsers(actor), { role: { not: Role.SUPPORT } }], isActive: true },   // support staff: Attendance Report only (user, 2026-12-14)
       select:  { id: true, displayName: true, firstName: true, midName: true, lastName: true, userCode: true, role: true, managerType: true, agentType: true, department: true },
     })
