@@ -1199,11 +1199,13 @@ model PayrollEntry {
   item        PayrollItem @relation(fields: [itemId], references: [id], onDelete: Restrict)
   amount      Decimal     @db.Decimal(12, 2)
   note        String?
+  voucherId   String? // the Accounting voucher it was booked with, from Record Transaction
   createdById String
   createdAt   DateTime    @default(now())
 
   @@index([month])
   @@index([userId, month])
+  @@index([voucherId])
   @@map("payroll_entries")
 }
 

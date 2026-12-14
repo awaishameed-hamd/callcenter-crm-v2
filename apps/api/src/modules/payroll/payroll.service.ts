@@ -228,10 +228,12 @@ export class PayrollService {
     // A column with its own GL comes with its Accounting voucher (user, 2026-12-14): it must put on the GL what the
     // people add up to, and both are saved or neither
     const entry = b.voucher || b.voucherId ? await this.onGl(await this.itemAccount(item!), b, people.reduce((t, p) => t + p.amount, 0)) : null
+    const old = b.replaces ? await this.recordedBy(String(b.replaces)) : null   // an edited voucher: what it booked before goes
     if (b.check) return { ok: true }
     const voucher = entry?.existing ?? (b.voucher ? await this.acc.vouchersStore(actor.id, b.voucher) : null)
     try {
-      await this.prisma.payrollEntry.createMany({ data: people.map(p => ({ month, userId: p.userId, itemId, amount: p.amount, note, createdById: actor.id })) })
+      await this.prisma.$transaction([...(old?.drop ?? []),
+        this.prisma.payrollEntry.createMany({ data: people.map(p => ({ month, userId: p.userId, itemId, amount: p.amount, note, voucherId: voucher?.id ?? null, createdById: actor.id })) })])
     } catch (e) {
       if (voucher && !entry?.existing) await this.acc.vouchersReverse(actor.id, voucher.id).catch(() => {})
       throw e
@@ -697,21 +699,25 @@ export class PayrollService {
     // (their full balance, or part of it: user, 2026-12-14)
     const sheet = await this.sheet(month)
     const lineOf = new Map(sheet.lines.map(l => [l.userId, l]))
+    // An edited voucher replaces what it paid before, so that is owed again while checking
+    const old = b.replaces ? await this.recordedBy(String(b.replaces)) : null
+    const back = (userId: string) => (old?.payment?.run.month === month ? num(old.payment.people.find(p => p.userId === userId)?.amount) : 0)
     const list: any[] = Array.isArray(b.people) ? b.people : []
     if (!list.length) fail('Pick who is being paid.')
     if (new Set(list.map(x => String(x?.userId))).size !== list.length) fail('An employee is picked twice.')
     const people = list.map(x => {
       const l = lineOf.get(String(x?.userId))
-      if (!l || l.balance <= 0) fail(`${l?.name ?? 'One of the employees picked'} has nothing left to be paid for ${label}.`)
+      const left = l ? r2(l.balance + back(l.userId)) : 0
+      if (!l || left <= 0) fail(`${l?.name ?? 'One of the employees picked'} has nothing left to be paid for ${label}.`)
       const amount = r2(V.num(x.amount, `Amount for ${l.name}`, { required: true, min: 0.01 })!)
-      if (amount > l.balance + 0.01) fail(`${l.name} is owed ${rs(l.balance)} for ${label}, less than ${rs(amount)}.`)
+      if (amount > left + 0.01) fail(`${l.name} is owed ${rs(left)} for ${label}, less than ${rs(amount)}.`)
       return { userId: l.userId, name: l.name, amount }
     })
     const amount = r2(people.reduce((t, p) => t + p.amount, 0))
 
     const gl = (await this.payableAccount()).id
     const { existing, form, vLines } = await this.onGl(gl, b, amount)
-    if (existing && await this.prisma.payrollPayment.findFirst({ where: { voucherId: existing.id }, select: { id: true } })) fail('That entry already pays salaries.')
+    if (existing && existing.id !== b.replaces && await this.prisma.payrollPayment.findFirst({ where: { voucherId: existing.id }, select: { id: true } })) fail('That entry already pays salaries.')
     const v = (b.voucher ?? {}) as Record<string, any>
     if (b.check) return { ok: true }   // checked before the Inbox posts its entry
 
@@ -727,12 +733,13 @@ export class PayrollService {
       : vLines.find(l => Number(l.credit || 0) > 0 && l.accountId !== gl)?.accountId
     const paymentAccountId = form === 'journal' ? creditLine ?? gl : (existing ? existing.paymentAccountId : v.paymentAccountId)
     const run = await this.prisma.payrollRun.upsert({ where: { month }, update: {}, create: { month } })
-    const payment = await this.prisma.payrollPayment.create({
+    const done = await this.prisma.$transaction([...(old?.drop ?? []), this.prisma.payrollPayment.create({
       data: {
         runId: run.id, date: voucher.date, method, paymentAccountId, reference: voucher.referenceNumber ?? null, amount, note: null, voucherId: voucher.id, createdById: actor.id,
         people: { create: people.map(p => ({ userId: p.userId, amount: p.amount })) },
       },
-    })
+    })])
+    const payment = done[done.length - 1] as { id: string }
     return { id: payment.id, count: people.length, amount, voucherNumber: voucher.voucherNumber }
   }
 
@@ -756,6 +763,40 @@ export class PayrollService {
       fail(`The employees add up to ${rs(r2(total))}, but the entry puts ${rs(onGl)} on ${name}. They must match.`)
     }
     return { existing, form, vLines }
+  }
+
+  /** What payroll recorded against an Accounting voucher: a salary payment, or column entries (an advance). */
+  private async findRecorded(voucherId: string) {
+    const [payment, entries] = await Promise.all([
+      this.prisma.payrollPayment.findFirst({ where: { voucherId }, include: { people: true, run: { select: { month: true } } } }),
+      this.prisma.payrollEntry.findMany({ where: { voucherId } }),
+    ])
+    return { payment, entries }
+  }
+
+  /** The same, with the writes that remove it (entries only while their month is still a draft). */
+  private async recordedBy(voucherId: string) {
+    const r = await this.findRecorded(voucherId)
+    for (const m of new Set(r.entries.map(e => e.month))) await this.assertDraft(m)
+    return { ...r, drop: [
+      ...(r.payment ? [this.prisma.payrollPayment.delete({ where: { id: r.payment.id } })] : []),
+      ...(r.entries.length ? [this.prisma.payrollEntry.deleteMany({ where: { voucherId } })] : []),
+    ] }
+  }
+
+  /** For editing a voucher in Accounting (user, 2026-12-14): who it paid or booked, for which month. */
+  async byVoucher(voucherId: string) {
+    const { payment, entries } = await this.findRecorded(voucherId)
+    if (payment) return { kind: 'salary', month: payment.run.month, people: payment.people.map(p => ({ userId: p.userId, amount: num(p.amount) })) }
+    if (entries.length) return { kind: 'entry', month: entries[0].month, itemId: entries[0].itemId, note: entries[0].note, people: entries.map(e => ({ userId: e.userId, amount: num(e.amount) })) }
+    return { kind: null }
+  }
+
+  /** An edited voucher no longer on a payroll ledger: what it paid or booked is taken off payroll. */
+  async unlinkVoucher(voucherId: string) {
+    const { drop } = await this.recordedBy(voucherId)
+    if (drop.length) await this.prisma.$transaction(drop)
+    return { ok: true }
   }
 
   /** A column's own account: set on the column, or for a built-in one in Settings. */

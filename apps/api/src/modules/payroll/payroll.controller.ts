@@ -26,6 +26,8 @@ export class PayrollController {
   @Get('staff')           staff() { return this.payroll.staff() }
   @Get('payment-accounts') paymentAccounts() { return this.payroll.paymentAccounts() }
   @Get('links')            links() { return this.payroll.links() }
+  @Get('by-voucher/:id')   byVoucher(@Param('id') id: string) { return this.payroll.byVoucher(id) }
+  @Delete('by-voucher/:id') unlinkVoucher(@Param('id') id: string) { return this.payroll.unlinkVoucher(id) }
   @Get('payable')          payable(@Query('month') month: string, @Query('mode') mode?: string) { return this.payroll.payable(month, mode) }
   @Get('payable-account')  payableAccount() { return this.payroll.payableAccount() }
   @Put('payable-account')  setPayableAccount(@Body() b: Record<string, any>) { return this.payroll.setPayableAccount(b) }

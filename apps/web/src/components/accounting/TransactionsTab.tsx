@@ -584,15 +584,21 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
   const formRef = useRef(null)
 
   // ── Ledgers linked to payroll (user, 2026-12-14) ──────────────────────────
-  // A line on one asks which employees the entry is for: on the salary GL it pays them (their balance, or part),
-  // on a column's own account (Advances to Employees) it books that column for them. Not for an edited voucher.
+  // A line on one (debit side) asks which employees the entry is for: on the salary GL it pays them (their balance,
+  // or part), on a column's own account (Advances to Employees) it books that column for them. An edited voucher
+  // shows it only when it recorded something on payroll, and can then change the people, amounts or month.
   const [links, setLinks] = useState(null)   // { payable_gl_id, salary_month, entry_month, items: [{ item_id, name, account_id }] }
-  useEffect(() => { if (!voucher) api.get('/payroll/links').then(r => setLinks(r.data)).catch(() => {}) }, []) // eslint-disable-line
-  const onLines = formType === 'journal' ? jvLines : ['bank_payment', 'cash_payment'].includes(formType) ? lines : []
+  const [recorded, setRecorded] = useState(null)   // an edited voucher's own: { kind, month, item_id, note, people }
+  useEffect(() => {
+    api.get('/payroll/links').then(r => setLinks(r.data)).catch(() => {})
+    if (voucher) api.get(`/payroll/by-voucher/${voucher.id}`).then(r => setRecorded(r.data)).catch(() => {})
+  }, []) // eslint-disable-line
+  const onLines = (formType === 'journal' ? jvLines : ['bank_payment', 'cash_payment'].includes(formType) ? lines : [])
+    .filter(l => formType !== 'journal' || !(parseFloat(l.credit) > 0))
   const used = new Set(onLines.map(l => String(l.account_id)).filter(Boolean))
   const payGl = String(links?.payable_gl_id ?? payroll?.glId ?? '')
   const linkedItem = links?.items.find(i => used.has(String(i.account_id)))
-  const link = voucher ? null
+  const link = voucher && !recorded?.kind ? null
     : payroll?.entry ? { kind: 'entry', glId: String(payroll.glId), itemId: payroll.entry.itemId, name: payroll.itemName ?? 'Payroll' }
     : payroll?.month || (payGl && used.has(payGl)) ? { kind: 'salary', glId: payGl, name: 'Salary' }
     : linkedItem ? { kind: 'entry', glId: String(linkedItem.account_id), itemId: linkedItem.item_id, name: linkedItem.name } : null
@@ -608,10 +614,13 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
   const [reload, setReload] = useState(0)
   const [paid, setPaid] = useState(() => Object.fromEntries((payroll?.people ?? []).map(p => [p.userId, p.amount ? String(p.amount) : ''])))
   const lastKey = useRef(linkKey)
-  useEffect(() => {   // another linked account: its own employees, from its own month
+  useEffect(() => {   // another linked account: its own employees, from its own month (an edited voucher: what it recorded)
     if (lastKey.current === linkKey) return
-    lastKey.current = linkKey; setPaid({}); setPayMonth('')
-  }, [linkKey])
+    lastKey.current = linkKey
+    const r = recorded?.kind && `${recorded.kind}:${recorded.item_id ?? ''}` === linkKey ? recorded : null
+    setPaid(r ? Object.fromEntries(r.people.map(x => [x.user_id, String(x.amount)])) : {})
+    setPayMonth(r ? r.month : '')
+  }, [linkKey]) // eslint-disable-line
   useEffect(() => {
     if (!link) return
     if (!payMonth) { const m = link.kind === 'salary' ? links?.salary_month : links?.entry_month; if (m) setPayMonth(m); return }
@@ -742,8 +751,17 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
         attachments:            attachments(files),
       }
       // Payroll records it against the voucher: salaries paid, or a column (an advance) booked for each person
-      const toPayroll = !link ? null : link.kind === 'salary' ? [`/payroll/runs/${payMonth}/pay`, { people }]
-        : ['/payroll/entries', { people, month: payMonth, itemId: link.itemId, note: payroll?.entry?.note ?? null }]
+      const toPayroll = !link ? null : link.kind === 'salary' ? [`/payroll/runs/${payMonth}/pay`, { people, replaces: voucher?.id }]
+        : ['/payroll/entries', { people, month: payMonth, itemId: link.itemId, note: payroll?.entry?.note ?? recorded?.note ?? null, replaces: voucher?.id }]
+      if (voucher && recorded?.kind) {   // an edited entry: checked, saved in place, then payroll replaces what it recorded
+        if (toPayroll) await api.post(toPayroll[0], { ...toPayroll[1], voucher: payload, check: true })
+        if (inbox) await api.post(`/inbox/${inbox.id}/record`, { kind: 'voucher', body: payload })
+        else await api.put(`/accounting/vouchers/${voucher.id}`, payload)
+        if (toPayroll) await api.post(toPayroll[0], { ...toPayroll[1], voucher_id: voucher.id })
+        else await api.delete(`/payroll/by-voucher/${voucher.id}`)
+        onSaved?.()
+        return
+      }
       if (inbox && toPayroll) {   // checked first, posted through the inbox, then recorded against that voucher
         await api.post(toPayroll[0], { ...toPayroll[1], voucher: payload, check: true })
         const r = await api.post(`/inbox/${inbox.id}/record`, { kind: 'voucher', body: payload })
@@ -1028,7 +1046,7 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
           </div>
         </fieldset>
       </form>
-      {showStaff && <SalaryPeople link={link} owed={owed} month={payMonth} setMonth={pickMonth} paid={paid} setPaid={setPaid} onGl={onGl} glName={glName} />}
+      {showStaff && <div style={locked ? { pointerEvents: 'none', opacity: 0.85 } : undefined}><SalaryPeople link={link} owed={owed} month={payMonth} setMonth={pickMonth} paid={paid} setPaid={setPaid} onGl={onGl} glName={glName} /></div>}
     </Panel>
   )
 }
