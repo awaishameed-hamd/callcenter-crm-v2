@@ -30,6 +30,7 @@ export type InboxItem = {
   lines: InboxLine[]
   voucherType: string | null
   voucher: { voucherNumber: string; status: string } | null
+  ai?: { people?: { code?: string; amount?: number }[] } | null   // the AI's answer; people: staff an advance or salary is for
 }
 
 export type InboxAccount = { id: string; accountCode: string; accountName: string; accountType: string; level3: string }

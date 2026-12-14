@@ -1,4 +1,5 @@
 import { Prisma, PrismaClient } from '@prisma/client'
+import { fullName } from '@crm/shared'
 
 // WhatsApp Inbox core, shared by the WhatsApp worker (src/wa-worker.ts) and the API: which messages
 // count, asking the AI to read a receipt or an instruction, and turning its answer into the entry
@@ -65,6 +66,7 @@ export type AiEntry = {
   confidence?: number
   ruleId?: string | null      // the rule the AI found fits (1st priority)
   similarTo?: string | null   // a past entry of the same kind (2nd priority): its accounts and split are copied
+  people?: { code?: string; amount?: number }[]   // staff a salary, advance or other payroll entry is for: ticked on payroll when it is posted
   heard?: string          // a voice note: what was said
   saidMeta?: boolean      // a voice note: it starts with "Meta"
 }
@@ -96,11 +98,11 @@ export function journalAsCash<L extends { accountId: string | null; debit: numbe
 
 const ymdIn = (d: Date, tz: string) => d.toLocaleDateString('en-CA', { timeZone: tz })
 
-function prompt(accounts: Acc[], parties: string[], text: string | null, receivedAt: Date, hints: string[] = []) {
+function prompt(accounts: Acc[], parties: string[], text: string | null, receivedAt: Date, hints: string[] = [], staff: string[] = []) {
   return [
     'You read payment receipts and accounting instructions for MetaVoice, a call center in Pakistan. Books are in PKR.',
     'Reply with JSON only, this shape:',
-    '{"kind":"transaction|question|other","isTransaction":true,"direction":"payment|receipt|journal","date":"YYYY-MM-DD","amount":0,"currency":"PKR|USD|GBP|EUR","payee":"","reference":"","description":"","paymentAccountCode":"","lines":[{"accountCode":"","amount":0,"debit":0,"credit":0,"description":""}],"confidence":0.0,"ruleId":null,"similarTo":null,"question":null,"heard":"","saidMeta":false}',
+    '{"kind":"transaction|question|other","isTransaction":true,"direction":"payment|receipt|journal","date":"YYYY-MM-DD","amount":0,"currency":"PKR|USD|GBP|EUR","payee":"","reference":"","description":"","paymentAccountCode":"","lines":[{"accountCode":"","amount":0,"debit":0,"credit":0,"description":""}],"confidence":0.0,"ruleId":null,"similarTo":null,"people":[],"question":null,"heard":"","saidMeta":false}',
     'Meaning:',
     '- A voice note (audio) is a spoken instruction or question, read exactly like typed text: heard = everything said, word for word, in the language and script spoken (Roman Urdu stays Roman Urdu); saidMeta = true only when the speaker starts by saying "Meta" (the name of this assistant; it may sound like "Metta" or "Mehta"). The instruction or question is what was said after "Meta". With no voice note: heard "", saidMeta false.',
     '- kind: "transaction" for something to record (a receipt, bill, payment or an instruction like "record salary expense"); "question" when the text ASKS anything (about the books, sales, clients, invoices, staff, attendance or anything else in the CRM); "other" otherwise. A picture or PDF is a transaction; a voice note is whatever was said.',
@@ -117,6 +119,7 @@ function prompt(accounts: Acc[], parties: string[], text: string | null, receive
     '- paymentAccountCode: for payment or receipt, the account (from the list) the money left (credit) or arrived in (debit). Usually cash or bank: bank transfers, JazzCash, Easypaisa, Payoneer, Wise and cheques are bank; cash slips and "from cash" are cash. When a person paid for the business from their own money (for example "Yasin paid Awais"), it is that person\'s account (payable or current account) from the list.',
     '- lines: payment or receipt: the other side, amounts adding up to the total, debit and credit 0 (more than one line is a split). journal: balanced debit and credit lines, amount 0.',
     '- Use only account codes from the list. If unsure, pick the closest and lower confidence (0 to 1).',
+    '- people: when the money is paid to or for staff members (salary, salaries payable, advance, loan, bonus, fine), each one it is for from the staff list: {"code":"","amount":0}, amounts adding up to the total (split as the message says, else equally). Names may be short or misspelt ("Zulqer" is Zulqarnain). [] when it is not for staff or the person is not in the list.',
     '- Choosing the accounts for a transaction, in this order (user, 2026-12-15):',
     '  1. Rules: if a rule below fits what you read (its conditions match, even when worded a little differently), set ruleId to its id and use its accounts.',
     '  2. Else past entries: if a past entry below is the same kind of entry (same payee, or the same purpose), set similarTo to its id and use its accounts and its split.',
@@ -125,6 +128,7 @@ function prompt(accounts: Acc[], parties: string[], text: string | null, receive
     `Today is ${ymdIn(new Date(), 'Asia/Karachi')}. The message was sent ${ymdIn(receivedAt, 'Asia/Karachi')}.`,
     `Caption or instruction: ${JSON.stringify(text ?? '')}`,
     parties.length ? `Known parties: ${parties.slice(0, 300).join('; ')}` : '',
+    staff.length ? `Staff (code | name): ${staff.join('; ')}` : '',
     'Accounts (code | name | type | group):',
     ...accounts.map(a => `${a.accountCode} | ${a.accountName} | ${a.accountType} | ${a.level3}`),
   ].filter(Boolean).join('\n')
@@ -145,11 +149,14 @@ export type AiKeys = { gemini?: string | null; groq?: string | null }
 
 /** Asks the free AIs to read a receipt file and/or an instruction, as the proposal for review. */
 export async function askAi(keys: AiKeys, file: { data: Buffer; mimeType: string } | null, text: string | null, receivedAt: Date, db: Db): Promise<AiEntry> {
-  const [accounts, parties] = await Promise.all([
+  const [accounts, parties, staff] = await Promise.all([
     db.account.findMany({ where: { isPosting: true, isActive: true }, select: { id: true, accountCode: true, accountName: true, accountType: true, level3: true }, orderBy: { accountCode: 'asc' } }),
     db.accountingParty.findMany({ where: { isActive: true }, select: { name: true }, orderBy: { name: 'asc' } }),
+    db.user.findMany({ where: { isActive: true, role: { not: 'ADMIN' } }, select: { userCode: true, firstName: true, midName: true, lastName: true, displayName: true } }),
   ])
-  return callAi(keys, prompt(accounts, parties.map(p => p.name), text, receivedAt, await entryHints(db, accounts)), file)
+  // Full name, and the short name staff go by when it differs (the WhatsApp message often uses that one)
+  const names = staff.map(u => { const f = fullName(u); return `${u.userCode} | ${f}${u.displayName && !f.toLowerCase().includes(u.displayName.toLowerCase()) ? ` (${u.displayName})` : ''}` })
+  return callAi(keys, prompt(accounts, parties.map(p => p.name), text, receivedAt, await entryHints(db, accounts), names), file)
 }
 
 /** The rules and recent past entries, as prompt lines: what the AI checks before choosing accounts itself. */

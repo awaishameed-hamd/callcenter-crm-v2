@@ -129,6 +129,32 @@ function SalaryPeople({ link, owed, month, setMonth, paid, setPaid, onGl, glName
   )
 }
 
+/**
+ * The staff a WhatsApp entry is for, as { user_id: amount }: who the AI named, else the payee when that is one of
+ * them by name. One person takes the whole amount; several keep the AI's split when it adds up, else what each is
+ * owed when that adds up (a salary payment), else share it equally.
+ */
+export function staffFromAi(item, people, total) {
+  const byCode = new Map(people.map(p => [String(p.user_code).toUpperCase(), p]))
+  let picked = (item.ai?.people ?? []).map(x => ({ p: byCode.get(String(x?.code ?? '').toUpperCase()), amount: Number(x?.amount) || 0 })).filter(x => x.p)
+  picked = picked.filter((x, i) => picked.findIndex(y => y.p === x.p) === i)
+  if (!picked.length && item.payee) {
+    const payee = item.payee.trim().toLowerCase()
+    const same = people.filter(p => p.name.toLowerCase() === payee)
+    if (same.length === 1) picked = [{ p: same[0], amount: total }]
+  }
+  if (!picked.length) return {}
+  const sum = picked.reduce((s, x) => s + x.amount, 0)
+  const owed = picked.reduce((s, x) => s + (Number(x.p.balance) || 0), 0)
+  if (picked.length > 1 && (Math.abs(sum - total) > 0.009 || picked.some(x => x.amount <= 0)) && Math.abs(owed - total) < 0.01) {
+    picked = picked.map(x => ({ ...x, amount: Number(x.p.balance) }))
+  } else if (picked.length === 1 || Math.abs(sum - total) > 0.009 || picked.some(x => x.amount <= 0)) {
+    const each = Math.floor(total / picked.length * 100) / 100
+    picked = picked.map((x, i) => ({ ...x, amount: i === picked.length - 1 ? Math.round((total - each * (picked.length - 1)) * 100) / 100 : each }))
+  }
+  return Object.fromEntries(picked.map(x => [x.p.user_id, String(x.amount)]))
+}
+
 /** A WhatsApp Inbox item as this form: the voucher type it would make, its lines and payee (user, 2026-12-09). */
 function fromInbox(item) {
   const TYPE = { CPV: 'cash_payment', BPV: 'bank_payment', CRV: 'cash_receipt', BRV: 'bank_receipt', JV: 'journal' }
@@ -628,6 +654,13 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
     api.get('/payroll/payable', { params: { month: payMonth, mode: link.kind } }).then(r => setOwed(r.data)).catch(() => setOwed(null))
   }, [payMonth, linkKey, links, reload]) // eslint-disable-line
   const pickMonth = (m) => { if (m !== payMonth) { setPaid({}); setPayMonth(m) } }
+  // A WhatsApp entry on a payroll-linked account (salaries payable, an advance, any linked column): the staff the AI read are ticked with their amounts (user, 2026-12-15)
+  const autoTicked = useRef(false)
+  useEffect(() => {
+    if (autoTicked.current || !inbox || voucher || !link || !owed?.people?.length || Object.keys(paid).length || !(onGl > 0)) return
+    autoTicked.current = true
+    setPaid(staffFromAi(inbox, owed.people, onGl))
+  }, [owed, onGl]) // eslint-disable-line
 
   // ── Optional column visibility ────────────────────────────────────────────
   const [cols, setCols]         = useState({ costCentre: true, project: true, location: true, payee: true })
