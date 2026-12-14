@@ -17,7 +17,7 @@ const db = new PrismaClient()
 const BASE = process.env.API ?? 'http://localhost:4100/api'
 let pass = 0, fail = 0
 const check = (name, ok, extra = '') => { ok ? pass++ : fail++; console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${ok ? '' : '  ' + extra}`) }
-const J = x => JSON.stringify(x).slice(0, 300)
+const J = x => String(JSON.stringify(x)).slice(0, 300)
 const call = async (method, p, token, body) => {
   const r = await fetch(BASE + p, { method, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: body ? JSON.stringify(body) : undefined })
   const j = await r.json().catch(() => ({}))
@@ -47,7 +47,8 @@ check('voucher type by cash or bank', core.voucherTypeOf('payment', { level3: 'C
 // ── Books ──
 await call('POST', '/accounting/accounts/load-defaults', admin)
 const acc = Object.fromEntries((await db.account.findMany()).map(a => [a.accountCode, a]))
-const BANK = '122000001', VOIP = '574000002', NET = '573000002', SUPPLIES = '575000001', SAL = '571000002', SALPAY = '352000001', INCOME = '461000001', CASH = '121000001', PHONE = '574000001'
+// The default chart's posting accounts (cash and bank have sub-accounts since the chart was redone)
+const BANK = '122000001-1', VOIP = '571000001', NET = '594000001', SUPPLIES = '595000005', SAL = '591000001', SALPAY = '352000001', INCOME = '461000001', CASH = '121000001-1', PHONE = '594000002'
 const party = (await call('POST', '/accounting/parties', admin, { name: `Ahsan Media ${RUN}`, type: 'supplier' })).data
 const partyId = party?.id ?? party?.party?.id
 check('party created', !!partyId, J(party))
@@ -98,7 +99,9 @@ check('the voucher shows its receipt', ((await call('GET', `/accounting/vouchers
 // ── Memory: the same payee next time ──
 const i2 = await mkItem()
 const p2 = await core.applyProposal(db, i2.id, pay(SUPPLIES, 8000))
-check('memory beats the AI guess for a known payee', p2.source === 'memory' && p2.lines[0].accountId === acc[VOIP].id && p2.lines[0].amount.toString() === '8000', J(p2))
+// The last entry was split 10000 VoIP + 2500 internet: the same split, scaled to 8000
+check('memory beats the AI guess for a known payee, split and all', p2.source === 'memory' && p2.lines.length === 2 && p2.lines[0].accountId === acc[VOIP].id && Number(p2.lines[0].amount) === 6400 && p2.lines[1].accountId === acc[NET].id && Number(p2.lines[1].amount) === 1600, J(p2))
+check('split scaling to the paisa', JSON.stringify(core.scaleSplit([10000, 2500], 8000)) === '[6400,1600]' && JSON.stringify(core.scaleSplit([1, 1, 1], 100)) === '[33.34,33.33,33.33]' && JSON.stringify(core.scaleSplit([0, 0], 50)) === '[50,0]')
 
 // ── Send back, exclude, restore, read again ──
 await call('POST', `/inbox/${i2.id}/add`, acct)
@@ -122,6 +125,11 @@ check('an instruction becomes a JV proposal', p4.direction === 'journal' && p4.l
 await call('POST', `/inbox/${i4.id}/add`, admin)
 const jv = await call('POST', `/inbox/${i4.id}/post`, admin)
 check('the JV posts with the next JV number', /^JV\d{5}$/.test(jv.data?.voucher?.voucherNumber ?? ''), J(jv.data?.voucher))
+// 2nd priority for a journal: the AI found the April salary JV alike, so its accounts are used, scaled
+const i4b = await mkItem({ kind: 'text', fileKey: null, mimeType: null, fileHash: null, text: 'May salary 1.5 million' })
+const p4b = await core.applyProposal(db, i4b.id, { kind: 'transaction', direction: 'journal', date: '2026-05-31', amount: 1500000, similarTo: i4.id, lines: [{ accountCode: SUPPLIES, debit: 1500000 }, { accountCode: CASH, credit: 1500000 }] })
+check('a past entry the AI names beats its own guess', p4b.source === 'memory' && p4b.lines.some(l => l.accountId === acc[SAL].id && Number(l.debit) === 1500000) && p4b.lines.some(l => l.accountId === acc[SALPAY].id && Number(l.credit) === 1500000), J(p4b))
+await call('POST', `/inbox/${i4b.id}/exclude`, admin)
 // ── Both sides: paid from a person's account, editing a draft re-picks the type, delete draft ──
 const i8 = await mkItem()
 const p8 = await core.applyProposal(db, i8.id, pay(SAL, 50000, { payee: 'Awais', paymentAccountCode: SALPAY }))
@@ -208,6 +216,15 @@ const p7 = await core.applyProposal(db, i7.id, pay(SUPPLIES, 700))
 check('a rule beats memory too', p7.source === 'rule' && p7.lines[0].accountId === acc[PHONE].id, J(p7))
 await call('POST', '/inbox/rules', dir, { name: 'Ahsan internet', payeeContains: 'Ahsan Media', accountId: acc[NET].id, priority: 10 })
 check('the lower priority number wins', (await core.applyProposal(db, i7.id, pay(SUPPLIES, 700))).lines[0].accountId === acc[NET].id)
+// 1st priority even when the words differ: the AI says the Awais salary rule fits "A. Hameed"
+const i7b = await mkItem()
+const p7b = await core.applyProposal(db, i7b.id, pay(SUPPLIES, 900, { payee: `A. Hameed ${RUN}`, ruleId: p6.ruleId }))
+check('a rule the AI names is used', p7b.source === 'rule' && p7b.ruleId === p6.ruleId && p7b.lines[0].accountId === acc[SAL].id && p7b.paymentAccountId === acc[CASH].id, J(p7b))
+const p7c = await core.applyProposal(db, i7b.id, { kind: 'transaction', direction: 'journal', amount: 900, ruleId: p6.ruleId, lines: [{ accountCode: SUPPLIES, debit: 900 }, { accountCode: CASH, credit: 900 }] })
+check('rules never set a journal, even when named', p7c.source !== 'rule' && !p7c.ruleId, J(p7c))
+await call('POST', `/inbox/${i7b.id}/exclude`, admin)
+const hints = (await core.entryHints(db, Object.values(acc))).join('\n')
+check('the AI is shown the rules and past entries', hints.includes(p6.ruleId) && hints.includes('payee has "Awais"') && hints.includes(`${i4.id} | journal`) && hints.includes(`${SAL} Dr 2000000; ${SALPAY} Cr 2000000`), hints)
 // Add by itself, the way the worker does it: the CRM's own services built without the web server
 require('reflect-metadata')
 const { InboxService } = require('../dist/modules/inbox/inbox.service.js')

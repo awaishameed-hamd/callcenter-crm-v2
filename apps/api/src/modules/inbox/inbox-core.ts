@@ -63,6 +63,8 @@ export type AiEntry = {
   paymentAccountCode?: string | null
   lines?: { accountCode?: string; amount?: number; debit?: number; credit?: number; description?: string }[]
   confidence?: number
+  ruleId?: string | null      // the rule the AI found fits (1st priority)
+  similarTo?: string | null   // a past entry of the same kind (2nd priority): its accounts and split are copied
   heard?: string          // a voice note: what was said
   saidMeta?: boolean      // a voice note: it starts with "Meta"
 }
@@ -94,11 +96,11 @@ export function journalAsCash<L extends { accountId: string | null; debit: numbe
 
 const ymdIn = (d: Date, tz: string) => d.toLocaleDateString('en-CA', { timeZone: tz })
 
-function prompt(accounts: Acc[], parties: string[], text: string | null, receivedAt: Date) {
+function prompt(accounts: Acc[], parties: string[], text: string | null, receivedAt: Date, hints: string[] = []) {
   return [
     'You read payment receipts and accounting instructions for MetaVoice, a call center in Pakistan. Books are in PKR.',
     'Reply with JSON only, this shape:',
-    '{"kind":"transaction|question|other","isTransaction":true,"direction":"payment|receipt|journal","date":"YYYY-MM-DD","amount":0,"currency":"PKR|USD|GBP|EUR","payee":"","reference":"","description":"","paymentAccountCode":"","lines":[{"accountCode":"","amount":0,"debit":0,"credit":0,"description":""}],"confidence":0.0,"question":null,"heard":"","saidMeta":false}',
+    '{"kind":"transaction|question|other","isTransaction":true,"direction":"payment|receipt|journal","date":"YYYY-MM-DD","amount":0,"currency":"PKR|USD|GBP|EUR","payee":"","reference":"","description":"","paymentAccountCode":"","lines":[{"accountCode":"","amount":0,"debit":0,"credit":0,"description":""}],"confidence":0.0,"ruleId":null,"similarTo":null,"question":null,"heard":"","saidMeta":false}',
     'Meaning:',
     '- A voice note (audio) is a spoken instruction or question, read exactly like typed text: heard = everything said, word for word, in the language and script spoken (Roman Urdu stays Roman Urdu); saidMeta = true only when the speaker starts by saying "Meta" (the name of this assistant; it may sound like "Metta" or "Mehta"). The instruction or question is what was said after "Meta". With no voice note: heard "", saidMeta false.',
     '- kind: "transaction" for something to record (a receipt, bill, payment or an instruction like "record salary expense"); "question" when the text ASKS anything (about the books, sales, clients, invoices, staff, attendance or anything else in the CRM); "other" otherwise. A picture or PDF is a transaction; a voice note is whatever was said.',
@@ -115,6 +117,11 @@ function prompt(accounts: Acc[], parties: string[], text: string | null, receive
     '- paymentAccountCode: for payment or receipt, the account (from the list) the money left (credit) or arrived in (debit). Usually cash or bank: bank transfers, JazzCash, Easypaisa, Payoneer, Wise and cheques are bank; cash slips and "from cash" are cash. When a person paid for the business from their own money (for example "Yasin paid Awais"), it is that person\'s account (payable or current account) from the list.',
     '- lines: payment or receipt: the other side, amounts adding up to the total, debit and credit 0 (more than one line is a split). journal: balanced debit and credit lines, amount 0.',
     '- Use only account codes from the list. If unsure, pick the closest and lower confidence (0 to 1).',
+    '- Choosing the accounts for a transaction, in this order (user, 2026-12-15):',
+    '  1. Rules: if a rule below fits what you read (its conditions match, even when worded a little differently), set ruleId to its id and use its accounts.',
+    '  2. Else past entries: if a past entry below is the same kind of entry (same payee, or the same purpose), set similarTo to its id and use its accounts and its split.',
+    '  3. Else choose the accounts yourself, as the best accountant would. ruleId and similarTo stay null when not used.',
+    ...hints,
     `Today is ${ymdIn(new Date(), 'Asia/Karachi')}. The message was sent ${ymdIn(receivedAt, 'Asia/Karachi')}.`,
     `Caption or instruction: ${JSON.stringify(text ?? '')}`,
     parties.length ? `Known parties: ${parties.slice(0, 300).join('; ')}` : '',
@@ -142,7 +149,49 @@ export async function askAi(keys: AiKeys, file: { data: Buffer; mimeType: string
     db.account.findMany({ where: { isPosting: true, isActive: true }, select: { id: true, accountCode: true, accountName: true, accountType: true, level3: true }, orderBy: { accountCode: 'asc' } }),
     db.accountingParty.findMany({ where: { isActive: true }, select: { name: true }, orderBy: { name: 'asc' } }),
   ])
-  return callAi(keys, prompt(accounts, parties.map(p => p.name), text, receivedAt), file)
+  return callAi(keys, prompt(accounts, parties.map(p => p.name), text, receivedAt, await entryHints(db, accounts)), file)
+}
+
+/** The rules and recent past entries, as prompt lines: what the AI checks before choosing accounts itself. */
+export async function entryHints(db: Db, accounts: { id: string; accountCode: string }[]) {
+  const code = new Map(accounts.map(a => [a.id, a.accountCode]))
+  const [rules, items] = await Promise.all([
+    db.inboxRule.findMany({ where: { isActive: true }, orderBy: [{ priority: 'asc' }, { createdAt: 'asc' }] }),
+    db.inboxItem.findMany({
+      where: { status: { in: ['posted', 'draft'] }, direction: { not: null } }, orderBy: { updatedAt: 'desc' }, take: 200,
+      select: { id: true, direction: true, payee: true, payeeKey: true, text: true, memo: true, amount: true, paymentAccountId: true, lines: { orderBy: { sort: 'asc' }, select: { accountId: true, amount: true, debit: true, credit: true } } },
+    }),
+  ])
+  const out = [rules.length ? 'Rules (id | when | then):' : 'Rules: none yet.']
+  for (const r of rules) {
+    const when = [r.direction && `type ${r.direction}`, r.payeeContains && `payee has ${JSON.stringify(r.payeeContains)}`, r.textContains && `text has ${JSON.stringify(r.textContains)}`,
+      r.minAmount != null && `amount at least ${Number(r.minAmount)}`, r.maxAmount != null && `amount at most ${Number(r.maxAmount)}`].filter(Boolean).join(', ')
+    const then = [r.accountId && code.get(r.accountId) && `account ${code.get(r.accountId)}`, r.paymentAccountId && code.get(r.paymentAccountId) && `paid from or into ${code.get(r.paymentAccountId)}`].filter(Boolean).join(', ')
+    out.push(`${r.id} | ${when} | ${then || 'party and memo only'}`)
+  }
+  // The latest 40 different entries (the same payee with the same accounts is listed once)
+  const seen = new Set<string>(), past: string[] = []
+  for (const i of items) {
+    const lines = i.lines.filter(l => l.accountId && code.has(l.accountId))
+    const key = `${i.direction}|${i.payeeKey ?? i.memo ?? i.text}|${lines.map(l => l.accountId).join(',')}`
+    if (!lines.length || seen.has(key) || past.length >= 40) continue
+    seen.add(key)
+    const split = lines.map(l => i.direction === 'journal' ? `${code.get(l.accountId!)} ${Number(l.debit) ? `Dr ${Number(l.debit)}` : `Cr ${Number(l.credit)}`}` : `${code.get(l.accountId!)} ${Number(l.amount)}`).join('; ')
+    const from = i.paymentAccountId && code.get(i.paymentAccountId) ? ` | paid from or into ${code.get(i.paymentAccountId)}` : ''
+    past.push(`${i.id} | ${i.direction} | ${JSON.stringify(i.payee ?? '')} | ${JSON.stringify((i.memo ?? i.text ?? '').slice(0, 80))} | ${Number(i.amount ?? 0)} | ${split}${from}`)
+  }
+  if (past.length) out.push('Past entries (id | type | payee | words | amount | accounts | paid from or into):', ...past)
+  return out
+}
+
+/** Splits a total over lines in the same proportions as `parts`, to the paisa; the rounding goes on the biggest line. */
+export function scaleSplit(parts: number[], total: number) {
+  const sum = parts.reduce((t, v) => t + v, 0)
+  if (!sum) return parts.map((_, i) => (i === 0 ? total : 0))
+  const out = parts.map(v => r2((v * total) / sum))
+  const big = out.indexOf(Math.max(...out))
+  out[big] = r2(out[big] + total - out.reduce((t, v) => t + v, 0))
+  return out
 }
 
 /**
@@ -273,7 +322,8 @@ export async function applyProposal(db: Db, itemId: string, ai: AiEntry) {
 
   // A rule: the first active one (by priority) that fits wins over memory and the AI
   const rules = direction === 'journal' ? [] : await db.inboxRule.findMany({ where: { isActive: true }, orderBy: [{ priority: 'asc' }, { createdAt: 'asc' }] })
-  const rule = rules.find(r => ruleMatches(r, { direction, payee, text: `${item.text ?? ''} ${ai.description ?? ''}`, amount })) ?? null
+  const named = typeof ai.ruleId === 'string' ? rules.find(r => r.id === ai.ruleId && (!r.direction || r.direction === direction)) : undefined
+  const rule = rules.find(r => ruleMatches(r, { direction, payee, text: `${item.text ?? ''} ${ai.description ?? ''}`, amount })) ?? named ?? null
   if (rule) {
     if (rule.accountId) lines = [{ accountId: rule.accountId, amount, debit: 0, credit: 0, description: lines[0]?.description ?? null, sort: 0 }]
     if (rule.paymentAccountId) payAcc = accounts.find(a => a.id === rule.paymentAccountId) ?? payAcc
@@ -281,16 +331,24 @@ export async function applyProposal(db: Db, itemId: string, ai: AiEntry) {
     source = 'rule'
   }
 
-  // Memory: the account, cash or bank account and party this payee went to the last time one was added
-  if (!rule && key && direction !== 'journal') {
-    const last = await db.inboxItem.findFirst({
-      where: { payeeKey: key, direction, status: { in: ['draft', 'posted'] }, id: { not: itemId } },
-      orderBy: { updatedAt: 'desc' },
-      include: { lines: { orderBy: { amount: 'desc' }, take: 1 } },
-    })
-    const remembered = last?.lines[0]?.accountId
-    if (remembered && lines.length <= 1) {
-      lines = [{ accountId: remembered, amount, debit: 0, credit: 0, description: lines[0]?.description ?? null, sort: 0 }]
+  // Memory (2nd, after rules, before the AI's own choice): the entry this payee went to last time, else the
+  // past entry the AI found alike. Its accounts and split are copied, scaled to this amount; the cash or bank
+  // account read from the receipt stays, the past one fills it only when none was read.
+  if (!rule) {
+    const past = { status: { in: ['draft', 'posted'] }, direction, id: { not: itemId } }
+    const withLines = { lines: { orderBy: { sort: 'asc' as const } } }
+    const last = (key ? await db.inboxItem.findFirst({ where: { ...past, payeeKey: key }, orderBy: { updatedAt: 'desc' }, include: withLines }) : null)
+      ?? (typeof ai.similarTo === 'string' ? await db.inboxItem.findFirst({ where: { ...past, id: { equals: ai.similarTo, not: itemId } }, include: withLines }) : null)
+    const copy = last?.lines.filter(l => l.accountId) ?? []
+    if (copy.length) {
+      if (direction === 'journal') {
+        const total = r2(lines.reduce((t, l) => t + l.debit, 0)) || amount
+        const dr = scaleSplit(copy.map(l => Number(l.debit)), total), cr = scaleSplit(copy.map(l => Number(l.credit)), total)
+        lines = copy.map((l, i) => ({ accountId: l.accountId, amount: 0, debit: dr[i], credit: cr[i], description: l.description, sort: i }))
+      } else {
+        const split = scaleSplit(copy.map(l => Number(l.amount)), amount)
+        lines = copy.map((l, i) => ({ accountId: l.accountId, amount: split[i], debit: 0, credit: 0, description: lines[i]?.description ?? l.description, sort: i }))
+      }
       source = 'memory'
     }
     if (!payAcc && last?.paymentAccountId) payAcc = accounts.find(a => a.id === last.paymentAccountId) ?? null
