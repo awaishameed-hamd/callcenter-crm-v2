@@ -131,8 +131,8 @@ function SalaryPeople({ link, owed, month, setMonth, paid, setPaid, onGl, glName
 
 /**
  * The staff a WhatsApp entry is for, as { user_id: amount }: who the AI named, else the payee when that is one of
- * them by name. One person takes the whole amount; several keep the AI's split when it adds up, else what each is
- * owed when that adds up (a salary payment), else share it equally.
+ * them by name. One person takes the whole amount; several get what each is owed when that adds up to it (a salary
+ * payment), else the AI's split when it adds up, else an equal share.
  */
 export function staffFromAi(item, people, total) {
   const byCode = new Map(people.map(p => [String(p.user_code).toUpperCase(), p]))
@@ -146,7 +146,7 @@ export function staffFromAi(item, people, total) {
   if (!picked.length) return {}
   const sum = picked.reduce((s, x) => s + x.amount, 0)
   const owed = picked.reduce((s, x) => s + (Number(x.p.balance) || 0), 0)
-  if (picked.length > 1 && (Math.abs(sum - total) > 0.009 || picked.some(x => x.amount <= 0)) && Math.abs(owed - total) < 0.01) {
+  if (picked.length > 1 && Math.abs(owed - total) < 0.01) {
     picked = picked.map(x => ({ ...x, amount: Number(x.p.balance) }))
   } else if (picked.length === 1 || Math.abs(sum - total) > 0.009 || picked.some(x => x.amount <= 0)) {
     const each = Math.floor(total / picked.length * 100) / 100
