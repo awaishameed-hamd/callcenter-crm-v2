@@ -604,6 +604,16 @@ export class AccountingService {
     await this.prisma.accountingAttachment.createMany({ data: voucherIds.flatMap(attachableId => rows.map(r => ({ ...r, attachableType: 'voucher', attachableId, uploadedById: userId }))) })
   }
 
+  /**
+   * Removes a file attached on an entry screen, as a wrong one can be (user, 2026-12-15). Only those
+   * (accounting/...): the WhatsApp receipt stays. The record goes; the file itself stays on disk.
+   */
+  async detachFile(voucherId: string, fileId: string) {
+    const { count } = await this.prisma.accountingAttachment.deleteMany({ where: { id: fileId, attachableType: 'voucher', attachableId: voucherId, filePath: { startsWith: 'accounting/' } } })
+    if (!count) throw new NotFoundException('Attachment not found.')
+    return { message: 'Attachment removed.' }
+  }
+
   /** Posts a draft: it gets its real number and from now on counts in the ledger and reports. */
   async vouchersPost(id: string) {
     const v = await this.prisma.voucher.findUnique({ where: { id } })

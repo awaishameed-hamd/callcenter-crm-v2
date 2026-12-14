@@ -943,7 +943,7 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
         </div>
       </fieldset>
       {receipt && <ReceiptThumb item={receipt} height={250} />}
-      <AttachBox files={files} setFiles={setFiles} saved={savedFiles} disabled={locked} />
+      <AttachBox files={files} setFiles={setFiles} saved={savedFiles} disabled={locked} voucherId={voucher?.id} />
       </div>
 
         <fieldset disabled={locked} className="space-y-3 mt-3" style={lockBox}>

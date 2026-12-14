@@ -3,6 +3,8 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { uploadFile, fileHref } from '@/lib/storage'
+import { apiDelete } from '@/lib/api'
+import { DeleteConfirm } from '@/components/ui/DeleteConfirm'
 import { P } from '@/lib/palette'
 import { F, labelStyle } from './arShared'
 
@@ -11,11 +13,14 @@ import { F, labelStyle } from './arShared'
  * from the file picker, dropped on the box, or pasted (Ctrl+V, Cmd+V on a Mac) anywhere on the screen, such
  * as a picture copied from WhatsApp; each uploads at once. `files` ({ key, name, size, mimeType }) goes in
  * the save as `attachments`. `saved`: what the voucher already has, as links. `disabled`: an entry not
- * being edited shows its files only.
+ * being edited shows its files only. `voucherId`: while editing, a saved file can be removed (red popup).
+ * Every file opens in a new tab, new ones too, to check it before saving (user, 2026-12-15).
  */
-export default function AttachBox({ files, setFiles, saved = [], style = null, disabled = false }) {
+export default function AttachBox({ files, setFiles, saved = [], style = null, disabled = false, voucherId = null }) {
   const input = useRef(null)
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [over, setOver] = useState(false)
+  const [gone, setGone] = useState([]), [removing, setRemoving] = useState(null)
+  const kept = saved.filter(a => !gone.includes(a.id))
   async function pick(list) {
     setBusy(true); setError('')
     try {
@@ -41,19 +46,23 @@ export default function AttachBox({ files, setFiles, saved = [], style = null, d
     onDragLeave: () => setOver(false),
     onDrop: (e) => { e.preventDefault(); setOver(false); if (e.dataTransfer.files?.length) pick(e.dataTransfer.files) },
   }
-  if (disabled && !saved.length) return null
+  if (disabled && !kept.length) return null
   return (
     <div style={{ width: 260, flexShrink: 0, ...style }}>
       <label style={labelStyle}>Attachments</label>
       <div {...drop} style={{ border: `1.5px dashed ${over ? P.teal : P.border}`, background: over ? `${P.teal}12` : '#F8FAFC', borderRadius: 10, padding: 10, display: 'flex', flexDirection: 'column', gap: 6 }}>
-        {saved.map(a => (
-          <a key={a.id} href={fileHref(a.filePath, { name: a.originalName })} target="_blank" rel="noreferrer" style={{ ...chip, textDecoration: 'none' }} title={a.originalName}>
-            <span style={name}>{a.originalName}</span>
-          </a>
+        {kept.map(a => (
+          <span key={a.id} style={chip} title={a.originalName}>
+            <a href={fileHref(a.filePath, { name: a.originalName })} target="_blank" rel="noreferrer" style={{ ...name, flex: 1, color: P.navy, textDecoration: 'none' }}>{a.originalName}</a>
+            {!disabled && voucherId && (
+              <button type="button" onClick={() => setRemoving(a)} aria-label={`Remove ${a.originalName}`}
+                style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#DC2626', fontSize: 14, lineHeight: 1, padding: 0 }}>×</button>
+            )}
+          </span>
         ))}
         {files.map(f => (
           <span key={f.key} style={chip} title={f.name}>
-            <span style={{ ...name, flex: 1 }}>{f.name}</span>
+            <a href={fileHref(f.key, { name: f.name })} target="_blank" rel="noreferrer" style={{ ...name, flex: 1, color: P.navy, textDecoration: 'none' }}>{f.name}</a>
             <button type="button" onClick={() => setFiles(fs => fs.filter(x => x.key !== f.key))} aria-label={`Remove ${f.name}`}
               style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#94A3B8', fontSize: 14, lineHeight: 1, padding: 0 }}>×</button>
           </span>
@@ -67,6 +76,12 @@ export default function AttachBox({ files, setFiles, saved = [], style = null, d
         </>}
       </div>
       {error && <p style={{ margin: '4px 0 0', fontSize: 11.5, color: '#B91C1C', fontWeight: 600 }}>{error}</p>}
+      {removing && (
+        <DeleteConfirm eyebrow="ACCOUNTING" title="Remove Attachment" name={removing.originalName} confirmLabel="Remove" onClose={() => setRemoving(null)}
+          onConfirm={async () => { await apiDelete(`/accounting/vouchers/${voucherId}/attachments/${removing.id}`); setGone(g => [...g, removing.id]); setRemoving(null) }}>
+          Remove <strong style={{ color: P.navy }}>{removing.originalName}</strong> from this entry? Attach the right file after it if needed.
+        </DeleteConfirm>
+      )}
     </div>
   )
 }

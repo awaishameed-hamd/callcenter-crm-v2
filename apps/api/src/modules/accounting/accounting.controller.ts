@@ -67,6 +67,7 @@ export class AccountingController {
   @Get('vouchers/:id')          vouchersShow(@Param('id') id: string) { return this.acc.vouchersShow(id) }
   @Post('vouchers/:id/reverse') vouchersReverse(@CurrentUser() u: any, @Param('id') id: string) { return this.acc.vouchersReverse(u.id, id) }
   // Opened from the General Ledger on its entry screen and saved there (user, 2026-12-11)
+  @Delete('vouchers/:id/attachments/:fileId') detachFile(@Param('id') id: string, @Param('fileId') fileId: string) { return this.acc.detachFile(id, fileId) }
   @Put('vouchers/:id')          async vouchersUpdate(@CurrentUser() u: any, @Param('id') id: string, @Body() b: Record<string, any>) { const v = await this.acc.vouchersUpdate(u.id, id, b); await this.acc.attachFiles([v.id], b.attachments, u.id); return v }
 
   // Ledgers
