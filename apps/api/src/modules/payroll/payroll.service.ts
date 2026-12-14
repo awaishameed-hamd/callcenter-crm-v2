@@ -350,8 +350,8 @@ export class PayrollService {
       where: {
         role: { in: STAFF_ROLES },
         id: { notIn: S.notOnPayroll ?? [] },   // salary not applicable (Settings › Staff)
-        OR: [{ isActive: true }, { inactiveSince: { gte: dateOnly(from) } }],
-        AND: [{ OR: [{ dateOfJoining: null }, { dateOfJoining: { lte: dateOnly(to) } }] }],
+        isActive: true,   // active staff only (user, 2026-12-14); a month already submitted keeps its own lines
+        OR: [{ dateOfJoining: null }, { dateOfJoining: { lte: dateOnly(to) } }],
       },
       select: {
         id: true, displayName: true, userCode: true, role: true, department: true, managerType: true, agentType: true,
