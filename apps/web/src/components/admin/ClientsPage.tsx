@@ -9,6 +9,11 @@ import { PageShell, PageHeader, FilterBar, FilterSep, FilterPills, FilterSearch,
 import { P } from '@/lib/palette'
 import { useVerticals, campaignsOf, colorOf, verticalBadgeStyle } from '@/lib/verticals'
 import VerticalsManager from './VerticalsManager'
+import { DeleteConfirm } from '@/components/ui/DeleteConfirm'
+
+/** What the red delete popup asks about; run does the delete. */
+type DeleteAsk = { title: string; name: string; label: string; text: React.ReactNode; run: () => Promise<void> }
+const searchCls = 'w-64 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-800 placeholder-gray-400 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20'
 import { apiGet, apiPost, apiPut, apiDelete, errMsg, errFields } from '@/lib/api'
 import type { Client, Company, FormField } from '@/types'
 import { useAutoRefresh } from '@/hooks/useAutoRefresh'
@@ -229,7 +234,8 @@ function LineForm({ initial, companies, companyId, onSubmit, loading, errors }: 
 }
 
 function DidPoolModal({ onClose, setToast }: { onClose: () => void; setToast: (t: { message: string; type: 'success' | 'error' }) => void }) {
-  const [rows, setRows] = useState<{ id: string; didCode: string; campaign: string; isActive: boolean; assignedTo: string | null; hasSales?: boolean }[]>([])
+  const [rows, setRows] = useState<{ id: string; didCode: string; campaign: string; isActive: boolean; assignedTo: string | null; linked?: boolean }[]>([])
+  const [del, setDel] = useState<{ id: string; didCode: string } | null>(null)
   const [code, setCode] = useState('')
   const { verticals } = useVerticals()
   const [campaign, setCampaign] = useState<string>('')
@@ -252,10 +258,9 @@ function DidPoolModal({ onClose, setToast }: { onClose: () => void; setToast: (t
   const toggle = async (id: string) => {
     try { await apiPost(`/dids/${id}/toggle-active`); load() } catch (err) { setToast({ message: errMsg(err, 'Failed to update DID.'), type: 'error' }) }
   }
-  const remove = async (d: { id: string; didCode: string; assignedTo?: string | null }) => {
-    if (!window.confirm(`Delete DID ${d.didCode}?${d.assignedTo ? ` It is taken off ${d.assignedTo}.` : ''}`)) return
-    try { await apiDelete(`/dids/${d.id}`); setToast({ message: `${d.didCode} deleted.`, type: 'success' }); load() }
-    catch (err) { setToast({ message: errMsg(err, 'Failed to delete DID.'), type: 'error' }) }
+  const remove = async (d: { id: string; didCode: string }) => {
+    await apiDelete(`/dids/${d.id}`)
+    setDel(null); setToast({ message: `${d.didCode} deleted.`, type: 'success' }); load()
   }
   const [editing, setEditing] = useState<{ id: string; code: string } | null>(null)
   const rename = async () => {
@@ -272,6 +277,11 @@ function DidPoolModal({ onClose, setToast }: { onClose: () => void; setToast: (t
 
   return (
     <Modal title="DID Pool" onClose={onClose} wide>
+      {del && (
+        <DeleteConfirm eyebrow="CLIENT MANAGEMENT" title="Delete DID" name={del.didCode} confirmLabel="Delete DID" onClose={() => setDel(null)} onConfirm={() => remove(del)}>
+          Delete DID <strong style={{ color: P.navy }}>{del.didCode}</strong>? Past sales keep this code. This cannot be undone.
+        </DeleteConfirm>
+      )}
       <form onSubmit={add} className="flex items-end gap-3 mb-4">
         <div className="flex-1"><Field label="DID Code" required><input value={code} onChange={e => setCode(e.target.value)} required maxLength={10} placeholder="e.g. MD21" className={inputCls} /></Field></div>
         <div className="w-48"><Field label="Campaign" required>
@@ -299,7 +309,7 @@ function DidPoolModal({ onClose, setToast }: { onClose: () => void; setToast: (t
                   </> : <button onClick={() => setEditing({ id: d.id, code: d.didCode })} className="text-xs font-semibold text-blue-600 hover:text-blue-800 mr-3">Edit</button>}
                   <button onClick={() => toggle(d.id)} disabled={!!d.assignedTo && d.isActive} title={d.assignedTo && d.isActive ? 'Unassign it from the line first' : ''}
                     className="text-xs font-semibold text-blue-600 hover:text-blue-800 disabled:text-gray-300">{d.isActive ? 'Deactivate' : 'Activate'}</button>
-                  <button onClick={() => remove(d)} disabled={d.hasSales} title={d.hasSales ? 'Has sales: deactivate it instead' : 'Delete'}
+                  <button onClick={() => setDel(d)} disabled={d.linked} title={d.linked ? 'Linked to a line: take it off the line first' : 'Delete'}
                     className="ml-3 text-xs font-semibold text-red-600 hover:text-red-800 disabled:text-gray-300">Delete</button>
                 </td>
               </tr>
@@ -335,8 +345,8 @@ function CompanyForm({ initial, onSubmit, loading, errors }: { initial?: Company
 const F = "'Aptos', sans-serif"
 const TH: React.CSSProperties = { padding: '7px 12px', textAlign: 'center', fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: '#1a1a1a', fontFamily: F, letterSpacing: '0.07em', whiteSpace: 'nowrap' }
 const TD: React.CSSProperties = { padding: '6px 12px', fontSize: 12, fontFamily: F, color: '#1a1a1a', borderBottom: `1px solid ${P.border}50`, whiteSpace: 'nowrap' }
-const EDIT_ICON = 'm16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L10.582 16.07a4.5 4.5 0 0 1-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 0 1 1.13-1.897l8.932-8.931zm0 0L19.5 7.125'
-const HEADS = ['Line', 'Campaign', 'Assigned DID', 'Type', 'Rate Type', 'Rate', 'Opening Bal.', 'Cycle', 'Next Invoice', 'Status', 'Actions']
+// Read only: adding, editing, deactivating and deleting happen in the Clients and Lines lists above (user, 2026-12-14)
+const HEADS = ['Line', 'Campaign', 'Assigned DID', 'Type', 'Rate Type', 'Rate', 'Opening Bal.', 'Cycle', 'Next Invoice', 'Status']
 // Header buttons, each in its own colour (user, 2026-12-14)
 function HeadButton({ from, to, onClick, children }: { from: string; to: string; onClick: () => void; children: React.ReactNode }) {
   return (
@@ -354,7 +364,6 @@ export default function ClientsPage() {
   const [companies, setCompanies] = useState<Company[]>([])
   const [search, setSearch]       = useState('')
   const [campaignFilter, setCampaignFilter] = useState('')
-  const [statusFilter, setStatusFilter]     = useState('')
   const [loading, setLoading]     = useState(true)
   const [lineModal, setLineModal] = useState<{ line?: Client; companyId?: string } | null>(null)
   const [companyModal, setCompanyModal] = useState<{ company?: Company } | null>(null)
@@ -363,6 +372,9 @@ export default function ClientsPage() {
   const [showVerticals, setShowVerticals] = useState(false)
   const [showClients, setShowClients] = useState(false)
   const [showLines, setShowLines]     = useState(false)
+  const [clientQ, setClientQ]         = useState('')
+  const [lineQ, setLineQ]             = useState('')
+  const [del, setDel]                 = useState<DeleteAsk | null>(null)
   const { verticals, reload: reloadVerticals } = useVerticals()
   const [busy, setBusy]           = useState(false)
   const [formErrors, setFormErrors] = useState<Record<string, string[]>>({})
@@ -424,11 +436,12 @@ export default function ClientsPage() {
   }
 
   // Delete only what nothing uses (the API checks again); otherwise deactivate
-  const removeLine = async (l: Client) => {
-    if (!window.confirm(`Delete line ${l.companyName}? This cannot be undone.`)) return
-    try { await apiDelete(`/clients/${l.id}`); setToast({ message: `${l.companyName} deleted.`, type: 'success' }); fetchAll() }
-    catch (e) { setToast({ message: errMsg(e, 'Failed to delete line.'), type: 'error' }) }
-  }
+  // A line, client or vertical with even one sale is never deleted (user, 2026-12-14)
+  const removeLine = (l: Client) => setDel({
+    title: 'Delete Line', name: l.companyName, label: 'Delete Line',
+    text: <>Delete the line <strong style={{ color: P.navy }}>{l.companyName}</strong>? This cannot be undone.</>,
+    run: async () => { await apiDelete(`/clients/${l.id}`); setDel(null); setToast({ message: `${l.companyName} deleted.`, type: 'success' }); fetchAll() },
+  })
   const toggleCompany = async (c: Company) => {
     if (!window.confirm(c.isActive ? `Deactivate ${c.name}? All its lines are deactivated and their DIDs become available.` : `Activate ${c.name} and its lines?`)) return
     try {
@@ -438,38 +451,34 @@ export default function ClientsPage() {
       fetchAll()
     } catch (e) { setToast({ message: errMsg(e, 'Failed to update client.'), type: 'error' }) }
   }
-  const removeCompany = async (c: Company) => {
-    if (!window.confirm(`Delete client ${c.name}${c.lines.length ? ` and its ${c.lines.length} line${c.lines.length > 1 ? 's' : ''}` : ''}? This cannot be undone.`)) return
-    try { await apiDelete(`/companies/${c.id}`); setToast({ message: `${c.name} deleted.`, type: 'success' }); fetchAll() }
-    catch (e) { setToast({ message: errMsg(e, 'Failed to delete client.'), type: 'error' }) }
-  }
+  const removeCompany = (c: Company) => setDel({
+    title: 'Delete Client', name: c.name, label: 'Delete Client',
+    text: <>Delete the client <strong style={{ color: P.navy }}>{c.name}</strong>{c.lines.length ? ` and its ${c.lines.length} line${c.lines.length > 1 ? 's' : ''}` : ''}? This cannot be undone.</>,
+    run: async () => { await apiDelete(`/companies/${c.id}`); setDel(null); setToast({ message: `${c.name} deleted.`, type: 'success' }); fetchAll() },
+  })
+  // The Clients and Lines lists show everything, inactive too (activate from there); the page shows active only
+  const cq = clientQ.trim().toLowerCase(), lq = lineQ.trim().toLowerCase()
+  const listClients = companies.filter(c => !cq || c.name.toLowerCase().includes(cq))
   const allLines = companies.flatMap(c => c.lines)
+    .filter(l => !lq || [l.companyName, l.didCode, l.campaign].some(v => (v ?? '').toLowerCase().includes(lq)))
 
   // Filters apply to the lines; a client shows when its name matches or any of its lines does
   const q = search.trim().toLowerCase()
   const lineShown = (l: Client, nameHit: boolean) =>
+    l.isActive &&
     (!campaignFilter || l.campaign === campaignFilter) &&
-    (!statusFilter || l.isActive === (statusFilter === 'active')) &&
     (!q || nameHit || l.lineName.toLowerCase().includes(q) || (l.didCode ?? '').toLowerCase().includes(q))
   const groups = companies
+    .filter(c => c.isActive)
     .map(c => {
       const nameHit = !!q && c.name.toLowerCase().includes(q)
       return { company: c, lines: c.lines.filter(l => lineShown(l, nameHit)), nameHit }
     })
-    .filter(g => g.lines.length > 0 || (!campaignFilter && !statusFilter && (!q || g.nameHit)))
+    .filter(g => g.lines.length > 0 || (!campaignFilter && (!q || g.nameHit)))
   const lineCount = groups.reduce((s, g) => s + g.lines.length, 0)
 
   const na = <span style={{ fontSize: 12, color: '#9CA3AF' }}>N/A</span>
   const tw = (cls: string, text: React.ReactNode) => <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold ${cls}`}>{text}</span>
-  const iconBtn = (title: string, onClick: () => void, hover: string, d: string) => (
-    <button onClick={e => { e.stopPropagation(); onClick() }} title={title}
-      style={{ padding: 6, borderRadius: 8, border: 0, background: 'transparent', color: '#9CA3AF', cursor: 'pointer', display: 'flex' }}
-      onMouseEnter={e => { e.currentTarget.style.color = hover; e.currentTarget.style.background = `${hover}14` }}
-      onMouseLeave={e => { e.currentTarget.style.color = '#9CA3AF'; e.currentTarget.style.background = 'transparent' }}>
-      <svg width={14} height={14} fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" d={d} /></svg>
-    </button>
-  )
-  const pillBtn: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 5, padding: '3px 11px', borderRadius: 30, border: `1px solid ${P.teal}55`, background: '#fff', color: P.teal, fontSize: 11.5, fontWeight: 700, cursor: 'pointer', fontFamily: F }
   const center: React.CSSProperties = { ...TD, textAlign: 'center' }
 
   return (
@@ -478,15 +487,16 @@ export default function ClientsPage() {
       {/* The Clients and Lines lists come before the forms so an Edit or New form opens on top of them */}
       {showClients && (
         <Modal title="Clients" wide onClose={() => setShowClients(false)}>
-          <div className="flex justify-end mb-3">
+          <div className="flex items-center justify-between gap-3 mb-3">
+            <input value={clientQ} onChange={e => setClientQ(e.target.value)} placeholder="Search clients" className={searchCls} />
             <button onClick={() => { setCompanyModal({}); setFormErrors({}) }} className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-blue-600 text-sm font-semibold text-white hover:bg-blue-700"><PlusIcon /> New Client</button>
           </div>
           <div className="rounded-lg border border-gray-200 overflow-hidden">
             <table className="w-full text-sm">
               <thead><tr style={{ background: '#F2AC18' }}>{['Client', 'Lines', 'Status', 'Actions'].map(h => <th key={h} className={LIST_TH}>{h}</th>)}</tr></thead>
               <tbody className="divide-y divide-gray-100">
-                {!companies.length && <tr><td colSpan={4} className="px-3 py-6 text-center text-xs text-gray-400">No clients yet.</td></tr>}
-                {companies.map(c => (
+                {!listClients.length && <tr><td colSpan={4} className="px-3 py-6 text-center text-xs text-gray-400">{companies.length ? 'No client matches the search.' : 'No clients yet.'}</td></tr>}
+                {listClients.map(c => (
                   <tr key={c.id} className={c.isActive ? '' : 'opacity-50'}>
                     <td className="px-3 py-2 font-semibold">{c.name}</td>
                     <td className="px-3 py-2 text-xs text-center">{c.lines.length}</td>
@@ -505,7 +515,8 @@ export default function ClientsPage() {
       )}
       {showLines && (
         <Modal title="Lines" wide onClose={() => setShowLines(false)}>
-          <div className="flex justify-end mb-3">
+          <div className="flex items-center justify-between gap-3 mb-3">
+            <input value={lineQ} onChange={e => setLineQ(e.target.value)} placeholder="Search line, DID or campaign" className={searchCls} />
             <button onClick={() => { setLineModal({}); setFormErrors({}) }} disabled={!companies.length} title={companies.length ? '' : 'Add a client first'}
               className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-blue-600 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-60"><PlusIcon /> New Line</button>
           </div>
@@ -513,7 +524,7 @@ export default function ClientsPage() {
             <table className="w-full text-sm">
               <thead><tr style={{ background: '#F2AC18' }}>{['Line', 'Campaign', 'DID', 'Status', 'Actions'].map(h => <th key={h} className={LIST_TH}>{h}</th>)}</tr></thead>
               <tbody className="divide-y divide-gray-100">
-                {!allLines.length && <tr><td colSpan={5} className="px-3 py-6 text-center text-xs text-gray-400">No lines yet.</td></tr>}
+                {!allLines.length && <tr><td colSpan={5} className="px-3 py-6 text-center text-xs text-gray-400">{lq ? 'No line matches the search.' : 'No lines yet.'}</td></tr>}
                 {allLines.map(l => (
                   <tr key={l.id} className={l.isActive ? '' : 'opacity-50'}>
                     <td className="px-3 py-2 font-semibold">{l.companyName}</td>
@@ -564,6 +575,12 @@ export default function ClientsPage() {
         </div>
       )}
 
+      {del && (
+        <DeleteConfirm eyebrow="CLIENT MANAGEMENT" title={del.title} name={del.name} confirmLabel={del.label} onClose={() => setDel(null)} onConfirm={del.run}>
+          {del.text}
+        </DeleteConfirm>
+      )}
+
       <PageShell>
         <PageHeader title="Client Management" actions={<>
           <HeadButton from={P.purple} to="#5B1F6A" onClick={() => setShowVerticals(true)}>Verticals</HeadButton>
@@ -575,9 +592,6 @@ export default function ClientsPage() {
         <FilterBar>
           <FilterPills value={campaignFilter} onChange={setCampaignFilter}
             options={[{ value: '', label: 'All Campaigns' }, ...verticals.filter(v => !v.isOther).map(v => ({ value: v.name, label: v.name }))]} />
-          <FilterSep />
-          <FilterPills value={statusFilter} onChange={setStatusFilter}
-            options={[['', 'All'], ['active', 'Active'], ['inactive', 'Inactive']] as const} />
           <FilterSep />
           <FilterSearch value={search} onChange={setSearch} placeholder="Client, line or DID" width={220} />
           <FilterCount>{groups.length} client{groups.length !== 1 ? 's' : ''}, {lineCount} line{lineCount !== 1 ? 's' : ''}</FilterCount>
@@ -602,12 +616,9 @@ export default function ClientsPage() {
                       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                         <span style={{ fontSize: 13.5, fontWeight: 800, color: P.navy, letterSpacing: '0.01em' }}>{c.name}</span>
                         <span style={{ fontSize: 11, fontWeight: 700, color: P.teal, background: '#fff', borderRadius: 30, padding: '1px 9px', border: `1px solid ${P.teal}33` }}>
-                          {c.lines.length} line{c.lines.length !== 1 ? 's' : ''}
+                          {lines.length} line{lines.length !== 1 ? 's' : ''}
                         </span>
                         {c.notes && <span style={{ fontSize: 11.5, color: P.textMuted, overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: 360 }}>{c.notes}</span>}
-                        <span style={{ flex: 1 }} />
-                        <button style={pillBtn} onClick={() => { setLineModal({ companyId: c.id }); setFormErrors({}) }}><PlusIcon /> Add Line</button>
-                        <button style={pillBtn} onClick={() => { setCompanyModal({ company: c }); setFormErrors({}) }}>Edit Client</button>
                       </div>
                     </td>
                   </tr>
@@ -631,13 +642,6 @@ export default function ClientsPage() {
                       <td style={center} title={l.nextBillingDate ? 'Set by Next Invoice Date' : 'From the billing cycle'}>{l.nextInvoiceDue
                         ? <span style={{ fontSize: 12, fontWeight: 600, color: l.nextBillingDate ? P.teal : P.slate }}>{shortDate(l.nextInvoiceDue)}</span> : na}</td>
                       <td style={center}>{tw(l.isActive ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500', l.isActive ? 'Active' : 'Inactive')}</td>
-                      <td style={TD}>
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4 }}>
-                          {iconBtn('Edit line', () => { setLineModal({ line: l }); setFormErrors({}) }, '#2563EB', EDIT_ICON)}
-                          {iconBtn(l.isActive ? 'Deactivate' : 'Activate', () => setConfirmToggle(l), l.isActive ? '#DC2626' : '#16A34A',
-                            l.isActive ? 'M18.364 18.364A9 9 0 0 0 5.636 5.636m12.728 12.728A9 9 0 0 1 5.636 5.636m12.728 12.728L5.636 5.636' : 'M9 12.75 11.25 15 15 9.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z')}
-                        </div>
-                      </td>
                     </tr>
                   ))}
                 </Fragment>

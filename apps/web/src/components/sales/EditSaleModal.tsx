@@ -11,7 +11,8 @@ import { useVerticals } from '@/lib/verticals'
 import { apiDelete, apiGet, apiPut, errMsg } from '@/lib/api'
 import { P } from '@/lib/palette'
 import type { Customer } from '@/types'
-import { FONT, BEBAS, CRISP, RAJDHANI, ETHNO, inputCls, withAlpha, ICONS, Field, SectionCard, INFO_GRID } from './saleUi'
+import { inputCls, ICONS, Field, SectionCard, INFO_GRID } from './saleUi'
+import { DialogShell as Shell, DialogHead, dialogBtn as btn, DeleteConfirm } from '@/components/ui/DeleteConfirm'
 
 type Form = Record<string, string>
 // Statuses that are already a rejection; any other sale saved with a reason becomes Rejected by Manager
@@ -29,39 +30,7 @@ const toForm = (c: Customer): Form => ({
 
 const fullName = (c: Customer) => [c.firstName, c.midName, c.lastName].filter(Boolean).join(' ')
 
-const btn = (bg: string, color = '#fff', border?: string): React.CSSProperties => ({
-  padding: '6px 13px', borderRadius: 8, border: border ? `1px solid ${border}` : 0, background: bg, color, cursor: 'pointer', whiteSpace: 'nowrap',
-  fontFamily: RAJDHANI, fontSize: 12.5, fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase',
-})
 const TEAL_BTN = `linear-gradient(135deg, ${P.teal} 0%, #0E5F6E 100%)`
-const RED_BTN  = 'linear-gradient(135deg, #DC2626 0%, #B91C1C 100%)'
-
-/** Slim header whose colour fades out to the right, as the Approvals dialogs. */
-function Head({ color, title, sub, onClose }: { color: string; title: string; sub: string; onClose: () => void }) {
-  return (
-    <div style={{ display: 'flex', alignItems: 'center', padding: '11px 20px', color: '#fff', flexShrink: 0,
-      background: `linear-gradient(90deg, ${color} 0%, ${color} 30%, ${withAlpha(color, 0.78)} 55%, ${withAlpha(color, 0.45)} 78%, ${withAlpha(color, 0.18)} 100%)` }}>
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <p style={{ margin: 0, fontFamily: ETHNO, fontWeight: 300, fontSize: 10, letterSpacing: '0.05em', opacity: 0.9 }}>SALES REPORT</p>
-        <p style={{ margin: '3px 0 0', display: 'flex', alignItems: 'baseline', gap: 10, minWidth: 0 }}>
-          <span style={{ fontFamily: BEBAS, ...CRISP, fontSize: 22, letterSpacing: '0.05em', lineHeight: 1.05 }}>{title}</span>
-          <span style={{ fontSize: 12, opacity: 0.9, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{sub}</span>
-        </p>
-      </div>
-      <button type="button" onClick={onClose} aria-label="Close" style={{ background: 'none', border: 'none', cursor: 'pointer', color: P.navy, fontSize: 20, fontWeight: 700, lineHeight: 1 }}>×</button>
-    </div>
-  )
-}
-
-function Shell({ width, children }: { width: number; children: React.ReactNode }) {
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45" style={{ backdropFilter: 'blur(2px)' }}>
-      <div style={{ background: '#fff', borderRadius: 16, width: '100%', maxWidth: width, maxHeight: 'calc(100vh - 32px)', display: 'flex', flexDirection: 'column', overflow: 'hidden', boxShadow: '0 30px 60px -20px rgba(19,46,87,0.45)', fontFamily: FONT }}>
-        {children}
-      </div>
-    </div>
-  )
-}
 
 export function EditSaleModal({ customer, onClose, onSaved }: { customer: Customer; onClose: () => void; onSaved: (c: Customer) => void }) {
   const { verticals } = useVerticals()
@@ -103,7 +72,7 @@ export function EditSaleModal({ customer, onClose, onSaved }: { customer: Custom
 
   return (
     <Shell width={980}>
-      <Head color={P.teal} title="Edit Sale" sub={fullName(customer)} onClose={onClose} />
+      <DialogHead color={P.teal} eyebrow="SALES REPORT" title="Edit Sale" sub={fullName(customer)} onClose={onClose} />
       <div style={{ padding: '14px 18px', overflowY: 'auto', flex: 1, background: P.bgMain }}>
         {error && <div style={{ marginBottom: 12, padding: '9px 12px', borderRadius: 8, background: '#FEF2F2', border: '1px solid #FECACA', color: '#B91C1C', fontSize: 12.5, fontWeight: 600 }}>{error}</div>}
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
@@ -173,27 +142,10 @@ export function EditSaleModal({ customer, onClose, onSaved }: { customer: Custom
 }
 
 export function DeleteSaleModal({ customer, onClose, onDeleted }: { customer: Customer; onClose: () => void; onDeleted: () => void }) {
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  async function go() {
-    setBusy(true); setError('')
-    try { await apiDelete(`/customers/${customer.id}`); onDeleted() }
-    catch (e) { setError(errMsg(e, 'Could not delete the sale.')) }
-    finally { setBusy(false) }
-  }
   return (
-    <Shell width={440}>
-      <Head color="#DC2626" title="Delete Sale" sub={fullName(customer)} onClose={onClose} />
-      <div style={{ padding: '16px 20px', display: 'flex', flexDirection: 'column', gap: 12 }}>
-        {error && <div style={{ padding: '9px 12px', borderRadius: 8, background: '#FEF2F2', border: '1px solid #FECACA', color: '#B91C1C', fontSize: 12.5, fontWeight: 600 }}>{error}</div>}
-        <p style={{ margin: 0, fontSize: 13, color: P.slate, lineHeight: 1.55 }}>
-          Delete the sale of <strong style={{ color: P.navy }}>{fullName(customer)}</strong>{customer.phone ? <> ({customer.phone})</> : null}? It is removed from reports and the dashboard, and this cannot be undone.
-        </p>
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, paddingTop: 4 }}>
-          <button type="button" onClick={onClose} style={btn('#fff', P.navy, P.border)}>Cancel</button>
-          <button type="button" onClick={go} disabled={busy} style={{ ...btn(RED_BTN), opacity: busy ? 0.6 : 1 }}>{busy ? 'Deleting' : 'Delete Sale'}</button>
-        </div>
-      </div>
-    </Shell>
+    <DeleteConfirm eyebrow="SALES REPORT" title="Delete Sale" name={fullName(customer)} confirmLabel="Delete Sale" onClose={onClose}
+      onConfirm={async () => { await apiDelete(`/customers/${customer.id}`); onDeleted() }}>
+      Delete the sale of <strong style={{ color: P.navy }}>{fullName(customer)}</strong>{customer.phone ? <> ({customer.phone})</> : null}? It is removed from reports and the dashboard, and this cannot be undone.
+    </DeleteConfirm>
   )
 }

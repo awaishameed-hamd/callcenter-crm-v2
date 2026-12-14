@@ -314,17 +314,15 @@ export class ClientsService {
   // ── DID pool ────────────────────────────────────────────────────────────────
 
   async listDids() {
-    const [dids, assigned, frozen, holders] = await Promise.all([
+    const [dids, lines] = await Promise.all([
       this.prisma.did.findMany(),
-      this.prisma.client.findMany({ where: { isActive: true, didCode: { not: null } }, select: { didCode: true, companyName: true } }),
-      this.prisma.customer.groupBy({ by: ['saleDidCode'], where: { saleDidCode: { not: null } }, _count: { _all: true } }),
-      this.prisma.client.findMany({ where: { didCode: { not: null }, customers: { some: {} } }, select: { didCode: true } }),
+      this.prisma.client.findMany({ where: { didCode: { not: null } }, select: { didCode: true, companyName: true, isActive: true } }),
     ])
-    const owner = new Map(assigned.map(c => [c.didCode, c.companyName]))
-    // A DID with sales (frozen on the sale, or through the client holding it) can only be deactivated
-    const used = new Set([...frozen.map(f => f.saleDidCode), ...holders.map(c => c.didCode)])
+    const owner = new Map(lines.filter(l => l.isActive).map(l => [l.didCode, l.companyName]))
+    // A DID on any line, active or not, cannot be deleted (user, 2026-12-14)
+    const linked = new Set(lines.map(l => l.didCode))
     return dids
-      .map(d => ({ ...d, assignedTo: owner.get(d.didCode) ?? null, hasSales: used.has(d.didCode) }))
+      .map(d => ({ ...d, assignedTo: owner.get(d.didCode) ?? null, linked: linked.has(d.didCode) }))
       .sort((a, b) => a.campaign.localeCompare(b.campaign) || didNumber(a.didCode) - didNumber(b.didCode))
   }
 
@@ -350,16 +348,13 @@ export class ClientsService {
     })
   }
 
-  /** Deletes a DID no sale went through (user, 2026-12-12); a client holding it is left without a DID. */
+  /** Deletes a DID no line holds, active or not (user, 2026-12-14). Sales keep the code they were made on. */
   async deleteDid(id: string) {
     const did = await this.prisma.did.findUnique({ where: { id } })
     if (!did) throw new NotFoundException('DID not found.')
-    const sales = await this.prisma.customer.count({ where: { OR: [{ saleDidCode: did.didCode }, { client: { didCode: did.didCode } }] } })
-    if (sales) fail(`${did.didCode} has ${sales} sales. Deactivate it instead of deleting it.`)
-    await this.prisma.$transaction([
-      this.prisma.client.updateMany({ where: { didCode: did.didCode }, data: { didCode: null } }),
-      this.prisma.did.delete({ where: { id } }),
-    ])
+    const line = await this.prisma.client.findFirst({ where: { didCode: did.didCode }, select: { companyName: true } })
+    if (line) fail(`${did.didCode} is linked to ${line.companyName}. Take it off the line first.`)
+    await this.prisma.did.delete({ where: { id } })
     return { message: `${did.didCode} deleted.` }
   }
 

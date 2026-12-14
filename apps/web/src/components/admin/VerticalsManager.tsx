@@ -8,6 +8,7 @@ import Toast from '@/components/ui/Toast'
 import { apiPost, apiPut, apiDelete, errMsg } from '@/lib/api'
 import { useVerticals, type Vertical } from '@/lib/verticals'
 import { P } from '@/lib/palette'
+import { DeleteConfirm } from '@/components/ui/DeleteConfirm'
 
 const MAX_VERTICALS = 10
 const FONT = "'Aptos', sans-serif"
@@ -48,6 +49,7 @@ export default function VerticalsManager({ onChanged }: { onChanged?: () => void
   const [newColor, setNewColor] = useState(PALETTE[4])
   const [busy, setBusy]     = useState(false)
   const [toast, setToast]   = useState<{ message: string; type: 'success' | 'error' } | null>(null)
+  const [deleting, setDeleting] = useState<Vertical | null>(null)
 
   useEffect(() => { setNames(Object.fromEntries(verticals.map(v => [v.id, v.name]))) }, [verticals])
 
@@ -100,6 +102,16 @@ export default function VerticalsManager({ onChanged }: { onChanged?: () => void
   return (
     <div style={{ fontFamily: FONT }}>
       {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
+      {deleting && (() => {
+        const v = deleting
+        const also = [v.usage?.dids && `${v.usage.dids} DIDs`, v.usage?.clients && `${v.usage.clients} lines`].filter(Boolean)
+        return (
+          <DeleteConfirm eyebrow="VERTICALS" title="Delete Vertical" name={v.name} confirmLabel="Delete Vertical" onClose={() => setDeleting(null)}
+            onConfirm={async () => { await apiDelete(`/verticals/${v.id}`); setDeleting(null); setToast({ message: `${v.name} deleted.`, type: 'success' }); reload(); onChanged?.() }}>
+            Delete the <strong style={{ color: P.navy }}>{v.name}</strong> vertical?{also.length ? ` Its ${also.join(' and ')} are deleted with it.` : ''} This cannot be undone.
+          </DeleteConfirm>
+        )
+      })()}
 
       <p style={{ margin: '0 0 12px', fontSize: 12.5, color: P.slate, lineHeight: 1.6 }}>
         Verticals are the lines of business a sale belongs to. This list feeds the New Sale pills, client and DID campaigns,
@@ -156,10 +168,7 @@ export default function VerticalsManager({ onChanged }: { onChanged?: () => void
                 )}
                 {!v.isOther && (
                   <button type="button" disabled={used > 0 || busy} title={used > 0 ? 'Has sales: turn it off instead' : 'Delete'}
-                    onClick={() => {
-                      const also = [v.usage?.dids && `${v.usage.dids} DIDs`, v.usage?.clients && `${v.usage.clients} clients`].filter(Boolean)
-                      if (window.confirm(`Delete the ${v.name} vertical?${also.length ? ` Its ${also.join(' and ')} are deleted with it.` : ''}`)) run(() => apiDelete(`/verticals/${v.id}`), `${v.name} deleted.`)
-                    }}
+                    onClick={() => setDeleting(v)}
                     style={{ padding: 6, borderRadius: 8, border: 0, background: 'transparent', color: used > 0 ? '#CBD5E1' : '#DC2626', cursor: used > 0 ? 'not-allowed' : 'pointer' }}>
                     <svg width={15} height={15} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
                   </button>
