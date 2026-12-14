@@ -15,7 +15,7 @@ export const dialogBtn = (bg: string, color = '#fff', border?: string): React.CS
 const RED_BTN = 'linear-gradient(135deg, #DC2626 0%, #B91C1C 100%)'
 
 /** Slim header whose colour fades out to the right, as the Approvals dialogs. */
-export function DialogHead({ color, eyebrow, title, sub, onClose }: { color: string; eyebrow: string; title: string; sub: string; onClose: () => void }) {
+export function DialogHead({ color, eyebrow, title, sub, onClose, right }: { color: string; eyebrow: string; title: string; sub: string; onClose: () => void; right?: React.ReactNode }) {
   return (
     <div style={{ display: 'flex', alignItems: 'center', padding: '11px 20px', color: '#fff', flexShrink: 0,
       background: `linear-gradient(90deg, ${color} 0%, ${color} 30%, ${withAlpha(color, 0.78)} 55%, ${withAlpha(color, 0.45)} 78%, ${withAlpha(color, 0.18)} 100%)` }}>
@@ -26,6 +26,7 @@ export function DialogHead({ color, eyebrow, title, sub, onClose }: { color: str
           <span style={{ fontSize: 12, opacity: 0.9, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{sub}</span>
         </p>
       </div>
+      {right && <div style={{ flexShrink: 0, marginRight: 12 }}>{right}</div>}
       <button type="button" onClick={onClose} aria-label="Close" style={{ background: 'none', border: 'none', cursor: 'pointer', color: P.navy, fontSize: 20, fontWeight: 700, lineHeight: 1 }}>×</button>
     </div>
   )

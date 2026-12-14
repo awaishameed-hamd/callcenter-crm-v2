@@ -16,6 +16,7 @@ import type { Customer, Page, Client } from '@/types'
 import { useAutoRefresh } from '@/hooks/useAutoRefresh'
 import { useVerticals } from '@/lib/verticals'
 import { EditSaleModal, DeleteSaleModal } from '@/components/sales/EditSaleModal'
+import { Field, SectionCard, ICONS, INFO_GRID } from '@/components/sales/saleUi'
 import { DialogShell, DialogHead, dialogBtn } from '@/components/ui/DeleteConfirm'
 import { FormManagementTab } from '@/components/crm/FormManagementTab'
 
@@ -95,21 +96,14 @@ function cell(col: Col, c: Customer) {
   }
 }
 
-function DR({ label, value }: { label: string; value: React.ReactNode }) {
+/** A read-only field, drawn like the Edit Sale inputs. */
+function DR({ label, value, span }: { label: string; value: React.ReactNode; span?: number | 'all' }) {
+  const empty = value === null || value === undefined || value === ''
   return (
-    <div>
-      <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide mb-0.5">{label}</p>
-      <div className="text-sm text-gray-800">{value ?? 'N/A'}</div>
-    </div>
-  )
-}
-function MS({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <div>
-      <div className="-mx-6 px-6 py-1.5 mb-3" style={{ background: 'rgba(61,71,83,0.08)', borderTop: '1px solid rgba(92,109,130,0.18)', borderBottom: '1px solid rgba(92,109,130,0.18)' }}>
-        <span className="text-xs font-bold uppercase tracking-widest" style={{ color: P.navy, fontFamily: "'Aptos', sans-serif" }}>{title}</span>
-      </div>
-      <div className="grid grid-cols-2 gap-x-6 gap-y-3">{children}</div>
+    <div style={span ? { gridColumn: span === 'all' ? '1 / -1' : `span ${span}` } : undefined}>
+      <Field label={label}>
+        <div className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm" style={{ minHeight: 38, color: empty ? '#94A3B8' : '#1F2937', overflowWrap: 'anywhere', whiteSpace: 'pre-wrap' }}>{empty ? 'N/A' : value}</div>
+      </Field>
     </div>
   )
 }
@@ -130,61 +124,63 @@ function RowBtn({ title, icon, danger, onClick }: { title: string; icon: string;
 
 function SaleDetailModal({ c, onClose, canSeeCompany, onEdit, onDelete }: { c: Customer; onClose: () => void; canSeeCompany: boolean; onEdit?: () => void; onDelete?: () => void }) {
   const extras = Object.entries(c.extraFields ?? {}).filter(([, v]) => v !== null && v !== '')
+  const name = [c.firstName, c.midName, c.lastName].filter(Boolean).join(' ')
+  // Same cards and grid as Edit Sale (user, 2026-12-15), read only
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-black/40 backdrop-blur-[2px]" onClick={onClose} />
-      <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden border border-gray-100">
-        <div className="flex items-start justify-between px-6 py-4 flex-shrink-0" style={{ background: 'linear-gradient(135deg, #0E5F6E 0%, #1E8496 100%)', borderBottom: '1px solid #1A7888' }}>
-          <div>
-            <h2 className="text-base font-bold" style={{ color: '#FFFFFF', letterSpacing: '0.06em' }}>{c.firstName} {c.midName ? c.midName + ' ' : ''}{c.lastName}</h2>
-          </div>
-          <div className="flex items-center gap-2 mt-0.5">
-            <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${STATUS_BADGE[c.status] ?? 'bg-gray-100 text-gray-600'}`}>{STATUS_LABEL[c.status] ?? c.status}</span>
-            <button onClick={onClose} className="flex items-center justify-center w-7 h-7 rounded-lg text-white/70 hover:text-white hover:bg-white/10 transition-colors ml-1" aria-label="Close">
-              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
-            </button>
-          </div>
-        </div>
-        <div className="flex-1 overflow-y-auto px-6 py-5 space-y-5">
-          <MS title="Personal Information">
-            <DR label="First Name" value={c.firstName} /><DR label="Last Name" value={c.lastName} />
-            {c.midName && <DR label="Middle Name" value={c.midName} />}
-            <DR label="Age" value={c.age} /><DR label="Date of Birth" value={c.dateOfBirth ? fmtDay(c.dateOfBirth.slice(0, 10)) : null} />
-            <DR label="Phone" value={c.phone} />
-          </MS>
-          <MS title="Address">
-            <div className="col-span-2"><DR label="Street Address" value={c.address} /></div>
-            <DR label="City" value={c.city} /><DR label="State" value={c.state} /><DR label="ZIP Code" value={c.postalCode} />
-          </MS>
-          <MS title="Business Information">
-            <DR label="Vertical" value={c.verticalType} /><DR label="DID" value={snapDid(c)} />
-            <DR label="Sale Type" value={c.client?.saleType ? <SaleTypePill v={c.client.saleType} /> : null} />
-            {canSeeCompany && <DR label="Line" value={snapCompany(c)} />}
-            {canSeeCompany && snapRateType(c) && <DR label="Rate Type" value={<RateTypePill v={snapRateType(c)} />} />}
-            {canSeeCompany && <DR label="Rate" value={snapRate(c)} />}
-          </MS>
-          <MS title="Additional Information">
-            <DR label="Transferred From" value={c.transferredFrom} /><DR label="Cancellation Reason" value={c.reason} />
-            {extras.map(([k, v]) => <DR key={k} label={k.replace(/_/g, ' ')} value={String(v)} />)}
-            <div className="col-span-2">
-              <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide mb-0.5">Comments</p>
-              <p className="text-sm text-gray-800 whitespace-pre-wrap">{c.didComments || 'N/A'}</p>
+    <DialogShell width={980}>
+      <DialogHead color={P.teal} eyebrow="SALES REPORT" title="Sale Details" sub={name} onClose={onClose}
+        right={<span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${STATUS_BADGE[c.status] ?? 'bg-gray-100 text-gray-600'}`}>{STATUS_LABEL[c.status] ?? c.status}</span>} />
+      <div style={{ padding: '14px 18px', overflowY: 'auto', flex: 1, background: P.bgMain }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+          <SectionCard title="Personal Information" icon={ICONS.person} done={0} total={0} complete={false}>
+            <div style={INFO_GRID}>
+              <DR label="First Name" value={c.firstName} /><DR label="Middle Name" value={c.midName} /><DR label="Last Name" value={c.lastName} />
+              <DR label="Date of Birth" value={c.dateOfBirth ? fmtDay(c.dateOfBirth.slice(0, 10)) : null} /><DR label="Age" value={c.age} /><DR label="Phone" value={c.phone} />
             </div>
-          </MS>
-          <MS title="Timestamps">
-            <DR label="Pak Time" value={stampTime(c.submittedAtPak)} /><DR label="USA Time" value={stampTime(c.submittedAtEst)} />
-            <DR label="Date (EST)" value={fmtDay(c.createdAt, BUSINESS_TZ)} />
-            {c.agent && <DR label="Agent" value={fullName(c.agent)} />}
-          </MS>
+          </SectionCard>
+          <SectionCard title="Address" icon={ICONS.address} done={0} total={0} complete={false}>
+            <div style={INFO_GRID}>
+              <DR label="City" value={c.city} /><DR label="State" value={c.state} /><DR label="ZIP" value={c.postalCode} />
+              <DR label="Street Address" value={c.address} span="all" />
+            </div>
+          </SectionCard>
+          <SectionCard title="Sale Details" icon={ICONS.tag} done={0} total={0} complete={false}>
+            <div style={INFO_GRID}>
+              <DR label="Vertical Type" value={c.verticalType} /><DR label="DID" value={snapDid(c)} />
+              <DR label="Sale Type" value={c.client?.saleType ? <SaleTypePill v={c.client.saleType} /> : null} />
+              {canSeeCompany && <DR label="Line" value={snapCompany(c)} />}
+              {canSeeCompany && <DR label="Rate Type" value={snapRateType(c) ? <RateTypePill v={snapRateType(c)} /> : null} />}
+              {canSeeCompany && <DR label="Rate" value={snapRate(c)} />}
+            </div>
+          </SectionCard>
+          <SectionCard title="Additional Information" icon={ICONS.notes} done={0} total={0} complete={false}>
+            <div style={INFO_GRID}>
+              <DR label="Transferred From" value={c.transferredFrom} />
+              <DR label="Reason of Cancellation" value={c.reason} span={2} />
+              {extras.map(([k, v]) => <DR key={k} label={k.replace(/_/g, ' ')} value={String(v)} />)}
+            </div>
+          </SectionCard>
+          <SectionCard title="Comments" icon={ICONS.notes} done={0} total={0} complete={false}>
+            <DR label="Comments" value={c.didComments} />
+          </SectionCard>
+          <SectionCard title="QA Comments" icon={ICONS.notes} done={0} total={0} complete={false}>
+            <DR label="QA Comments" value={c.qaComments} />
+          </SectionCard>
+          <SectionCard title="Timestamps" icon={ICONS.calendar} done={0} total={0} complete={false} style={{ gridColumn: '1 / -1' }}>
+            <div style={{ ...INFO_GRID, gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}>
+              <DR label="Pak Time" value={stampTime(c.submittedAtPak)} /><DR label="USA Time" value={stampTime(c.submittedAtEst)} />
+              <DR label="Date (EST)" value={fmtDay(c.createdAt, BUSINESS_TZ)} /><DR label="Agent" value={c.agent ? fullName(c.agent) : null} />
+            </div>
+          </SectionCard>
         </div>
-        {(onEdit || onDelete) && (
-          <div className="flex justify-end gap-2 px-6 py-3 flex-shrink-0" style={{ borderTop: `1px solid ${P.border}`, background: '#FAFBFC' }}>
-            {onDelete && <button type="button" onClick={onDelete} style={{ padding: '6px 13px', borderRadius: 8, border: '1px solid #FCA5A5', background: '#fff', color: '#DC2626', cursor: 'pointer', fontFamily: "'Rajdhani', sans-serif", fontSize: 12.5, fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase' }}>Delete</button>}
-            {onEdit && <button type="button" onClick={onEdit} style={{ padding: '6px 13px', borderRadius: 8, border: 0, background: `linear-gradient(135deg, ${P.teal} 0%, #0E5F6E 100%)`, color: '#fff', cursor: 'pointer', fontFamily: "'Rajdhani', sans-serif", fontSize: 12.5, fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase' }}>Edit Sale</button>}
-          </div>
-        )}
       </div>
-    </div>
+      {(onEdit || onDelete) && (
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, padding: '12px 18px', borderTop: `1px solid ${P.border}`, background: '#FAFBFC' }}>
+          {onDelete && <button type="button" onClick={onDelete} style={dialogBtn('#fff', '#DC2626', '#FCA5A5')}>Delete</button>}
+          {onEdit && <button type="button" onClick={onEdit} style={dialogBtn(`linear-gradient(135deg, ${P.teal} 0%, #0E5F6E 100%)`)}>Edit Sale</button>}
+        </div>
+      )}
+    </DialogShell>
   )
 }
 
