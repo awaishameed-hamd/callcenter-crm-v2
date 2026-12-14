@@ -174,6 +174,10 @@ export function CoaTab() {
   const [quickAddType, setQuickAddType] = useState('asset')
   const [quickAddSaving, setQuickAddSaving] = useState(false)
 
+  // The equity account every opening balance is posted against, and the balance-sheet types that can carry one:
+  // an opening balance is never for Profit & Loss accounts (user, 2026-12-14)
+  const obAccount = accounts.find(a => a.account_type === 'equity' && /opening balances? brought forward/i.test(a.account_name ?? ''))
+  const takesOpening = (type: string, id?: string | number) => ['asset', 'liability', 'equity'].includes(type) && (!obAccount || String(obAccount.id) !== String(id ?? ''))
   const blankForm = { account_code: '', account_name: '', account_type: 'asset', level_2: '', level_3: '', level_4: '', level_5: '', currency: 'PKR', description: '', ob_amount: '', ob_date: today(), }
   const [form, setForm] = useState(blankForm)
 
@@ -437,12 +441,8 @@ export function CoaTab() {
 
       // Post opening balance journal entry
       // Counter-account: "Opening Balances Brought Forward" (Equity)
-      if (savedId && parseFloat(form.ob_amount) > 0) {
-        const isDebitNormal = ['asset', 'expense'].includes(form.account_type)
-        const obAccount = accounts.find(a =>
-          a.account_name?.toLowerCase().includes('opening balance') ||
-          a.account_name?.toLowerCase().includes('brought forward')
-        )
+      if (savedId && parseFloat(form.ob_amount) > 0 && takesOpening(form.account_type, savedId)) {
+        const isDebitNormal = form.account_type === 'asset'
         if (obAccount) {
           const obAmt = parseFloat(form.ob_amount)
           const lines = isDebitNormal ? [
@@ -855,7 +855,6 @@ export function CoaTab() {
               options={[...opts.map(c => ({ value: c.name, label: c.name })), { value: addKey, label: `+ Add ${label}` }]} />
           </Field>
         )
-        const obAccount = accounts.find(a => a.account_name?.toLowerCase().includes('opening balance') || a.account_name?.toLowerCase().includes('brought forward'))
         return (
           <div style={{ position: 'fixed', inset: 0, zIndex: 60, background: 'rgba(0,0,0,0.45)', display: 'flex', alignItems: 'flex-start', justifyContent: 'center', paddingTop: 40, overflowY: 'auto' }}>
             <div style={{ width: '100%', maxWidth: 940, margin: '0 16px 32px' }}>
@@ -938,8 +937,8 @@ export function CoaTab() {
                     <input value={form.description} onChange={e => setF('description', e.target.value)} placeholder="Internal notes" style={inputStyle} />
                   </Field>
 
-                  {/* Opening balance, posted against Opening Balances Brought Forward */}
-                  {obAccount ? (
+                  {/* Opening balance, posted against Opening Balances Brought Forward; balance-sheet accounts only */}
+                  {!takesOpening(form.account_type, editing?.id) ? null : obAccount ? (
                     <div style={{ ...span2, border: `1px solid ${P.border}`, borderRadius: 10, background: '#F8FAFC', padding: 14, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
                       <div style={{ ...span2, fontSize: 12.5, fontWeight: 800, color: NAVY }}>Opening balance (optional)</div>
                       <Field label={`Amount (${form.currency})`}>
