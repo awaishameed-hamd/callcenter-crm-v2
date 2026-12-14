@@ -77,15 +77,20 @@ function UserForm({ initial, allowedRoles, onSubmit, onCancel, loading, errors }
   const [extra, setExtra] = useState<Form>(init.extra)
   const [fields, setFields] = useState<FormField[]>([])
   const [codeLoading, setCodeLoading] = useState(false)
+  // The role can change on edit too, e.g. an agent promoted to Floor Manager (user, 2026-12-15); never your own
+  const { user: me } = useAuth()
+  const roleLocked = isEdit && (initial!.id === me?.id || !allowedRoles.includes(initial!.role as Role))
+  const roleChanged = isEdit && form.role !== initial!.role
+  const fromSupport = roleChanged && initial!.role === Role.SUPPORT   // support staff had no password to keep
 
   useEffect(() => { apiGet<FormField[]>('/crm/form-fields/public', { formType: 'user' }).then(setFields).catch(() => {}) }, [])
 
   const fetchNextCode = useCallback(async (role: string) => {
-    if (isEdit || role === Role.ADMIN) return
+    if (role === Role.ADMIN) return
     setCodeLoading(true)
     try {
       const { code } = await apiGet<{ code: string }>('/users/next-code', { role })
-      setForm(p => ({ ...p, userCode: code, password: DEFAULT_PASSWORD }))
+      setForm(p => ({ ...p, userCode: code, ...(isEdit ? {} : { password: DEFAULT_PASSWORD }) }))
     } catch { /* ignore */ } finally { setCodeLoading(false) }
   }, [isEdit])
 
@@ -107,6 +112,8 @@ function UserForm({ initial, allowedRoles, onSubmit, onCancel, loading, errors }
   const err = (k: string) => errors[k]?.[0]
   const setAccount = (name: string, value: string) => {
     if (name === 'role') {
+      // Back to the role they have: their own ID and type again
+      if (isEdit && value === initial!.role) { setForm(p => ({ ...p, role: value, userCode: init.form.userCode, agentType: init.form.agentType, managerType: init.form.managerType })); return }
       fetchNextCode(value)
       setForm(p => ({ ...p, role: value, agentType: '', managerType: '' }))
     } else setForm(p => ({ ...p, [name]: value }))
@@ -152,12 +159,17 @@ function UserForm({ initial, allowedRoles, onSubmit, onCancel, loading, errors }
           {/* Same for every role: Role, Type, Department, then User Code, Email, Password */}
           <div className="grid grid-cols-3 gap-4 mb-4">
             <div>
-              <label style={labelStyle}>Role{!isEdit && req}</label>
-              {isEdit ? (
+              <label style={labelStyle}>Role{!roleLocked && req}</label>
+              {roleLocked ? (
                 <div style={{ ...iStyle, background: '#F8FAFC', fontWeight: 600 }}>{roleName(form.role)}</div>
               ) : (
                 <StyledSelect value={form.role} onChange={v => setAccount('role', v)} required
                   options={allowedRoles.map(r => ({ value: r, label: roleName(r) }))} />
+              )}
+              {roleChanged && (
+                <div style={{ marginTop: 4, fontSize: 11.5, color: '#92400E' }}>
+                  Changes from {roleName(initial!.role)} to {roleName(form.role)} on save{form.userCode && form.userCode !== initial!.userCode ? `, new ID ${form.userCode}` : ''}.
+                </div>
               )}
               {fieldError('role')}
             </div>
@@ -191,9 +203,9 @@ function UserForm({ initial, allowedRoles, onSubmit, onCancel, loading, errors }
             ) : <>
               {accountField('email')}
               <div>
-                <label style={labelStyle}>Password{!isEdit && req}</label>
-                <input style={iStyle} type="text" value={form.password} onChange={e => setAccount('password', e.target.value)} required={!isEdit} minLength={8}
-                  placeholder={isEdit ? 'Leave blank to keep the current password' : 'Min 8 characters'} />
+                <label style={labelStyle}>Password{(!isEdit || fromSupport) && req}</label>
+                <input style={iStyle} type="text" value={form.password} onChange={e => setAccount('password', e.target.value)} required={!isEdit || fromSupport} minLength={8}
+                  placeholder={fromSupport ? 'Set a password: support staff had none' : isEdit ? 'Leave blank to keep the current password' : 'Min 8 characters'} />
                 {fieldError('password')}
               </div>
             </>}
