@@ -17,7 +17,7 @@ export function roleHome(u: U) {
   return isHrManager(u) ? '/manager/team' : `${roleBase(u)}/dashboard`
 }
 
-export const ROLE_NAME: Record<string, string> = { ADMIN: 'Admin', DIRECTOR: 'Director', MANAGER: 'Manager', AGENT: 'Agent' }
+export const ROLE_NAME: Record<string, string> = { ADMIN: 'Admin', DIRECTOR: 'Director', MANAGER: 'Manager', AGENT: 'Agent', SUPPORT: 'Support staff' }
 
 /** Call-center role with its manager or agent type, e.g. "Manager (HR Manager)", "Agent (Closer)". */
 export function staffRole(role?: string | null, type?: string | null) {
