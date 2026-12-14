@@ -152,7 +152,7 @@ const ATTENDANCE_KEYS = ['attApproval', 'myAtt', 'myLeaves', 'attReport', 'daily
 // (Invoicing & Payments: Clients Ledgers on top, user 2026-11-16). The heading shows the badge named.
 const GROUPS = [
   { id: 'attendance', label: 'Attendance', icon: 'myAtt', keys: ATTENDANCE_KEYS, badge: 'attApproval' },
-  { id: 'invoicing', label: 'Invoicing & Payments', icon: 'invoicing', keys: ['ledgers', 'invoicesDue', 'invDetails'], badge: 'invoicesDue' },
+  { id: 'invoicing', label: 'Invoicing', icon: 'invoicing', keys: ['ledgers', 'invoicesDue', 'invDetails'], badge: 'invoicesDue' },
 ]
 const groupOf = (key: string) => GROUPS.find(g => g.keys.includes(key))
 
