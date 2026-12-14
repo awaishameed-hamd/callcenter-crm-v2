@@ -9,8 +9,8 @@ import { dateOnly, fmtDateOnly } from '../../common/utils/time'
 import { readPersonFields, assertEmailReceivesMail } from '../../common/utils/profile-rules'
 
 // Support staff are last: whoever can add agents can add them (the controller keeps agents out)
-const HIERARCHY: Role[] = [Role.ADMIN, Role.DIRECTOR, Role.MANAGER, Role.AGENT, Role.SUPPORT]
-const ROLE_PREFIX: Partial<Record<Role, string>> = { [Role.DIRECTOR]: 'D', [Role.MANAGER]: 'M', [Role.AGENT]: 'A', [Role.SUPPORT]: 'S' }
+const HIERARCHY: Role[] = [Role.ADMIN, Role.DIRECTOR, Role.MANAGER, Role.IT, Role.AGENT, Role.SUPPORT]
+const ROLE_PREFIX: Partial<Record<Role, string>> = { [Role.DIRECTOR]: 'D', [Role.MANAGER]: 'M', [Role.AGENT]: 'A', [Role.SUPPORT]: 'S', [Role.IT]: 'I' }
 
 export const USER_SELECT = {
   id: true, userCode: true, role: true, displayName: true,
@@ -45,7 +45,7 @@ export function rolesBelow(role: Role): Role[] {
 }
 
 export function attendanceApplies(role: Role, managerType?: string | null) {
-  return role === Role.AGENT || role === Role.SUPPORT || (role === Role.MANAGER && managerType !== ManagerType.ACCOUNTANT)
+  return role === Role.AGENT || role === Role.SUPPORT || role === Role.IT || (role === Role.MANAGER && managerType !== ManagerType.ACCOUNTANT)
 }
 
 @Injectable()
@@ -65,8 +65,8 @@ export class UsersService {
 
   private scopeRoles(actor: Actor): Role[] {
     if (actor.role === Role.ADMIN)    return HIERARCHY
-    if (actor.role === Role.DIRECTOR) return [Role.DIRECTOR, Role.MANAGER, Role.AGENT, Role.SUPPORT]
-    if (actor.role === Role.MANAGER)  return [Role.MANAGER, Role.AGENT, Role.SUPPORT]
+    if (actor.role === Role.DIRECTOR) return [Role.DIRECTOR, Role.MANAGER, Role.IT, Role.AGENT, Role.SUPPORT]
+    if (actor.role === Role.MANAGER)  return [Role.MANAGER, Role.IT, Role.AGENT, Role.SUPPORT]
     throw new ForbiddenException('Forbidden.')
   }
 
@@ -198,15 +198,15 @@ export class UsersService {
 
   private canEdit(actor: Actor, target: { role: Role }) {
     if (actor.role === Role.ADMIN)    return true
-    if (actor.role === Role.DIRECTOR) return target.role === Role.MANAGER || target.role === Role.AGENT || target.role === Role.SUPPORT
-    if (actor.role === Role.MANAGER)  return target.role === Role.AGENT || target.role === Role.SUPPORT
+    if (actor.role === Role.DIRECTOR) return target.role === Role.MANAGER || target.role === Role.AGENT || target.role === Role.SUPPORT || target.role === Role.IT
+    if (actor.role === Role.MANAGER)  return target.role === Role.AGENT || target.role === Role.SUPPORT || target.role === Role.IT
     return false
   }
 
   private canToggleActive(actor: Actor, target: { role: Role }) {
     if (actor.role === Role.ADMIN)    return true
     if (actor.role === Role.DIRECTOR) return target.role !== Role.ADMIN
-    if (actor.role === Role.MANAGER)  return target.role === Role.AGENT || target.role === Role.SUPPORT
+    if (actor.role === Role.MANAGER)  return target.role === Role.AGENT || target.role === Role.SUPPORT || target.role === Role.IT
     return false
   }
 

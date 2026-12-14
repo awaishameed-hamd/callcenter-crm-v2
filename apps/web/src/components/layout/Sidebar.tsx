@@ -134,6 +134,12 @@ function navFor(user: NonNullable<ReturnType<typeof useAuth>['user']>): NavItem[
         it('messages', 'Chats', `${b}/messages`),
         it('profile', 'Profile', `${b}/profile`),
       ]
+    // IT manager: marks attendance daily, nothing of sales, HR, accounts or the floor (user, 2026-12-14)
+    case Role.IT: return [
+      it('myAtt', 'My Attendance', `${b}/attendance`),
+      it('messages', 'Chats', `${b}/messages`),
+      it('profile', 'Profile', `${b}/profile`),
+    ]
     default: return [
       it('dashboard', 'Sales Dashboard', `${b}/dashboard`),
       // New Sale is the quick button above the nav (argroup's "+ New Task" spot)
@@ -289,7 +295,7 @@ export default function Sidebar({ collapsed, onToggle, compact = false }: Sideba
         setCounts(c => ({ ...c, waInbox: d?.review ?? 0 }))
       }).catch(() => {})
     }
-    if (user.role !== Role.AGENT && !isAccountant(user)) {
+    if (user.role !== Role.AGENT && user.role !== Role.IT && !isAccountant(user)) {
       api.get('/attendance/pending-count').then(r => {
         const d = r.data?.data ?? r.data
         setCounts(c => ({ ...c, attApproval: typeof d === 'number' ? d : (d?.count ?? 0) }))

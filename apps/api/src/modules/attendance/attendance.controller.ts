@@ -19,13 +19,13 @@ export class AttendanceController {
   constructor(private readonly svc: AttendanceService) {}
 
   @Post('self-checkin')
-  @Roles(Role.ADMIN, Role.DIRECTOR, Role.MANAGER, Role.AGENT)
+  @Roles(Role.ADMIN, Role.DIRECTOR, Role.MANAGER, Role.AGENT, Role.IT)
   selfCheckin(@CurrentUser() user: any) {
     return this.svc.selfCheckin(user.id, user.role)
   }
 
   @Get('my')
-  @Roles(Role.ADMIN, Role.DIRECTOR, Role.MANAGER, Role.AGENT)
+  @Roles(Role.ADMIN, Role.DIRECTOR, Role.MANAGER, Role.AGENT, Role.IT)
   getMyAttendance(
     @CurrentUser() user: any,
     @Query('month', new DefaultValuePipe(new Date().getMonth() + 1), ParseIntPipe) month: number,

@@ -4,6 +4,7 @@ export enum Role {
   MANAGER  = 'MANAGER',
   AGENT    = 'AGENT',
   SUPPORT  = 'SUPPORT',   // payroll only: no sign in, present on working days by default
+  IT       = 'IT',        // IT manager: signs in only for own attendance, chats and profile (user, 2026-12-14)
 }
 
 export enum ManagerType {

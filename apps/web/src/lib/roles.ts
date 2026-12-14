@@ -14,10 +14,11 @@ export const roleBase = (u: U) => `/${String(u?.role ?? '').toLowerCase()}`
 /** Landing page after login: HR managers start on their team, everyone else on the dashboard. */
 export function roleHome(u: U) {
   if (!u) return '/login'
+  if (u.role === Role.IT) return '/it/attendance'   // IT manager: attendance, chats and profile only, no dashboard
   return isHrManager(u) ? '/manager/team' : `${roleBase(u)}/dashboard`
 }
 
-export const ROLE_NAME: Record<string, string> = { ADMIN: 'Admin', DIRECTOR: 'Director', MANAGER: 'Manager', AGENT: 'Agent', SUPPORT: 'Support staff' }
+export const ROLE_NAME: Record<string, string> = { ADMIN: 'Admin', DIRECTOR: 'Director', MANAGER: 'Manager', AGENT: 'Agent', SUPPORT: 'Support staff', IT: 'IT Manager' }
 
 /** Call-center role with its manager or agent type, e.g. "Manager (HR Manager)", "Agent (Closer)". */
 export function staffRole(role?: string | null, type?: string | null) {
@@ -28,7 +29,7 @@ export function staffRole(role?: string | null, type?: string | null) {
 const ROLE_PILL: Record<string, { bg: string; color: string }> = {
   ADMIN: { bg: '#EDE9FE', color: '#6D28D9' }, DIRECTOR: { bg: '#DBEAFE', color: '#1D4ED8' },
   MANAGER: { bg: '#E0E7FF', color: '#4338CA' }, AGENT: { bg: '#CFFAFE', color: '#0E7490' },
-  SUPPORT: { bg: '#FEF3C7', color: '#92400E' },
+  SUPPORT: { bg: '#FEF3C7', color: '#92400E' }, IT: { bg: '#DCFCE7', color: '#166534' },
 }
 export const rolePill = (role?: string | null) => ROLE_PILL[String(role ?? '')] ?? { bg: '#F3F4F6', color: '#374151' }
 
@@ -38,8 +39,8 @@ type Actor = { id?: string; role: Role | string; managerType?: string | null } |
 export const hasHrDesk = (u: Actor) => u?.role === Role.ADMIN || u?.role === Role.DIRECTOR || isHrManager(u)
 export function attendanceRoles(u: Actor): string[] {
   // Support staff too: they are edited from the Attendance Report (user, 2026-12-14), as the API allows
-  if (u?.role === Role.ADMIN) return [Role.DIRECTOR, Role.MANAGER, Role.AGENT, Role.SUPPORT]
-  return hasHrDesk(u) ? [Role.MANAGER, Role.AGENT, Role.SUPPORT] : []
+  if (u?.role === Role.ADMIN) return [Role.DIRECTOR, Role.MANAGER, Role.AGENT, Role.SUPPORT, Role.IT]
+  return hasHrDesk(u) ? [Role.MANAGER, Role.AGENT, Role.SUPPORT, Role.IT] : []
 }
 /** Whether the user may edit this staff member's attendance (never their own). */
 export const canManageAttendance = (u: Actor, target: { id?: string; role?: string | null }) =>
@@ -49,7 +50,7 @@ export function roleLabel(u: U) {
   if (!u) return ''
   if (isHrManager(u)) return 'HR Manager'
   if (isAccountant(u)) return 'Accountant'
-  return ({ ADMIN: 'Administrator', DIRECTOR: 'Director', MANAGER: 'Manager', AGENT: 'Sales Agent', SUPPORT: 'Support Staff' } as Record<string, string>)[String(u.role)] ?? String(u.role)
+  return ({ ADMIN: 'Administrator', DIRECTOR: 'Director', MANAGER: 'Manager', AGENT: 'Sales Agent', SUPPORT: 'Support Staff', IT: 'IT Manager' } as Record<string, string>)[String(u.role)] ?? String(u.role)
 }
 
 /** Manager sub-type restrictions carried over from the Laravel routes. */

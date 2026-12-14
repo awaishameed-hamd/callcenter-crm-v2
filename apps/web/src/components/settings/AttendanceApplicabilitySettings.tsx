@@ -10,9 +10,9 @@ import { FilterBar, FilterSearch } from '@/components/ui/PageChrome'
 const TEAL = '#1E8496'
 const typeOf = (u: UserEntry) => u.managerType ?? u.agentType ?? ROLE_LABEL[u.role] ?? u.role
 
-const ROLE_ORDER = ['ADMIN', 'DIRECTOR', 'MANAGER', 'AGENT']
+const ROLE_ORDER = ['ADMIN', 'DIRECTOR', 'MANAGER', 'IT', 'AGENT']
 const ROLE_LABEL: Record<string, string> = {
-  ADMIN: 'Admin', DIRECTOR: 'Director', MANAGER: 'Manager', AGENT: 'Agent',
+  ADMIN: 'Admin', DIRECTOR: 'Director', MANAGER: 'Manager', IT: 'IT Manager', AGENT: 'Agent',
 }
 
 interface UserEntry {

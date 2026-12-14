@@ -22,7 +22,7 @@ export const EDIT_WINDOW_MS = 15 * 60_000
 // Who may start a chat with whom: Admin, Director and Manager with anyone; Agents only with
 // Managers and other Agents. Someone an Agent cannot reach may still start a chat with the Agent,
 // and the Agent can reply there.
-const AGENT_REACH: Role[] = [Role.MANAGER, Role.AGENT]
+const AGENT_REACH: Role[] = [Role.MANAGER, Role.AGENT, Role.IT]   // agents can reach the IT manager too
 const canReach = (from: Role, to: Role) => from !== Role.AGENT || AGENT_REACH.includes(to)
 
 @Injectable()

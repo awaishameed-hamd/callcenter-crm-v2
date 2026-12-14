@@ -59,7 +59,7 @@ const NOT_ACCOUNTANT = { OR: [{ managerType: null }, { managerType: { not: Manag
 
 const DAY_NAMES = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday']
 
-const INTERNAL_STAFF_ROLES: Role[] = [Role.ADMIN, Role.DIRECTOR, Role.MANAGER, Role.AGENT]
+const INTERNAL_STAFF_ROLES: Role[] = [Role.ADMIN, Role.DIRECTOR, Role.MANAGER, Role.AGENT, Role.IT]
 
 export const DEFAULT_SETTINGS = {
   reporting_time:       '09:00',

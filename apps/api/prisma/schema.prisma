@@ -20,6 +20,7 @@ enum Role {
   MANAGER
   AGENT
   SUPPORT // payroll only: no sign in, present by default (office boys, guards, cooks)
+  IT // IT manager: own attendance, chats and profile only
 }
 
 enum MessageType {

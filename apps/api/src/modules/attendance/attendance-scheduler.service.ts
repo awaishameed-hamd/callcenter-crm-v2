@@ -5,7 +5,7 @@ import { PrismaService }    from '../prisma/prisma.service'
 import { AttendanceService } from './attendance.service'
 import { partialHoliday, notOnHoliday } from '../../common/day-type'
 
-const INTERNAL_STAFF_ROLES: Role[] = [Role.ADMIN, Role.DIRECTOR, Role.MANAGER, Role.AGENT]
+const INTERNAL_STAFF_ROLES: Role[] = [Role.ADMIN, Role.DIRECTOR, Role.MANAGER, Role.AGENT, Role.IT]
 
 @Injectable()
 export class AttendanceSchedulerService implements OnModuleInit {

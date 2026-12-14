@@ -19,16 +19,16 @@ import { UserAccessTab } from '@/components/crm/UserAccessTab'
 import { COL_SPAN, inputCls, iStyle, readOnlyStyle, labelStyle, roleName, formatCNIC, Field, SectionCard, Modal, DynamicField, DisplayNameInput } from './userFormUi'
 
 // Support staff (office boys, guards, cooks) are payroll only: no sign in, present by default
-const HIERARCHY: Role[] = [Role.ADMIN, Role.DIRECTOR, Role.MANAGER, Role.AGENT, Role.SUPPORT]
+const HIERARCHY: Role[] = [Role.ADMIN, Role.DIRECTOR, Role.MANAGER, Role.IT, Role.AGENT, Role.SUPPORT]
 const VISIBLE_ROLES: Partial<Record<Role, Role[]>> = {
-  [Role.ADMIN]:    [Role.ADMIN, Role.DIRECTOR, Role.MANAGER, Role.AGENT, Role.SUPPORT],
-  [Role.DIRECTOR]: [Role.DIRECTOR, Role.MANAGER, Role.AGENT, Role.SUPPORT],
-  [Role.MANAGER]:  [Role.MANAGER, Role.AGENT, Role.SUPPORT],
+  [Role.ADMIN]:    [Role.ADMIN, Role.DIRECTOR, Role.MANAGER, Role.IT, Role.AGENT, Role.SUPPORT],
+  [Role.DIRECTOR]: [Role.DIRECTOR, Role.MANAGER, Role.IT, Role.AGENT, Role.SUPPORT],
+  [Role.MANAGER]:  [Role.MANAGER, Role.IT, Role.AGENT, Role.SUPPORT],
 }
 const ROLE_BADGE: Record<string, { bg: string; color: string }> = {
   ADMIN: { bg: '#EDE9FE', color: '#6D28D9' }, DIRECTOR: { bg: '#DBEAFE', color: '#1D4ED8' },
   MANAGER: { bg: '#E0E7FF', color: '#4338CA' }, AGENT: { bg: '#CFFAFE', color: '#0E7490' },
-  SUPPORT: { bg: '#FEF3C7', color: '#92400E' },
+  SUPPORT: { bg: '#FEF3C7', color: '#92400E' }, IT: { bg: '#DCFCE7', color: '#166534' },
 }
 const ALL_COLUMNS = [
   { key: 'userId', label: 'User ID' }, { key: 'name', label: 'Name' }, { key: 'role', label: 'Role' },

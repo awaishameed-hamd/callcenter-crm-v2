@@ -19,8 +19,8 @@ export const hasHrDesk = (a: Actor) => a.role === Role.ADMIN || a.role === Role.
 
 /** Roles whose attendance the actor may review, approve and edit. */
 export function attendanceRoles(a: Actor): Role[] {
-  if (a.role === Role.ADMIN) return [Role.DIRECTOR, Role.MANAGER, Role.AGENT, Role.SUPPORT]
-  return hasHrDesk(a) ? [Role.MANAGER, Role.AGENT, Role.SUPPORT] : []
+  if (a.role === Role.ADMIN) return [Role.DIRECTOR, Role.MANAGER, Role.AGENT, Role.SUPPORT, Role.IT]
+  return hasHrDesk(a) ? [Role.MANAGER, Role.AGENT, Role.SUPPORT, Role.IT] : []
 }
 
 /** Roles whose leave applications the actor may approve or reject. */

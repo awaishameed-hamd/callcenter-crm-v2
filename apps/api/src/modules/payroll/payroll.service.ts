@@ -15,12 +15,12 @@ const SETTINGS_KEY = 'payroll_settings'
 const KINDS   = ['earning', 'deduction', 'info'] as const   // info: shown on the sheet only
 const METHODS = ['manual', 'fixed', 'percent_basic', 'percent_gross'] as const
 const PAY_METHOD_LABEL: Record<string, string> = { online_transfer: 'Online transfer', cheque: 'Cheque', cash: 'Cash', pay_order: 'Pay order', bank_transfer: 'Bank transfer', other: 'Other', journal: 'Journal entry' }
-const STAFF_ROLES: Role[] = [Role.ADMIN, Role.DIRECTOR, Role.MANAGER, Role.AGENT, Role.SUPPORT]
+const STAFF_ROLES: Role[] = [Role.ADMIN, Role.DIRECTOR, Role.MANAGER, Role.IT, Role.AGENT, Role.SUPPORT]
 const ROLE_ORDER = STAFF_ROLES as string[]
 // A sheet line in the shared staff order: an agent's designation is their agent type
 const staffKey = (l: { role: string; designation: string; userCode: string; name: string }) => ({ role: l.role, agentType: l.role === 'AGENT' ? l.designation : null, userCode: l.userCode, displayName: l.name })
 const ARREARS_ITEM = 'payroll_item_arrears'
-const ROLE_LABEL: Record<string, string> = { ADMIN: 'Admin', DIRECTOR: 'Director', MANAGER: 'Manager', AGENT: 'Agent', SUPPORT: 'Support Staff' }
+const ROLE_LABEL: Record<string, string> = { ADMIN: 'Admin', DIRECTOR: 'Director', MANAGER: 'Manager', AGENT: 'Agent', SUPPORT: 'Support Staff', IT: 'IT Manager' }
 // Default chart of accounts: agents are a direct cost, everyone else an admin expense
 const ACCOUNTS = { agent: 'Agent Salaries', staff: 'Staff Salaries', payable: 'Salaries Payable' }
 const BANK_CASH = ['Cash in Hand', 'Cash and Cash Equivalents', 'Cash at Bank', 'Bank Accounts']
