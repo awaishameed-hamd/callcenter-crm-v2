@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client'
 import * as path from 'path'
 import { PrismaService } from '../prisma/prisma.service'
 import { AccountingService } from '../accounting/accounting.service'
+import { PayrollService } from '../payroll/payroll.service'
 import { ArApService } from '../accounting/ar-ap.service'
 import { V, fail, pageArgs, toPage } from '../../common/utils/validate'
 import { dateOnly, fmtDateOnly } from '../../common/utils/time'
@@ -18,7 +19,7 @@ const num = (v: Prisma.Decimal | number | null | undefined) => Number(v ?? 0)
 
 @Injectable()
 export class InboxService {
-  constructor(private prisma: PrismaService, private acc: AccountingService, private arAp: ArApService) {}
+  constructor(private prisma: PrismaService, private acc: AccountingService, private arAp: ArApService, private payroll: PayrollService) {}
 
   private async setting(key: string) { return (await this.prisma.appSetting.findUnique({ where: { key } }))?.value ?? null }
   private save(key: string, value: string) { return this.prisma.appSetting.upsert({ where: { key }, update: { value }, create: { key, value } }) }
@@ -235,6 +236,12 @@ export class InboxService {
     let item = await this.item(id)
     if (item.status === 'review') { await this.add(id, userId); item = await this.item(id) }   // if posting then fails, it waits in For review as a draft
     if (item.status !== 'draft' || !item.voucherId) fail('Only items waiting for review can be posted.')
+    // An entry on a payroll-linked ledger needs its employees picked, which only Record Transaction asks (user, 2026-12-14)
+    const links = await this.payroll.links()
+    const linked = new Set([links.payableGlId, ...links.items.map(i => i.accountId)])
+    if (await this.prisma.voucherLine.findFirst({ where: { voucherId: item.voucherId!, accountId: { in: [...linked].filter((x): x is string => !!x) } }, select: { id: true } })) {
+      fail('This entry is on a ledger linked to payroll. Open it to pick the employees it is for, then post it there.')
+    }
     await this.acc.vouchersPost(item.voucherId!)
     await this.prisma.inboxItem.update({ where: { id }, data: { status: 'posted' } })
     return this.one(id)

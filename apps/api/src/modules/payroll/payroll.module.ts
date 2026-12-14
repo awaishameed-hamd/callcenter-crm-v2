@@ -9,5 +9,6 @@ import { PayrollService } from './payroll.service'
   imports:     [AccountingModule, NotificationsModule],
   controllers: [PayrollController],
   providers:   [PayrollService],
+  exports:     [PayrollService],   // the WhatsApp Inbox checks payroll-linked ledgers before posting
 })
 export class PayrollModule {}

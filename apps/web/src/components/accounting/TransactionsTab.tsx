@@ -55,6 +55,80 @@ function fromPayroll(p) {
   }
 }
 
+/**
+ * The employees a salary payment pays (user, 2026-12-14). Shown under Record Transaction when a line is on the
+ * payroll GL: tick someone and what they are owed fills in; change it for a part payment. The entry saves only
+ * when these add up to what it takes off the GL.
+ */
+function SalaryPeople({ link, owed, month, setMonth, paid, setPaid, onGl, glName }) {
+  const [q, setQ] = useState('')
+  const people = owed?.people ?? []
+  const shown = q.trim() ? people.filter(p => `${p.user_code} ${p.name} ${p.department ?? ''}`.toLowerCase().includes(q.trim().toLowerCase())) : people
+  const total = Object.values(paid).reduce((s, v) => s + (parseFloat(v) || 0), 0)
+  const match = Object.keys(paid).length > 0 && total > 0 && Math.abs(total - onGl) < 0.01
+  const months = Array.from({ length: 13 }, (_, i) => {
+    const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() + 1 - i)
+    return { value: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`, label: d.toLocaleString('en-US', { month: 'long', year: 'numeric' }) }
+  })
+  // Ticking fills in what they are owed (salary), or what the entry still has to cover (an advance or other column)
+  const left = Math.round((onGl - total) * 100) / 100
+  const tick = (p) => setPaid(x => {
+    const n = { ...x }
+    if (p.user_id in n) delete n[p.user_id]
+    else n[p.user_id] = link.kind === 'salary' ? String(p.balance) : left > 0 ? String(left) : ''
+    return n
+  })
+  const th = 'px-3 py-2 font-bold text-gray-900'
+  return (
+    <div className="mt-4 rounded-xl border overflow-hidden" style={{ borderColor: P.border, background: '#fff' }}>
+      <div className="flex flex-wrap items-center gap-3 px-4 py-3">
+        <p className="text-xs font-bold tracking-wide" style={{ color: P.navyGr }}>{link.kind === 'salary' ? 'EMPLOYEES PAID' : `${link.name.toUpperCase()}: EMPLOYEES`}</p>
+        <div style={{ width: 190 }}><StyledSelect value={month} onChange={setMonth} options={months} /></div>
+        <input value={q} onChange={e => setQ(e.target.value)} placeholder="Name or ID"
+          className="px-3 text-xs rounded-lg border outline-none" style={{ borderColor: P.border, height: 36, width: 200 }} />
+        <span className="ml-auto text-xs font-bold" style={{ color: match ? P.tealGr : P.red }}>
+          {match ? '✓ ' : ''}Employees {fmt(total)} of {fmt(onGl)} on {glName}{match ? '' : ', they must match'}
+        </span>
+      </div>
+      <div style={{ maxHeight: 320, overflowY: 'auto' }}>
+        <table className="w-full text-xs">
+          <thead style={{ position: 'sticky', top: 0, zIndex: 1 }}>
+            <tr style={{ background: '#F2AC18' }}>
+              <th className={th + ' text-center'} style={{ width: 44 }}></th>
+              <th className={th + ' text-center'} style={{ width: 90 }}>ID</th>
+              <th className={th + ' text-center'}>Name</th>
+              <th className={th + ' text-center'}>Department</th>
+              <th className={th + ' text-center'} style={{ width: 140 }}>Payable (PKR)</th>
+              <th className={th + ' text-center'} style={{ width: 150 }}>Amount (PKR)</th>
+            </tr>
+          </thead>
+          <tbody>
+            {!owed && <tr><td colSpan={6} className="px-3 py-5 text-center" style={{ color: P.muted }}>Loading…</td></tr>}
+            {owed && shown.length === 0 && <tr><td colSpan={6} className="px-3 py-5 text-center" style={{ color: P.muted }}>{people.length ? 'No one matches the search.' : link.kind === 'salary' ? `No salary left to pay for ${owed.label}.` : `No one is on the ${owed.label} payroll.`}</td></tr>}
+            {shown.map(p => {
+              const on = p.user_id in paid
+              return (
+                <tr key={p.user_id} className="border-t cursor-pointer" style={{ borderColor: P.border, background: on ? '#E0F2F4' : undefined }} onClick={() => tick(p)}>
+                  <td className="px-3 py-[7px] text-center"><input type="checkbox" readOnly checked={on} /></td>
+                  <td className="px-3 py-[7px] text-center">{p.user_code}</td>
+                  <td className="px-3 py-[7px] font-bold" style={{ color: P.navyGr }}>{p.name}</td>
+                  <td className="px-3 py-[7px]">{p.department ?? ''}</td>
+                  <td className="px-3 py-[7px] text-right">{fmt(p.balance)}</td>
+                  <td className="px-3 py-[5px]" onClick={e => e.stopPropagation()}>
+                    <input type="number" min="0" step="0.01" value={paid[p.user_id] ?? ''} placeholder="0.00"
+                      onChange={e => setPaid(x => ({ ...x, [p.user_id]: e.target.value }))}
+                      className="w-full px-2 rounded border text-xs outline-none text-right" style={{ borderColor: P.border, height: 26 }} />
+                  </td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  )
+}
+
 /** A WhatsApp Inbox item as this form: the voucher type it would make, its lines and payee (user, 2026-12-09). */
 function fromInbox(item) {
   const TYPE = { CPV: 'cash_payment', BPV: 'bank_payment', CRV: 'cash_receipt', BRV: 'bank_receipt', JV: 'journal' }
@@ -443,7 +517,8 @@ function JournalGrid({ lines, setLines, parties = [], costCentres = [], projects
  * inbox (receipt attached, item linked) and calls `onSaved`. `onPayBill` / `onDeposit` replace the
  * Pay Bill and Deposit buttons' default (the Vendors and Customers screens). `voucher`: a posted WhatsApp
  * entry's voucher (with `inbox`), opened here to be edited; Save changes it in place. `payroll`: salaries being paid from
- * payroll Payments ({ month, label, target, glId, amount, count, memo, onDone }); Save pays them through payroll.
+ * payroll Payments ({ month, label, glId, amount, count, people, memo, onDone }), or a Fines & Bonuses entry
+ * ({ entry, itemName, glId, people, ... }); Save records it on payroll with the voucher.
  */
 export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inbox = null, voucher = null, onSaved = null, onPayBill = null, onDeposit = null, payroll = null }) {
   // ── Form type definitions ─────────────────────────────────────────────────
@@ -507,6 +582,43 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
   const savedFiles = (voucher?.attachments ?? []).filter(a => !a.filePath.startsWith(RECEIPT_PREFIX))
   const receipt = inbox ?? receiptFrom(voucher?.attachments)
   const formRef = useRef(null)
+
+  // ── Ledgers linked to payroll (user, 2026-12-14) ──────────────────────────
+  // A line on one asks which employees the entry is for: on the salary GL it pays them (their balance, or part),
+  // on a column's own account (Advances to Employees) it books that column for them. Not for an edited voucher.
+  const [links, setLinks] = useState(null)   // { payable_gl_id, salary_month, entry_month, items: [{ item_id, name, account_id }] }
+  useEffect(() => { if (!voucher) api.get('/payroll/links').then(r => setLinks(r.data)).catch(() => {}) }, []) // eslint-disable-line
+  const onLines = formType === 'journal' ? jvLines : ['bank_payment', 'cash_payment'].includes(formType) ? lines : []
+  const used = new Set(onLines.map(l => String(l.account_id)).filter(Boolean))
+  const payGl = String(links?.payable_gl_id ?? payroll?.glId ?? '')
+  const linkedItem = links?.items.find(i => used.has(String(i.account_id)))
+  const link = voucher ? null
+    : payroll?.entry ? { kind: 'entry', glId: String(payroll.glId), itemId: payroll.entry.itemId, name: payroll.itemName ?? 'Payroll' }
+    : payroll?.month || (payGl && used.has(payGl)) ? { kind: 'salary', glId: payGl, name: 'Salary' }
+    : linkedItem ? { kind: 'entry', glId: String(linkedItem.account_id), itemId: linkedItem.item_id, name: linkedItem.name } : null
+  const linkKey = link ? `${link.kind}:${link.itemId ?? ''}` : ''
+  // What the entry puts on that account: a payment line's amount, or a journal line's debit less its credit
+  const onGl = !link ? 0 : Math.round(onLines.filter(l => String(l.account_id) === link.glId)
+    .reduce((t, l) => t + (formType === 'journal' ? (parseFloat(l.debit) || 0) - (parseFloat(l.credit) || 0) : parseFloat(l.amount) || 0), 0) * 100) / 100
+  const showStaff = !!link
+  const glName = all.find(a => String(a.id) === link?.glId)?.account_name ?? 'the linked account'
+
+  const [payMonth, setPayMonth] = useState(payroll?.month ?? payroll?.entry?.month ?? '')
+  const [owed, setOwed] = useState(null)   // { month, label, people }
+  const [reload, setReload] = useState(0)
+  const [paid, setPaid] = useState(() => Object.fromEntries((payroll?.people ?? []).map(p => [p.userId, p.amount ? String(p.amount) : ''])))
+  const lastKey = useRef(linkKey)
+  useEffect(() => {   // another linked account: its own employees, from its own month
+    if (lastKey.current === linkKey) return
+    lastKey.current = linkKey; setPaid({}); setPayMonth('')
+  }, [linkKey])
+  useEffect(() => {
+    if (!link) return
+    if (!payMonth) { const m = link.kind === 'salary' ? links?.salary_month : links?.entry_month; if (m) setPayMonth(m); return }
+    setOwed(null)
+    api.get('/payroll/payable', { params: { month: payMonth, mode: link.kind } }).then(r => setOwed(r.data)).catch(() => setOwed(null))
+  }, [payMonth, linkKey, links, reload]) // eslint-disable-line
+  const pickMonth = (m) => { if (m !== payMonth) { setPaid({}); setPayMonth(m) } }
 
   // ── Optional column visibility ────────────────────────────────────────────
   const [cols, setCols]         = useState({ costCentre: true, project: true, location: true, payee: true })
@@ -592,7 +704,7 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
       { account_id: '', debit: '', credit: '', description: '', cost_centre_id: '', project_id: '', location_id: '', party_id: '' },
       { account_id: '', debit: '', credit: '', description: '', cost_centre_id: '', project_id: '', location_id: '', party_id: '' },
     ])
-    setCashBackAccId(''); setCashBackAmount(''); setFiles([])
+    setCashBackAccId(''); setCashBackAmount(''); setFiles([]); setPaid({})
     // ref number refetched by useEffect on type change
   }
 
@@ -607,6 +719,13 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
   const save = async (action) => {
     // Trigger native HTML5 validation
     if (!formRef.current?.checkValidity()) { formRef.current?.reportValidity(); return }
+    const people = Object.entries(paid).map(([userId, v]) => ({ userId, amount: parseFloat(v) || 0 }))
+    if (showStaff) {
+      const total = people.reduce((s, p) => s + p.amount, 0)
+      if (!people.length) return setErrorMsg(`Tick the employees this pays, under the entry.`)
+      if (people.some(p => p.amount <= 0)) return setErrorMsg('Enter an amount for each employee ticked.')
+      if (Math.abs(total - onGl) > 0.009) return setErrorMsg(`The employees add up to ${fmt(total)}, but ${glName} has ${fmt(onGl)}. They must match.`)
+    }
     setSaving(true); setErrorMsg(null)
     try {
       const payload = {
@@ -622,15 +741,27 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
         cash_back_account_id:   cashBackAccId || null,
         attachments:            attachments(files),
       }
+      // Payroll records it against the voucher: salaries paid, or a column (an advance) booked for each person
+      const toPayroll = !link ? null : link.kind === 'salary' ? [`/payroll/runs/${payMonth}/pay`, { people }]
+        : ['/payroll/entries', { people, month: payMonth, itemId: link.itemId, note: payroll?.entry?.note ?? null }]
+      if (inbox && toPayroll) {   // checked first, posted through the inbox, then recorded against that voucher
+        await api.post(toPayroll[0], { ...toPayroll[1], voucher: payload, check: true })
+        const r = await api.post(`/inbox/${inbox.id}/record`, { kind: 'voucher', body: payload })
+        await api.post(toPayroll[0], { ...toPayroll[1], voucher_id: r.data.data.voucher_id })
+        onSaved?.()
+        return
+      }
       if (inbox) {   // posted (or, for a posted entry, edited) through the inbox: the receipt goes with it and the item is linked
         await api.post(`/inbox/${inbox.id}/record`, { kind: 'voucher', body: payload })
         onSaved?.()
         return
       }
-      if (payroll) {   // payroll records who it paid against the voucher; a Fines & Bonuses entry is saved with its voucher
-        if (payroll.month) await api.post(`/payroll/runs/${payroll.month}/pay`, { ...payroll.target, voucher: payload })
-        else await api.post('/payroll/entries', { ...payroll.entry, voucher: payload })
-        payroll.onDone()
+      if (toPayroll) {
+        const r = await api.post(toPayroll[0], { ...toPayroll[1], voucher: payload })
+        if (payroll) { payroll.onDone(); return }
+        const n = `${people.length} ${people.length === 1 ? 'employee' : 'employees'}`
+        setSuccessMsg(link.kind === 'salary' ? `Posted: ${r.data.data.voucher_number}, ${n} paid` : `Posted, and ${link.name} booked on payroll for ${n}`)
+        if (action === 'new') { reset(); fetchNextRef(formType); setReload(x => x + 1) } else onClose?.()
         return
       }
       if (voucher) {   // opened from the General Ledger: changed in place
@@ -655,7 +786,7 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
     <Panel title={voucher ? `Edit ${def.label}` : def.label} chip={voucher && FORM_OF[voucher.voucherType] === formType ? voucher.voucherNumber : def.voucher} onClose={inbox || voucher || payroll ? onClose : null} home={!payroll}
       right={<>
         {payroll && !payroll.month && <span style={{ color: '#E2E8F0', fontSize: 12, fontWeight: 600 }}>{payroll.label}: PKR {Math.round(payroll.amount).toLocaleString('en-US')}</span>}
-        {payroll?.month && <span style={{ color: '#E2E8F0', fontSize: 12, fontWeight: 600 }}>Salaries {payroll.label}: {payroll.count} {payroll.count === 1 ? 'person' : 'people'}, PKR {Math.round(payroll.amount).toLocaleString('en-US')}</span>}
+        {payroll?.month && <span style={{ color: '#E2E8F0', fontSize: 12, fontWeight: 600 }}>Salaries {payroll.label}: {payroll.count} {payroll.count === 1 ? 'person' : 'people'}{payroll.amount ? `, PKR ${Math.round(payroll.amount).toLocaleString('en-US')}` : ', part payment'}</span>}
         {inbox && <span style={{ color: '#E2E8F0', fontSize: 12, fontWeight: 600 }}>From WhatsApp: {inbox.senderName ?? inbox.chatName}</span>}
         {locked && (
           <button type="button" onClick={() => setLocked(false)}
@@ -897,6 +1028,7 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
           </div>
         </fieldset>
       </form>
+      {showStaff && <SalaryPeople link={link} owed={owed} month={payMonth} setMonth={pickMonth} paid={paid} setPaid={setPaid} onGl={onGl} glName={glName} />}
     </Panel>
   )
 }

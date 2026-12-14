@@ -58,7 +58,8 @@ export function EntriesView({ sheet, month, items, preset, flash, onBack, onChan
     if (glId) {
       const who = sheet.lines.find(l => l.userId === form.userId)
       const what = `${item.name}, ${who ? `${who.userCode} ${who.name}` : 'employee'}`
-      return setPaying({ entry, glId, amount: entry.amount, label: what, description: what, memo: [what, entry.note].filter(Boolean).join(', '), count: 1 })
+      return setPaying({ entry: { month: entry.month, itemId: entry.itemId, note: entry.note }, itemName: item.name, people: [{ userId: entry.userId, amount: entry.amount }],
+        glId, amount: entry.amount, label: what, description: what, memo: [what, entry.note].filter(Boolean).join(', '), count: 1 })
     }
     setSaving(true)
     try {
@@ -140,18 +141,19 @@ export function EntriesView({ sheet, month, items, preset, flash, onBack, onChan
 
 export function PaymentsView({ sheet, month, preset, flash, onBack, onChanged }) {
   const [picked, setPicked] = useState(preset ?? [])
-  const [paying, setPaying] = useState(preset?.length ? { userIds: preset } : null)
+  const [paying, setPaying] = useState(preset?.length ? { ids: preset, full: true } : null)   // ids null = everyone left
   const [slipFor, setSlipFor] = useState(null)
   const [undoFor, setUndoFor] = useState(null)
   // The GL payroll is linked to (user, 2026-12-14): Salaries Payable until another liability account is picked here
   const [gl, setGl] = useState('')
+  const [linkTo, setLinkTo] = useState(null)   // the account picked under Linked Account, until saved
   const [liabilities, setLiabilities] = useState([])
   useEffect(() => {
     get('/payroll/payable-account').then(r => setGl(r.id)).catch(e => flash(errText(e), false))
     get('/accounting/accounts', { postingOnly: 1, active: 1 }).then(list => setLiabilities((list ?? []).filter(a => a.accountType === 'liability'))).catch(() => {})
   }, []) // eslint-disable-line
   async function linkGl(id) {
-    try { await put('/payroll/payable-account', { accountId: id }); setGl(id); flash(`Payroll is now linked to ${liabilities.find(a => a.id === id)?.accountName ?? 'that account'}.`) }
+    try { await put('/payroll/payable-account', { accountId: id }); setGl(id); setLinkTo(null); flash(`Payroll is now linked to ${liabilities.find(a => a.id === id)?.accountName ?? 'that account'}.`) }
     catch (e) { flash(errText(e), false) }
   }
 
@@ -165,18 +167,21 @@ export function PaymentsView({ sheet, month, preset, flash, onBack, onChanged })
   const done = () => { setPaying(null); setPicked([]); onChanged() }
 
   // Pay opens Record Transaction (bank payment, cash payment or journal entry) with the payroll GL debited
+  // Full pays each person's balance; partial ticks them with the amounts left blank to type (user, 2026-12-14)
   if (paying && gl) {
-    const lines = paying.all ? unpaid : unpaid.filter(l => paying.userIds.includes(l.userId))
+    const lines = paying.ids ? unpaid.filter(l => paying.ids.includes(l.userId)) : unpaid
     const total = lines.reduce((s, l) => s + l.balance, 0)
     return (
       <TransactionsTab onClose={() => setPaying(null)}
         payroll={{
-          month, label: sheet.label, target: paying.all ? { all: true } : { userIds: paying.userIds }, glId: gl, amount: total, count: lines.length,
+          month, label: sheet.label, glId: gl, amount: paying.full ? total : 0, count: lines.length,
+          people: lines.map(l => ({ userId: l.userId, amount: paying.full ? l.balance : '' })),
           memo: `Salary ${sheet.label}, ${lines.length === 1 ? lines[0].name : `${lines.length} employees`}`,
-          onDone: () => { flash(`Paid ${lines.length} ${lines.length === 1 ? 'person' : 'people'}, ${whole(total)}.`); done() },
+          onDone: () => { flash(paying.full ? `Paid ${lines.length} ${lines.length === 1 ? 'person' : 'people'}, ${whole(total)}.` : 'Part payment saved.'); done() },
         }} />
     )
   }
+  const small = { padding: '6px 12px', fontSize: 12 }
 
   return (
     <Panel title="Payments" chip={sheet.label} onClose={onBack} home={false}
@@ -184,10 +189,21 @@ export function PaymentsView({ sheet, month, preset, flash, onBack, onChanged })
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
         <FilterBar style={{ marginBottom: 0 }}>
           <FilterSearch value={q} onChange={setQ} placeholder="Name, ID, bank or account" width={260} />
-          <PillSelect value={gl} onChange={linkGl} minWidth={240} searchable
-            options={liabilities.map(a => ({ value: a.id, label: `GL: ${a.accountCode}  ${a.accountName}` }))} />
+          <Btn icon={ICON.bank} onClick={() => setLinkTo(linkTo == null ? gl : null)}>Linked Account</Btn>
           <FilterCount>{shown.length} of {unpaid.length} left to pay</FilterCount>
         </FilterBar>
+        {/* The account payroll posts to and pays from (Salaries Payable until changed here) */}
+        {linkTo != null && (
+          <div style={{ ...card, boxShadow: 'none', padding: 14, display: 'flex', gap: 10, alignItems: 'flex-end', flexWrap: 'wrap' }}>
+            <div style={{ flex: '1 1 340px' }}>
+              <div style={{ fontSize: 11.5, fontWeight: 700, color: '#64748B', marginBottom: 6 }}>Linked Account</div>
+              <StyledSelect value={linkTo} onChange={setLinkTo} placeholder="Type to search an account"
+                options={liabilities.map(a => ({ value: a.id, label: `${a.accountCode}  ${a.accountName}` }))} />
+            </div>
+            <Btn onClick={() => setLinkTo(null)}>Cancel</Btn>
+            <Btn kind="teal" icon={ICON.check} disabled={!linkTo} onClick={() => linkGl(linkTo)}>Save</Btn>
+          </div>
+        )}
         <div>
           <div style={{ height: 10, borderRadius: 99, background: '#E2E8F0', overflow: 'hidden' }}>
             <div style={{ width: `${pct}%`, height: '100%', background: `linear-gradient(90deg, ${TEAL}, #16A34A)`, borderRadius: 99 }} />
@@ -202,8 +218,10 @@ export function PaymentsView({ sheet, month, preset, flash, onBack, onChanged })
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10, flexWrap: 'wrap' }}>
             <h4 style={{ margin: 0, flex: 1, fontSize: 14, fontWeight: 800, color: NAVY }}>Left to pay</h4>
             {unpaid.length > 0 && <>
-              <Btn disabled={!picked.length} onClick={() => setPaying({ userIds: picked })}>Pay selected{picked.length ? `: ${picked.length} ${picked.length === 1 ? 'person' : 'people'}, ${whole(pickedSum)}` : ''}</Btn>
-              <Btn kind="teal" icon={ICON.cash} onClick={() => setPaying({ all: true })}>Pay everyone left: {whole(t.left)}</Btn>
+              <Btn style={small} disabled={!picked.length} onClick={() => setPaying({ ids: picked, full: true })}>Full: selected{picked.length ? `, ${whole(pickedSum)}` : ''}</Btn>
+              <Btn style={small} kind="teal" onClick={() => setPaying({ ids: null, full: true })}>Full: everyone, {whole(t.left)}</Btn>
+              <Btn style={small} disabled={!picked.length} onClick={() => setPaying({ ids: picked, full: false })}>Partial: selected</Btn>
+              <Btn style={small} onClick={() => setPaying({ ids: null, full: false })}>Partial: everyone</Btn>
             </>}
           </div>
           {unpaid.length === 0 ? (

@@ -25,6 +25,7 @@ import { askCrm } from './modules/inbox/inbox-crm'
 import { InboxService } from './modules/inbox/inbox.service'
 import { AccountingService } from './modules/accounting/accounting.service'
 import { ArApService } from './modules/accounting/ar-ap.service'
+import { PayrollService } from './modules/payroll/payroll.service'
 import { applyEncryption } from './common/crypto/prisma-encryption'
 import { writeEncryptedFile, readDecryptedFile, assertEncryptionKey } from './common/crypto/crypto'
 
@@ -40,7 +41,8 @@ assertEncryptionKey()
 const prisma = applyEncryption(new PrismaClient())   // the same field encryption as the API
 // The same code the CRM uses to add a Draft, for rules set to add by themselves
 const acc = new AccountingService(prisma as any)
-const inbox = new InboxService(prisma as any, acc, new ArApService(prisma as any, acc))
+// Payroll only answers which ledgers are linked to it here, so it sends no notifications
+const inbox = new InboxService(prisma as any, acc, new ArApService(prisma as any, acc), new PayrollService(prisma as any, acc, { create: async () => null } as any))
 const get = async (key: string) => (await prisma.appSetting.findUnique({ where: { key } }))?.value ?? null
 const set = (key: string, value: string) => prisma.appSetting.upsert({ where: { key }, update: { value }, create: { key, value } })
 
