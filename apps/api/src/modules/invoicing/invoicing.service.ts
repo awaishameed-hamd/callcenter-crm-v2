@@ -8,7 +8,7 @@ import {
   dayRangeUtc, dateOnly, fmtDateOnly, isYmd, parseYmd,
 } from '../../common/utils/time'
 
-type DateRange = { from: string; to: string } | null
+type DateRange = { from: string; to: string }
 
 @Injectable()
 export class InvoicingService {
@@ -21,8 +21,9 @@ export class InvoicingService {
       case 'today':  return { from: today, to: today }
       case 'week':   { const mon = weekStart(today); return { from: mon, to: addDays(mon, 6) } }
       case 'month':  return { from: monthStart(today), to: monthEnd(today) }
-      case 'custom': return isYmd(from) && isYmd(to) ? { from, to } : null
-      default:       return null
+      case 'custom': if (isYmd(from) && isYmd(to)) return { from, to }
+      // falls through: no "all time" range, it loads every sale ever (user, 2026-12-14)
+      default:       return { from: monthStart(today), to: monthEnd(today) }
     }
   }
 
@@ -31,7 +32,7 @@ export class InvoicingService {
   async revenueReport(q: Record<string, string | undefined>) {
     const type = ['customer', 'agent', 'vertical', 'client'].includes(q.type ?? '') ? q.type! : 'client'
     const range = this.period(q.period ?? 'month', q.fromDate, q.toDate, BUSINESS_TZ)
-    const createdAt = range ? dayRangeUtc(range.from, range.to, BUSINESS_TZ) : undefined
+    const createdAt = dayRangeUtc(range.from, range.to, BUSINESS_TZ)
 
     const customerInclude = {
       agent:  { select: { id: true, userCode: true, displayName: true, firstName: true, midName: true, lastName: true } },
@@ -39,13 +40,13 @@ export class InvoicingService {
     } satisfies Prisma.CustomerInclude
 
     const [expected, confirmed, items] = await Promise.all([
-      this.prisma.customer.findMany({ where: { status: CustomerStatus.APPROVED, ...(createdAt ? { createdAt } : {}) }, include: customerInclude }),
-      this.prisma.customer.findMany({ where: { status: CustomerStatus.FINAL_APPROVED, ...(createdAt ? { createdAt } : {}) }, include: customerInclude }),
+      this.prisma.customer.findMany({ where: { status: CustomerStatus.APPROVED, createdAt }, include: customerInclude }),
+      this.prisma.customer.findMany({ where: { status: CustomerStatus.FINAL_APPROVED, createdAt }, include: customerInclude }),
       this.prisma.invoiceItem.findMany({
         where: {
           invoice: {
             status: { in: ['SENT', 'OVERDUE', 'PARTIALLY_PAID', 'PAID'] },   // issued (Billing & Payments)
-            ...(range ? { invoiceDate: { gte: dateOnly(range.from), lte: dateOnly(range.to) } } : {}),
+            invoiceDate: { gte: dateOnly(range.from), lte: dateOnly(range.to) },
           },
         },
         include: { customer: { include: customerInclude } },

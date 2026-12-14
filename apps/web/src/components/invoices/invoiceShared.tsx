@@ -83,7 +83,7 @@ export const balanceOf = (i: any) => Number(i.amount) - Number(i.amountPaid ?? 0
 export const iso = (d: Date) => d.toISOString().split('T')[0]
 
 // Date-range presets for the ledger. `null` means unbounded, the account from day one.
-export type RangeKey = 'month' | 'year' | 'all' | 'custom'
+export type RangeKey = 'month' | 'year' | 'custom'
 // Row actions, shared so a View or an Edit looks the same on every ledger tab
 export const eyeBtn: React.CSSProperties = {
   width: 20, height: 20, borderRadius: 6, border: '1px solid #E0DDD5', background: '#fff',
@@ -105,7 +105,6 @@ export const pencilIcon = (
 export const RANGES: { key: RangeKey; label: string }[] = [
   { key: 'month',  label: 'This Month' },
   { key: 'year',   label: 'This Year' },
-  { key: 'all',    label: 'All Time' },
   { key: 'custom', label: 'Custom' },
 ]
 export function rangeBounds(key: RangeKey): { from?: string; to?: string } {

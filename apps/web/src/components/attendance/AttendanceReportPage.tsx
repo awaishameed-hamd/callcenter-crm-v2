@@ -11,8 +11,9 @@ import { useAuth } from '@/contexts/AuthContext'
 import { useAutoRefresh } from '@/hooks/useAutoRefresh'
 import { formatTime12h } from '@/lib/utils'
 import { fullName } from '@crm/shared'
-import { pktToday, addDaysStr } from '@/lib/format'
-import { staffRole, rolePill, hasHrDesk, canManageAttendance } from '@/lib/roles'
+import { pktToday, addDaysStr, periodDates } from '@/lib/format'
+import { staffRole, rolePill, hasHrDesk, isHrManager, canManageAttendance } from '@/lib/roles'
+import { FilterDate } from '@/components/ui/PageChrome'
 
 const MONTH_NAMES = ['January','February','March','April','May','June','July','August','September','October','November','December']
 const MODULE_START_YEAR  = 2026
@@ -188,8 +189,8 @@ function OpeningBalanceModal({ onClose, onSaved }: { onClose: () => void; onSave
   )
 }
 
-// ── All-Time Detail Modal (table view, multi-month) ───────────────────────────
-function AllTimeDetailModal({ emp, onClose }: { emp: EmpSummary; onClose: () => void }) {
+// ── Date-range Detail Modal (table view, can span months) ─────────────────────
+function RangeDetailModal({ emp, label, onClose }: { emp: EmpSummary; label: string; onClose: () => void }) {
   // Group records by month label
   const grouped = useMemo(() => {
     const map = new Map<string, any[]>()
@@ -217,7 +218,7 @@ function AllTimeDetailModal({ emp, onClose }: { emp: EmpSummary; onClose: () => 
             {staffRole(emp.userRole, emp.userType)}
           </span>
           <span style={{ fontSize: 11, padding: '2px 8px', borderRadius: 9999, background: 'rgba(255,255,255,0.18)', color: '#E2E8F0', fontWeight: 600, fontFamily: '"Aptos", sans-serif' }}>
-            All Time
+            {label}
           </span>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 18, fontSize: 12 }}>
@@ -324,7 +325,7 @@ function DetailModal({ emp, month, year, onClose }: { emp: EmpSummary; month: nu
     api.get('/attendance/settings').then(r => {
       let map: Record<string, number> = { ADMIN: 30, DIRECTOR: 30, HR_MANAGER: 7, MANAGER: 7 }
       try { map = { ...map, ...JSON.parse((r.data?.data ?? r.data)?.edit_days ?? '{}') } } catch { /* bad value: defaults */ }
-      setEditDays(map[authUser?.role === 'MANAGER' && authUser?.managerType === 'HR' ? 'HR_MANAGER' : authUser?.role ?? ''] ?? 0)
+      setEditDays(map[isHrManager(authUser) ? 'HR_MANAGER' : authUser?.role ?? ''] ?? 0)
     }).catch(() => {})
   }, [authUser?.role, authUser?.managerType])
   const todayStr2 = pktToday()
@@ -579,7 +580,7 @@ function DetailModal({ emp, month, year, onClose }: { emp: EmpSummary; month: nu
 }
 
 // ── Excel export ───────────────────────────────────────────────────────────────
-async function exportExcel(summaries: EmpSummary[], month: number, year: number, viewMode: 'monthly' | 'all') {
+async function exportExcel(summaries: EmpSummary[], periodLabel: string, fileTag: string) {
   const ExcelJS = (await import('exceljs')).default
   const wb = new ExcelJS.Workbook()
   wb.creator = 'Call Center CRM'
@@ -588,7 +589,6 @@ async function exportExcel(summaries: EmpSummary[], month: number, year: number,
   const NAVY_HEX   = '132E57'
   const GOLD_HEX   = 'F2AC18'
   const LIGHT_GOLD = 'FEF3C7'
-  const periodLabel = viewMode === 'all' ? 'All Time' : `${MONTH_NAMES[month - 1]} ${year}`
 
   const cols = [
     { header: '#',                  key: 'no',        width: 6,  isNum: true  },
@@ -668,9 +668,7 @@ async function exportExcel(summaries: EmpSummary[], month: number, year: number,
   const url  = URL.createObjectURL(blob)
   const a    = document.createElement('a')
   a.href     = url
-  a.download = viewMode === 'all'
-    ? `attendance-report-all-time.xlsx`
-    : `attendance-report-${year}-${String(month).padStart(2, '0')}.xlsx`
+  a.download = `attendance-report-${fileTag}.xlsx`
   a.click()
   URL.revokeObjectURL(url)
 }
@@ -685,27 +683,17 @@ export default function AttendanceReportPage() {
   const { user: authUser } = useAuth()
   const canEditOpening = hasHrDesk(authUser)
 
-  const [viewMode,      setViewMode]      = useState<'monthly' | 'all'>('monthly')
+  // Monthly or custom dates; no "All Time", it would load every record ever (user, 2026-12-14)
+  const [viewMode,      setViewMode]      = useState<'monthly' | 'custom'>('monthly')
+  const [range,         setRange]         = useState(() => periodDates('month', pktToday())!)
   const [month,         setMonth]         = useState(nowMonth)
   const [year,          setYear]          = useState(nowYear)
   const [search,        setSearch]        = useState('')
+  const [showOpening,   setShowOpening]   = useState(false)
   const [statusFilter,  setStatusFilter]  = useState<'all' | 'active' | 'inactive'>('active')
   const [records,       setRecords]       = useState<any[]>([])
   const [loading,       setLoading]       = useState(true)
   const [selected,      setSelected]      = useState<EmpSummary | null>(null)
-  const [openings,      setOpenings]      = useState<Record<string, any>>({})
-  const [showOpening,   setShowOpening]   = useState(false)
-
-  const fetchOpenings = useCallback(async () => {
-    try {
-      const { data } = await api.get('/attendance/opening')
-      const map: Record<string, any> = {}
-      ;(data?.data ?? data ?? []).forEach((o: any) => { map[o.userId] = o })
-      setOpenings(map)
-    } catch { /* ignore */ }
-  }, [])
-
-  useEffect(() => { fetchOpenings() }, [fetchOpenings])
 
   const availableYears = useMemo(() => {
     const arr = []
@@ -728,40 +716,31 @@ export default function AttendanceReportPage() {
     else if (month > maxM) setMonth(maxM)
   }, [year]) // eslint-disable-line
 
+  const rangeLabel = range.dateFrom === range.dateTo ? range.dateFrom : `${range.dateFrom} to ${range.dateTo}`
+
   const fetchReport = useCallback(async (silent = false) => {
+    const custom = viewMode === 'custom'
+    if (custom && (!range.dateFrom || !range.dateTo)) return
     if (!silent) { setLoading(true); setSelected(null) }
     try {
-      const params: any = viewMode === 'all' ? { mode: 'all' } : { month, year }
+      const params = custom ? range : { month, year }
       const { data } = await api.get('/attendance/report', { params })
       setRecords(data.data ?? [])
     } catch { /* ignore */ } finally { if (!silent) setLoading(false) }
-  }, [viewMode, month, year])
+  }, [viewMode, month, year, range])
 
   useEffect(() => { fetchReport() }, [fetchReport])
   useAutoRefresh(() => fetchReport(true))
 
   const summaries = useMemo(() => {
-    const all = buildSummaries(records)
-    const merged = viewMode === 'all'
-      ? all.map(s => {
-          const ob = openings[s.userId]
-          if (!ob) return s
-          return {
-            ...s,
-            present:     s.present + (ob.presents    ?? 0),
-            late:        s.late    + (ob.late         ?? 0),
-            absent:      s.absent  + (ob.absents      ?? 0),
-            leave:       s.leave   + (ob.leaves       ?? 0),
-          }
-        })
-      : all
+    const merged = buildSummaries(records)
     const filtered = statusFilter === 'active'   ? merged.filter(s => s.isActive)
                    : statusFilter === 'inactive' ? merged.filter(s => !s.isActive)
                    : merged
     if (!search.trim()) return filtered
     const q = search.toLowerCase()
     return filtered.filter(s => s.userName.toLowerCase().includes(q) || staffRole(s.userRole, s.userType).toLowerCase().includes(q))
-  }, [records, search, viewMode, openings, statusFilter])
+  }, [records, search, statusFilter])
 
   const pillBtn = (label: string, active: boolean, onClick: () => void) => (
     <button onClick={onClick} style={{
@@ -783,7 +762,9 @@ export default function AttendanceReportPage() {
         <h1 style={{ margin: 0, fontFamily: "'Faster One', cursive", textTransform: 'uppercase', fontSize: 26, display: 'inline-block', color: '#1E8496' }}>
           Attendance Report
         </h1>
-        <button onClick={() => exportExcel(summaries, month, year, viewMode)} disabled={loading || summaries.length === 0}
+        <button onClick={() => (viewMode === 'custom'
+          ? exportExcel(summaries, rangeLabel, `${range.dateFrom}-to-${range.dateTo}`)
+          : exportExcel(summaries, `${MONTH_NAMES[month - 1]} ${year}`, `${year}-${String(month).padStart(2, '0')}`))} disabled={loading || summaries.length === 0}
           className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold text-white shadow-sm transition-colors disabled:opacity-60"
           style={{ background: '#16a34a' }}
           onMouseEnter={e => { if (!loading) (e.currentTarget as HTMLButtonElement).style.background = '#15803d' }}
@@ -801,7 +782,7 @@ export default function AttendanceReportPage() {
 
           {/* View mode toggle */}
           {pillBtn('Monthly',  viewMode === 'monthly', () => setViewMode('monthly'))}
-          {pillBtn('All Time', viewMode === 'all',     () => setViewMode('all'))}
+          {pillBtn('Custom Dates', viewMode === 'custom', () => setViewMode('custom'))}
 
           {/* Separator */}
           <div style={{ width: 1, height: 22, background: 'rgba(255,255,255,0.3)', flexShrink: 0, margin: '0 2px' }} />
@@ -831,9 +812,14 @@ export default function AttendanceReportPage() {
             {/* Separator */}
             <div style={{ width: 1, height: 22, background: 'rgba(255,255,255,0.3)', flexShrink: 0, margin: '0 2px' }} />
           </>)}
+          {viewMode === 'custom' && (<>
+            <FilterDate value={range.dateFrom} onChange={v => setRange(r => ({ ...r, dateFrom: v }))} title="From" />
+            <FilterDate value={range.dateTo} onChange={v => setRange(r => ({ ...r, dateTo: v }))} title="To" />
+            <div style={{ width: 1, height: 22, background: 'rgba(255,255,255,0.3)', flexShrink: 0, margin: '0 2px' }} />
+          </>)}
 
-          {/* Opening Balance button. All Time + HR desk only */}
-          {viewMode === 'all' && canEditOpening && (
+          {/* Opening Balance button. HR desk only */}
+          {canEditOpening && (
             <button onClick={() => setShowOpening(true)} style={{
               flexShrink: 0, display: 'flex', alignItems: 'center', gap: 5,
               padding: '4px 12px', borderRadius: 20, border: '1px solid rgba(255,255,255,0.4)',
@@ -864,19 +850,14 @@ export default function AttendanceReportPage() {
       </div>
 
       {/* Opening Balance Modal */}
-      {showOpening && (
-        <OpeningBalanceModal
-          onClose={() => setShowOpening(false)}
-          onSaved={() => { fetchOpenings() }}
-        />
-      )}
+      {showOpening && <OpeningBalanceModal onClose={() => setShowOpening(false)} onSaved={() => {}} />}
 
       {/* Detail view */}
       {selected && viewMode === 'monthly' && (
         <DetailModal emp={selected} month={month} year={year} onClose={() => setSelected(null)} />
       )}
-      {selected && viewMode === 'all' && (
-        <AllTimeDetailModal emp={selected} onClose={() => setSelected(null)} />
+      {selected && viewMode === 'custom' && (
+        <RangeDetailModal emp={selected} label={rangeLabel} onClose={() => setSelected(null)} />
       )}
 
       {/* Summary table */}
@@ -908,8 +889,8 @@ export default function AttendanceReportPage() {
                 ) : summaries.length === 0 ? (
                   <tr>
                     <td colSpan={10} style={{ padding: '48px 14px', textAlign: 'center', color: '#94A3B8', fontSize: 13, fontFamily: '"Aptos", sans-serif' }}>
-                      {viewMode === 'all'
-                        ? 'No attendance records found.'
+                      {viewMode === 'custom'
+                        ? `No attendance records found for ${rangeLabel}.`
                         : `No attendance records found for ${MONTH_NAMES[month - 1]} ${year}.`}
                     </td>
                   </tr>

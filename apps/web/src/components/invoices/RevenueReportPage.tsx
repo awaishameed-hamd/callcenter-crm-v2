@@ -20,7 +20,7 @@ const GROUPS = [['client', 'Client wise'], ['agent', 'Agent wise'], ['vertical',
 const NAME_LABEL: Record<GroupBy, string> = { client: 'Client', agent: 'Agent', vertical: 'Vertical' }
 const PERIODS = [
   { value: 'today', label: 'Today' }, { value: 'week', label: 'This Week' }, { value: 'month', label: 'This Month' },
-  { value: 'all', label: 'All Time' }, { value: 'custom', label: 'Custom' },
+  { value: 'custom', label: 'Custom' },
 ]
 const ORANGE = '#C25A1F', GREEN = '#3A6B3A'
 const F = "'Aptos', sans-serif"

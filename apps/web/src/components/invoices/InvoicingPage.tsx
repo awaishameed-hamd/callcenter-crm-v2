@@ -35,9 +35,9 @@ export default function InvoicingPage() {
   const [salesFilter,   setSalesFilter]   = useState<'all' | 'NOT_INVOICED' | 'ON_DRAFT' | 'INVOICED'>('all')
   const [listCollapsed, setListCollapsed] = useState(false)
 
-  const [range,      setRange]      = useState<RangeKey>('all')
-  const [customFrom, setCustomFrom] = useState('')
-  const [customTo,   setCustomTo]   = useState('')
+  const [range,      setRange]      = useState<RangeKey>('month')
+  const [customFrom, setCustomFrom] = useState(() => rangeBounds('month').from ?? '')
+  const [customTo,   setCustomTo]   = useState(() => rangeBounds('month').to ?? '')
 
   const [viewInv,    setViewInv]    = useState<Invoice | null>(null)
   const [viewPay,    setViewPay]    = useState<any>(null)
@@ -54,7 +54,7 @@ export default function InvoicingPage() {
   // blank out while the user is halfway through choosing.
   const bounds = useMemo(() => {
     if (range !== 'custom') return rangeBounds(range)
-    return customFrom && customTo ? { from: customFrom, to: customTo } : {}
+    return customFrom && customTo ? { from: customFrom, to: customTo } : rangeBounds('month')
   }, [range, customFrom, customTo])
 
   const fetchClients = useCallback(() => {
@@ -330,7 +330,7 @@ export default function InvoicingPage() {
                 <div style={{ width: 1, height: 22, background: 'rgba(255,255,255,0.3)', flexShrink: 0, margin: '0 2px' }} />
 
                 <PillSelect
-                  value={range} onChange={v => setRange(v as RangeKey)} dimValue="all" minWidth={140}
+                  value={range} onChange={v => setRange(v as RangeKey)} dimValue="month" minWidth={140}
                   options={RANGES.map(r => ({ value: r.key, label: r.label }))}
                 />
 

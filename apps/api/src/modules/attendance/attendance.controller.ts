@@ -44,18 +44,16 @@ export class AttendanceController {
   @Roles(Role.ADMIN, Role.DIRECTOR, Role.MANAGER)
   getReport(
     @CurrentUser() user: any,
-    @Query('mode')   mode?: string,
     @Query('month',  new DefaultValuePipe(new Date().getMonth() + 1), ParseIntPipe) month: number = 0,
     @Query('year',   new DefaultValuePipe(new Date().getFullYear()),  ParseIntPipe) year:  number = 0,
     @Query('userId') userId?: string,
     @Query('dateFrom') dateFrom?: string,
     @Query('dateTo')   dateTo?: string,
   ) {
-    const all = mode === 'all'
     assertHrDesk(user)
-    // A date range (Attendance Approval's Today, This Week, This Month or custom dates) wins over month and year
+    // A date range (Today, This Week, This Month or custom dates) wins over month and year; there is no "all time" (user, 2026-12-14)
     const from = V.date(dateFrom, 'Date from'), to = V.date(dateTo, 'Date to')
-    return this.svc.getReport(all ? null : month, all ? null : year, user, userId, from && to ? { from, to } : undefined)
+    return this.svc.getReport(month, year, user, userId, from && to ? { from, to } : undefined)
   }
 
   @Get('daily')

@@ -22,7 +22,7 @@ import { FormManagementTab } from '@/components/crm/FormManagementTab'
 const STATUS_OPTIONS = Object.keys(STATUS_LABEL) as CustomerStatus[]
 const PERIODS: { key: PeriodKey; label: string }[] = [
   { key: 'today', label: 'Today' }, { key: 'week', label: 'This Week' }, { key: 'month', label: 'This Month' },
-  { key: 'all', label: 'Overall' }, { key: 'custom', label: 'Custom' },
+  { key: 'custom', label: 'Custom' },
 ]
 const FROZEN: string[] = [CustomerStatus.FINAL_APPROVED, CustomerStatus.DISAPPROVED, CustomerStatus.FINAL_DISAPPROVED]
 type Col = { key: string; label: string; w: number; show: boolean; minW?: number }

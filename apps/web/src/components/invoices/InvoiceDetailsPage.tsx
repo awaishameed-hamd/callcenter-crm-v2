@@ -25,7 +25,6 @@ const pad = (n: number) => String(n).padStart(2, '0')
 const iso = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 
 const RANGES = [
-  { key: 'all',       label: 'All Time'   },
   { key: 'thisMonth', label: 'This Month' },
   { key: 'lastMonth', label: 'Last Month' },
   { key: 'thisYear',  label: 'This Year'  },
@@ -194,7 +193,7 @@ export default function InvoiceDetailsPage() {
   const [rows,    setRows]    = useState<any[]>([])
   const [loading, setLoading] = useState(true)
   const [bucket,  setBucket]  = useState('all')
-  const [range,   setRange]   = useState('all')
+  const [range,   setRange]   = useState('thisYear')   // no "All Time" (user, 2026-12-14); this year keeps older overdue invoices in view
   const [from,    setFrom]    = useState('')
   const [to,      setTo]      = useState('')
   const [search,  setSearch]  = useState('')
@@ -212,7 +211,7 @@ export default function InvoiceDetailsPage() {
   }, [clients, clientId])
 
   // Presets fill the two date boxes, Custom hands them back to the user
-  const dates = useMemo(() => range === 'custom' ? { from: from || undefined, to: to || undefined } : rangeDates(range), [range, from, to])
+  const dates = useMemo(() => range === 'custom' && from && to ? { from, to } : rangeDates(range === 'custom' ? 'thisYear' : range), [range, from, to])
 
   const fetchRows = useCallback((silent = false) => {
     if (!silent) setLoading(true)
@@ -282,7 +281,7 @@ export default function InvoiceDetailsPage() {
               <div style={{ width: 1, height: 22, background: 'rgba(255,255,255,0.3)', flexShrink: 0, margin: '0 2px' }} />
 
               <PillSelect
-                value={range} onChange={setRange} dimValue="all" minWidth={140}
+                value={range} onChange={setRange} dimValue="thisYear" minWidth={140}
                 options={RANGES.map(r => ({ value: r.key, label: r.label }))}
               />
 
