@@ -514,17 +514,17 @@ export default function Sidebar({ collapsed, onToggle, compact = false }: Sideba
             style={{ position: 'fixed', inset: 0, zIndex: 1000, background: 'rgba(15,23,42,0.45)', backdropFilter: 'blur(2px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
             <div role="dialog" aria-label="Notifications" onMouseDown={e => e.stopPropagation()}
               style={{ width: '100%', maxWidth: 580, maxHeight: '80vh', background: '#fff', borderRadius: 16, display: 'flex', flexDirection: 'column', overflow: 'hidden', boxShadow: '0 30px 60px -20px rgba(19,46,87,0.45)', fontFamily: "'Aptos', sans-serif" }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '14px 20px', background: `linear-gradient(135deg, ${C.teal} 0%, #0E5F6E 100%)`, color: '#fff', flexShrink: 0 }}>
-                <svg width={22} height={22} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '16px 20px 12px', color: C.navy, flexShrink: 0 }}>
+                <svg width={22} height={22} style={{ color: C.teal }} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
                   <path strokeLinecap="round" strokeLinejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
                 </svg>
                 <span style={{ flex: 1, fontSize: 19, fontWeight: 800, letterSpacing: '0.02em' }}>Notifications</span>
                 {notifs.length > 0 && (
-                  <button onClick={deleteAllNotifs} style={{ padding: '5px 12px', borderRadius: 8, border: 0, background: '#fff', color: '#DC2626', fontSize: 12.5, fontWeight: 700, cursor: 'pointer' }}>Delete all</button>
+                  <button onClick={deleteAllNotifs} style={{ padding: '5px 12px', borderRadius: 8, border: '1px solid #FECACA', background: '#fff', color: '#DC2626', fontSize: 12.5, fontWeight: 700, cursor: 'pointer' }}>Delete all</button>
                 )}
-                <button onClick={() => setShowNotifs(false)} aria-label="Close" style={{ background: 'none', border: 0, color: '#fff', fontSize: 26, lineHeight: 1, cursor: 'pointer', padding: '0 2px' }}>×</button>
+                <button onClick={() => setShowNotifs(false)} aria-label="Close" style={{ background: 'none', border: 0, color: C.slate, fontSize: 26, lineHeight: 1, cursor: 'pointer', padding: '0 2px' }}>×</button>
               </div>
-              <div style={{ display: 'flex', gap: 8, padding: '12px 20px', flexShrink: 0, borderBottom: `1px solid ${C.border}` }}>
+              <div style={{ display: 'flex', gap: 8, padding: '0 20px 12px', flexShrink: 0, borderBottom: `1px solid ${C.border}` }}>
                 {(['all', 'unread'] as const).map(f => {
                   const active = notifFilter === f
                   return (
