@@ -478,7 +478,7 @@ function ColumnForm({ item, departments, accounts, onBuiltin, onCancel, onSaved,
 
   async function save() {
     setSaving(true)
-    const body = { ...f, amount: isInfo || !needsAmount ? null : Number(f.amount), accountId: f.kind === 'deduction' ? f.accountId || null : null }
+    const body = { ...f, amount: isInfo || !needsAmount ? null : Number(f.amount), accountId: isInfo ? null : f.accountId || null }
     try {
       if (builtin) await onBuiltin(builtin, f.name.trim(), isInfo ? null : { method: body.method, amount: body.amount, roles: body.roles, departments: body.departments, accountId: body.accountId })
       else if (item.id) await put(`/payroll/items/${item.id}`, body); else await post('/payroll/items', body)
@@ -541,11 +541,9 @@ function ColumnForm({ item, departments, accounts, onBuiltin, onCancel, onSaved,
             {needsAmount && <Field label={f.method === 'fixed' ? 'Amount (PKR)' : 'Percent'}>
               <input type="number" min="0" step="0.01" value={f.amount} onChange={e => set('amount')(e.target.value)} placeholder={f.method === 'fixed' ? 'PKR' : '%'} style={{ ...inputCss, height: 40 }} />
             </Field>}
-            {f.kind === 'deduction' && (
-              <Field label="Post to its own account" hint="Optional: for money held for someone, like Provident Fund or an advance.">
-                <StyledSelect value={f.accountId} onChange={set('accountId')} placeholder="No separate account" options={[{ value: '', label: 'No separate account' }, ...accounts]} />
-              </Field>
-            )}
+            <Field label="Post to its own account" hint={f.kind === 'deduction' ? 'Optional: for money held for someone, like Provident Fund or an advance.' : 'Optional: its own expense account, like Travelling Expense, instead of salaries.'}>
+              <StyledSelect value={f.accountId} onChange={set('accountId')} placeholder="No separate account" options={[{ value: '', label: 'No separate account' }, ...accounts]} />
+            </Field>
           </FormGroup>
           {who}
         </>}

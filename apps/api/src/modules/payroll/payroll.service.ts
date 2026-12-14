@@ -85,7 +85,7 @@ export class PayrollService {
       const method = V.oneOf(r.method, 'How it is worked out', BUILTIN_METHODS[k], { required: true })!
       const amount = method === 'fixed' || method === 'percent_basic'
         ? V.num(r.amount, method === 'fixed' ? 'Amount' : 'Percent', { required: true, min: 0, ...(method === 'fixed' ? {} : { max: 100 }) })! : null
-      const accountId = k === 'lateDock' ? V.str(r.accountId, 'Account') ?? null : null
+      const accountId = V.str(r.accountId, 'Account') ?? null
       if (accountId) {
         const a = await this.prisma.account.findUnique({ where: { id: accountId }, select: { isPosting: true, isActive: true } })
         if (!a?.isPosting || !a.isActive) fail('Pick an active account that takes postings.')
@@ -149,7 +149,7 @@ export class PayrollService {
     const amount = method === 'manual' ? null
       : V.num(b.amount, method === 'fixed' ? 'Amount' : 'Percent', { required: true, min: 0, ...(method === 'fixed' ? {} : { max: 100 }) })!
     const roles = list(b.roles).filter(r => ROLE_ORDER.includes(r))
-    const accountId = kind === 'deduction' ? V.str(b.accountId, 'Account') ?? null : null
+    const accountId = V.str(b.accountId, 'Account') ?? null   // earnings and deductions alike (user, 2026-12-14)
     if (accountId) {
       const a = await this.prisma.account.findUnique({ where: { id: accountId }, select: { isPosting: true, isActive: true } })
       if (!a?.isPosting || !a.isActive) fail('Pick an active account that takes postings.')
@@ -594,8 +594,11 @@ export class PayrollService {
     const [agentExp, staffExp, payable] = await Promise.all([
       this.account(ACCOUNTS.agent), this.account(ACCOUNTS.staff), this.payableAccount().then(a => a.id),
     ])
+    // Columns with their own account: a deduction is credited there, an earning debited there instead of
+    // the salary expense. Kept signed: credit positive, debit negative.
     const toAccount = new Map<string, number>()
-    const lateAcc: string | null = settings.rules?.lateDock?.accountId ?? null
+    const post = (id: string | null | undefined, v: number) => { if (id && v) toAccount.set(id, (toAccount.get(id) ?? 0) + v) }
+    const ruleAcc = (k: string): string | null => settings.rules?.[k]?.accountId ?? null
     let agent = 0, staff = 0, net = 0
     for (const l of run.lines) {
       const d = l.data as any
@@ -603,9 +606,13 @@ export class PayrollService {
       let own = 0
       for (const c of columns) {
         const v = Number(d.items?.[c.id] ?? 0)
-        if (c.kind === 'deduction' && c.accountId && v) { own += v; toAccount.set(c.accountId, (toAccount.get(c.accountId) ?? 0) + v) }
+        if (!c.accountId || !v || c.kind === 'info') continue
+        const signed = c.kind === 'deduction' ? v : -v
+        own += signed; post(c.accountId, signed)
       }
-      if (lateAcc && d.lateDock) { own += d.lateDock; toAccount.set(lateAcc, (toAccount.get(lateAcc) ?? 0) + d.lateDock) }
+      for (const [k, signed] of [['lateDock', Number(d.lateDock ?? 0)], ['travelling', -Number(d.travelling ?? 0)], ['other', -Number(d.other ?? 0)]] as const) {
+        if (ruleAcc(k) && signed) { own += signed; post(ruleAcc(k), signed) }
+      }
       const expense = d.net + own
       if (d.role === Role.AGENT) agent += expense; else staff += expense
       net += d.net
@@ -621,7 +628,9 @@ export class PayrollService {
     add(agentExp, agent, `Agent salaries, ${label}`, 'debit')
     add(staffExp, staff, `Staff salaries, ${label}`, 'debit')
     add(payable, net, `Salaries payable, ${label}`, 'credit')
-    const namesOn = (id: string) => [...columns.filter(c => c.accountId === id).map(c => c.name), ...(id === lateAcc ? [settings.labels?.lateDock ?? 'Late coming'] : [])]
+    const BUILTIN_NAME: Record<string, string> = { lateDock: 'Late coming', travelling: 'Travelling allowance', other: 'Other allowance' }
+    const namesOn = (id: string) => [...columns.filter(c => c.accountId === id).map(c => c.name),
+      ...Object.keys(BUILTIN_NAME).filter(k => ruleAcc(k) === id).map(k => settings.labels?.[k] ?? BUILTIN_NAME[k])]
     for (const [accountId, v] of toAccount) add(accountId, v, `${namesOn(accountId).join(', ')}, ${label}`, 'credit')
 
     const voucher = await this.acc.vouchersStore(actor.id, {
