@@ -57,8 +57,9 @@ export default function WhatsAppInboxPage({ embedded = false, initialTab = null 
   const recording = !!open && !!opts
   const [showSettings, setShowSettings] = useState(false)
   // Delete, or Exclude a posted entry: asked in the Delete Sale style popup, as both take its voucher out of the books (user, 2026-12-11)
-  const [ask, setAsk] = useState<{ item: InboxItem; mode: 'delete' | 'exclude' } | null>(null)
-  const askFor = (item: InboxItem, mode: 'delete' | 'exclude') => { setOpen(null); setAsk({ item, mode }) }
+  // Undo (user, 2026-12-15): a posted entry goes back to For review, its voucher out of the books, to be posted again
+  const [ask, setAsk] = useState<{ item: InboxItem; mode: 'delete' | 'exclude' | 'undo' } | null>(null)
+  const askFor = (item: InboxItem, mode: 'delete' | 'exclude' | 'undo') => { setOpen(null); setAsk({ item, mode }) }
   const [rulesOpen, setRulesOpen] = useState<{ start: RuleDraft | null } | null>(null)
   const [suggest, setSuggest] = useState<RuleSuggestion[]>([])
   const [busy, setBusy] = useState(false)
@@ -145,12 +146,12 @@ export default function WhatsAppInboxPage({ embedded = false, initialTab = null 
         {r.error && r.status !== 'reading' && <span title={r.error} style={chip('#FEF3C7', '#92400E')}>Check</span>}
       </div>
     ) },
-    { key: 'actions', label: 'Actions', width: 150, align: 'center', resizable: false, render: r => (
+    { key: 'actions', label: 'Actions', width: 200, align: 'center', resizable: false, render: r => (
       <div style={{ display: 'flex', gap: 5, justifyContent: 'center' }} onClick={e => e.stopPropagation()}>
         {r.status === 'review' && <><button onClick={() => one(r.id, 'post')} style={smallBtn(P.teal)}>Post</button><button onClick={() => one(r.id, 'exclude')} style={smallBtn('#fff', '#DC2626', `1px solid ${P.border}`)}>Exclude</button></>}
         {r.status === 'draft' && <><button onClick={() => one(r.id, 'post')} style={smallBtn(P.teal)}>Post</button><button onClick={() => one(r.id, 'delete-draft')} style={smallBtn('#fff', '#DC2626', `1px solid ${P.border}`)}>Delete</button></>}
         {r.status === 'excluded' && <button onClick={() => one(r.id, 'restore')} style={smallBtn('#fff', P.teal, `1px solid ${P.border}`)}>Restore</button>}
-        {r.status === 'posted' && <button onClick={() => askFor(r, 'exclude')} style={smallBtn('#fff', '#475569', `1px solid ${P.border}`)}>Exclude</button>}
+        {r.status === 'posted' && <><button onClick={() => askFor(r, 'undo')} style={smallBtn('#fff', P.teal, `1px solid ${P.border}`)}>Undo</button><button onClick={() => askFor(r, 'exclude')} style={smallBtn('#fff', '#475569', `1px solid ${P.border}`)}>Exclude</button></>}
         {(r.status === 'posted' || r.status === 'excluded') && <button onClick={() => askFor(r, 'delete')} style={smallBtn('#fff', '#DC2626', `1px solid ${P.border}`)}>Delete</button>}
       </div>
     ) },
@@ -173,11 +174,13 @@ export default function WhatsAppInboxPage({ embedded = false, initialTab = null 
         const gone = <span className="font-semibold text-red-600">permanently deleted</span>
         const v = a.voucher?.voucherNumber
         return (
-          <ConfirmPermanent title={mode === 'delete' ? 'Permanently Delete Record' : 'Exclude Posted Entry'} label={mode === 'delete' ? 'Yes, Delete Permanently' : 'Yes, Exclude'}
+          <ConfirmPermanent title={mode === 'delete' ? 'Permanently Delete Record' : mode === 'undo' ? 'Undo Posting' : 'Exclude Posted Entry'} label={mode === 'delete' ? 'Yes, Delete Permanently' : mode === 'undo' ? 'Yes, Undo' : 'Yes, Exclude'}
             name={<>{[a.payee, fmtMoney(a.amount, a.currency)].filter(Boolean).join(', ') || 'WhatsApp entry'}{v ? <><br />Voucher {v}</> : null}</>}
             onClose={() => setAsk(null)}
-            onConfirm={async () => { await apiPost(`/inbox/${a.id}/${mode}`); setAsk(null); notify(mode === 'delete' ? 'Entry deleted.' : 'Entry excluded. Its voucher is out of the books.'); fetchAll(true) }}>
-            {mode === 'exclude'
+            onConfirm={async () => { await apiPost(`/inbox/${a.id}/${mode === 'undo' ? 'reopen' : mode}`); setAsk(null); notify(mode === 'delete' ? 'Entry deleted.' : mode === 'undo' ? 'Posting undone. The entry is back in For review.' : 'Entry excluded. Its voucher is out of the books.'); fetchAll(true) }}>
+            {mode === 'undo'
+              ? <>Its voucher will be {gone} from all of Accounting. The entry goes back to For review, where it can be corrected and posted again. Are you sure?</>
+              : mode === 'exclude'
               ? <>Its voucher will be {gone} from all of Accounting and cannot be recovered. The entry moves to Excluded, where it can be restored and recorded again. Are you sure?</>
               : v
                 ? <>This entry and its voucher will be {gone} from the WhatsApp Inbox and all of Accounting, and cannot be recovered. Are you absolutely sure?</>
