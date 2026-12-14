@@ -1,5 +1,6 @@
 import { Prisma, PrismaClient } from '@prisma/client'
 import { fullName } from '@crm/shared'
+import { ACTIONS_HELP, type AiAction } from './inbox-actions'
 
 // WhatsApp Inbox core, shared by the WhatsApp worker (src/wa-worker.ts) and the API: which messages
 // count, asking the AI to read a receipt or an instruction, and turning its answer into the entry
@@ -51,7 +52,8 @@ export function payeeKey(name: string | null | undefined) {
 export class RetryLater extends Error {}
 
 export type AiEntry = {
-  kind?: 'transaction' | 'question' | 'other'
+  kind?: 'transaction' | 'question' | 'action' | 'other'
+  action?: AiAction | null   // a command to the CRM ("approve today's attendance"), from the linked WhatsApp only
   question?: import('./inbox-ask').Question
   isTransaction?: boolean
   direction?: 'payment' | 'receipt' | 'journal'
@@ -102,17 +104,18 @@ function prompt(accounts: Acc[], parties: string[], text: string | null, receive
   return [
     'You read payment receipts and accounting instructions for MetaVoice, a call center in Pakistan. Books are in PKR.',
     'Reply with JSON only, this shape:',
-    '{"kind":"transaction|question|other","isTransaction":true,"direction":"payment|receipt|journal","date":"YYYY-MM-DD","amount":0,"currency":"PKR|USD|GBP|EUR","payee":"","reference":"","description":"","paymentAccountCode":"","lines":[{"accountCode":"","amount":0,"debit":0,"credit":0,"description":""}],"confidence":0.0,"ruleId":null,"similarTo":null,"people":[],"question":null,"heard":"","saidMeta":false}',
+    '{"kind":"transaction|question|action|other","isTransaction":true,"direction":"payment|receipt|journal","date":"YYYY-MM-DD","amount":0,"currency":"PKR|USD|GBP|EUR","payee":"","reference":"","description":"","paymentAccountCode":"","lines":[{"accountCode":"","amount":0,"debit":0,"credit":0,"description":""}],"confidence":0.0,"ruleId":null,"similarTo":null,"people":[],"question":null,"action":null,"heard":"","saidMeta":false}',
     'Meaning:',
     '- A voice note (audio) is a spoken instruction or question, read exactly like typed text: heard = everything said, word for word, in the language and script spoken (Roman Urdu stays Roman Urdu); saidMeta = true only when the speaker starts by saying "Meta" (the name of this assistant; it may sound like "Metta" or "Mehta"). The instruction or question is what was said after "Meta". With no voice note: heard "", saidMeta false.',
-    '- kind: "transaction" for something to record (a receipt, bill, payment or an instruction like "record salary expense"); "question" when the text ASKS anything (about the books, sales, clients, invoices, staff, attendance or anything else in the CRM); "other" otherwise. A picture or PDF is a transaction; a voice note is whatever was said.',
+    '- kind: "transaction" for something to record (a receipt, bill, payment or an instruction like "record salary expense"); "question" when the text ASKS anything (about the books, sales, clients, invoices, staff, attendance or anything else in the CRM); "action" when it tells the CRM to DO something that is not recording a transaction (for example "approve today\'s attendance"); "other" otherwise. A picture or PDF is a transaction; a voice note is whatever was said.',
     '- question (only when kind is question, else null): {"type":"...","target":"","targetKind":"account|party","from":"YYYY-MM-DD","to":"YYYY-MM-DD","limit":1,"text":"","amount":0,"metric":"expense|revenue"} where type is "other" for any question that is not exactly one of these:',
     '  balance (balance of an account or party, as of "to"), ledger (an account or party ledger from..to, sent as a PDF), entries (the last "limit" entries of an account or party; "last entry" = 1),',
     '  total (total of an account or party from..to), cash (cash and bank balances), pnl (profit and loss from..to), top (biggest expense, or revenue, accounts from..to, "limit" of them),',
     '  creditors (who we owe), debtors (who owes us), search (entries matching "text" and/or "amount"), trial_balance (as of "to"), pending (entries waiting in the inbox), client_outstanding (unpaid invoices of a call center client; "target" = client name, empty for all).',
     '  A question about a staff member\'s salary, advance, loan, bonus or fine (for example "how much advance has Talha had for November") is type "other": staff are not parties, their payroll is read elsewhere.',
     '  target is the EXACT account name from the accounts list, or the exact party name from the parties list, that the question means (for example "VoIP Expense" means the VoIP account in the list); creditors and vendors are parties. Leave unknown fields null. "January" = from its 1st to its last day, in the latest January not after today; "this month" = from the 1st of this month to today.',
-    '- isTransaction: false when it is not a payment, receipt or accounting instruction (also false for questions).',
+    `- action (only when kind is action, else null): {"type":"","date":"YYYY-MM-DD","staff":[]} where type is one of: ${ACTIONS_HELP}; or "other" when none fits. date: the day meant ("today", "yesterday", "5 Dec"), null for today; staff: codes from the staff list, [] for everyone.`,
+    '- isTransaction: false when it is not a payment, receipt or accounting instruction (also false for questions and actions).',
     '- direction: payment = money left the business; receipt = money came in; journal = no cash or bank moved (accruals such as salary payable, adjustments).',
     '- date: the date written on the receipt or PDF, or stated in the message ("yesterday", "5 Nov" count from the day the message was sent). For a month ("April salary") use that month\'s last day, in the latest such month not after the message date. If no date is written or stated, return null: the day the message was sent is used. Never guess one.',
     '- amount: the total. 100k = 100000, 2 million = 2000000, 1.5 lakh = 150000, 1 crore = 10000000.',

@@ -17,6 +17,9 @@ const STATUSES = ['review', 'draft', 'posted', 'excluded'] as const
 const r2 = (n: number) => Math.round(n * 100) / 100
 const num = (v: Prisma.Decimal | number | null | undefined) => Number(v ?? 0)
 
+
+/** Text and voice notes: instructions, questions or commands. */
+const SPOKEN = ['text', 'voice']
 @Injectable()
 export class InboxService {
   constructor(private prisma: PrismaService, private acc: AccountingService, private arAp: ArApService, private payroll: PayrollService) {}
@@ -27,18 +30,20 @@ export class InboxService {
   // ── Listing ─────────────────────────────────────────────────────────────────
 
   async counts() {
-    const rows = await this.prisma.inboxItem.groupBy({ by: ['status'], _count: { _all: true } })
-    const n = (s: string) => rows.find(r => r.status === s)?._count._all ?? 0
+    const rows = await this.prisma.inboxItem.groupBy({ by: ['status', 'kind'], _count: { _all: true } })
+    // A text or voice note being read is not counted: it may be a question or a command, which never become entries (user, 2026-12-15)
+    const n = (s: string) => rows.filter(r => r.status === s && !(s === 'reading' && SPOKEN.includes(r.kind))).reduce((t, r) => t + r._count._all, 0)
     // No separate Drafts list (user, 2026-12-05): drafts (from older Adds or rules that add by themselves) wait in For review
     return { review: n('review') + n('reading') + n('draft'), reading: n('reading'), draft: n('draft'), posted: n('posted'), excluded: n('excluded') }
   }
 
   async list(q: Record<string, string | undefined>) {
     const status = STATUSES.includes(q.status as any) ? q.status! : 'review'
-    const where: Prisma.InboxItemWhereInput = status === 'review' ? { status: { in: ['review', 'reading', 'draft'] } } : { status }
+    const where: Prisma.InboxItemWhereInput = status === 'review'
+      ? { OR: [{ status: { in: ['review', 'draft'] } }, { status: 'reading', kind: { notIn: SPOKEN } }] } : { status }
     if (q.search) {
       const s = { contains: q.search, mode: 'insensitive' as const }
-      where.OR = [{ payee: s }, { memo: s }, { chatName: s }, { senderName: s }, { reference: s }]   // text is encrypted
+      where.AND = [{ OR: [{ payee: s }, { memo: s }, { chatName: s }, { senderName: s }, { reference: s }] }]   // text is encrypted
     }
     const { skip, take, page } = pageArgs(q.page, 50)
     const [rows, total, payAccs] = await Promise.all([

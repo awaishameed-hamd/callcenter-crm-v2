@@ -22,6 +22,7 @@ import * as QRCode from 'qrcode'
 import { firstWord, askAi, applyProposal, RetryLater, MAX_FILE_BYTES } from './modules/inbox/inbox-core'
 import { answer, HELP } from './modules/inbox/inbox-ask'
 import { askCrm } from './modules/inbox/inbox-crm'
+import { runAction } from './modules/inbox/inbox-actions'
 import { InboxService } from './modules/inbox/inbox.service'
 import { AccountingService } from './modules/accounting/accounting.service'
 import { ArApService } from './modules/accounting/ar-ap.service'
@@ -320,6 +321,13 @@ async function readNext() {
       await prisma.inboxItem.update({ where: { id: item.id }, data: { text: item.text } })
     }
     const spoken = item.kind === 'text' || item.kind === 'voice'
+    if (spoken && ai.kind === 'action') {   // a command: only from the linked WhatsApp itself, never an entry to review
+      const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' })
+      const text = item.senderName !== 'Me' ? 'Only messages sent from the linked WhatsApp itself can give commands.' : await runAction(prisma, ai.action ?? {}, today)
+      await prisma.inboxItem.update({ where: { id: item.id }, data: { status: 'answered', ai: ai as object, error: null } })
+      await reply(item, text, true)
+      return
+    }
     const asked = spoken && (ai.kind === 'question' || !!ai.question)
     const chat = spoken ? await prisma.waChat.findUnique({ where: { jid: item.chatJid }, select: { answers: true } }) : null
     if (asked || (chat?.answers && spoken && (ai.isTransaction === false || ai.kind === 'other'))) {
