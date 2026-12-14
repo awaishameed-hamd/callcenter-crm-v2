@@ -50,7 +50,7 @@ export class PayrollService {
     try { saved = row ? JSON.parse(row.value) : {} } catch { /* a broken value falls back to the defaults */ }
     const { defaultAmount, defaultRoles, ...punctuality } = saved.punctuality ?? {}   // older saves had a default amount; it is gone
     void defaultAmount; void defaultRoles
-    // The forgiven minutes are the attendance grace period (CRM Management › Attendance), not a payroll setting
+    // The forgiven minutes are the attendance grace period (Daily Attendance › Attendance Time), not a payroll setting
     const grace = await this.prisma.attendanceSetting.findUnique({ where: { key: 'grace_period_minutes' } })
     const spareMinutes = parseInt(grace?.value ?? '15', 10) || 15
     return { ...DEFAULT_SETTINGS, ...saved, punctuality: { ...DEFAULT_SETTINGS.punctuality, ...punctuality }, late: { ...DEFAULT_SETTINGS.late, ...saved.late, spareMinutes }, columns: { ...DEFAULT_SETTINGS.columns, ...saved.columns } }

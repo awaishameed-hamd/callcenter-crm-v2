@@ -3,7 +3,7 @@
 // My Profile, in the Customers / Vendors look: a photo banner with the photo, name and main actions, figure
 // cards (salary, department, time with us, leave), Personal Information and Security (change password) beside
 // "Needs attention" and the salary account on a teal card, then the Monthly Salary split once HR sets it. "Edit Profile" opens
-// the same popup as My Team's Edit User with the form from CRM Management > User Form; HR-only values
+// the same popup as My Team's Edit User with the Profile Form (the admin edits it from this page); HR-only values
 // (joining date, department, salary) stay read-only.
 
 import { useState, useEffect, useMemo, useRef } from 'react'
@@ -22,6 +22,7 @@ import { roleLabel } from '@/lib/roles'
 import { P } from '@/lib/palette'
 import { inputCls, ICONS, Svg, Field } from '@/components/sales/saleUi'
 import type { FormField, User } from '@/types'
+import { FormManagementTab } from '@/components/crm/FormManagementTab'
 
 const OUTFIT = "'Outfit', 'Aptos', sans-serif"
 const FONT   = "'Aptos', sans-serif"
@@ -176,6 +177,8 @@ export default function ProfilePage() {
   const [loading, setLoading] = useState(false)
   const [pwLoading, setPwLoading] = useState(false)
   const [toast, setToast]     = useState<{ message: string; type: 'success' | 'error' } | null>(null)
+  // The staff profile form's fields; moved here from CRM Management (Profile Form), admin only
+  const [showForm, setShowForm] = useState(false)
 
   const load = (u: User) => {
     setProfile(u)
@@ -326,6 +329,7 @@ export default function ProfilePage() {
               ? <span style={{ ...btn(false), cursor: 'default', color: '#64748B' }}><Svg d={ICONS.lock} size={15} />Profile locked by admin</span>
               : <button type="button" style={btn(true)} onClick={openEdit}><Svg d={PENCIL} size={15} />Edit profile</button>}
             <button type="button" style={btn(false)} onClick={goPassword}><Svg d={ICONS.lock} size={15} />Change password</button>
+            {profile.role === 'ADMIN' && <button type="button" style={btn(false)} onClick={() => setShowForm(true)}><Svg d={PENCIL} size={15} />Profile Form</button>}
             {avatar && <button type="button" style={btn(false)} onClick={() => removeAvatar().catch(() => setToast({ message: 'Could not remove the photo.', type: 'error' }))}><Svg d={ICONS.camera} size={15} />Remove photo</button>}
           </div>
         </div>
@@ -562,6 +566,17 @@ export default function ProfilePage() {
     <>
       {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
       {editModal}
+      {showForm && (
+        <Modal title="Profile Form" width={1000} onClose={() => setShowForm(false)}>
+          <div style={{ padding: '20px 28px' }}>
+            <FormManagementTab formType="user" formLabel="Profile Form" setToast={setToast} saveButton={({ onClick, saving }) => (
+              <button type="button" onClick={onClick} disabled={saving} style={{ ...btn(true), opacity: saving ? 0.65 : 1, cursor: saving ? 'not-allowed' : 'pointer' }}>
+                {saving ? 'Saving...' : 'Save Changes'}
+              </button>
+            )} />
+          </div>
+        </Modal>
+      )}
       <style>{`
         @keyframes mvGrow { from { transform: scaleX(0) } to { transform: scaleX(1) } }
         .mv-grow { transform-origin: left; animation: mvGrow .9s cubic-bezier(.2,.8,.2,1) both }

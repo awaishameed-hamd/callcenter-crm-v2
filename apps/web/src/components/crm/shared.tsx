@@ -1,6 +1,6 @@
 'use client'
 
-// Colours, field-type constants and the small UI pieces shared by the CRM Management screens.
+// Colours, field-type constants and the small UI pieces shared by the form builder (Sale, Line and Profile Form) and User Access.
 
 import { P } from '@/lib/palette'
 export const NAVY  = P.navy

@@ -10,6 +10,8 @@ import PillSelect from '@/components/ui/PillSelect'
 import { P } from '@/lib/palette'
 import { useVerticals, campaignsOf, colorOf, verticalBadgeStyle } from '@/lib/verticals'
 import VerticalsManager from './VerticalsManager'
+import { FormManagementTab } from '@/components/crm/FormManagementTab'
+import { useAuth } from '@/contexts/AuthContext'
 import { DeleteConfirm } from '@/components/ui/DeleteConfirm'
 
 /** What the red delete popup asks about; run does the delete. */
@@ -42,11 +44,11 @@ function Field({ label, required, error, children }: { label: string; required?:
   )
 }
 
-function Modal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: React.ReactNode; wide?: boolean }) {
+function Modal({ title, onClose, children, wide, xwide }: { title: string; onClose: () => void; children: React.ReactNode; wide?: boolean; xwide?: boolean }) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={onClose} />
-      <div className={`relative bg-white rounded-2xl shadow-2xl w-full ${wide ? 'max-w-2xl' : 'max-w-xl'} max-h-[90vh] flex flex-col`}>
+      <div className={`relative bg-white rounded-2xl shadow-2xl w-full ${xwide ? 'max-w-6xl' : wide ? 'max-w-2xl' : 'max-w-xl'} max-h-[90vh] flex flex-col`}>
         <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100">
           <h2 className="text-base font-semibold text-gray-800">{title}</h2>
           <button onClick={onClose} className="text-gray-400 hover:text-gray-600 transition-colors" aria-label="Close">
@@ -372,6 +374,9 @@ export default function ClientsPage() {
   const [confirmToggle, setConfirmToggle] = useState<Client | null>(null)
   const [showPool, setShowPool]   = useState(false)
   const [showVerticals, setShowVerticals] = useState(false)
+  // The fields of the line popup; moved here from CRM Management (Client Form), admin only
+  const isAdmin = useAuth().user?.role === 'ADMIN'
+  const [showLineForm, setShowLineForm]   = useState(false)
   const [showClients, setShowClients] = useState(false)
   const [showLines, setShowLines]     = useState(false)
   const [clientQ, setClientQ]         = useState('')
@@ -557,6 +562,15 @@ export default function ClientsPage() {
         </Modal>
       )}
       {showPool && <DidPoolModal onClose={() => setShowPool(false)} setToast={setToast} />}
+      {showLineForm && (
+        <Modal title="Line Form" xwide onClose={() => setShowLineForm(false)}>
+          <FormManagementTab formType="client" formLabel="Line Form" setToast={setToast} saveButton={({ onClick, saving }) => (
+            <button type="button" onClick={onClick} disabled={saving} className="px-6 py-2.5 rounded-lg bg-blue-600 text-sm font-semibold text-white shadow-sm hover:bg-blue-700 transition-colors disabled:opacity-60">
+              {saving ? 'Saving' : 'Save Changes'}
+            </button>
+          )} />
+        </Modal>
+      )}
       {showVerticals && (
         <Modal title="Verticals" wide onClose={() => { setShowVerticals(false); reloadVerticals(); fetchAll() }}>
           <VerticalsManager />
@@ -590,6 +604,7 @@ export default function ClientsPage() {
           <HeadButton from={P.brick} to="#9A4416" onClick={() => setShowPool(true)}>DID Pool</HeadButton>
           <HeadButton from="#1565C0" to="#0D47A1" onClick={() => setShowClients(true)}>Clients</HeadButton>
           <HeadButton from={P.teal} to="#0E5F6E" onClick={() => setShowLines(true)}>Lines</HeadButton>
+          {isAdmin && <HeadButton from={P.forest} to="#1E4620" onClick={() => setShowLineForm(true)}>Line Form</HeadButton>}
         </>} />
 
         <FilterBar>

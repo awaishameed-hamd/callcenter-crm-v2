@@ -16,6 +16,8 @@ import type { Customer, Page, Client } from '@/types'
 import { useAutoRefresh } from '@/hooks/useAutoRefresh'
 import { useVerticals } from '@/lib/verticals'
 import { EditSaleModal, DeleteSaleModal } from '@/components/sales/EditSaleModal'
+import { DialogShell, DialogHead, dialogBtn } from '@/components/ui/DeleteConfirm'
+import { FormManagementTab } from '@/components/crm/FormManagementTab'
 
 const STATUS_OPTIONS = Object.keys(STATUS_LABEL) as CustomerStatus[]
 const PERIODS: { key: PeriodKey; label: string }[] = [
@@ -208,6 +210,8 @@ export default function ReportsPage() {
   const [page, setPage]       = useState(1)
   const [loading, setLoading] = useState(false)
   const [exporting, setExporting] = useState(false)
+  // The New Sale form's fields; moved here from CRM Management (Sale Form), admin only
+  const [showSaleForm, setShowSaleForm] = useState(false)
   const [toast, setToast]     = useState<{ message: string; type: 'success' | 'error' } | null>(null)
   const [selected, setSelected] = useState<Customer | null>(null)
   const [editing, setEditing]   = useState<Customer | null>(null)
@@ -315,9 +319,10 @@ export default function ReportsPage() {
     <>
       {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
       <PageShell>
-        <PageHeader title="Sales Report" actions={
+        <PageHeader title="Sales Report" actions={<>
+          {user?.role === Role.ADMIN && <SecondaryButton onClick={() => setShowSaleForm(true)}>Sale Form</SecondaryButton>}
           <SecondaryButton onClick={handleExport} disabled={exporting}><DownloadIcon /> {exporting ? 'Exporting' : 'Export Excel'}</SecondaryButton>
-        } />
+        </>} />
 
         <FilterBar>
           <FilterSearch value={searchInput} onChange={setSearchInput} placeholder="Search name or phone..." width={210} />
@@ -367,6 +372,18 @@ export default function ReportsPage() {
       {selected && <SaleDetailModal c={selected} onClose={() => setSelected(null)} canSeeCompany={canSeeCompany}
         onEdit={canManage ? () => { setEditing(selected); setSelected(null) } : undefined}
         onDelete={canManage ? () => { setDeleting(selected); setSelected(null) } : undefined} />}
+      {showSaleForm && (
+        <DialogShell width={1080}>
+          <DialogHead color={P.teal} eyebrow="SALES REPORT" title="Sale Form" sub="The fields of the New Sale page" onClose={() => setShowSaleForm(false)} />
+          <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '16px 20px' }}>
+            <FormManagementTab formType="sale" formLabel="Sale Form" setToast={setToast} saveButton={({ onClick, saving }) => (
+              <button type="button" onClick={onClick} disabled={saving} style={{ ...dialogBtn(`linear-gradient(135deg, ${P.teal} 0%, #0E5F6E 100%)`), opacity: saving ? 0.6 : 1 }}>
+                {saving ? 'Saving' : 'Save Changes'}
+              </button>
+            )} />
+          </div>
+        </DialogShell>
+      )}
       {editing && <EditSaleModal customer={editing} onClose={() => setEditing(null)}
         onSaved={saved => {
           const rejectedNow = saved.status === CustomerStatus.DISAPPROVED && editing.status !== CustomerStatus.DISAPPROVED

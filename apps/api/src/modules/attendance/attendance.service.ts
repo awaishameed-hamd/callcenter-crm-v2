@@ -9,11 +9,11 @@ import { dayTypeFor, partialHoliday } from '../../common/day-type'
 import { PKT_TZ, addDays, dateOnly, fmtDateOnly, todayIn } from '../../common/utils/time'
 import { fail } from '../../common/utils/validate'
 
-/** Who may add or edit attendance, and how many days back (CRM Management › Attendance). 0 = cannot. */
+/** Who may add or edit attendance, and how many days back (Daily Attendance › Attendance Time, admin). 0 = cannot. */
 export const EDIT_ROLES = ['ADMIN', 'DIRECTOR', 'HR_MANAGER', 'MANAGER'] as const
 const DEFAULT_EDIT_DAYS: Record<string, number> = { ADMIN: 30, DIRECTOR: 30, HR_MANAGER: 7, MANAGER: 7 }
 /** Which days the Working Days page may change: this many days back and ahead of today (Pakistan date).
- *  Set in CRM Management, Attendance, Working Days; the default keeps the old rule (yesterday onwards). */
+ *  Set on Manage Working Days › Editing Window (admin); the default keeps the old rule (yesterday onwards). */
 const DEFAULT_WORKING_DAYS_EDIT = { past: 1, future: 365 }
 export function workingDaysWindow(raw: string | undefined): { from: string; to: string } {
   let w: any = {}

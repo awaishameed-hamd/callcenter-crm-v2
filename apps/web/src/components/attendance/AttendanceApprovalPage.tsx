@@ -10,6 +10,8 @@ import { staffRole, rolePill, hasHrDesk } from '@/lib/roles'
 import { useAuth } from '@/contexts/AuthContext'
 import PillSelect from '@/components/ui/PillSelect'
 import { FilterDate } from '@/components/ui/PageChrome'
+import AttTabs from './AttTabs'
+import AttendanceApplicabilitySettings from '@/components/settings/AttendanceApplicabilitySettings'
 import { periodDates, pktToday, type PeriodKey } from '@/lib/format'
 
 const STATUS_TABS = [
@@ -104,7 +106,7 @@ export default function AttendanceApprovalPage() {
   const [bulkActing,  setBulkActing]  = useState(false)
 
   // ── Leave approval state ───────────────────────────────────────────────────
-  const [moduleTab,    setModuleTab]    = useState<'attendance' | 'leaves'>(hrDesk ? 'attendance' : 'leaves')
+  const [moduleTab,    setModuleTab]    = useState<'attendance' | 'leaves' | 'apply'>(hrDesk ? 'attendance' : 'leaves')
   const [leaveRecords, setLeaveRecords] = useState<any[]>([])
   const [leaveLoading, setLeaveLoading] = useState(false)
   const [leaveSTab,    setLeaveSTab]    = useState('pending')
@@ -241,24 +243,16 @@ export default function AttendanceApprovalPage() {
       {/* Header */}
       <div style={{ height: 52, display: 'flex', alignItems: 'center', gap: 14, flexShrink: 0, marginBottom: 8 }}>
         <h1 style={{ margin: 0, fontFamily: "'Faster One', cursive", textTransform: 'uppercase', fontSize: 26, display: 'inline-block', color: '#1E8496' }}>
-          {moduleTab === 'attendance' ? 'Attendance Approval' : 'Leave Approvals'}
+          {moduleTab === 'attendance' ? 'Attendance Approval' : moduleTab === 'leaves' ? 'Leave Approvals' : 'Applicability'}
         </h1>
-        {/* Module tabs */}
-        <div style={{ display: 'flex', gap: 2, background: P.navy + '15', borderRadius: 10, padding: 4 }}>
-          {(hrDesk ? [{ key: 'attendance', label: 'Attendance' }, { key: 'leaves', label: 'Leave Approvals' }] : []).map(m => (
-            <button key={m.key} onClick={() => setModuleTab(m.key as 'attendance' | 'leaves')}
-              style={{
-                padding: '5px 14px', borderRadius: 7, border: 'none', cursor: 'pointer',
-                fontSize: 12, fontWeight: 700, fontFamily: '"Aptos", sans-serif',
-                background: moduleTab === m.key ? P.navy : 'transparent',
-                color: moduleTab === m.key ? '#fff' : P.navy,
-                transition: 'all .15s',
-              }}>
-              {m.label}
-            </button>
-          ))}
-        </div>
+        {/* Module tabs; Applicability (who attendance applies to) is the admin's, moved from CRM Management */}
+        <AttTabs value={moduleTab} onChange={setModuleTab} tabs={[
+          ...(hrDesk ? [{ key: 'attendance' as const, label: 'Attendance' }, { key: 'leaves' as const, label: 'Leave Approvals' }] : []),
+          ...(user?.role === 'ADMIN' ? [{ key: 'apply' as const, label: 'Applicability' }] : []),
+        ]} />
       </div>
+
+      {moduleTab === 'apply' && <AttendanceApplicabilitySettings />}
 
       {moduleTab === 'attendance' && (<>
 

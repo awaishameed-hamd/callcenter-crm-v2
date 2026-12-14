@@ -15,6 +15,7 @@ import { fmtDay, pktToday } from '@/lib/format'
 import type { FormField, Page, User } from '@/types'
 import { useAutoRefresh } from '@/hooks/useAutoRefresh'
 import { exportTeamExcel } from './exportTeamExcel'
+import { UserAccessTab } from '@/components/crm/UserAccessTab'
 import { COL_SPAN, inputCls, iStyle, readOnlyStyle, labelStyle, roleName, formatCNIC, Field, SectionCard, Modal, DynamicField, DisplayNameInput } from './userFormUi'
 
 // Support staff (office boys, guards, cooks) are payroll only: no sign in, present by default
@@ -271,6 +272,8 @@ export default function UsersPage() {
   const [busy, setBusy]       = useState(false)
   const [formErrors, setFormErrors] = useState<Record<string, string[]>>({})
   const [toast, setToast]     = useState<{ message: string; type: 'success' | 'error' } | null>(null)
+  // Moved here from CRM Management (User Access Level), admin only
+  const [showAccess, setShowAccess] = useState(false)
   const [visibleCols, setVisibleCols] = useState<string[]>(ALL_COL_KEYS)
 
   // Filters always start at Active / all roles, as on argroup. (They used to be restored from the
@@ -422,6 +425,11 @@ export default function UsersPage() {
     <>
       {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
 
+      {showAccess && (
+        <Modal title="User Access Level" width={900} onClose={() => { setShowAccess(false); fetchUsers() }}>
+          <div style={{ padding: '20px 28px' }}><UserAccessTab setToast={setToast} /></div>
+        </Modal>
+      )}
       {showCreate && (
         <Modal title="Create New User" onClose={() => { setShowCreate(false); setFormErrors({}) }}>
           <UserForm allowedRoles={allowedRoles} onSubmit={save} onCancel={() => { setShowCreate(false); setFormErrors({}) }} loading={busy} errors={formErrors} />
@@ -473,6 +481,7 @@ export default function UsersPage() {
 
       <PageShell>
         <PageHeader title="My Team" actions={<>
+          {me?.role === Role.ADMIN && <SecondaryButton onClick={() => setShowAccess(true)}>User Access</SecondaryButton>}
           <SecondaryButton onClick={handleExport} disabled={exporting}><DownloadIcon /> {exporting ? 'Exporting' : 'Export Excel'}</SecondaryButton>
           {allowedRoles.length > 0 && <PrimaryButton onClick={() => { setShowCreate(true); setFormErrors({}) }}><PlusIcon /> New User</PrimaryButton>}
         </>} />

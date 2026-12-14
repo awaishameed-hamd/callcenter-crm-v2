@@ -87,8 +87,12 @@ export default function AttendanceApplicabilitySettings() {
     } finally { setBusy(null) }
   }
 
+  // Lives on the Attendance Approval page (admin's Applicability tab), so it uses that page's loading card
   if (loading) return (
-    <div style={{ textAlign: 'center', padding: 60, color: P.textMuted, fontSize: 14 }}>Loading…</div>
+    <div style={{ background: '#fff', borderRadius: 12, padding: '48px 16px', textAlign: 'center', boxShadow: '0 1px 4px rgba(0,0,0,0.08)' }}>
+      <div style={{ display: 'inline-block', width: 32, height: 32, border: `4px solid ${P.teal}33`, borderTop: `4px solid ${P.teal}`, borderRadius: '50%', animation: 'spin 0.8s linear infinite' }} />
+      <p style={{ fontSize: 13, color: '#94A3B8', marginTop: 12, fontFamily: '"Aptos", sans-serif' }}>Loading staff…</p>
+    </div>
   )
 
   const types  = [...new Set(ROLE_ORDER.flatMap(r => grouped[r] ?? []).map(typeOf))]
@@ -140,7 +144,7 @@ export default function AttendanceApplicabilitySettings() {
 
       {/* Switch a whole role at once (kept from the old per-role headers) */}
       {roles.length > 0 && (
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px 22px', flexWrap: 'wrap', padding: '8px 16px', background: '#fff', border: `1px solid ${P.border}`, borderRadius: 12, fontFamily: "'Aptos', sans-serif" }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px 22px', flexWrap: 'wrap', padding: '8px 16px', background: '#fff', borderRadius: 12, boxShadow: '0 1px 4px rgba(0,0,0,0.08)', fontFamily: "'Aptos', sans-serif" }}>
           <span style={{ fontSize: 12, fontWeight: 700, color: '#475569' }}>Whole role</span>
           {roles.map(role => {
             const users = grouped[role]

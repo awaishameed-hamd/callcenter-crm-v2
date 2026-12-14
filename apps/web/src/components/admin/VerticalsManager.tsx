@@ -1,7 +1,7 @@
 'use client'
 
 // Verticals settings (Admin and Director): add, rename, recolour, reorder, turn off or delete the
-// verticals used across the CRM. Shown in CRM Management and from the Clients page.
+// verticals used across the CRM. Opened from the Clients page (Verticals).
 
 import { useState, useRef, useEffect } from 'react'
 import Toast from '@/components/ui/Toast'

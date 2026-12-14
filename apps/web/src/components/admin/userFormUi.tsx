@@ -2,7 +2,7 @@
 
 // The create/edit user popup's look, shared by My Team (create and edit any user) and Profile
 // (each person editing their own details): the window, grey-headed section cards, labels and the
-// field boxes drawn from CRM Management's user form. Fields only HR may change show locked.
+// field boxes drawn from the Profile Form (Profile page, admin). Fields only HR may change show locked.
 
 import { useState } from 'react'
 import {
@@ -56,10 +56,10 @@ export function SectionCard({ title, children }: { title: string; children: Reac
   )
 }
 
-export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+export function Modal({ title, onClose, children, width = 780 }: { title: string; onClose: () => void; children: React.ReactNode; width?: number }) {
   return (
     <div style={{ position: 'fixed', inset: 0, zIndex: 1000, background: 'rgba(19,46,87,0.5)', display: 'flex', alignItems: 'flex-start', justifyContent: 'center', padding: '24px 16px', overflowY: 'auto' }}>
-      <div style={{ background: '#F8FAFC', borderRadius: 18, width: '100%', maxWidth: 780, boxShadow: '0 32px 80px rgba(0,0,0,0.3)', marginBottom: 24 }}>
+      <div style={{ background: '#F8FAFC', borderRadius: 18, width: '100%', maxWidth: width, boxShadow: '0 32px 80px rgba(0,0,0,0.3)', marginBottom: 24 }}>
         <div style={{ padding: '18px 28px', borderBottom: `1px solid ${P.border}`, display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: 'linear-gradient(135deg, #DDE3EC 0%, #D0D8E4 100%)', borderRadius: '18px 18px 0 0' }}>
           <h2 style={{ margin: 0, fontFamily: '"Aptos", sans-serif', fontSize: 18, fontWeight: 900, color: P.navy, letterSpacing: '0.04em' }}>{title}</h2>
           <button onClick={onClose} aria-label="Close" style={{ border: 0, background: 'transparent', cursor: 'pointer', fontSize: 24, color: P.textMuted, lineHeight: 1 }}>×</button>

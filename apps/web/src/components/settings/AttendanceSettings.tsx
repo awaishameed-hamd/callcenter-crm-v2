@@ -9,26 +9,28 @@ import { FilterBar, FilterPills } from '@/components/ui/PageChrome'
 const NAVY = P.navy
 const TEAL = P.teal
 
-// The CRM's primary button (Form Management's Save All)
+// Shown on the attendance pages (Daily Attendance, Working Days), so it wears their look: the Working Days
+// page's Save Changes button, white shadowed cards, and the gold header of the attendance tables.
 const saveBtn = (saving: boolean): React.CSSProperties => ({
-  padding: '10px 24px', borderRadius: 12, border: 'none', background: GRAD, color: '#fff',
-  fontFamily: '"Aptos", sans-serif', fontSize: 14, fontWeight: 700, letterSpacing: '0.05em',
-  boxShadow: '0 2px 8px rgba(30,132,150,0.25)', cursor: saving ? 'not-allowed' : 'pointer', opacity: saving ? 0.65 : 1,
+  padding: '9px 20px', border: 0, borderRadius: 8, background: `linear-gradient(135deg, ${P.teal} 0%, ${P.deepTeal} 100%)`, color: '#fff',
+  fontFamily: '"Aptos", sans-serif', fontSize: 13, fontWeight: 700, letterSpacing: '0.04em',
+  cursor: saving ? 'not-allowed' : 'pointer', opacity: saving ? 0.6 : 1,
 })
+const ATT_CARD: React.CSSProperties = { background: '#fff', borderRadius: 12, boxShadow: '0 1px 4px rgba(0,0,0,0.08)', overflow: 'hidden' }
 
-/** White card with the Form Management section header: light navy band, teal icon tile, navy title. */
+/** White attendance card; its header is the gold band of the attendance tables, with a navy icon tile. */
 function CardShell({ icon, title, subtitle, right, children, style }: {
   icon: React.ReactNode; title: string; subtitle: string; right?: React.ReactNode; children?: React.ReactNode; style?: React.CSSProperties
 }) {
   return (
-    <div style={{ background: '#fff', border: `1px solid ${P.border}`, borderRadius: 12, overflow: 'hidden', ...style }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 20px', background: P.fillNavy, borderBottom: children ? `1px solid ${P.border}` : undefined }}>
-        <div style={{ width: 34, height: 34, borderRadius: 10, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: GRAD, boxShadow: '0 3px 8px rgba(30,132,150,0.3)' }}>
+    <div style={{ ...ATT_CARD, ...style }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 18px', background: '#F2AC18' }}>
+        <div style={{ width: 32, height: 32, borderRadius: 9, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: NAVY }}>
           {icon}
         </div>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <h2 style={{ margin: 0, fontFamily: '"Aptos", sans-serif', fontSize: 14.5, fontWeight: 800, color: NAVY }}>{title}</h2>
-          <p style={{ margin: '2px 0 0', fontSize: 12, color: '#64748B' }}>{subtitle}</p>
+          <h2 style={{ margin: 0, fontFamily: '"Aptos", sans-serif', fontSize: 12, fontWeight: 800, color: '#1a1a1a', textTransform: 'uppercase', letterSpacing: '0.07em' }}>{title}</h2>
+          <p style={{ margin: '2px 0 0', fontSize: 12, color: '#4A3A0A' }}>{subtitle}</p>
         </div>
         {right}
       </div>
@@ -283,8 +285,17 @@ function EditDaysCard({ initVal, icon, onSave }: { initVal?: string; icon: React
   )
 }
 
-// How many past and upcoming days the Working Days page can change (today always can). Admin and director decide.
-export function WorkingDaysSettings() {
+function AttLoading() {
+  return (
+    <div style={{ ...ATT_CARD, padding: '48px 16px', textAlign: 'center' }}>
+      <div style={{ display: 'inline-block', width: 32, height: 32, border: `4px solid ${P.teal}33`, borderTop: `4px solid ${P.teal}`, borderRadius: '50%', animation: 'spin 0.8s linear infinite' }} />
+      <p style={{ fontSize: 13, color: '#94A3B8', marginTop: 12, fontFamily: '"Aptos", sans-serif' }}>Loading settings…</p>
+    </div>
+  )
+}
+
+// How many past and upcoming days the Working Days page can change (today always can). Admin decides, on that page.
+export function WorkingDaysSettings({ onSaved }: { onSaved?: (win: { past: number; future: number }) => void }) {
   const [win,     setWin]     = useState({ past: 1, future: 365 })
   const [loading, setLoading] = useState(true)
   const [saving,  setSaving]  = useState(false)
@@ -302,13 +313,14 @@ export function WorkingDaysSettings() {
     setSaving(true)
     try {
       await api.patch('/attendance/settings/working_days_edit', { value: JSON.stringify(win) })
+      onSaved?.(win)   // the Working Days tab locks rows by the new window straight away
       setToast({ msg: 'Setting saved successfully.', ok: true })
     } catch (e: any) {
       setToast({ msg: e?.response?.data?.message ?? 'Failed to save. Please try again.', ok: false })
     } finally { setSaving(false) }
   }
 
-  if (loading) return <div className="flex items-center justify-center py-20"><div className="w-8 h-8 rounded-full border-4 border-teal-200 border-t-teal-600 animate-spin" /></div>
+  if (loading) return <AttLoading />
 
   const rows: ['past' | 'future', string, string][] = [['past', 'Past Days', 'days back'], ['future', 'Upcoming Days', 'days ahead']]
   return (
@@ -364,13 +376,7 @@ export default function AttendanceSettings() {
     }
   }
 
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center py-20">
-        <div className="w-8 h-8 rounded-full border-4 border-teal-200 border-t-teal-600 animate-spin" />
-      </div>
-    )
-  }
+  if (loading) return <AttLoading />
 
   const dayPrefix = weekendDay
 

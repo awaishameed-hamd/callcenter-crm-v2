@@ -78,7 +78,6 @@ function navFor(user: NonNullable<ReturnType<typeof useAuth>['user']>): NavItem[
       it('ledgers', 'Clients Ledgers', `${b}/invoicing`),
       it('invDetails', 'Invoicing Details', `${b}/invoicing-details`),
       it('revenue', 'Revenue Report', `${b}/revenue-report`),
-      it('crm', 'CRM Management', `${b}/crm`),
       it('messages', 'Chats', `${b}/messages`),
       it('profile', 'Profile', `${b}/profile`),
     ]

@@ -1,6 +1,6 @@
 'use client'
 
-// User Access Level: change a user's role.
+// User Access Level: change a user's role. Opened from My Team (admin) in My Team's popup, in My Team's table look.
 
 import { useState, useEffect, useCallback } from 'react'
 import StyledSelect from '@/components/ui/StyledSelect'
@@ -17,7 +17,8 @@ const ROLE_OPTS = [
   { value: 'AGENT', label: 'Agent' }, { value: 'MANAGER', label: 'Manager' },
   { value: 'DIRECTOR', label: 'Director' }, { value: 'ADMIN', label: 'Admin' },
 ]
-const STATUS_COLOR: Record<string, string> = { active: '#16a34a', inactive: '#dc2626', locked: '#d97706' }
+// My Team's status pills
+const STATUS_PILL: Record<string, [string, string, string]> = { active: ['#DCFCE7', '#15803D', 'Active'], inactive: ['#FEE2E2', '#DC2626', 'Inactive'], locked: ['#FEF3C7', '#B45309', 'Locked'] }
 
 export function UserAccessTab({ setToast }: { setToast: SetToast }) {
   const [users, setUsers]     = useState<User[]>([])
@@ -28,7 +29,8 @@ export function UserAccessTab({ setToast }: { setToast: SetToast }) {
   // silent: background refresh, so a failed poll keeps the list and shows no error
   const loadUsers = useCallback((silent = false) =>
     apiGet<User[]>('/users', { perPage: 'all' })
-      .then(r => setUsers(Array.isArray(r) ? r : []))
+      // Support staff never sign in, so they have no access level to change
+      .then(r => setUsers(Array.isArray(r) ? r.filter(u => u.role !== 'SUPPORT') : []))
       .catch(() => { if (!silent) setToast({ type: 'error', message: 'Failed to load users.' }) })
       .finally(() => setLoading(false)), [setToast])
 
@@ -64,15 +66,16 @@ export function UserAccessTab({ setToast }: { setToast: SetToast }) {
       // The role dropdown opens below its cell, so the table must not clip it
       containerStyle={{ overflowX: 'visible' }}
       columns={[
-        { key: 'name', label: 'Name', width: 200, headerStyle: { borderTopLeftRadius: 11 }, render: u => <span style={{ fontWeight: 600, color: P.textHeading }}>{u.displayName || 'N/A'}</span> },
-        { key: 'code', label: 'Username', width: 120, render: u => <span style={{ fontSize: 12, fontWeight: 700, color: P.teal, letterSpacing: '0.04em' }}>{u.userCode}</span> },
+        { key: 'code', label: 'User ID', width: 90, headerStyle: { borderTopLeftRadius: 11 }, render: u => <span style={{ fontSize: 12, fontWeight: 700, color: P.teal, letterSpacing: '0.04em' }}>{u.userCode}</span> },
+        { key: 'name', label: 'Name', width: 180, render: u => <span style={{ fontWeight: 600, color: P.textHeading }}>{u.displayName || 'N/A'}</span> },
         { key: 'role', label: 'Role', width: 170, cellStyle: { overflow: 'visible' }, render: u => (
           <StyledSelect value={pending[u.id] ?? u.role} onChange={v => setPending(p => ({ ...p, [u.id]: v }))} options={ROLE_OPTS} borderColor={isDirty(u) ? TEAL : undefined} compact />
         ) },
         { key: 'dept', label: 'Department', width: 170, render: u => <span style={{ fontSize: 12, color: P.slate }}>{u.department ?? u.managerType ?? 'N/A'}</span> },
         { key: 'status', label: 'Status', width: 110, render: u => {
           const s = statusOf(u)
-          return <span style={{ display: 'inline-flex', padding: '2px 8px', borderRadius: 99, fontSize: 11, fontWeight: 600, textTransform: 'capitalize', background: `${STATUS_COLOR[s]}18`, color: STATUS_COLOR[s] }}>{s}</span>
+          const [bg, color, text] = STATUS_PILL[s]
+          return <span style={{ display: 'inline-flex', alignItems: 'center', padding: '2px 8px', borderRadius: 99, fontSize: 11, fontWeight: 600, background: bg, color }}>{text}</span>
         } },
         { key: 'action', label: 'Action', width: 100, resizable: false, headerStyle: { borderTopRightRadius: 11 }, render: u => isDirty(u) && (
           <button onClick={() => save(u)} disabled={saving[u.id]}

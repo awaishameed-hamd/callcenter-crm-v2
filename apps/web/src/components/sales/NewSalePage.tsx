@@ -4,7 +4,7 @@
 // summary bar with the Record Sale button, then the DID tiles and form sections as cards with
 // gold table-style headings. On a desktop the cards stretch to the bottom of the screen.
 //
-// Everything below the pills follows CRM Management > Sale Form (GET /crm/form-fields/public):
+// Everything below the pills follows the Sale Form (Sales Report, admin; GET /crm/form-fields/public):
 //   - sections and their order become the cards (the first sits beside the DID card)
 //   - labels, placeholders, required flags, widths, dropdown options and visibility come from there
 //   - Textarea fields are drawn as large boxes filling the bottom of their card; "Rows" is their
@@ -37,7 +37,7 @@ type Form = Record<string, string>
 type DidOption = { id: string; didCode: string; campaign: string; saleType: string | null }
 
 const filled = (v?: string) => !!v && v.trim() !== ''
-/** Textarea fields (set in CRM Management) are drawn as a big box filling the rest of their card. */
+/** Textarea fields (set in the Sale Form) are drawn as a big box filling the rest of their card. */
 const isFillField = (f: FormField) => f.fieldType === 'textarea'
 
 // ── Building blocks ──────────────────────────────────────────────────────────

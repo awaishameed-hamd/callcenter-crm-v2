@@ -1,6 +1,8 @@
 'use client'
 
-// Sale / Client / Profile form builder: sections, field order, widths, visibility and required flags.
+// Sale / Line / Profile form builder: sections, field order, widths, visibility and required flags.
+// Opened from its own page (Sales Report, Clients, Profile) in that page's popup, so the page hands
+// in its own Save button (user, 2026-12-14).
 
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import { apiGet, apiPost, apiPut, apiDelete, errMsg, errFields } from '@/lib/api'
@@ -8,6 +10,7 @@ import type { FormField } from '@/types'
 import { P } from '@/lib/palette'
 import { NAVY, TEAL, WHITE, GRAD, TH_ROW, WIDTH_OPTS, NO_PLACEHOLDER, SetToast, TypeBadge, CoreBadge, Toggle, ArrowBtn, EditIcon, PlusIcon, Spinner } from './shared'
 import { AddFieldModal, EditFieldModal, EditOptionsModal } from './FieldEditors'
+import { DeleteConfirm } from '@/components/ui/DeleteConfirm'
 // ── Section header ────────────────────────────────────────────────────────────
 function SectionHeader({ name, hasFields, isFirst, isLast, onRename, onDelete, onMoveUp, onMoveDown }: {
   name: string; hasFields: boolean; isFirst: boolean; isLast: boolean
@@ -88,7 +91,7 @@ function FieldRow({ field, index, count, onChange, onEditOptions, onDelete, onEd
         <div className="flex-shrink-0" style={{ width: W.type }}><TypeBadge type={field.fieldType} /></div>
         <div className="flex-shrink-0" style={{ width: W.options }}>
           {field.optionsFromVerticals ? (
-            <span title='Options are the vertical list. Change them under Verticals.' className='inline-flex items-center px-2 py-1 rounded-lg text-xs font-semibold' style={{ color: TEAL, background: 'rgba(30,132,150,0.06)', border: '1px dashed rgba(30,132,150,0.35)' }}>Verticals</span>
+            <span title='Options are the vertical list. Change them under Clients, Verticals.' className='inline-flex items-center px-2 py-1 rounded-lg text-xs font-semibold' style={{ color: TEAL, background: 'rgba(30,132,150,0.06)', border: '1px dashed rgba(30,132,150,0.35)' }}>Verticals</span>
           ) : field.fieldType === 'select' ? (
             <button onClick={onEditOptions} className="flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-semibold border transition-colors hover:border-teal-400"
               style={{ color: TEAL, borderColor: 'rgba(30,132,150,0.35)', background: 'rgba(30,132,150,0.06)' }}>
@@ -128,7 +131,10 @@ const toUpdate = (f: FormField, sortOrder: number) => ({
   colSpan: f.colSpan ?? 'third', textareaRows: f.textareaRows ?? 3,
 })
 
-export function FormManagementTab({ formType, formLabel, setToast }: { formType: string; formLabel: string; setToast: SetToast }) {
+export function FormManagementTab({ formType, formLabel, setToast, saveButton }: {
+  formType: string; formLabel: string; setToast: SetToast
+  saveButton: (p: { onClick: () => void; saving: boolean }) => React.ReactNode
+}) {
   const [fields, setFields]             = useState<FormField[]>([])
   const [sectionOrder, setSectionOrder] = useState<string[]>([])
   const [loading, setLoading]           = useState(true)
@@ -138,6 +144,7 @@ export function FormManagementTab({ formType, formLabel, setToast }: { formType:
   const [editOptionsModal, setEditOptionsModal] = useState<FormField | null>(null)
   const [showAddSection, setShowAddSection]     = useState(false)
   const [newSectionName, setNewSectionName]     = useState('')
+  const [delField, setDelField]                 = useState<FormField | null>(null)
 
   const loadFields = useCallback(async () => {
     setLoading(true)
@@ -229,15 +236,12 @@ export function FormManagementTab({ formType, formLabel, setToast }: { formType:
     }
   }
 
+  // Asked in the red delete popup; a failure shows inside it
   const handleDeleteField = async (fieldKey: string) => {
-    if (!window.confirm('Delete this field? This cannot be undone.')) return
-    try {
-      await apiDelete(`/crm/form-fields/${formType}/${fieldKey}`)
-      setFields(fs => fs.filter(f => f.fieldKey !== fieldKey))
-      setToast({ type: 'success', message: 'Field deleted.' })
-    } catch (err) {
-      setToast({ type: 'error', message: errMsg(err, 'Failed to delete field.') })
-    }
+    await apiDelete(`/crm/form-fields/${formType}/${fieldKey}`)
+    setFields(fs => fs.filter(f => f.fieldKey !== fieldKey))
+    setDelField(null)
+    setToast({ type: 'success', message: 'Field deleted.' })
   }
 
   const handleSave = async () => {
@@ -301,7 +305,7 @@ export function FormManagementTab({ formType, formLabel, setToast }: { formType:
                   <FieldRow key={field.fieldKey} field={field} index={fi} count={sf.length}
                     onChange={c => updateField(field.fieldKey, c)}
                     onEditOptions={() => setEditOptionsModal({ ...field })}
-                    onDelete={() => handleDeleteField(field.fieldKey)}
+                    onDelete={() => setDelField(field)}
                     onEdit={() => setEditFieldModal({ ...field })}
                     onMoveUp={() => moveField(sectionName, fi, -1)}
                     onMoveDown={() => moveField(sectionName, fi, 1)} />
@@ -338,11 +342,15 @@ export function FormManagementTab({ formType, formLabel, setToast }: { formType:
         <p className="text-xs" style={{ color: '#94A3B8' }}>
           Reordering, label edits, width and toggle changes are saved together via Save All. New fields and deletions apply immediately.
         </p>
-        <button onClick={handleSave} disabled={saving} className="px-6 py-2.5 rounded-xl font-bold text-white flex-shrink-0"
-          style={{ background: GRAD, fontFamily: "'Aptos', sans-serif", fontSize: '1rem', letterSpacing: '0.05em', opacity: saving ? 0.65 : 1, cursor: saving ? 'not-allowed' : 'pointer', boxShadow: '0 2px 8px rgba(30,132,150,0.25)' }}>
-          {saving ? 'Saving...' : 'Save All Changes'}
-        </button>
+        <div style={{ flexShrink: 0 }}>{saveButton({ onClick: handleSave, saving })}</div>
       </div>
+
+      {delField && (
+        <DeleteConfirm eyebrow={formLabel.toUpperCase()} title="Delete Field" name={delField.label} confirmLabel="Delete"
+          onConfirm={() => handleDeleteField(delField.fieldKey)} onClose={() => setDelField(null)}>
+          This removes the field from the {formLabel}. This cannot be undone.
+        </DeleteConfirm>
+      )}
 
       {addFieldModal && <AddFieldModal defaultSection={addFieldModal.section} sections={sectionOrder} onAdd={handleAddField} onClose={() => setAddFieldModal(null)} />}
       {editFieldModal && <EditFieldModal field={editFieldModal} sections={sectionOrder} onSave={handleEditField} onClose={() => setEditFieldModal(null)} />}

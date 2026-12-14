@@ -167,7 +167,7 @@ function Rules({ month, flash, onSaved }) {
               <span style={{ fontFamily: "'Outfit', sans-serif", fontSize: 30, fontWeight: 700, color: NAVY, lineHeight: 1 }}>{spare}</span>
               <span style={{ fontSize: 13, fontWeight: 700, color: '#64748B' }}>minutes forgiven every day</span>
             </div>
-            <span style={{ display: 'inline-block', marginTop: 10, padding: '3px 10px', borderRadius: 99, background: '#E3E9F3', color: NAVY, fontSize: 11, fontWeight: 700 }}>Set in CRM Management, Attendance</span>
+            <span style={{ display: 'inline-block', marginTop: 10, padding: '3px 10px', borderRadius: 99, background: '#E3E9F3', color: NAVY, fontSize: 11, fontWeight: 700 }}>Set in Daily Attendance, Attendance Time</span>
           </div>
 
           <div style={tile(everyOn ? '#FEF2F2' : '#F8FAFC', everyOn ? '#FECACA' : '#E2E8F0')}>

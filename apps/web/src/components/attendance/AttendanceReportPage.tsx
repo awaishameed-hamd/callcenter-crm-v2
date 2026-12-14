@@ -316,7 +316,7 @@ function DetailModal({ emp, month, year, onClose }: { emp: EmpSummary; month: nu
   const daysInMonth = new Date(year, month, 0).getDate()
   const firstDay    = new Date(year, month - 1, 1).getDay()
 
-  // Days that can be added or edited: CRM Management > Attendance Editing for this role, the same rule the
+  // Days that can be added or edited: Attendance Editing (Daily Attendance, Attendance Time tab) for this role, the same rule the
   // server checks (editDaysOf in attendance.service); Pakistan dates, as on the server
   const [editDays, setEditDays] = useState(0)
   useEffect(() => {
