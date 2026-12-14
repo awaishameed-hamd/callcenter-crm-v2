@@ -7,6 +7,7 @@ import PillSelect from '@/components/ui/PillSelect'
 import { useAutoRefresh } from '@/hooks/useAutoRefresh'
 import { useAuth } from '@/contexts/AuthContext'
 import { formatTime12h } from '@/lib/utils'
+import { fullName } from '@crm/shared'
 import { staffRole } from '@/lib/roles'
 
 const MONTH_NAMES = ['January','February','March','April','May','June','July','August','September','October','November','December']
@@ -404,7 +405,7 @@ export default function MyAttendancePage() {
             ? <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: 160 }}>
                 <div style={{ width: 32, height: 32, borderRadius: '50%', border: `4px solid ${P.teal}30`, borderTopColor: P.teal, animation: 'spin 0.75s linear infinite' }} />
               </div>
-            : <CalendarView calendar={calendar} year={year} month={month} userName={user?.displayName} userRole={staffRole(user?.role, user?.managerType ?? user?.agentType)} summary={summary} />
+            : <CalendarView calendar={calendar} year={year} month={month} userName={fullName(user)} userRole={staffRole(user?.role, user?.managerType ?? user?.agentType)} summary={summary} />
         )}
       </div>
     </div>

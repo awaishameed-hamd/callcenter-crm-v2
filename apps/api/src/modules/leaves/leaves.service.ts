@@ -85,7 +85,7 @@ export class LeavesService {
     return { role: { in: leaveRoles(actor) as any }, id: { not: actor.id } }
   }
 
-  private static readonly APPLICANT = { select: { displayName: true, role: true, userCode: true, managerType: true, agentType: true } }
+  private static readonly APPLICANT = { select: { displayName: true, firstName: true, midName: true, lastName: true, role: true, userCode: true, managerType: true, agentType: true } }
 
   async getPending(actor: Actor) {
     if (!leaveRoles(actor).length) return []

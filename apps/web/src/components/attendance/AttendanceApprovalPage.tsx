@@ -6,6 +6,7 @@ import { P } from '@/lib/palette'
 import { useAutoRefresh } from '@/hooks/useAutoRefresh'
 import DataTable from '@/components/ui/DataTable'
 import { formatTime12h } from '@/lib/utils'
+import { fullName } from '@crm/shared'
 import { staffRole, rolePill, hasHrDesk } from '@/lib/roles'
 import { useAuth } from '@/contexts/AuthContext'
 import PillSelect from '@/components/ui/PillSelect'
@@ -126,7 +127,8 @@ export default function AttendanceApprovalPage() {
       // Approval is only for people who actually logged in that day (PRESENT or
       // LATE). Absent rows are system-generated no-shows with nothing to approve,
       // and they get locked at 6pm on their own, so they do not belong here.
-      setRecords(all.filter(r => r.date >= range.dateFrom && r.date <= range.dateTo && (r.status === 'PRESENT' || r.status === 'LATE')))
+      // Support staff are present by default and edited from the Attendance Report, not approved here (user, 2026-12-14)
+      setRecords(all.filter(r => r.userRole !== 'SUPPORT' && r.date >= range.dateFrom && r.date <= range.dateTo && (r.status === 'PRESENT' || r.status === 'LATE')))
     } catch { /* ignore */ } finally { if (!silent) setLoading(false) }
   }, [range, hrDesk])
 
@@ -211,7 +213,7 @@ export default function AttendanceApprovalPage() {
     if (leaveSTab !== 'all' && l.status !== leaveSTab) return false
     if (leaveSearch.trim()) {
       const q = leaveSearch.toLowerCase()
-      return (l.applicant?.displayName?.toLowerCase() ?? '').includes(q)
+      return fullName(l.applicant).toLowerCase().includes(q)
         || (l.applicant?.userCode?.toLowerCase() ?? '').includes(q)
     }
     return true
@@ -420,7 +422,7 @@ export default function AttendanceApprovalPage() {
                 { key: 'n', label: '#', width: 48, resizable: false,
                   cellStyle: { color: '#94A3B8' }, render: (_l: any, i: number) => i + 1 },
                 { key: 'applicant', label: 'Applicant', width: 160,
-                  cellStyle: { fontWeight: 700, color: P.navy }, render: (l: any) => l.applicant?.displayName },
+                  cellStyle: { fontWeight: 700, color: P.navy }, render: (l: any) => fullName(l.applicant) },
                 { key: 'role', label: 'Role', width: 170, render: (l: any) => {
                   const s = rolePill(l.applicant?.role)
                   return <span style={{ display: 'inline-flex', padding: '2px 8px', borderRadius: 99, fontSize: 11, fontWeight: 600, background: s.bg, color: s.color }}>{staffRole(l.applicant?.role, l.applicant?.managerType ?? l.applicant?.agentType)}</span>
@@ -437,11 +439,11 @@ export default function AttendanceApprovalPage() {
                 } },
                 { key: 'actions', label: 'Actions', width: 170, resizable: false, render: (l: any) => l.status !== 'pending' ? null : (
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <button onClick={() => setLeaveConfirm({ id: l.id, action: 'approve', name: l.applicant?.displayName })}
+                    <button onClick={() => setLeaveConfirm({ id: l.id, action: 'approve', name: fullName(l.applicant) })}
                       style={{ padding: '3px 10px', borderRadius: 6, background: '#16A34A', color: '#fff', border: 'none', fontSize: 11, fontWeight: 700, cursor: 'pointer', fontFamily: '"Aptos", sans-serif' }}>
                       Approve
                     </button>
-                    <button onClick={() => { setLeaveConfirm({ id: l.id, action: 'reject', name: l.applicant?.displayName }); setLeaveReason('') }}
+                    <button onClick={() => { setLeaveConfirm({ id: l.id, action: 'reject', name: fullName(l.applicant) }); setLeaveReason('') }}
                       style={{ padding: '3px 10px', borderRadius: 6, background: '#FEE2E2', color: '#DC2626', border: '1px solid #FECACA', fontSize: 11, fontWeight: 700, cursor: 'pointer', fontFamily: '"Aptos", sans-serif' }}>
                       Reject
                     </button>

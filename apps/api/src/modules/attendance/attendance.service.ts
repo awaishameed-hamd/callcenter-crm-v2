@@ -1,7 +1,7 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common'
 import { PrismaService } from '../prisma/prisma.service'
 import { AttendanceStatus, DayType, Role } from '@prisma/client'
-import { ManagerType, byStaffOrder } from '@crm/shared'
+import { ManagerType, byStaffOrder, fullName } from '@crm/shared'
 import { UpdateAttendanceDto } from './dto/update-attendance.dto'
 import { Actor, attendanceRoles as policyAttendanceRoles, leaveRoles as policyLeaveRoles, assertCanManage } from '../../common/utils/staff-policy'
 import { dayTypeFor, partialHoliday } from '../../common/day-type'
@@ -517,7 +517,7 @@ export class AttendanceService {
     const records = await this.prisma.attendance.findMany({
       where,
       include: {
-        user: { select: { id: true, displayName: true, userCode: true, role: true, managerType: true, agentType: true, isActive: true, dateOfJoining: true } },
+        user: { select: { id: true, displayName: true, firstName: true, midName: true, lastName: true, userCode: true, role: true, managerType: true, agentType: true, isActive: true, dateOfJoining: true } },
       },
       orderBy: [{ date: 'asc' }],
     })
@@ -525,7 +525,7 @@ export class AttendanceService {
     const rows: any[] = records.map(r => ({
       id:          r.id,
       userId:      r.userId,
-      userName:    r.user.displayName,
+      userName:    fullName(r.user),   // full name on every attendance screen (user, 2026-12-14)
       userCode:    r.user.userCode,
       userRole:    r.user.role,
       userType:    r.user.managerType ?? r.user.agentType ?? null,
@@ -554,7 +554,7 @@ export class AttendanceService {
     const withRows = new Set(rows.map(r => r.userId))
     const people = (await this.prisma.user.findMany({
       where:  { ...this.scopeUsers(actor), ...(targetUserId ? { id: targetUserId } : {}) },
-      select: { id: true, displayName: true, userCode: true, role: true, managerType: true, agentType: true, isActive: true, dateOfJoining: true, inactiveSince: true, department: true },
+      select: { id: true, displayName: true, firstName: true, midName: true, lastName: true, userCode: true, role: true, managerType: true, agentType: true, isActive: true, dateOfJoining: true, inactiveSince: true, department: true },
     })).filter(u => u.isActive || withRows.has(u.id))
     const seen = new Set(rows.map(r => `${r.userId}|${r.date}`))
     for (const h of holidays) {
@@ -565,7 +565,7 @@ export class AttendanceService {
         if ((join && date < join) || (left && date > left) || seen.has(`${u.id}|${date}`)) continue
         if (dayTypeFor(h, h.date.getUTCDay(), u.department) !== DayType.HOLIDAY) continue
         rows.push({
-          id: `holiday:${u.id}:${date}`, userId: u.id, userName: u.displayName, userCode: u.userCode, userRole: u.role, userType: u.managerType ?? u.agentType ?? null,
+          id: `holiday:${u.id}:${date}`, userId: u.id, userName: fullName(u), userCode: u.userCode, userRole: u.role, userType: u.managerType ?? u.agentType ?? null,
           isActive: u.isActive, joinDate: join, date, loginTime: null, status: 'HOLIDAY', isLate: false, lateMinutes: null, approvalStatus: 'approved', notes: h.leaveReason,
         })
       }
@@ -593,8 +593,8 @@ export class AttendanceService {
     const dayOfWeek = day.getUTCDay()
 
     const users = await this.prisma.user.findMany({
-      where:   { ...this.scopeUsers(actor), isActive: true },
-      select:  { id: true, displayName: true, userCode: true, role: true, managerType: true, agentType: true, department: true },
+      where:   { AND: [this.scopeUsers(actor), { role: { not: Role.SUPPORT } }], isActive: true },   // support staff: Attendance Report only (user, 2026-12-14)
+      select:  { id: true, displayName: true, firstName: true, midName: true, lastName: true, userCode: true, role: true, managerType: true, agentType: true, department: true },
     })
     users.sort(byStaffOrder)
 
@@ -619,7 +619,7 @@ export class AttendanceService {
         const mine = dayTypeFor(workingDay, dayOfWeek, u.department)
         return {
           userId:      u.id,
-          displayName: u.displayName,
+          displayName: fullName(u),
           role:        u.role,
           roleType:    u.managerType ?? u.agentType ?? null,
           status:      awaiting(att) ? 'PENDING' : att?.status ?? (mine === DayType.WORKING_DAY ? 'ABSENT' : mine === DayType.HOLIDAY ? 'HOLIDAY' : 'N/A'),

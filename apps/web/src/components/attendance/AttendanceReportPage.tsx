@@ -10,6 +10,7 @@ import { useColumnWidths } from '@/components/ui/useColumnWidths'
 import { useAuth } from '@/contexts/AuthContext'
 import { useAutoRefresh } from '@/hooks/useAutoRefresh'
 import { formatTime12h } from '@/lib/utils'
+import { fullName } from '@crm/shared'
 import { pktToday, addDaysStr } from '@/lib/format'
 import { staffRole, rolePill, hasHrDesk, canManageAttendance } from '@/lib/roles'
 
@@ -90,7 +91,7 @@ function OpeningBalanceModal({ onClose, onSaved }: { onClose: () => void; onSave
       ;(openingsRes.data?.data ?? openingsRes.data ?? []).forEach((o: any) => { openings[o.userId] = o })
       setRows(users.map((u: any) => ({
         userId:     u.id,
-        userName:   u.displayName,
+        userName:   fullName(u),
         userRole:   u.role,
         userType:   u.managerType ?? u.agentType ?? null,
         presents:   openings[u.id]?.presents    ?? 0,
