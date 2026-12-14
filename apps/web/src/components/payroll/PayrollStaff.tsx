@@ -6,7 +6,8 @@
 // fines and bonuses, the payment and the late days.
 
 import { useCallback, useEffect, useState } from 'react'
-import { Panel, get, put, del, errText } from '@/components/accounting/arShared'
+import { Panel, get, put, errText } from '@/components/accounting/arShared'
+import { EntryDelete } from './PayrollTabs'
 import { F, NAVY, TEAL, P, shortDate, amount, whole, EARN, DEDUCT, ICON, Icon, Btn, Chip, MiniTable, td, card, Toggle, colName } from './payrollShared'
 
 const RAJ = "'Rajdhani', sans-serif"
@@ -38,9 +39,7 @@ export function StaffView({ sheet, month, line: l, flash, onBack, onChanged, onA
     setSaving(true)
     try { await put(`/payroll/runs/${month}/staff/${l.userId}`, body); await onChanged() } catch (e) { flash(errText(e), false) } finally { setSaving(false) }
   }
-  async function removeEntry(id) {
-    try { await del(`/payroll/entries/${id}`); loadEntries(); onChanged(); flash('Removed.') } catch (e) { flash(errText(e), false) }
-  }
+  const [deleting, setDeleting] = useState(null)   // the red popup, as every delete (user, 2026-12-14)
 
   return (
     <Panel title="Pay Slip" chip={`${l.name}, ${sheet.label}`} onClose={onBack} home={false}>
@@ -89,7 +88,7 @@ export function StaffView({ sheet, month, line: l, flash, onBack, onChanged, onA
                 <Chip tone={e.item.kind === 'earning' ? EARN : DEDUCT}>{e.item.name}</Chip>
                 <span style={{ flex: 1, color: '#64748B', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={e.note ?? ''}>{e.note ?? ''}</span>
                 <span style={{ fontWeight: 800, color: NAVY }}>{amount(e.amount)}</span>
-                {draft && <button onClick={() => removeEntry(e.id)} title="Remove" style={{ background: 'none', border: 'none', color: '#B91C1C', cursor: 'pointer', padding: 2 }}><Icon d={ICON.close} size={14} stroke={2.2} /></button>}
+                {draft && <button onClick={() => setDeleting(e)} title="Delete" style={{ background: 'none', border: 'none', color: '#B91C1C', cursor: 'pointer', padding: 2 }}><Icon d={ICON.close} size={14} stroke={2.2} /></button>}
               </div>
             ))}
           </div>
@@ -110,6 +109,7 @@ export function StaffView({ sheet, month, line: l, flash, onBack, onChanged, onA
           )}
         </div>
       </div>
+      {deleting && <EntryDelete entry={deleting} onClose={() => setDeleting(null)} onDone={() => { setDeleting(null); loadEntries(); onChanged(); flash('Deleted.') }} />}
     </Panel>
   )
 }

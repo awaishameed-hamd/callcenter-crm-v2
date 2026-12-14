@@ -11,6 +11,7 @@ import AttachBox, { attachments } from '@/components/accounting/AttachBox'
 import { FilterBar, FilterSearch, FilterCount } from '@/components/ui/PageChrome'
 import PillSelect from '@/components/ui/PillSelect'
 import { TransactionsTab } from '@/components/accounting/TransactionsTab'
+import { DeleteConfirm } from '@/components/ui/DeleteConfirm'
 import { fileHref } from '@/lib/storage'
 import { Panel, get, post, put, del, errText } from '@/components/accounting/arShared'
 import {
@@ -19,6 +20,18 @@ import {
 } from './payrollShared'
 
 // ── Fines & Bonuses ──────────────────────────────────────────────────────────
+
+/** The red delete popup for an entry. One booked with a voucher deletes it from Accounting too, with everyone on it. */
+export function EntryDelete({ entry: e, onClose, onDone }) {
+  const others = e.sharedWith ?? 0
+  return (
+    <DeleteConfirm eyebrow="FINES & BONUSES" title={`Delete ${e.item.name}`} name={`${e.user.userCode} ${e.user.displayName}`} confirmLabel="Delete" onClose={onClose}
+      onConfirm={async () => { await del(`/payroll/entries/${e.id}`); onDone() }}>
+      Delete <strong style={{ color: NAVY }}>{e.user.displayName}</strong>&apos;s {e.item.name} of PKR {amount(e.amount)} for {monthLabel(e.month)}?
+      {e.voucher && <> It is deleted from Accounting too: voucher <strong style={{ color: '#B91C1C' }}>{e.voucher.voucherNumber}</strong> goes out of the books{others ? `, with the ${others} other ${others === 1 ? 'entry' : 'entries'} booked on it` : ''}.</>} This cannot be undone.
+    </DeleteConfirm>
+  )
+}
 
 // Three tabs (user, 2026-12-14): Advance (the Advance type only), Bonus (types added to salary), Fines (other types taken off)
 const ADVANCE = 'payroll_item_advance'
@@ -40,6 +53,10 @@ export function EntriesView({ sheet, month, items, preset, flash, onBack, onChan
   const [list, setList] = useState(null)
   const [saving, setSaving] = useState(false)
   const [paying, setPaying] = useState(null)   // an entry whose column has its own GL, being paid out in Accounting
+  const [ctx, setCtx] = useState(null)           // right-click menu on a row: { x, y, e } (user, 2026-12-14)
+  const [deleting, setDeleting] = useState(null)
+  const [editingId, setEditingId] = useState(null)   // an entry loaded into the form
+  const [editVoucher, setEditVoucher] = useState(null)   // one booked with a voucher is edited there, with its employees
   const set = (k) => (v) => setForm(f => ({ ...f, [k]: v }))
   const load = useCallback(() => get('/payroll/entries', { month: form.month }).then(setList).catch(() => setList([])), [form.month])
   useEffect(() => { setList(null); load() }, [load])
@@ -48,9 +65,28 @@ export function EntriesView({ sheet, month, items, preset, flash, onBack, onChan
   const kind = active.find(i => i.id === form.itemId)?.kind
   const changed = () => { load(); if (form.month === month) onChanged() }
 
+  const stopEdit = () => { setEditingId(null); setForm(f => ({ ...f, userId: '', amount: '', note: '' })) }
+  async function startEdit(e) {
+    if (e.voucher) {
+      if (e.voucher.status !== 'posted') return flash(`Its voucher ${e.voucher.voucherNumber} was reversed in Accounting. Delete this entry instead.`, false)
+      try { setEditVoucher(await get(`/accounting/vouchers/${e.voucher.id}`)) } catch (er) { flash(errText(er), false) }
+      return
+    }
+    const t = ENTRY_TABS.find(x => x.of(e.item))
+    if (t) setTabKey(t.key)
+    setEditingId(e.id)
+    setForm({ itemId: e.itemId, userId: e.userId, amount: String(Number(e.amount)), note: e.note ?? '', month: e.month })
+  }
+
   async function save() {
     if (!form.itemId || !form.userId || !(Number(form.amount) > 0)) return flash('Pick the type and the employee, and enter an amount.', false)
     const entry = { month: form.month, itemId: form.itemId, userId: form.userId, amount: Number(form.amount), note: form.note.trim() || null }
+    if (editingId) {
+      setSaving(true)
+      try { await put(`/payroll/entries/${editingId}`, entry); flash(`Saved to ${monthLabel(form.month)}.`); stopEdit(); changed() }
+      catch (e) { flash(errText(e), false) } finally { setSaving(false) }
+      return
+    }
     // A column with its own GL (an advance to Advances to Employees) goes to Record Transaction first; the entry is
     // saved only with its voucher there, so Back or Cancel leaves nothing behind (user, 2026-12-14)
     const item = active.find(i => i.id === form.itemId)
@@ -68,10 +104,10 @@ export function EntriesView({ sheet, month, items, preset, flash, onBack, onChan
       setForm(f => ({ ...f, userId: '', amount: '', note: '' })); changed()
     } catch (e) { flash(errText(e), false) } finally { setSaving(false) }
   }
-  async function remove(id) {
-    try { await del(`/payroll/entries/${id}`); changed(); flash('Removed.') } catch (e) { flash(errText(e), false) }
-  }
   const shown = list?.filter(e => tab.of(e.item)) ?? null
+
+  if (editVoucher) return <TransactionsTab voucher={editVoucher} onClose={() => setEditVoucher(null)}
+    onSaved={() => { setEditVoucher(null); flash('Saved in Accounting and on payroll.'); changed() }} />
 
   if (paying) return <TransactionsTab onClose={() => setPaying(null)} payroll={{ ...paying, onDone: () => {
     setPaying(null); flash(`Saved to ${monthLabel(paying.entry.month)} and recorded in Accounting.`)
@@ -92,7 +128,7 @@ export function EntriesView({ sheet, month, items, preset, flash, onBack, onChan
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: 'minmax(300px, 360px) minmax(0, 1fr)', gap: 18, alignItems: 'start' }}>
         <div style={{ ...card, boxShadow: 'none', padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <h4 style={{ margin: 0, fontSize: 14, fontWeight: 800, color: NAVY }}>{tab.heading}</h4>
+          <h4 style={{ margin: 0, fontSize: 14, fontWeight: 800, color: NAVY }}>{editingId ? 'Edit entry' : tab.heading}</h4>
           {tab.key !== 'advance' && (
             <Field label="Type">
               <StyledSelect value={form.itemId} onChange={set('itemId')} placeholder="Pick a type" options={types.map(i => ({ value: i.id, label: i.name }))} />
@@ -108,7 +144,8 @@ export function EntriesView({ sheet, month, items, preset, flash, onBack, onChan
             <Field label="Year"><StyledSelect value={form.month.slice(0, 4)} onChange={v => set('month')(`${v}-${form.month.slice(5)}`)} options={yearOptions(form.month)} /></Field>
           </div>
           <Field label="Note (optional)"><input value={form.note} onChange={e => set('note')(e.target.value)} placeholder="For example: QA score below target" style={inputCss} maxLength={200} /></Field>
-          <Btn kind="teal" icon={ICON.plus} onClick={save} disabled={saving} style={{ justifyContent: 'center', padding: '10px 16px' }}>{saving ? 'Saving…' : 'Save'}</Btn>
+          <Btn kind="teal" icon={editingId ? ICON.check : ICON.plus} onClick={save} disabled={saving} style={{ justifyContent: 'center', padding: '10px 16px' }}>{saving ? 'Saving…' : editingId ? 'Save changes' : 'Save'}</Btn>
+          {editingId && <Btn onClick={stopEdit} style={{ justifyContent: 'center', padding: '8px 16px' }}>Cancel</Btn>}
           {tab.key !== 'advance' && <div style={{ fontSize: 11, color: '#94A3B8' }}>A new type, like Provident Fund or EOBI, is added under Settings, Columns.</div>}
           <div style={{ fontSize: 11, color: '#94A3B8' }}>The employee gets a notification when this is saved.</div>
         </div>
@@ -117,22 +154,36 @@ export function EntriesView({ sheet, month, items, preset, flash, onBack, onChan
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10, flexWrap: 'wrap' }}>
             <h4 style={{ margin: 0, flex: 1, fontSize: 14, fontWeight: 800, color: NAVY }}>{monthLabel(form.month)} <span style={{ color: '#94A3B8', fontWeight: 600, fontSize: 12 }}>{shown ? `${shown.length} entries` : 'Loading…'}</span></h4>
           </div>
-          <MiniTable heads={['#', 'ID', 'Employee', 'Type', 'Note', 'Amount', '']}>
-            {shown?.length === 0 && <tr><td colSpan={7} style={td({ textAlign: 'center', color: '#94A3B8', padding: 28 })}>No {tab.none} for {monthLabel(form.month)} yet.</td></tr>}
+          <MiniTable heads={['#', 'ID', 'Employee', 'Type', 'Note', 'Amount']}>
+            {shown?.length === 0 && <tr><td colSpan={6} style={td({ textAlign: 'center', color: '#94A3B8', padding: 28 })}>No {tab.none} for {monthLabel(form.month)} yet.</td></tr>}
             {(shown ?? []).map((e, i) => (
-              <tr key={e.id} style={{ background: i % 2 ? '#FAFCFC' : '#fff' }}>
+              <tr key={e.id} title="Right-click to edit or delete" onContextMenu={ev => { ev.preventDefault(); setCtx({ x: ev.clientX, y: ev.clientY, e }) }}
+                style={{ background: editingId === e.id ? '#E0F2F4' : i % 2 ? '#FAFCFC' : '#fff', cursor: 'context-menu' }}>
                 <td style={td({ textAlign: 'center', color: '#94A3B8', width: 44 })}>{i + 1}</td>
                 <td style={td()}>{e.user.userCode}</td>
                 <td style={td({ fontWeight: 700, color: NAVY })}>{e.user.displayName}</td>
                 <td style={td()}><Chip tone={e.item.kind === 'earning' ? EARN : DEDUCT}>{e.item.name}</Chip></td>
                 <td style={td({ color: '#64748B', whiteSpace: 'normal' })}>{e.note ?? ''}</td>
                 <td style={td({ textAlign: 'right', fontWeight: 800, color: e.item.kind === 'earning' ? '#15803D' : '#B91C1C' })}>{amount(e.amount)}</td>
-                <td style={td({ width: 36, textAlign: 'center' })}><button onClick={() => remove(e.id)} title="Remove" style={{ background: 'none', border: 'none', color: '#B91C1C', cursor: 'pointer' }}><Icon d={ICON.close} size={14} stroke={2.2} /></button></td>
               </tr>
             ))}
           </MiniTable>
         </div>
       </div>
+      {ctx && (
+        <>
+          <div className="fixed inset-0 z-40" onClick={() => setCtx(null)} onContextMenu={ev => { ev.preventDefault(); setCtx(null) }} />
+          <div className="fixed z-50 bg-white rounded-lg border shadow-xl py-1 w-44" style={{ left: ctx.x, top: ctx.y, borderColor: P.border }}>
+            <button className="w-full text-left px-3 py-2 text-xs font-bold hover:bg-gray-50 transition-colors" style={{ color: NAVY }}
+              onClick={() => { startEdit(ctx.e); setCtx(null) }}>{ctx.e.voucher ? `Edit in Accounting (${ctx.e.voucher.voucherNumber})` : 'Edit'}</button>
+            <div style={{ height: 1, background: P.border }} />
+            <button className="w-full text-left px-3 py-2 text-xs font-bold hover:bg-red-50 transition-colors" style={{ color: P.red }}
+              onClick={() => { setDeleting(ctx.e); setCtx(null) }}>Delete</button>
+          </div>
+        </>
+      )}
+      {deleting && <EntryDelete entry={deleting} onClose={() => setDeleting(null)}
+        onDone={() => { if (editingId === deleting.id) stopEdit(); setDeleting(null); flash('Deleted.'); changed() }} />}
     </Panel>
   )
 }

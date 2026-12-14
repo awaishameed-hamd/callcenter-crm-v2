@@ -20,6 +20,7 @@ export class PayrollController {
 
   @Get('entries')         entries(@Query('month') month: string) { return this.payroll.entries(month) }
   @Post('entries')        addEntry(@CurrentUser() u: any, @Body() b: Record<string, any>) { return this.payroll.addEntry(u, b) }
+  @Put('entries/:id')     updateEntry(@Param('id') id: string, @Body() b: Record<string, any>) { return this.payroll.updateEntry(id, b) }
   @Delete('entries/:id')  deleteEntry(@Param('id') id: string) { return this.payroll.deleteEntry(id) }
 
   @Get('history')         history() { return this.payroll.history() }

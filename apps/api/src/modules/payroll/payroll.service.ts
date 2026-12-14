@@ -207,7 +207,10 @@ export class PayrollService {
       where: { month: this.month(month) }, orderBy: { createdAt: 'desc' },
       include: { item: { select: { id: true, name: true, kind: true } }, user: { select: { id: true, displayName: true, userCode: true, department: true, role: true, agentType: true } } },
     })
-    return rows.sort((a, b) => byStaffOrder(a.user, b.user))   // stable: newest first for the same person
+    // An entry booked with an Accounting voucher (an advance) carries its number: edited or deleted with it
+    const vouchers = await this.prisma.voucher.findMany({ where: { id: { in: rows.map(r => r.voucherId).filter((x): x is string => !!x) } }, select: { id: true, voucherNumber: true, status: true } })
+    return rows.map(r => ({ ...r, voucher: vouchers.find(v => v.id === r.voucherId) ?? null, sharedWith: r.voucherId ? rows.filter(x => x.voucherId === r.voucherId).length - 1 : 0 }))
+      .sort((a, b) => byStaffOrder(a.user, b.user))   // stable: newest first for the same person
   }
 
   async addEntry(actor: Actor, b: Record<string, any>) {
@@ -254,12 +257,44 @@ export class PayrollService {
     return { added: people.length }
   }
 
+  /** Fines & Bonuses, Edit (user, 2026-12-14). One booked with a voucher is edited in Accounting instead, with its employees. */
+  async updateEntry(id: string, b: Record<string, any>) {
+    const e = await this.prisma.payrollEntry.findUnique({ where: { id } })
+    if (!e) throw new NotFoundException('Entry not found.')
+    if (e.voucherId) fail('This entry was booked with an Accounting voucher. Edit that voucher instead.')
+    const month = this.month(b.month)
+    await this.assertDraft(e.month)
+    if (month !== e.month) await this.assertDraft(month)
+    const userId = V.str(b.userId, 'Employee', { required: true })!
+    if (!await this.prisma.user.findFirst({ where: { id: userId, role: { in: STAFF_ROLES } }, select: { id: true } })) fail('That employee is not on the payroll.')
+    const itemId = V.str(b.itemId, 'Type', { required: true })!
+    const item = (await this.items()).find(i => i.id === itemId)
+    if (!item?.isActive || item.kind === 'info') fail('Pick a type that is turned on.')
+    const amount = r2(V.num(b.amount, 'Amount', { required: true, min: 0.01 })!)
+    await this.prisma.payrollEntry.update({ where: { id }, data: { month, userId, itemId, amount, note: V.str(b.note, 'Note', { max: 255 }) ?? null } })
+    return { ok: true }
+  }
+
+  /**
+   * Delete. One booked with a voucher is deleted from Accounting too, with every entry booked on it (user, 2026-12-14),
+   * the way a deleted WhatsApp entry takes its voucher out of the books; the receipt it came from goes back to For review.
+   */
   async deleteEntry(id: string) {
     const e = await this.prisma.payrollEntry.findUnique({ where: { id } })
     if (!e) throw new NotFoundException('Entry not found.')
-    await this.assertDraft(e.month)
-    await this.prisma.payrollEntry.delete({ where: { id } })
-    return { ok: true }
+    const all = e.voucherId ? await this.prisma.payrollEntry.findMany({ where: { voucherId: e.voucherId } }) : [e]
+    for (const m of new Set(all.map(x => x.month))) await this.assertDraft(m)
+    if (e.voucherId && await this.prisma.payrollPayment.findFirst({ where: { voucherId: e.voucherId }, select: { id: true } })) {
+      fail('That voucher also pays salaries. Undo the payment under Payments first.')
+    }
+    await this.prisma.$transaction(async tx => {
+      if (e.voucherId) {
+        await this.acc.vouchersDeleteIn(tx, [e.voucherId])
+        await tx.inboxItem.updateMany({ where: { voucherId: e.voucherId }, data: { status: 'review', voucherId: null } })
+      }
+      await tx.payrollEntry.deleteMany({ where: { id: { in: all.map(x => x.id) } } })
+    })
+    return { removed: all.length }
   }
 
   // ── The payroll sheet ──────────────────────────────────────────────────────
