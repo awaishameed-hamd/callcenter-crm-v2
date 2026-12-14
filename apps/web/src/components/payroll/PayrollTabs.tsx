@@ -9,6 +9,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import StyledSelect from '@/components/ui/StyledSelect'
 import DateInput from '@/components/ui/DateInput'
 import AttachBox, { attachments } from '@/components/accounting/AttachBox'
+import { FilterBar, FilterSearch, FilterCount } from '@/components/ui/PageChrome'
 import { fileHref } from '@/lib/storage'
 import { Panel, get, post, del, errText, todayPk } from '@/components/accounting/arShared'
 import {
@@ -58,7 +59,6 @@ export function EntriesView({ sheet, month, items, preset, flash, onBack, onChan
     try { await del(`/payroll/entries/${id}`); changed(); flash('Removed.') } catch (e) { flash(errText(e), false) }
   }
   const shown = list?.filter(e => tab.of(e.item)) ?? null
-  const countOf = (t) => (list ?? []).filter(e => t.of(e.item)).length
 
   return (
     <Panel title="Fines & Bonuses" chip={monthLabel(form.month)} onClose={onBack} home={false}>
@@ -68,7 +68,7 @@ export function EntriesView({ sheet, month, items, preset, flash, onBack, onChan
           return (
             <button key={t.key} type="button" onClick={() => switchTab(t.key)}
               style={{ padding: '8px 22px', borderRadius: 9, border: 'none', cursor: 'pointer', fontFamily: F, fontSize: 13, fontWeight: 800, background: on ? TEAL : 'transparent', color: on ? '#fff' : NAVY, boxShadow: on ? '0 2px 6px rgba(30,132,150,0.3)' : 'none' }}>
-              {t.label}{list ? <span style={{ marginLeft: 6, opacity: 0.75, fontWeight: 700 }}>{countOf(t)}</span> : null}
+              {t.label}
             </button>
           )
         })}
@@ -130,7 +130,9 @@ export function PaymentsView({ sheet, month, preset, flash, onBack, onChanged })
   const [undoFor, setUndoFor] = useState(null)
   useEffect(() => { get('/payroll/payment-accounts').then(setAccounts).catch(() => {}) }, [])
 
+  const [q, setQ] = useState('')
   const unpaid = sheet.lines.filter(l => l.balance > 0)
+  const shown = q.trim() ? unpaid.filter(l => `${l.name} ${l.userCode} ${l.bank ?? ''} ${l.accountTitle ?? ''} ${l.accountNo ?? l.iban ?? ''}`.toLowerCase().includes(q.trim().toLowerCase())) : unpaid
   const t = sheet.totals
   const pct = t.net > 0 ? Math.min(100, Math.round((t.paid / t.net) * 100)) : 0
   const pickedSum = unpaid.filter(l => picked.includes(l.userId)).reduce((s, l) => s + l.balance, 0)
@@ -141,6 +143,10 @@ export function PaymentsView({ sheet, month, preset, flash, onBack, onChanged })
     <Panel title="Payments" chip={sheet.label} onClose={onBack} home={false}
       right={<span style={{ color: '#E2E8F0', fontSize: 12, fontWeight: 700 }}>Paid {whole(t.paid)} of {whole(t.net)}</span>}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <FilterBar style={{ marginBottom: 0 }}>
+          <FilterSearch value={q} onChange={setQ} placeholder="Name, ID, bank or account" width={260} />
+          <FilterCount>{shown.length} of {unpaid.length} left to pay</FilterCount>
+        </FilterBar>
         <div>
           <div style={{ height: 10, borderRadius: 99, background: '#E2E8F0', overflow: 'hidden' }}>
             <div style={{ width: `${pct}%`, height: '100%', background: `linear-gradient(90deg, ${TEAL}, #16A34A)`, borderRadius: 99 }} />
@@ -157,15 +163,17 @@ export function PaymentsView({ sheet, month, preset, flash, onBack, onChanged })
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10, flexWrap: 'wrap' }}>
             <h4 style={{ margin: 0, flex: 1, fontSize: 14, fontWeight: 800, color: NAVY }}>Left to pay</h4>
             {unpaid.length > 0 && <>
-              <Btn disabled={!picked.length} onClick={() => setPaying({ userIds: picked })}>Pay selected{picked.length ? ` (${picked.length}, ${amount(pickedSum)})` : ''}</Btn>
-              <Btn kind="teal" icon={ICON.cash} onClick={() => setPaying({ all: true })}>Pay everyone left ({amount(t.left)})</Btn>
+              <Btn disabled={!picked.length} onClick={() => setPaying({ userIds: picked })}>Pay selected{picked.length ? `: ${picked.length} ${picked.length === 1 ? 'person' : 'people'}, ${whole(pickedSum)}` : ''}</Btn>
+              <Btn kind="teal" icon={ICON.cash} onClick={() => setPaying({ all: true })}>Pay everyone left: {whole(t.left)}</Btn>
             </>}
           </div>
           {unpaid.length === 0 ? (
             <div style={{ ...card, boxShadow: 'none', padding: 22, textAlign: 'center', color: '#15803D', fontWeight: 800 }}>Everyone is paid for {sheet.label}.</div>
           ) : (
-            <MiniTable heads={[<input key="a" type="checkbox" checked={picked.length === unpaid.length} onChange={e => setPicked(e.target.checked ? unpaid.map(l => l.userId) : [])} />, 'ID', 'Name', 'Bank', 'Account Title', 'Account No', 'Net Payable', 'Paid', 'Balance']}>
-              {unpaid.map((l, i) => {
+            <MiniTable heads={[<input key="a" type="checkbox" checked={shown.length > 0 && shown.every(l => picked.includes(l.userId))}
+              onChange={e => setPicked(p => (e.target.checked ? [...new Set([...p, ...shown.map(l => l.userId)])] : p.filter(id => !shown.some(l => l.userId === id))))} />, 'ID', 'Name', 'Bank', 'Account Title', 'Account No', 'Net Payable', 'Paid', 'Balance']}>
+              {shown.length === 0 && <tr><td colSpan={9} style={td({ textAlign: 'center', color: '#94A3B8', padding: 24 })}>No one matches the search.</td></tr>}
+              {shown.map((l, i) => {
                 const on = picked.includes(l.userId)
                 return (
                   <tr key={l.userId} onClick={() => toggle(l.userId)} style={{ cursor: 'pointer', background: on ? '#E0F2F4' : i % 2 ? '#FAFCFC' : '#fff' }}>
