@@ -47,7 +47,7 @@ function carry(from, to, s) {
 
 /** A payroll payment as this form (user, 2026-12-14): the salaries come off the payroll GL, on the debit side. */
 function fromPayroll(p) {
-  const description = `Salaries for ${p.label}`
+  const description = p.description ?? `Salaries for ${p.label}`
   return {
     type: 'bank_payment', paymentAccId: '',
     lines: [{ ...LINE(), account_id: p.glId, amount: amt(p.amount), description }],
@@ -627,8 +627,9 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
         onSaved?.()
         return
       }
-      if (payroll) {   // payroll records who it paid against the voucher
-        await api.post(`/payroll/runs/${payroll.month}/pay`, { ...payroll.target, voucher: payload })
+      if (payroll) {   // payroll records who it paid against the voucher; a Fines & Bonuses entry (no month) is a plain voucher
+        if (payroll.month) await api.post(`/payroll/runs/${payroll.month}/pay`, { ...payroll.target, voucher: payload })
+        else await api.post('/accounting/vouchers', payload)
         payroll.onDone()
         return
       }
@@ -653,7 +654,8 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
     // Same teal heading band as Receive Payment and Deposit, with Home in the corner
     <Panel title={voucher ? `Edit ${def.label}` : def.label} chip={voucher && FORM_OF[voucher.voucherType] === formType ? voucher.voucherNumber : def.voucher} onClose={inbox || voucher || payroll ? onClose : null} home={!payroll}
       right={<>
-        {payroll && <span style={{ color: '#E2E8F0', fontSize: 12, fontWeight: 600 }}>Salaries {payroll.label}: {payroll.count} {payroll.count === 1 ? 'person' : 'people'}, PKR {Math.round(payroll.amount).toLocaleString('en-US')}</span>}
+        {payroll && !payroll.month && <span style={{ color: '#E2E8F0', fontSize: 12, fontWeight: 600 }}>{payroll.label}: PKR {Math.round(payroll.amount).toLocaleString('en-US')}</span>}
+        {payroll?.month && <span style={{ color: '#E2E8F0', fontSize: 12, fontWeight: 600 }}>Salaries {payroll.label}: {payroll.count} {payroll.count === 1 ? 'person' : 'people'}, PKR {Math.round(payroll.amount).toLocaleString('en-US')}</span>}
         {inbox && <span style={{ color: '#E2E8F0', fontSize: 12, fontWeight: 600 }}>From WhatsApp: {inbox.senderName ?? inbox.chatName}</span>}
         {locked && (
           <button type="button" onClick={() => setLocked(false)}

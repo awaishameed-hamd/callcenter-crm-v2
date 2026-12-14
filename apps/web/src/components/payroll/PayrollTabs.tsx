@@ -39,6 +39,7 @@ export function EntriesView({ sheet, month, items, preset, flash, onBack, onChan
   const switchTab = (k) => { const t = ENTRY_TABS.find(x => x.key === k); setTabKey(k); setForm(f => ({ ...f, itemId: firstType(t) })) }
   const [list, setList] = useState(null)
   const [saving, setSaving] = useState(false)
+  const [paying, setPaying] = useState(null)   // an entry whose column has its own GL, being paid out in Accounting
   const set = (k) => (v) => setForm(f => ({ ...f, [k]: v }))
   const load = useCallback(() => get('/payroll/entries', { month: form.month }).then(setList).catch(() => setList([])), [form.month])
   useEffect(() => { setList(null); load() }, [load])
@@ -53,6 +54,14 @@ export function EntriesView({ sheet, month, items, preset, flash, onBack, onChan
     try {
       await post('/payroll/entries', { month: form.month, itemId: form.itemId, userId: form.userId, amount: Number(form.amount), note: form.note.trim() || null })
       flash(`Saved to ${monthLabel(form.month)}.`)
+      // A column with its own GL (an advance to Advances to Employees) is then recorded in Accounting (user, 2026-12-14)
+      const item = active.find(i => i.id === form.itemId)
+      const glId = item?.builtin ? sheet.settings?.rules?.[item.builtin]?.accountId : item?.accountId
+      if (glId) {
+        const who = sheet.lines.find(l => l.userId === form.userId)
+        const what = `${item.name}, ${who ? `${who.userCode} ${who.name}` : 'employee'}`
+        setPaying({ glId, amount: Number(form.amount), label: what, description: what, memo: [what, form.note.trim()].filter(Boolean).join(', '), count: 1 })
+      }
       setForm(f => ({ ...f, userId: '', amount: '', note: '' })); changed()
     } catch (e) { flash(errText(e), false) } finally { setSaving(false) }
   }
@@ -61,6 +70,7 @@ export function EntriesView({ sheet, month, items, preset, flash, onBack, onChan
   }
   const shown = list?.filter(e => tab.of(e.item)) ?? null
 
+  if (paying) return <TransactionsTab onClose={() => setPaying(null)} payroll={{ ...paying, onDone: () => { setPaying(null); flash('Recorded in Accounting.') } }} />
   return (
     <Panel title="Fines & Bonuses" chip={monthLabel(form.month)} onClose={onBack} home={false}>
       <div style={{ display: 'inline-flex', gap: 4, background: '#EEF3F6', borderRadius: 12, padding: 4, marginBottom: 16 }}>
