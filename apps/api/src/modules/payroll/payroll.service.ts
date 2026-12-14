@@ -1,12 +1,11 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common'
-import { fullName } from '@crm/shared'
+import { fullName, byStaffOrder } from '@crm/shared'
 import { Prisma, Role } from '@prisma/client'
 import { PrismaService } from '../prisma/prisma.service'
 import { AccountingService } from '../accounting/accounting.service'
 import { V, fail } from '../../common/utils/validate'
 import { Actor } from '../../common/utils/staff-policy'
 import { BUSINESS_TZ, PKT_TZ, addDays, addMonths, dateOnly, dayRangeUtc, fmtDateOnly, todayIn, zonedParts } from '../../common/utils/time'
-import { byDisplayName } from '../../common/crypto/prisma-encryption'
 import { dayTypeFor, partialHoliday } from '../../common/day-type'
 import { BUILTIN_COLUMNS, BUILTIN_ENTRY_ITEMS, CORE_ITEMS, DEFAULT_SETTINGS, INFO_SOURCES, SHAPE_INFO, columnOn, SLAB_TYPES, computeLine, periodOf, type DayIn, type ItemIn, type Line, type PayrollSettings } from './payroll-calc'
 
@@ -17,6 +16,8 @@ export const PAY_METHODS = ['online_transfer', 'cheque', 'cash', 'pay_order'] as
 const PAY_METHOD_LABEL: Record<string, string> = { online_transfer: 'Online transfer', cheque: 'Cheque', cash: 'Cash', pay_order: 'Pay order' }
 const STAFF_ROLES: Role[] = [Role.ADMIN, Role.DIRECTOR, Role.MANAGER, Role.AGENT, Role.SUPPORT]
 const ROLE_ORDER = STAFF_ROLES as string[]
+// A sheet line in the shared staff order: an agent's designation is their agent type
+const staffKey = (l: { role: string; designation: string; userCode: string; name: string }) => ({ role: l.role, agentType: l.role === 'AGENT' ? l.designation : null, userCode: l.userCode, displayName: l.name })
 const ARREARS_ITEM = 'payroll_item_arrears'
 const ROLE_LABEL: Record<string, string> = { ADMIN: 'Admin', DIRECTOR: 'Director', MANAGER: 'Manager', AGENT: 'Agent', SUPPORT: 'Support Staff' }
 // Default chart of accounts: agents are a direct cost, everyone else an admin expense
@@ -425,18 +426,17 @@ export class PayrollService {
     const lines = s.lines.map(l => {
       const p = people.get(l.userId)
       if (!p) missing.add(l.userId)
-      const out: typeof l & Record<string, any> = {
-        ...l, paid: r2(paidOf.get(l.userId) ?? 0), balance: l.excluded ? 0 : r2(l.net - (paidOf.get(l.userId) ?? 0)),
+      const out = {
+        ...l, info: (l as any).info as Record<string, number | string> | undefined, paid: r2(paidOf.get(l.userId) ?? 0), balance: l.excluded ? 0 : r2(l.net - (paidOf.get(l.userId) ?? 0)),
         name: (p && fullName(p)) || 'Unknown', userCode: p?.userCode ?? '',
         bank: p?.bank ?? null, accountTitle: p?.accountTitle ?? null, accountNo: p?.bankAccountNo ?? null, iban: p?.ibanNo ?? null,
       }
       // Information columns showing payments or bank details read them now, so a frozen month stays current too
       const fresh: Record<string, number | string> = { paid: out.paid, balance: out.balance, bank: out.bank ?? '', account_title: out.accountTitle ?? '', account_no: out.accountNo ?? '', iban: out.iban ?? '' }
-      const info = (l as any).info as Record<string, number | string> | undefined
+      const info = out.info
       if (info) out.info = Object.fromEntries(Object.entries(info).map(([id, v]) => { const m = methodOf.get(id); return [id, m && SHAPE_INFO.includes(m) ? fresh[m] : v] }))
       return out
-    }).sort((a, b) => ROLE_ORDER.indexOf(a.role) - ROLE_ORDER.indexOf(b.role)
-      || String(a.department ?? '').localeCompare(String(b.department ?? '')) || byDisplayName({ displayName: a.name }, { displayName: b.name }))
+    }).sort((a, b) => byStaffOrder(staffKey(a), staffKey(b)))   // directors, managers, support, verifiers, fronters; by ID
 
     const counted = lines.filter(l => !l.excluded)
     const sum = (f: (l: (typeof lines)[number]) => number) => r2(counted.reduce((t, l) => t + f(l), 0))
@@ -483,8 +483,7 @@ export class PayrollService {
       where: { role: { in: STAFF_ROLES }, isActive: true },
       select: { id: true, displayName: true, userCode: true, role: true, department: true, managerType: true, agentType: true, basicSalary: true },
     })
-    return rows.map(u => ({ id: u.id, name: u.displayName, userCode: u.userCode, role: u.role, department: u.department, designation: u.managerType ?? u.agentType ?? ROLE_LABEL[u.role], basic: num(u.basicSalary) }))
-      .sort((a, b) => ROLE_ORDER.indexOf(a.role) - ROLE_ORDER.indexOf(b.role) || byDisplayName({ displayName: a.name }, { displayName: b.name }))
+    return rows.sort(byStaffOrder).map(u => ({ id: u.id, name: u.displayName, userCode: u.userCode, role: u.role, department: u.department, designation: u.managerType ?? u.agentType ?? ROLE_LABEL[u.role], basic: num(u.basicSalary) }))
   }
 
   async history() {

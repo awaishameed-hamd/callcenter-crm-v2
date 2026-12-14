@@ -68,7 +68,7 @@ function buildSummaries(records: any[]): EmpSummary[] {
     if (r.status === 'LEAVE')    s.leave++
     if (r.status === 'HOLIDAY')  s.holiday++
   }
-  return Array.from(map.values()).sort((a, b) => a.userName.localeCompare(b.userName))
+  return Array.from(map.values())   // already in the staff order: records come by date, then directors, managers, support, agents by ID
 }
 
 // ── Opening Balance Modal ─────────────────────────────────────────────────────

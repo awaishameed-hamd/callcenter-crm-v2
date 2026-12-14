@@ -2,7 +2,7 @@ import { randomBytes } from 'crypto'
 import { Injectable, NotFoundException, ForbiddenException } from '@nestjs/common'
 import { Prisma, Role } from '@prisma/client'
 import { hashSecret } from '../../common/crypto/password'
-import { ManagerType, MANAGER_TYPES, AGENT_TYPES, SUPPORT_TYPES, findBank, bankCodeOf } from '@crm/shared'
+import { ManagerType, MANAGER_TYPES, AGENT_TYPES, SUPPORT_TYPES, findBank, bankCodeOf, byStaffOrder } from '@crm/shared'
 import { PrismaService } from '../prisma/prisma.service'
 import { V, fail, defined, pageArgs, toPage, csvRow } from '../../common/utils/validate'
 import { dateOnly, fmtDateOnly } from '../../common/utils/time'
@@ -81,8 +81,9 @@ export class UsersService {
     return where
   }
 
-  private sortByHierarchy<T extends { role: Role; userCode: string }>(rows: T[]): T[] {
-    return rows.sort((a, b) => HIERARCHY.indexOf(a.role) - HIERARCHY.indexOf(b.role) || a.userCode.localeCompare(b.userCode, undefined, { numeric: true }))
+  // Directors, managers, support staff, then agents (verifiers, fronters); by ID inside each (shared byStaffOrder)
+  private sortByHierarchy<T extends { role: Role; userCode: string; agentType: string | null }>(rows: T[]): T[] {
+    return rows.sort(byStaffOrder)
   }
 
   async findAll(actor: Actor, q: Record<string, string | undefined>) {
@@ -314,8 +315,7 @@ export class UsersService {
   agentsDropdown() {
     return this.prisma.user.findMany({
       where:   { role: Role.AGENT },
-      select:  { id: true, displayName: true, firstName: true, midName: true, lastName: true, userCode: true, isActive: true },
-      orderBy: { userCode: 'asc' },
-    })
+      select:  { id: true, displayName: true, firstName: true, midName: true, lastName: true, userCode: true, isActive: true, role: true, agentType: true },
+    }).then(rows => rows.sort(byStaffOrder))
   }
 }

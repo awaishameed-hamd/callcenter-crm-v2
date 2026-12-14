@@ -1,10 +1,9 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common'
 import { PrismaService } from '../prisma/prisma.service'
 import { AttendanceStatus, DayType, Role } from '@prisma/client'
-import { ManagerType } from '@crm/shared'
+import { ManagerType, byStaffOrder } from '@crm/shared'
 import { UpdateAttendanceDto } from './dto/update-attendance.dto'
 import { Actor, attendanceRoles as policyAttendanceRoles, leaveRoles as policyLeaveRoles, assertCanManage } from '../../common/utils/staff-policy'
-import { byDisplayName } from '../../common/crypto/prisma-encryption'
 import { dayTypeFor, partialHoliday } from '../../common/day-type'
 import { PKT_TZ, addDays, dateOnly, fmtDateOnly, todayIn } from '../../common/utils/time'
 import { fail } from '../../common/utils/validate'
@@ -135,11 +134,8 @@ export class AttendanceService {
     const users = await this.prisma.user.findMany({
       where: { role: { in: INTERNAL_STAFF_ROLES }, isActive: true },
       select: { id: true, displayName: true, userCode: true, role: true, managerType: true, agentType: true, fatherName: true, department: true, attendanceApplicable: true },
-      orderBy: [{ role: 'asc' }],
     })
-    const rank = new Map<string, number>()   // the role order the database gave
-    for (const u of users) if (!rank.has(u.role)) rank.set(u.role, rank.size)
-    users.sort((a, b) => rank.get(a.role)! - rank.get(b.role)! || byDisplayName(a, b))
+    users.sort(byStaffOrder)
     const grouped: Record<string, { id: string; displayName: string; userCode: string; role: string; managerType: string | null; agentType: string | null; fatherName: string | null; department: string | null; attendanceApplicable: boolean }[]> = {}
     for (const u of users) {
       if (!grouped[u.role]) grouped[u.role] = []
@@ -505,16 +501,16 @@ export class AttendanceService {
     const records = await this.prisma.attendance.findMany({
       where,
       include: {
-        user: { select: { id: true, displayName: true, role: true, managerType: true, agentType: true, isActive: true, dateOfJoining: true } },
+        user: { select: { id: true, displayName: true, userCode: true, role: true, managerType: true, agentType: true, isActive: true, dateOfJoining: true } },
       },
       orderBy: [{ date: 'asc' }],
     })
-    records.sort((a, b) => a.date.getTime() - b.date.getTime() || byDisplayName(a.user, b.user))
 
     const rows: any[] = records.map(r => ({
       id:          r.id,
       userId:      r.userId,
       userName:    r.user.displayName,
+      userCode:    r.user.userCode,
       userRole:    r.user.role,
       userType:    r.user.managerType ?? r.user.agentType ?? null,
       isActive:    r.user.isActive,
@@ -534,11 +530,15 @@ export class AttendanceService {
     // Holidays have no attendance row: add one per person for each holiday that is theirs (their department,
     // after joining, before leaving), so the report shows a Holiday count and the calendar marks the day
     const holidays = await this.prisma.workingDay.findMany({ where: { dayType: DayType.HOLIDAY, ...(where.date ? { date: where.date } : {}) } })
-    if (!holidays.length) return rows
+    // By date, then the shared staff order (directors, managers, support, verifiers, fronters; by ID)
+    const inOrder = (list: any[]) => list.sort((a, b) => a.date.localeCompare(b.date)
+      || byStaffOrder({ role: a.userRole, agentType: a.userRole === 'AGENT' ? a.userType : null, userCode: a.userCode, displayName: a.userName },
+                      { role: b.userRole, agentType: b.userRole === 'AGENT' ? b.userType : null, userCode: b.userCode, displayName: b.userName }))
+    if (!holidays.length) return inOrder(rows)
     const withRows = new Set(rows.map(r => r.userId))
     const people = (await this.prisma.user.findMany({
       where:  { ...this.scopeUsers(actor), ...(targetUserId ? { id: targetUserId } : {}) },
-      select: { id: true, displayName: true, role: true, managerType: true, agentType: true, isActive: true, dateOfJoining: true, inactiveSince: true, department: true },
+      select: { id: true, displayName: true, userCode: true, role: true, managerType: true, agentType: true, isActive: true, dateOfJoining: true, inactiveSince: true, department: true },
     })).filter(u => u.isActive || withRows.has(u.id))
     const seen = new Set(rows.map(r => `${r.userId}|${r.date}`))
     for (const h of holidays) {
@@ -549,12 +549,12 @@ export class AttendanceService {
         if ((join && date < join) || (left && date > left) || seen.has(`${u.id}|${date}`)) continue
         if (dayTypeFor(h, h.date.getUTCDay(), u.department) !== DayType.HOLIDAY) continue
         rows.push({
-          id: `holiday:${u.id}:${date}`, userId: u.id, userName: u.displayName, userRole: u.role, userType: u.managerType ?? u.agentType ?? null,
+          id: `holiday:${u.id}:${date}`, userId: u.id, userName: u.displayName, userCode: u.userCode, userRole: u.role, userType: u.managerType ?? u.agentType ?? null,
           isActive: u.isActive, joinDate: join, date, loginTime: null, status: 'HOLIDAY', isLate: false, lateMinutes: null, approvalStatus: 'approved', notes: h.leaveReason,
         })
       }
     }
-    return rows.sort((a, b) => a.date.localeCompare(b.date))
+    return inOrder(rows)
   }
 
   async getOpeningBalances() {
@@ -578,9 +578,9 @@ export class AttendanceService {
 
     const users = await this.prisma.user.findMany({
       where:   { ...this.scopeUsers(actor), isActive: true },
-      select:  { id: true, displayName: true, role: true, managerType: true, agentType: true, department: true },
+      select:  { id: true, displayName: true, userCode: true, role: true, managerType: true, agentType: true, department: true },
     })
-    users.sort(byDisplayName)
+    users.sort(byStaffOrder)
 
     const records = await this.prisma.attendance.findMany({
       where: { date: { gte: day, lt: nextDay } },
