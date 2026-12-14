@@ -1,14 +1,16 @@
+import { randomBytes } from 'crypto'
 import { Injectable, NotFoundException, ForbiddenException } from '@nestjs/common'
 import { Prisma, Role } from '@prisma/client'
 import { hashSecret } from '../../common/crypto/password'
-import { ManagerType, MANAGER_TYPES, AGENT_TYPES, findBank, bankCodeOf } from '@crm/shared'
+import { ManagerType, MANAGER_TYPES, AGENT_TYPES, SUPPORT_TYPES, findBank, bankCodeOf } from '@crm/shared'
 import { PrismaService } from '../prisma/prisma.service'
 import { V, fail, defined, pageArgs, toPage, csvRow } from '../../common/utils/validate'
 import { dateOnly, fmtDateOnly } from '../../common/utils/time'
 import { readPersonFields, assertEmailReceivesMail } from '../../common/utils/profile-rules'
 
-const HIERARCHY: Role[] = [Role.ADMIN, Role.DIRECTOR, Role.MANAGER, Role.AGENT]
-const ROLE_PREFIX: Partial<Record<Role, string>> = { [Role.DIRECTOR]: 'D', [Role.MANAGER]: 'M', [Role.AGENT]: 'A' }
+// Support staff are last: whoever can add agents can add them (the controller keeps agents out)
+const HIERARCHY: Role[] = [Role.ADMIN, Role.DIRECTOR, Role.MANAGER, Role.AGENT, Role.SUPPORT]
+const ROLE_PREFIX: Partial<Record<Role, string>> = { [Role.DIRECTOR]: 'D', [Role.MANAGER]: 'M', [Role.AGENT]: 'A', [Role.SUPPORT]: 'S' }
 
 export const USER_SELECT = {
   id: true, userCode: true, role: true, displayName: true,
@@ -43,7 +45,7 @@ export function rolesBelow(role: Role): Role[] {
 }
 
 export function attendanceApplies(role: Role, managerType?: string | null) {
-  return role === Role.AGENT || (role === Role.MANAGER && managerType !== ManagerType.ACCOUNTANT)
+  return role === Role.AGENT || role === Role.SUPPORT || (role === Role.MANAGER && managerType !== ManagerType.ACCOUNTANT)
 }
 
 @Injectable()
@@ -63,8 +65,8 @@ export class UsersService {
 
   private scopeRoles(actor: Actor): Role[] {
     if (actor.role === Role.ADMIN)    return HIERARCHY
-    if (actor.role === Role.DIRECTOR) return [Role.DIRECTOR, Role.MANAGER, Role.AGENT]
-    if (actor.role === Role.MANAGER)  return [Role.MANAGER, Role.AGENT]
+    if (actor.role === Role.DIRECTOR) return [Role.DIRECTOR, Role.MANAGER, Role.AGENT, Role.SUPPORT]
+    if (actor.role === Role.MANAGER)  return [Role.MANAGER, Role.AGENT, Role.SUPPORT]
     throw new ForbiddenException('Forbidden.')
   }
 
@@ -129,9 +131,9 @@ export class UsersService {
   }
 
   /** Field readers shared by create and update. */
-  private readProfile(b: Record<string, any>, creating: boolean, currentBank?: string | null) {
+  private readProfile(b: Record<string, any>, creating: boolean, currentBank?: string | null, emailRequired = creating) {
     const extra = V.obj(b.extraFields, 'Extra fields')
-    const person = readPersonFields(b, creating)   // names, display name, email, phone, CNIC, experience, IBAN
+    const person = readPersonFields(b, creating, emailRequired)   // names, display name, email, phone, CNIC, experience, IBAN
     return defined({
       ...person,
       dateOfBirth:          this.toDate(V.date(b.dateOfBirth, 'Date of birth')),
@@ -140,7 +142,7 @@ export class UsersService {
       permanentAddress:     V.str(b.permanentAddress, 'Permanent address'),
       currentAddress:       V.str(b.currentAddress, 'Current address'),
       department:           V.str(b.department, 'Department', { max: 40 }),   // checked against the verticals in assertDepartment
-      agentType:            V.oneOf(b.agentType, 'Agent type', AGENT_TYPES),
+      agentType:            V.oneOf(b.agentType, 'Type', [...AGENT_TYPES, ...SUPPORT_TYPES]),   // an agent's type or a support staff designation
       managerType:          V.oneOf(b.managerType, 'Manager type', MANAGER_TYPES),
       bank:                 readBank(b.bank, currentBank),
       bankAccountNo:        V.str(b.bankAccountNo, 'Account number', { max: 100 }),
@@ -172,9 +174,10 @@ export class UsersService {
     if (!allowed.length) throw new ForbiddenException('You are not allowed to create users.')
 
     const role = V.oneOf(b.role, 'Role', allowed, { required: true }) as Role
-    const password = V.str(b.password, 'Password', { required: true, min: 8 })!
+    // Support staff never sign in: they get a random password nobody knows
+    const password = role === Role.SUPPORT ? randomBytes(24).toString('base64url') : V.str(b.password, 'Password', { required: true, min: 8 })!
     const userCode = (V.str(b.userCode, 'Username', { max: 100 }) ?? (await this.nextCode(role)).code).toUpperCase()
-    const data = this.readProfile(b, true)
+    const data = this.readProfile(b, true, null, role !== Role.SUPPORT)   // support staff need no email: they never sign in
     await this.assertDepartment(data.department as string | null | undefined)
     await assertEmailReceivesMail(data.email as string | null | undefined)
     await this.assertUnique(userCode, data.email as string | null | undefined)
@@ -194,15 +197,15 @@ export class UsersService {
 
   private canEdit(actor: Actor, target: { role: Role }) {
     if (actor.role === Role.ADMIN)    return true
-    if (actor.role === Role.DIRECTOR) return target.role === Role.MANAGER || target.role === Role.AGENT
-    if (actor.role === Role.MANAGER)  return target.role === Role.AGENT
+    if (actor.role === Role.DIRECTOR) return target.role === Role.MANAGER || target.role === Role.AGENT || target.role === Role.SUPPORT
+    if (actor.role === Role.MANAGER)  return target.role === Role.AGENT || target.role === Role.SUPPORT
     return false
   }
 
   private canToggleActive(actor: Actor, target: { role: Role }) {
     if (actor.role === Role.ADMIN)    return true
     if (actor.role === Role.DIRECTOR) return target.role !== Role.ADMIN
-    if (actor.role === Role.MANAGER)  return target.role === Role.AGENT
+    if (actor.role === Role.MANAGER)  return target.role === Role.AGENT || target.role === Role.SUPPORT
     return false
   }
 

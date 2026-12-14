@@ -164,6 +164,32 @@ export class AttendanceService {
     return { role, attendanceApplicable: applicable }
   }
 
+  /**
+   * Support staff do not sign in: they are present on each of their working days (their department's
+   * holidays and the days before they joined left out) unless HR marks the day otherwise, which a later
+   * run never overwrites (user, 2026-12-14). Covers the last 62 days, so someone added with an earlier
+   * joining date is filled in for the payroll month still open.
+   */
+  async markSupportPresent(): Promise<number> {
+    const people = await this.prisma.user.findMany({ where: { role: Role.SUPPORT, isActive: true }, select: { id: true, department: true, dateOfJoining: true } })
+    if (!people.length) return 0
+    const to = todayIn(PKT_TZ), from = addDays(to, -62)
+    const wds = await this.prisma.workingDay.findMany({ where: { date: { gte: dateOnly(from), lte: dateOnly(to) } } })
+    const wdMap = new Map(wds.map(w => [fmtDateOnly(w.date)!, w]))
+    const data: { userId: string; workingDayId?: string; date: Date; status: AttendanceStatus; isLate: boolean; approvalStatus: string; notes: string }[] = []
+    for (let d = from; d <= to; d = addDays(d, 1)) {
+      const wd = wdMap.get(d), dow = new Date(`${d}T00:00:00Z`).getUTCDay()
+      for (const u of people) {
+        const join = fmtDateOnly(u.dateOfJoining)
+        if ((join && d < join) || dayTypeFor(wd, dow, u.department) !== DayType.WORKING_DAY) continue
+        data.push({ userId: u.id, workingDayId: wd?.id, date: dateOnly(d), status: AttendanceStatus.PRESENT, isLate: false, approvalStatus: 'approved', notes: 'Support staff: present by default' })
+      }
+    }
+    // One row per person per day (unique userId + date): a day already marked, by HR or a run before, stays
+    const { count } = await this.prisma.attendance.createMany({ data, skipDuplicates: true })
+    return count
+  }
+
   async usersOnApprovedLeave(userIds: string[], date: Date): Promise<Set<string>> {
     if (userIds.length === 0) return new Set()
     const leaves = await this.prisma.leaveApplication.findMany({

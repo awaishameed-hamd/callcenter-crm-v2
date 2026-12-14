@@ -15,10 +15,10 @@ const KINDS   = ['earning', 'deduction', 'info'] as const   // info: shown on th
 const METHODS = ['manual', 'fixed', 'percent_basic', 'percent_gross'] as const
 export const PAY_METHODS = ['online_transfer', 'cheque', 'cash', 'pay_order'] as const
 const PAY_METHOD_LABEL: Record<string, string> = { online_transfer: 'Online transfer', cheque: 'Cheque', cash: 'Cash', pay_order: 'Pay order' }
-const STAFF_ROLES: Role[] = [Role.ADMIN, Role.DIRECTOR, Role.MANAGER, Role.AGENT]
+const STAFF_ROLES: Role[] = [Role.ADMIN, Role.DIRECTOR, Role.MANAGER, Role.AGENT, Role.SUPPORT]
 const ROLE_ORDER = STAFF_ROLES as string[]
 const ARREARS_ITEM = 'payroll_item_arrears'
-const ROLE_LABEL: Record<string, string> = { ADMIN: 'Admin', DIRECTOR: 'Director', MANAGER: 'Manager', AGENT: 'Agent' }
+const ROLE_LABEL: Record<string, string> = { ADMIN: 'Admin', DIRECTOR: 'Director', MANAGER: 'Manager', AGENT: 'Agent', SUPPORT: 'Support Staff' }
 // Default chart of accounts: agents are a direct cost, everyone else an admin expense
 const ACCOUNTS = { agent: 'Agent Salaries', staff: 'Staff Salaries', payable: 'Salaries Payable' }
 const BANK_CASH = ['Cash in Hand', 'Cash and Cash Equivalents', 'Cash at Bank', 'Bank Accounts']

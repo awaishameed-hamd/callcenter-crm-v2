@@ -49,7 +49,7 @@ export function lateDock(minutes, perDay, late) {
 }
 
 export const METHOD_LABEL = { manual: 'Entered each month', fixed: 'Fixed amount', percent_basic: 'Percent of basic', percent_gross: 'Percent of gross' }
-export const ROLE_OPTS = [['AGENT', 'Agents'], ['MANAGER', 'Managers'], ['DIRECTOR', 'Directors'], ['ADMIN', 'Admin']]
+export const ROLE_OPTS = [['AGENT', 'Agents'], ['MANAGER', 'Managers'], ['DIRECTOR', 'Directors'], ['ADMIN', 'Admin'], ['SUPPORT', 'Support Staff']]
 export const PAY_METHODS = [['online_transfer', 'Online transfer'], ['cheque', 'Cheque'], ['cash', 'Cash'], ['pay_order', 'Pay order']]
 export const STATUS = {
   draft:     { label: 'Draft', tone: ['#475569', '#F1F5F9'] },

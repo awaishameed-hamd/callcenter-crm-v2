@@ -14,10 +14,10 @@ const tidy = <T>(v: string | null | undefined, f: (s: string) => T) => (v === un
  * digits, CNIC 00000-0000000-0, experience a number, IBAN a valid Pakistani IBAN, email well formed.
  * Values typed loosely but unambiguously ("+92 300 1234567", "2 years") are tidied, not refused.
  */
-export function readPersonFields(b: Record<string, any>, creating: boolean) {
+export function readPersonFields(b: Record<string, any>, creating: boolean, emailRequired = creating) {
   const displayName = tidy(V.str(b.displayName, 'Display name', { required: creating, max: 100 }), properCase)
   if (displayName && !SINGLE_NAME_RE.test(displayName)) fail(MSG.displayName)
-  const email = V.email(b.email, 'Email', { required: creating })   // sign-in and password reset use it
+  const email = V.email(b.email, 'Email', { required: emailRequired })   // sign-in and password reset use it
   if (email && !isValidEmailFormat(email)) fail(MSG.email)
   const phone = tidy(V.str(b.phone, 'Phone', { max: 30 }), normalizePhone)
   if (phone && !PHONE_RE.test(phone)) fail(MSG.phone)

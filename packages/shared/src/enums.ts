@@ -3,6 +3,7 @@ export enum Role {
   DIRECTOR = 'DIRECTOR',
   MANAGER  = 'MANAGER',
   AGENT    = 'AGENT',
+  SUPPORT  = 'SUPPORT',   // payroll only: no sign in, present on working days by default
 }
 
 export enum ManagerType {
@@ -14,6 +15,8 @@ export enum ManagerType {
 
 export const MANAGER_TYPES: string[] = [ManagerType.FLOOR, ManagerType.QA, ManagerType.HR, ManagerType.ACCOUNTANT]
 export const AGENT_TYPES = ['Closer', 'Verifier', 'Self Closer', 'Fronter']
+/** Support staff designations (user, 2026-12-14) */
+export const SUPPORT_TYPES = ['Office Boy', 'Security Guard', 'Cook', 'Cleaner', 'Driver', 'Gardener', 'Maintenance']
 export const DEPARTMENTS = ['Medicare', 'Final Expense', 'Auto', 'Management']
 
 export enum MessageType {

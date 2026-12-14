@@ -28,6 +28,7 @@ export function staffRole(role?: string | null, type?: string | null) {
 const ROLE_PILL: Record<string, { bg: string; color: string }> = {
   ADMIN: { bg: '#EDE9FE', color: '#6D28D9' }, DIRECTOR: { bg: '#DBEAFE', color: '#1D4ED8' },
   MANAGER: { bg: '#E0E7FF', color: '#4338CA' }, AGENT: { bg: '#CFFAFE', color: '#0E7490' },
+  SUPPORT: { bg: '#FEF3C7', color: '#92400E' },
 }
 export const rolePill = (role?: string | null) => ROLE_PILL[String(role ?? '')] ?? { bg: '#F3F4F6', color: '#374151' }
 
@@ -47,7 +48,7 @@ export function roleLabel(u: U) {
   if (!u) return ''
   if (isHrManager(u)) return 'HR Manager'
   if (isAccountant(u)) return 'Accountant'
-  return ({ ADMIN: 'Administrator', DIRECTOR: 'Director', MANAGER: 'Manager', AGENT: 'Sales Agent' } as Record<string, string>)[String(u.role)] ?? String(u.role)
+  return ({ ADMIN: 'Administrator', DIRECTOR: 'Director', MANAGER: 'Manager', AGENT: 'Sales Agent', SUPPORT: 'Support Staff' } as Record<string, string>)[String(u.role)] ?? String(u.role)
 }
 
 /** Manager sub-type restrictions carried over from the Laravel routes. */

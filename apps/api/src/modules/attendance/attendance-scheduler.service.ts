@@ -70,6 +70,17 @@ export class AttendanceSchedulerService implements OnModuleInit {
     })
   }
 
+  /** Support staff present by default; every 10 minutes so someone just added shows up soon. */
+  @Cron('*/10 * * * *')
+  async markSupportStaff() {
+    try {
+      const n = await this.attendance.markSupportPresent()
+      if (n) this.logger.log(`[SupportStaff] Marked ${n} days present`)
+    } catch (err) {
+      this.logger.error('[SupportStaff] Marking failed', err)
+    }
+  }
+
   @Cron('* * * * *')
   async batchMarkEarlyLogins() {
     try {

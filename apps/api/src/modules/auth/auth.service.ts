@@ -79,6 +79,7 @@ export class AuthService {
       throw new UnauthorizedException('Invalid credentials.')
     }
     if (!user.isActive) throw new ForbiddenException('Account is inactive.')
+    if (user.role === 'SUPPORT') throw new ForbiddenException('Support staff do not sign in to the CRM.')
     // A good login clears the count; an old bcrypt hash is replaced by Argon2id now that we have the password
     if (user.failedLogins || user.lockedUntil || check.rehash) {
       await this.prisma.user.update({ where: { id: user.id }, data: { failedLogins: 0, lockedUntil: null, ...(check.rehash ? { password: await hashSecret(password) } : {}) } })

@@ -53,7 +53,8 @@ export class ChatService {
     // Everyone the user may start a chat with
     const role = await this.roleOf(userId)
     const contacts = await this.prisma.user.findMany({
-      where:   { id: { not: userId }, isActive: true, ...(role === Role.AGENT ? { role: { in: AGENT_REACH } } : {}) },
+      // Support staff never sign in, so they are no one's chat contact
+      where:   { id: { not: userId }, isActive: true, role: role === Role.AGENT ? { in: AGENT_REACH } : { not: Role.SUPPORT } },
       select:  CONTACT_SELECT,
     })
     return contacts.sort(byDisplayName).map(c => this.withPresence(c))

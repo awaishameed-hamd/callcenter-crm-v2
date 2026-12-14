@@ -19,6 +19,7 @@ enum Role {
   DIRECTOR
   MANAGER
   AGENT
+  SUPPORT // payroll only: no sign in, present by default (office boys, guards, cooks)
 }
 
 enum MessageType {

@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useEffect, useCallback, useMemo } from 'react'
-import { Role, AGENT_TYPES, MANAGER_TYPES, DEPARTMENTS, STANDARD_FIELD_KEYS, snakeToCamel, fullName } from '@crm/shared'
+import { Role, AGENT_TYPES, MANAGER_TYPES, DEPARTMENTS, STANDARD_FIELD_KEYS, snakeToCamel, fullName, SUPPORT_TYPES } from '@crm/shared'
 import Toast from '@/components/ui/Toast'
 import DateInput from '@/components/ui/DateInput'
 import StyledSelect from '@/components/ui/StyledSelect'
@@ -17,15 +17,17 @@ import { useAutoRefresh } from '@/hooks/useAutoRefresh'
 import { exportTeamExcel } from './exportTeamExcel'
 import { COL_SPAN, inputCls, iStyle, readOnlyStyle, labelStyle, roleName, formatCNIC, Field, SectionCard, Modal, DynamicField, DisplayNameInput } from './userFormUi'
 
-const HIERARCHY: Role[] = [Role.ADMIN, Role.DIRECTOR, Role.MANAGER, Role.AGENT]
+// Support staff (office boys, guards, cooks) are payroll only: no sign in, present by default
+const HIERARCHY: Role[] = [Role.ADMIN, Role.DIRECTOR, Role.MANAGER, Role.AGENT, Role.SUPPORT]
 const VISIBLE_ROLES: Partial<Record<Role, Role[]>> = {
-  [Role.ADMIN]:    [Role.ADMIN, Role.DIRECTOR, Role.MANAGER, Role.AGENT],
-  [Role.DIRECTOR]: [Role.DIRECTOR, Role.MANAGER, Role.AGENT],
-  [Role.MANAGER]:  [Role.MANAGER, Role.AGENT],
+  [Role.ADMIN]:    [Role.ADMIN, Role.DIRECTOR, Role.MANAGER, Role.AGENT, Role.SUPPORT],
+  [Role.DIRECTOR]: [Role.DIRECTOR, Role.MANAGER, Role.AGENT, Role.SUPPORT],
+  [Role.MANAGER]:  [Role.MANAGER, Role.AGENT, Role.SUPPORT],
 }
 const ROLE_BADGE: Record<string, { bg: string; color: string }> = {
   ADMIN: { bg: '#EDE9FE', color: '#6D28D9' }, DIRECTOR: { bg: '#DBEAFE', color: '#1D4ED8' },
   MANAGER: { bg: '#E0E7FF', color: '#4338CA' }, AGENT: { bg: '#CFFAFE', color: '#0E7490' },
+  SUPPORT: { bg: '#FEF3C7', color: '#92400E' },
 }
 const ALL_COLUMNS = [
   { key: 'userId', label: 'User ID' }, { key: 'name', label: 'Name' }, { key: 'role', label: 'Role' },
@@ -115,10 +117,10 @@ function UserForm({ initial, allowedRoles, onSubmit, onCancel, loading, errors }
     e.preventDefault()
     const payload: Record<string, unknown> = {
       userCode: form.userCode || null, role: form.role, displayName: form.displayName,
-      agentType: form.role === Role.AGENT ? form.agentType || null : null,
+      agentType: form.role === Role.AGENT || form.role === Role.SUPPORT ? form.agentType || null : null,
       managerType: form.role === Role.MANAGER ? form.managerType || null : null,
     }
-    if (form.password) payload.password = form.password
+    if (form.password && form.role !== Role.SUPPORT) payload.password = form.password
     for (const key of STANDARD_FIELD_KEYS.user) {
       if (!(key in form)) continue
       const v = form[key] === '' ? null : form[key]
@@ -159,8 +161,11 @@ function UserForm({ initial, allowedRoles, onSubmit, onCancel, loading, errors }
               {fieldError('role')}
             </div>
             <div>
-              <label style={labelStyle}>{form.role === Role.AGENT ? 'Agent Type' : form.role === Role.MANAGER ? 'Manager Type' : 'Type'}</label>
-              {form.role === Role.AGENT ? (
+              <label style={labelStyle}>{form.role === Role.AGENT ? 'Agent Type' : form.role === Role.MANAGER ? 'Manager Type' : form.role === Role.SUPPORT ? 'Designation' : 'Type'}</label>
+              {form.role === Role.SUPPORT ? (
+                <StyledSelect value={form.agentType} onChange={v => setAccount('agentType', v)} placeholder="Select Designation"
+                  options={[{ value: '', label: 'Select Designation' }, ...[...SUPPORT_TYPES, ...(form.agentType && !SUPPORT_TYPES.includes(form.agentType) ? [form.agentType] : [])].map(t => ({ value: t, label: t }))]} />
+              ) : form.role === Role.AGENT ? (
                 <StyledSelect value={form.agentType} onChange={v => setAccount('agentType', v)} placeholder="Select Type"
                   options={[{ value: '', label: 'Select Type' }, ...AGENT_TYPES.map(t => ({ value: t, label: t }))]} />
               ) : form.role === Role.MANAGER ? (
@@ -177,13 +182,20 @@ function UserForm({ initial, allowedRoles, onSubmit, onCancel, loading, errors }
               <label style={labelStyle}>{isEdit ? 'User Code' : 'User Code (Auto)'}</label>
               <div style={readOnlyStyle}>{codeLoading ? 'Loading...' : form.userCode || ' '}</div>
             </div>
-            {accountField('email')}
-            <div>
-              <label style={labelStyle}>Password{!isEdit && req}</label>
-              <input style={iStyle} type="text" value={form.password} onChange={e => setAccount('password', e.target.value)} required={!isEdit} minLength={8}
-                placeholder={isEdit ? 'Leave blank to keep the current password' : 'Min 8 characters'} />
-              {fieldError('password')}
-            </div>
+            {form.role === Role.SUPPORT ? (
+              // Support staff never sign in: no email or password, attendance is Present unless HR changes a day
+              <div style={{ gridColumn: 'span 2', alignSelf: 'end', padding: '9px 12px', borderRadius: 8, background: '#FFFBEB', border: '1px solid #FDE68A', color: '#92400E', fontSize: 12.5, lineHeight: 1.5 }}>
+                Support staff do not sign in. They are marked Present on every working day, HR can change any day from the Attendance Report, and they are on the payroll with bonuses and deductions.
+              </div>
+            ) : <>
+              {accountField('email')}
+              <div>
+                <label style={labelStyle}>Password{!isEdit && req}</label>
+                <input style={iStyle} type="text" value={form.password} onChange={e => setAccount('password', e.target.value)} required={!isEdit} minLength={8}
+                  placeholder={isEdit ? 'Leave blank to keep the current password' : 'Min 8 characters'} />
+                {fieldError('password')}
+              </div>
+            </>}
           </div>
         </SectionCard>
 
