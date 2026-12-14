@@ -47,11 +47,12 @@ const HOME_MODULES = [
       </svg>
     ),
     items: [
-      { label: 'Cash Payment',   tab: 'transactions', formType: 'cash_payment' },
       { label: 'Bank Payment',   tab: 'transactions', formType: 'bank_payment' },
-      { label: 'Cash Receipt',   tab: 'transactions', formType: 'cash_receipt' },
+      { label: 'Cash Payment',   tab: 'transactions', formType: 'cash_payment' },
       { label: 'Bank Receipt',   tab: 'transactions', formType: 'bank_receipt' },
+      { label: 'Cash Receipt',   tab: 'transactions', formType: 'cash_receipt' },
       { label: 'Journal Entry',  tab: 'transactions', formType: 'journal'      },
+      { label: 'Transfer',       tab: 'transactions', formType: 'transfer'     },
     ],
   },
   {
@@ -123,6 +124,7 @@ const HOME_MODULES = [
 
 // ── Small building blocks ─────────────────────────────────────────────────────
 const ICON = {
+  transfer: 'M4 8h13m0 0l-4-4m4 4l-4 4M20 16H7m0 0l4-4m-4 4l4 4',
   income:  'M3 17l6-6 4 4 8-8M15 7h6v6',
   expense: 'M6 3h12v18l-3-2-3 2-3-2-3 2V3zm3 5h6m-6 4h6m-6 4h3',
   profit:  'M12 3l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.4 6.8 19.1l1-5.8L3.5 9.2l5.9-.9L12 3z',
@@ -292,9 +294,10 @@ export function HomeTab({ onNavigate }) {
     ['New invoice', ICON.invoice, 'customers', 'doc', 0], ['Receive payment', ICON.receive, 'customers', 'receive', 0],
     ['Deposit', ICON.deposit, 'customers', 'deposit', 0], ['Customers', ICON.people, 'customers', null, 0],
     ['Enter bill', ICON.bill, 'vendors', 'doc', 1], ['Pay bills', ICON.pay, 'vendors', 'pay', 1], ['Vendors', ICON.people, 'vendors', null, 1],
-    ['Journal entry', ICON.journal, 'transactions', 'journal', 2], ['Cash payment', ICON.cash, 'transactions', 'cash_payment', 2],
-    ['Bank payment', ICON.pay, 'transactions', 'bank_payment', 2], ['Cash receipt', ICON.cash, 'transactions', 'cash_receipt', 2],
-    ['Bank receipt', ICON.receive, 'transactions', 'bank_receipt', 2],
+    // Bank before cash, then Journal entry and Transfer just before the General ledger (user, 2026-12-14)
+    ['Bank payment', ICON.pay, 'transactions', 'bank_payment', 2], ['Cash payment', ICON.cash, 'transactions', 'cash_payment', 2],
+    ['Bank receipt', ICON.receive, 'transactions', 'bank_receipt', 2], ['Cash receipt', ICON.cash, 'transactions', 'cash_receipt', 2],
+    ['Journal entry', ICON.journal, 'transactions', 'journal', 2], ['Transfer', ICON.transfer, 'transactions', 'transfer', 2],
     ['General ledger', ICON.ledger, 'gl', null, 3], ['Trial balance', ICON.scale, 'tb', null, 3], ['Chart of accounts', ICON.list, 'coa', null, 3],
     ['Profit and loss', ICON.income, 'reports', 'pnl', 4], ['Balance sheet', ICON.scale, 'reports', 'bs', 4],
     ['AR ageing', ICON.clock, 'reports', 'ar', 4], ['AP ageing', ICON.clock, 'reports', 'ap', 4],

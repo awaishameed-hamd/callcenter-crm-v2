@@ -18,7 +18,7 @@ import { useAccounts, TransactionsTab, FORM_OF } from './TransactionsTab'
 // Voucher types for the filter, "All" first (PillSelect keeps it on top while searching)
 const VOUCHER_TYPES = [
   ['', 'All types'], ['BPV', 'BPV, Bank payment'], ['CPV', 'CPV, Cash payment'], ['BRV', 'BRV, Bank receipt'], ['CRV', 'CRV, Cash receipt'],
-  ['JV', 'JV, Journal'], ['INV', 'INV, Invoice'], ['BILL', 'BILL, Bill'], ['RP', 'RP, Receive payment'], ['BP', 'BP, Bill payment'], ['DEP', 'DEP, Deposit'],
+  ['JV', 'JV, Journal'], ['INV', 'INV, Invoice'], ['BILL', 'BILL, Bill'], ['RP', 'RP, Receive payment'], ['BP', 'BP, Bill payment'], ['DEP', 'DEP, Deposit'], ['TRF', 'TRF, Transfer'],
 ].map(([value, label]) => ({ value, label }))
 
 /** The columns that can be hidden; date, voucher, debit, credit and balance always show. */

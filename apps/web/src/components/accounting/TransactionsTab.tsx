@@ -72,7 +72,7 @@ function fromInbox(item) {
 }
 
 /** The vouchers this form makes, by their type. */
-export const FORM_OF = { CPV: 'cash_payment', BPV: 'bank_payment', CRV: 'cash_receipt', BRV: 'bank_receipt', JV: 'journal', INV: 'invoice' }
+export const FORM_OF = { CPV: 'cash_payment', BPV: 'bank_payment', CRV: 'cash_receipt', BRV: 'bank_receipt', JV: 'journal', INV: 'invoice', TRF: 'transfer' }
 
 /**
  * A posted voucher back in this form, to be edited (user, 2026-12-11). The lines are the side that is not
@@ -176,13 +176,13 @@ function LineItemsTable({ lines, setLines, accounts, parties = [], costCentres =
           <colgroup>
             <col style={{ width: 28 }} />
             <col style={{ width: 100 }} />
-            <col style={{ width: 130 }} />
+            <col style={{ width: 169 }} />
             <col />
             {showCostCentre && <col style={{ width: 120 }} />}
             {showProject    && <col style={{ width: 120 }} />}
             {showLocation   && <col style={{ width: 120 }} />}
             {showPayee      && <col style={{ width: 120 }} />}
-            <col style={{ width: 100 }} />
+            <col style={{ width: 130 }} />
             {showBillable   && <col style={{ width: 56 }} />}
             <col style={{ width: 24 }} />
           </colgroup>
@@ -204,10 +204,10 @@ function LineItemsTable({ lines, setLines, accounts, parties = [], costCentres =
           <tbody>
             {lines.map((l, i) => (
               <tr key={i} className={i % 2 === 0 ? 'bg-white' : 'bg-gray-50/40'}>
-                <td className="px-2 py-1.5 text-center" style={{ color: P.muted }}>{i + 1}</td>
+                <td className="px-2 py-[7px] text-center" style={{ color: P.muted }}>{i + 1}</td>
 
                 {/* Account Code */}
-                <td className="px-2 py-1.5">
+                <td className="px-2 py-[7px]">
                   <TableSelect
                     value={l.account_id}
                     onChange={v => pickById(i, v)}
@@ -217,7 +217,7 @@ function LineItemsTable({ lines, setLines, accounts, parties = [], costCentres =
                 </td>
 
                 {/* Account Name */}
-                <td className="px-2 py-1.5">
+                <td className="px-2 py-[7px]">
                   <TableSelect
                     value={l.account_id}
                     onChange={v => pickById(i, v)}
@@ -227,15 +227,15 @@ function LineItemsTable({ lines, setLines, accounts, parties = [], costCentres =
                 </td>
 
                 {/* Description */}
-                <td className="px-2 py-1.5">
+                <td className="px-2 py-[7px]">
                   <input value={l.description} onChange={e => setLine(i, 'description', e.target.value)}
                     placeholder="Description…"
-                    className="w-full px-2 py-1 rounded border text-xs outline-none" style={{ borderColor: P.border }} />
+                    className="w-full px-2 rounded border text-xs outline-none" style={{ borderColor: P.border, height: 26 }} />
                 </td>
 
                 {/* Cost Centre */}
                 {showCostCentre && (
-                  <td className="px-2 py-1.5">
+                  <td className="px-2 py-[7px]">
                     <TableSelect value={l.cost_centre_id ?? ''} onChange={v => setLine(i, 'cost_centre_id', v)}
                       placeholder="Select" options={costCentres.map(c => ({ value: String(c.id), label: c.name }))} />
                   </td>
@@ -243,7 +243,7 @@ function LineItemsTable({ lines, setLines, accounts, parties = [], costCentres =
 
                 {/* Project */}
                 {showProject && (
-                  <td className="px-2 py-1.5">
+                  <td className="px-2 py-[7px]">
                     <TableSelect value={l.project_id ?? ''} onChange={v => setLine(i, 'project_id', v)}
                       placeholder="Select" options={projects.map(p => ({ value: String(p.id), label: p.name }))} />
                   </td>
@@ -251,7 +251,7 @@ function LineItemsTable({ lines, setLines, accounts, parties = [], costCentres =
 
                 {/* Location */}
                 {showLocation && (
-                  <td className="px-2 py-1.5">
+                  <td className="px-2 py-[7px]">
                     <TableSelect value={l.location_id ?? ''} onChange={v => setLine(i, 'location_id', v)}
                       placeholder="Select" options={locations.map(x => ({ value: String(x.id), label: x.name }))} />
                   </td>
@@ -259,27 +259,27 @@ function LineItemsTable({ lines, setLines, accounts, parties = [], costCentres =
 
                 {/* Payee */}
                 {showPayee && (
-                  <td className="px-2 py-1.5">
+                  <td className="px-2 py-[7px]">
                     <TableSelect value={l.party_id ?? ''} onChange={v => setLine(i, 'party_id', v)}
                       placeholder="Select" options={parties.map(p => ({ value: String(p.id), label: p.name }))} />
                   </td>
                 )}
 
                 {/* Amount */}
-                <td className="px-2 py-1.5">
+                <td className="px-2 py-[7px]">
                   <input type="text" inputMode="decimal" value={l.amount} onChange={e => setLine(i, 'amount', e.target.value)}
                     onBlur={e => { const v = parseFloat(e.target.value); setLine(i, 'amount', isNaN(v) ? '' : v.toFixed(2)) }}
                     placeholder="0.00"
                     className="w-full rounded border outline-none text-right"
-                    style={{ fontSize: 11, padding: '3px 7px', height: 24, borderColor: P.border, background: P.white, color: P.text }} />
+                    style={{ fontSize: 11, padding: '3px 7px', height: 26, borderColor: P.border, background: P.white, color: P.text }} />
                 </td>
 
                 {showBillable && (
-                  <td className="px-2 py-1.5 text-center">
+                  <td className="px-2 py-[7px] text-center">
                     <input type="checkbox" checked={l.is_billable} onChange={e => setLine(i, 'is_billable', e.target.checked)} />
                   </td>
                 )}
-                <td className="px-2 py-1.5 text-center">
+                <td className="px-2 py-[7px] text-center">
                   {lines.length > 1 && (
                     <button type="button" onClick={() => removeLine(i)} className="text-red-400 hover:text-red-600 font-bold">×</button>
                   )}
@@ -292,9 +292,9 @@ function LineItemsTable({ lines, setLines, accounts, parties = [], costCentres =
               <td colSpan={4 + (showCostCentre?1:0) + (showProject?1:0) + (showLocation?1:0) + (showPayee?1:0)} className="px-3 py-2">
                 <button type="button" onClick={addLine} className="text-xs font-bold" style={{ color: P.tealGr }}>+ Add Line</button>
               </td>
-              <td className="px-2 py-1.5">
+              <td className="px-2 py-[7px]">
                 <div className="rounded border font-bold"
-                  style={{ fontSize: 11, padding: '3px 7px', height: 24, borderColor: P.border, background: P.white, color: P.navyGr, display: 'flex', alignItems: 'center', justifyContent: 'flex-end' }}>
+                  style={{ fontSize: 11, padding: '3px 7px', height: 26, borderColor: P.border, background: P.white, color: P.navyGr, display: 'flex', alignItems: 'center', justifyContent: 'flex-end' }}>
                   {fmt(total)}
                 </div>
               </td>
@@ -322,12 +322,13 @@ function JournalGrid({ lines, setLines, parties = [], costCentres = [], projects
   return (
     <div>
       <div className="overflow-x-auto rounded-lg border" style={{ borderColor: P.border }}>
-        <table className="w-full text-xs" style={{ tableLayout: 'fixed', minWidth: 700 + optionalCount * 110 }}>
+        <table className="w-full text-xs" style={{ tableLayout: 'fixed', minWidth: 860 + optionalCount * 110 }}>
           <colgroup>
             <col style={{ width: 28 }} />
-            <col style={{ width: 220 }} />
             <col style={{ width: 100 }} />
-            <col style={{ width: 100 }} />
+            <col style={{ width: 169 }} />
+            <col style={{ width: 130 }} />
+            <col style={{ width: 130 }} />
             <col />
             {showCostCentre && <col style={{ width: 110 }} />}
             {showProject    && <col style={{ width: 110 }} />}
@@ -338,7 +339,8 @@ function JournalGrid({ lines, setLines, parties = [], costCentres = [], projects
           <thead>
             <tr style={{ background: '#F2AC18' }}>
               <th className="px-2 py-2 text-center text-gray-900 font-bold">#</th>
-              <th className="px-2 py-2 text-left text-gray-900 font-bold">Account</th>
+              <th className="px-2 py-2 text-center text-gray-900 font-bold">Acc Code</th>
+              <th className="px-2 py-2 text-center text-gray-900 font-bold">Account Name</th>
               <th className="px-2 py-2 text-right text-gray-900 font-bold">Debit (PKR)</th>
               <th className="px-2 py-2 text-right text-gray-900 font-bold">Credit (PKR)</th>
               <th className="px-2 py-2 text-left text-gray-900 font-bold">Description</th>
@@ -352,52 +354,56 @@ function JournalGrid({ lines, setLines, parties = [], costCentres = [], projects
           <tbody>
             {lines.map((l, i) => (
               <tr key={i} className={i % 2 === 0 ? 'bg-white' : 'bg-gray-50/40'}>
-                <td className="px-2 py-1.5 text-center" style={{ color: P.muted }}>{i + 1}</td>
-                <td className="px-2 py-1.5">
-                  <TableSelect value={l.account_id} onChange={v => setLine(i, 'account_id', v)} placeholder="Select"
-                    options={all.map(a => ({ value: String(a.id), label: `${a.account_code} · ${a.account_name}` }))} />
+                <td className="px-2 py-[7px] text-center" style={{ color: P.muted }}>{i + 1}</td>
+                <td className="px-2 py-[7px]">
+                  <TableSelect value={l.account_id} onChange={v => setLine(i, 'account_id', v)} placeholder="Code"
+                    options={all.map(a => ({ value: String(a.id), label: a.account_code }))} />
                 </td>
-                <td className="px-2 py-1.5">
+                <td className="px-2 py-[7px]">
+                  <TableSelect value={l.account_id} onChange={v => setLine(i, 'account_id', v)} placeholder="Account Name"
+                    options={all.map(a => ({ value: String(a.id), label: a.account_name }))} />
+                </td>
+                <td className="px-2 py-[7px]">
                   <input type="number" step="0.01" min="0" value={l.debit}
                     onChange={e => setLine(i, 'debit', e.target.value)}
                     disabled={!!l.credit} placeholder="0.00"
-                    className="w-full px-2 py-1 rounded border text-xs outline-none text-right" style={{ borderColor: P.border }} />
+                    className="w-full px-2 rounded border text-xs outline-none text-right" style={{ borderColor: P.border, height: 26 }} />
                 </td>
-                <td className="px-2 py-1.5">
+                <td className="px-2 py-[7px]">
                   <input type="number" step="0.01" min="0" value={l.credit}
                     onChange={e => setLine(i, 'credit', e.target.value)}
                     disabled={!!l.debit} placeholder="0.00"
-                    className="w-full px-2 py-1 rounded border text-xs outline-none text-right" style={{ borderColor: P.border }} />
+                    className="w-full px-2 rounded border text-xs outline-none text-right" style={{ borderColor: P.border, height: 26 }} />
                 </td>
-                <td className="px-2 py-1.5">
+                <td className="px-2 py-[7px]">
                   <input value={l.description} onChange={e => setLine(i, 'description', e.target.value)}
-                    placeholder="Description…" className="w-full px-2 py-1 rounded border text-xs outline-none" style={{ borderColor: P.border }} />
+                    placeholder="Description…" className="w-full px-2 rounded border text-xs outline-none" style={{ borderColor: P.border, height: 26 }} />
                 </td>
                 {showCostCentre && (
-                  <td className="px-2 py-1.5">
+                  <td className="px-2 py-[7px]">
                     <TableSelect value={l.cost_centre_id ?? ''} onChange={v => setLine(i, 'cost_centre_id', v)}
                       placeholder="Select" options={costCentres.map(c => ({ value: String(c.id), label: c.name }))} />
                   </td>
                 )}
                 {showProject && (
-                  <td className="px-2 py-1.5">
+                  <td className="px-2 py-[7px]">
                     <TableSelect value={l.project_id ?? ''} onChange={v => setLine(i, 'project_id', v)}
                       placeholder="Select" options={projects.map(p => ({ value: String(p.id), label: p.name }))} />
                   </td>
                 )}
                 {showLocation && (
-                  <td className="px-2 py-1.5">
+                  <td className="px-2 py-[7px]">
                     <TableSelect value={l.location_id ?? ''} onChange={v => setLine(i, 'location_id', v)}
                       placeholder="Select" options={locations.map(x => ({ value: String(x.id), label: x.name }))} />
                   </td>
                 )}
                 {showPayee && (
-                  <td className="px-2 py-1.5">
+                  <td className="px-2 py-[7px]">
                     <TableSelect value={l.party_id ?? ''} onChange={v => setLine(i, 'party_id', v)}
                       placeholder="Select" options={parties.map(p => ({ value: String(p.id), label: p.name }))} />
                   </td>
                 )}
-                <td className="px-2 py-1.5 text-center">
+                <td className="px-2 py-[7px] text-center">
                   {lines.length > 2 && <button type="button" onClick={() => removeLine(i)} className="text-red-400 hover:text-red-600 font-bold">×</button>}
                 </td>
               </tr>
@@ -405,18 +411,18 @@ function JournalGrid({ lines, setLines, parties = [], costCentres = [], projects
           </tbody>
           <tfoot>
             <tr style={{ background: P.navyGr + '08' }}>
-              <td colSpan={2} className="px-3 py-2">
+              <td colSpan={3} className="px-3 py-2">
                 <button type="button" onClick={addLine} className="text-xs font-bold" style={{ color: P.tealGr }}>+ Add Line</button>
               </td>
-              <td className="px-2 py-1.5">
+              <td className="px-2 py-[7px]">
                 <div className="rounded border font-bold"
-                  style={{ fontSize: 11, padding: '3px 7px', height: 24, borderColor: P.border, background: P.white, color: P.navyGr, display: 'flex', alignItems: 'center', justifyContent: 'flex-end' }}>
+                  style={{ fontSize: 11, padding: '3px 7px', height: 26, borderColor: P.border, background: P.white, color: P.navyGr, display: 'flex', alignItems: 'center', justifyContent: 'flex-end' }}>
                   {fmt(totalDebit)}
                 </div>
               </td>
-              <td className="px-2 py-1.5">
+              <td className="px-2 py-[7px]">
                 <div className="rounded border font-bold"
-                  style={{ fontSize: 11, padding: '3px 7px', height: 24, borderColor: P.border, background: P.white, color: P.navyGr, display: 'flex', alignItems: 'center', justifyContent: 'flex-end' }}>
+                  style={{ fontSize: 11, padding: '3px 7px', height: 26, borderColor: P.border, background: P.white, color: P.navyGr, display: 'flex', alignItems: 'center', justifyContent: 'flex-end' }}>
                   {fmt(totalCredit)}
                 </div>
               </td>
@@ -442,12 +448,14 @@ function JournalGrid({ lines, setLines, parties = [], costCentres = [], projects
 export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inbox = null, voucher = null, onSaved = null, onPayBill = null, onDeposit = null, payroll = null }) {
   // ── Form type definitions ─────────────────────────────────────────────────
   const FORM_TYPES = [
-    { key: 'cash_payment',  label: 'Cash Payment',  voucher: 'CPV', payAccFilter: 'cash', party: 'supplier', lines: 'expense'  },
     { key: 'bank_payment',  label: 'Bank Payment',  voucher: 'BPV', payAccFilter: 'bank', party: 'supplier', lines: 'expense'  },
-    { key: 'cash_receipt',  label: 'Cash Receipt',  voucher: 'CRV', payAccFilter: 'cash', party: 'customer', lines: 'revenue'  },
+    { key: 'cash_payment',  label: 'Cash Payment',  voucher: 'CPV', payAccFilter: 'cash', party: 'supplier', lines: 'expense'  },
     { key: 'bank_receipt',  label: 'Bank Receipt',  voucher: 'BRV', payAccFilter: 'bank', party: 'customer', lines: 'revenue'  },
+    { key: 'cash_receipt',  label: 'Cash Receipt',  voucher: 'CRV', payAccFilter: 'cash', party: 'customer', lines: 'revenue'  },
     { key: 'invoice',       label: 'Sales Invoice', voucher: 'INV', payAccFilter: null,   party: 'customer', lines: 'revenue'  },
     { key: 'journal',       label: 'Journal Entry', voucher: 'JV',  payAccFilter: null,   party: null,       lines: 'all'      },
+    // Money from one bank or cash account to others, as QuickBooks' Transfer: no cost centre, project, location or payee
+    { key: 'transfer',      label: 'Transfer',      voucher: 'TRF', payAccFilter: 'money', party: null,      lines: 'money'    },
   ]
 
   // From payroll only the three ways salaries are paid (user, 2026-12-14)
@@ -461,6 +469,7 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
     bank_receipt: 'bank_deposit',
     invoice:      'invoice',
     journal:      'journal',
+    transfer:     'transfer',
   }
 
   const all         = useAccounts()
@@ -523,14 +532,14 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
 
   const def = FORM_TYPES.find(f => f.key === formType) ?? FORM_TYPES[0]
 
+  const moneyAccounts = [...cashAccounts, ...bankAccounts.filter(b => !cashAccounts.includes(b))]
   const paymentAccounts = def.payAccFilter === 'cash' ? cashAccounts
     : def.payAccFilter === 'bank' ? bankAccounts
+    : def.payAccFilter === 'money' ? moneyAccounts
     : []
 
-  const lineAccounts = payroll ? all   // the payroll GL is a liability
-    : def.lines === 'expense' ? expenseAccounts
-    : def.lines === 'revenue' ? revenueAccounts
-    : all
+  // Every active account on the lines (user, 2026-12-14); a transfer goes to the other bank and cash accounts
+  const lineAccounts = def.lines === 'money' ? moneyAccounts.filter(a => String(a.id) !== String(paymentAccId)) : all
 
   const partyList = def.party === 'supplier' ? suppliers
     : def.party === 'customer' ? customers
@@ -547,7 +556,7 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
     : 'No Bank accounts found. Please first create an account under "Cash at Bank" classification in Chart of Accounts.'
 
   // ── Prefix map for auto reference number ─────────────────────────────────
-  const REF_PREFIX = { cash_payment:'CPV', bank_payment:'BPV', cash_receipt:'CRV', bank_receipt:'BRV', invoice:'INV', journal:'JV' }
+  const REF_PREFIX = { cash_payment:'CPV', bank_payment:'BPV', cash_receipt:'CRV', bank_receipt:'BRV', invoice:'INV', journal:'JV', transfer:'TRF' }
 
   const fetchNextRef = useCallback(async (type) => {
     const prefix = REF_PREFIX[type]
@@ -705,7 +714,7 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
                   {/* Payment Account */}
                   {showPayAcc && (
                     <div style={BOX}>
-                      {lbl(def.party === 'customer' ? 'Deposit To Account' : 'Payment Account', true)}
+                      {lbl(def.party === 'customer' ? 'Deposit To Account' : formType === 'transfer' ? 'Transfer From' : 'Payment Account', true)}
                       {payAccMissing ? (
                         <div className="rounded border px-2 py-1 flex items-center gap-1.5"
                           style={{ borderColor: '#FBC02D', background: '#FFFDE7', minHeight: 34 }}>
@@ -794,10 +803,10 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
             {/* Header row: title + column toggles */}
             <div className="flex items-center justify-between mb-2 flex-wrap gap-2">
               <p className="text-xs font-black" style={{ color: P.navyGr, fontFamily: "'Aptos', sans-serif", letterSpacing: '0.04em' }}>
-                {formType === 'journal' ? 'JOURNAL ENTRY LINES' : 'LINE ITEMS'}
+                {formType === 'journal' ? 'JOURNAL ENTRY LINES' : formType === 'transfer' ? 'TRANSFER TO' : 'LINE ITEMS'}
               </p>
 
-              <div className="relative">
+              {formType !== 'transfer' && <div className="relative">
                   {/* Columns button */}
                   <button type="button" onClick={() => setColsOpen(o => !o)}
                     className="flex items-center gap-1.5 px-3 py-1 rounded-lg border text-xs font-semibold transition-all"
@@ -837,7 +846,7 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
                       </div>
                     </>
                   )}
-                </div>
+                </div>}
             </div>
 
             {formType === 'journal'
@@ -845,6 +854,9 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
                   parties={parties} costCentres={costCentres} projects={projects} locations={locations}
                   showCostCentre={cols.costCentre} showProject={cols.project}
                   showLocation={cols.location}     showPayee={cols.payee} />
+              : formType === 'transfer'
+              ? <LineItemsTable lines={lines} setLines={setLines} accounts={lineAccounts}
+                  showCostCentre={false} showProject={false} showLocation={false} showPayee={false} showBillable={false} />
               : <LineItemsTable lines={lines} setLines={setLines} accounts={lineAccounts} parties={partyList}
                   costCentres={costCentres} projects={projects} locations={locations}
                   showCostCentre={cols.costCentre} showProject={cols.project}

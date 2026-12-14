@@ -8,14 +8,17 @@ import { DEFAULT_COA, DEFAULT_SUBS, DEFAULT_EXTRA_CLASSES } from './default-coa'
 
 type Tx = Prisma.TransactionClient
 /** Vouchers Record Transaction and the invoice and bill forms make, which can be edited in place. */
-const EDITABLE = ['CPV', 'BPV', 'CRV', 'BRV', 'JV', 'INV', 'BILL']
+const EDITABLE = ['CPV', 'BPV', 'CRV', 'BRV', 'JV', 'INV', 'BILL', 'TRF']
 type Editable = { id: string; voucherNumber: string; voucherType: string; date: Date }
 
 const ACCOUNT_TYPES = ['asset', 'liability', 'equity', 'revenue', 'expense']
 const CURRENCIES    = ['PKR', 'USD', 'GBP', 'EUR']
 const PARTY_TYPES   = ['customer', 'supplier', 'both']
-const FORM_TYPES    = ['expense', 'sales_receipt', 'invoice', 'bill', 'bank_deposit', 'cheque', 'journal']
-const NEEDS_PAYMENT_ACCOUNT = ['expense', 'sales_receipt', 'bank_deposit', 'cheque']
+const FORM_TYPES    = ['expense', 'sales_receipt', 'invoice', 'bill', 'bank_deposit', 'cheque', 'journal', 'transfer']
+const NEEDS_PAYMENT_ACCOUNT = ['expense', 'sales_receipt', 'bank_deposit', 'cheque', 'transfer']
+/** Bank and cash accounts, the two ends of a transfer (Undeposited Funds is not one). */
+const isMoneyAccount = (a: { accountType: string; level3: string | null; level4: string | null }) =>
+  a.accountType === 'asset' && a.level3 !== 'Undeposited Funds' && /bank|cash/i.test(`${a.level3 ?? ''} ${a.level4 ?? ''}`)
 const NOTES_REQUIRED     = ['Property, Plant & Equipment', 'Intangible Assets', 'Right of Use Assets', 'Investment Properties', 'Lease Liability', 'Concession Assets']
 const SUB_NOTES_REQUIRED = ['Property, Plant & Equipment', 'Intangible Assets', 'Investment Properties']
 
@@ -513,6 +516,13 @@ export class AccountingService {
     }
 
     const paymentAccount = paymentAccountId ? await this.account(paymentAccountId) : null
+    // Transfer (user, 2026-12-14, as QuickBooks): from one bank or cash account to others; the lines are where it goes
+    if (form === 'transfer') {
+      if (!isMoneyAccount(paymentAccount!)) fail('Transfer from a bank or cash account.')
+      const to = await this.prisma.account.findMany({ where: { id: { in: lines.map(l => l.accountId!) } }, select: { id: true, accountType: true, level3: true, level4: true } })
+      if (to.some(a => !isMoneyAccount(a))) fail('Transfer to bank or cash accounts only.')
+      if (lines.some(l => l.accountId === paymentAccount!.id)) fail('An account cannot transfer to itself.')
+    }
     const total = lines.reduce((s, l) => s + l.amount, 0)
     const isReceipt = form === 'sales_receipt' || form === 'bank_deposit'
 
@@ -530,7 +540,8 @@ export class AccountingService {
       const voucherType =
         form === 'invoice' ? 'INV' :
         form === 'bill'    ? 'BILL' :
-        form === 'cheque'  ? 'CHQ' : this.detectType(paymentAccount!, isReceipt)
+        form === 'cheque'  ? 'CHQ' :
+        form === 'transfer' ? 'TRF' : this.detectType(paymentAccount!, isReceipt)
       const voucherNumber = await numberFor(tx, voucherType, year)
 
       type LineIn = Omit<Prisma.VoucherLineCreateManyVoucherInput, 'currency' | 'exchangeRate'>
@@ -551,7 +562,7 @@ export class AccountingService {
         out.push({ accountId: apAccountId!, debitPkr: 0, creditPkr: totalPkr, ...foreign(0, total), description: `Bill ${voucherNumber}`, partyId })
       } else {
         for (const l of lines) out.push({ accountId: l.accountId!, debitPkr: pk(l.amount), creditPkr: 0, ...foreign(l.amount, 0), ...lineDims(l) })
-        out.push({ accountId: paymentAccount!.id, debitPkr: 0, creditPkr: totalPkr, ...foreign(0, total), description: `Payment from ${paymentAccount!.accountName}` })
+        out.push({ accountId: paymentAccount!.id, debitPkr: 0, creditPkr: totalPkr, ...foreign(0, total), description: `${form === 'transfer' ? 'Transfer' : 'Payment'} from ${paymentAccount!.accountName}` })
       }
 
       return write(tx, {

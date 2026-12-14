@@ -41,7 +41,7 @@ export const TERMS = [
 export const termsLabel = (d) => TERMS.find(t => Number(t.value) === Number(d))?.label ?? `Net ${d}`
 export const METHODS = ['Bank transfer', 'Cash', 'Cheque', 'Wire', 'Card', 'Online'].map(m => ({ value: m, label: m }))
 
-export const TYPE_LABEL = { INV: 'Invoice', RP: 'Payment', BILL: 'Bill', BP: 'Bill payment', DEP: 'Deposit', JV: 'Journal', BRV: 'Bank receipt', CRV: 'Cash receipt', BPV: 'Bank payment', CPV: 'Cash payment' }
+export const TYPE_LABEL = { INV: 'Invoice', RP: 'Payment', BILL: 'Bill', BP: 'Bill payment', DEP: 'Deposit', JV: 'Journal', BRV: 'Bank receipt', CRV: 'Cash receipt', BPV: 'Bank payment', CPV: 'Cash payment', TRF: 'Transfer' }
 const TYPE_TONE = { INV: ['#1E40AF', '#DBEAFE'], BILL: ['#92400E', '#FEF3C7'], RP: ['#166534', '#DCFCE7'], BP: ['#166534', '#DCFCE7'], DEP: ['#0E5F6E', '#E0F2F4'] }
 export const STATUS_TONE = {
   Open: ['#1E40AF', '#DBEAFE'], Overdue: ['#B91C1C', '#FEE2E2'], 'Partially paid': ['#92400E', '#FEF3C7'],
@@ -66,11 +66,12 @@ export function useAccounts() {
   return {
     all,
     uf: all.find(isUf),
-    income:  all.filter(a => a.accountType === 'revenue').map(opt),
-    billable: all.filter(a => ['expense', 'asset'].includes(a.accountType) && !control(a) && !isCash(a)).map(opt),
+    // Lines offer every active account (user, 2026-12-14), less Receivable, Payable and Undeposited Funds, which the forms post themselves
+    income:  all.filter(a => !control(a)).map(opt),
+    billable: all.filter(a => !control(a)).map(opt),
     banks:   all.filter(isCash).map(opt),
     bankNames: all.filter(isCash).map(a => ({ value: a.id, label: a.accountName })),   // name alone: Pay Bills, Deposit (user, 2026-12-09)
-    others:  all.filter(a => !control(a) && !isCash(a)).map(opt),
+    others:  all.filter(a => !control(a)).map(opt),
   }
 }
 

@@ -3,7 +3,7 @@
 
 // Palette, number helpers, PDF/Excel export, chart-of-accounts constants and the small UI pieces every accounting tab uses.
 
-import { useState, useRef } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import StyledSelect from '@/components/ui/StyledSelect'
 import PillSelect from '@/components/ui/PillSelect'
 import { PageTitle, FilterBar as CrmFilterBar, FilterDate, DownloadIcon } from '@/components/ui/PageChrome'
@@ -502,6 +502,7 @@ const VOUCHER_TYPE_LABELS = {
   INV: { label: 'Invoice',                color: P.amber },
   BILL:{ label: 'Bill',                   color: P.amber },
   CHQ: { label: 'Cheque',                 color: P.navyGr},
+  TRF: { label: 'Transfer',               color: P.navyGr},
 }
 
 export const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']
@@ -701,59 +702,79 @@ export function EmptyState({ msg = 'No data found.' }) {
   return <div className="py-6 text-center" style={{ fontSize: 11, color: P.muted }}>{msg}</div>
 }
 
-// ── TableSelect — always opens downward using position:fixed portal ───────────
+// ── TableSelect: a box you can type in, as QuickBooks (user, 2026-12-14) ───────
+// Typing filters the list below; click a line, or use the arrow keys and Enter (Tab takes the highlighted
+// line once something is typed). The list opens downward in a fixed layer so table overflow never clips it.
 export function TableSelect({ value, onChange, options, placeholder = 'Select' }) {
-  const [open, setOpen]   = useState(false)
-  const [pos,  setPos]    = useState({ top: 0, left: 0, width: 0 })
-  const triggerRef        = useRef(null)
+  const [open, setOpen] = useState(false)
+  const [q, setQ]       = useState('')
+  const [hi, setHi]     = useState(0)
+  const [pos, setPos]   = useState({ top: 0, left: 0, width: 0 })
+  const ref             = useRef(null)
+  const menu            = useRef(null)
 
   const selected = options.find(o => String(o.value) === String(value))
+  const list = q ? options.filter(o => String(o.label).toLowerCase().includes(q.toLowerCase())) : options
 
-  const openMenu = () => {
-    if (!triggerRef.current) return
-    const r = triggerRef.current.getBoundingClientRect()
+  const show = () => {
+    if (!ref.current) return
+    const r = ref.current.getBoundingClientRect()
     setPos({ top: r.bottom + 2, left: r.left, width: r.width })
     setOpen(true)
   }
-
-  const pick = (val) => { onChange(val); setOpen(false) }
+  const close = () => { setOpen(false); setQ('') }
+  // The list is placed once, so scrolling the page (not the list itself) closes it
+  useEffect(() => {
+    if (!open) return
+    const onScroll = (e) => { if (!menu.current?.contains(e.target)) { close(); ref.current?.blur() } }
+    window.addEventListener('scroll', onScroll, true)
+    return () => window.removeEventListener('scroll', onScroll, true)
+  }, [open])
+  const pick = (val) => { onChange(val); close(); ref.current?.blur() }
+  const onKey = (e) => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); open ? setHi(h => Math.min(h + 1, list.length - 1)) : show() }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); setHi(h => Math.max(h - 1, 0)) }
+    else if (e.key === 'Enter') { e.preventDefault(); if (open && list[hi]) pick(list[hi].value); else show() }
+    else if (e.key === 'Escape') { close(); ref.current?.blur() }
+    else if (e.key === 'Tab' && open && q && list[hi]) onChange(list[hi].value)
+  }
 
   return (
-    <>
-      <button type="button" ref={triggerRef}
-        onClick={openMenu}
-        className="w-full px-2 py-1 rounded border text-left text-xs outline-none flex items-center justify-between"
-        style={{ borderColor: P.border, background: P.white, color: selected ? P.text : P.muted, height: 24 }}>
-        <span className="truncate">{selected ? selected.label : placeholder}</span>
-        <svg viewBox="0 0 10 6" fill="none" stroke="currentColor" strokeWidth={1.8}
-          style={{ width: 8, height: 8, flexShrink: 0, opacity: 0.5 }}>
-          <path strokeLinecap="round" strokeLinejoin="round" d="M1 1l4 4 4-4" />
-        </svg>
-      </button>
+    <div style={{ position: 'relative' }}>
+      <input ref={ref} value={open ? q : selected?.label ?? ''} placeholder={selected?.label ?? placeholder}
+        onFocus={() => { setQ(''); setHi(0); show() }}
+        onClick={() => { if (!open) show() }}
+        onChange={e => { setQ(e.target.value); setHi(0); if (!open) show() }}
+        onKeyDown={onKey} onBlur={close}
+        className="w-full rounded border text-xs outline-none"
+        style={{ borderColor: open ? P.tealGr : P.border, background: P.white, color: P.text, height: 26, padding: '0 20px 0 8px', boxSizing: 'border-box', textOverflow: 'ellipsis' }} />
+      <svg viewBox="0 0 10 6" fill="none" stroke="currentColor" strokeWidth={1.8}
+        style={{ position: 'absolute', right: 7, top: '50%', transform: 'translateY(-50%)', width: 8, height: 8, opacity: 0.5, pointerEvents: 'none', color: P.text }}>
+        <path strokeLinecap="round" strokeLinejoin="round" d="M1 1l4 4 4-4" />
+      </svg>
 
       {open && (
-        <>
-          {/* Backdrop */}
-          <div className="fixed inset-0 z-[9998]" onClick={() => setOpen(false)} />
-          {/* Dropdown — always below trigger */}
-          <div className="fixed z-[9999] bg-white rounded-lg shadow-2xl border overflow-y-auto"
-            style={{ top: pos.top, left: pos.left, width: Math.max(pos.width, 180), maxHeight: 220, borderColor: P.border }}>
-            <div onClick={() => pick('')}
-              className="px-3 py-1.5 text-xs cursor-pointer hover:bg-teal-50 transition-colors"
-              style={{ color: P.muted }}>
+        <div ref={menu} className="fixed z-[9999] bg-white rounded-lg shadow-2xl border overflow-y-auto"
+          style={{ top: pos.top, left: pos.left, width: Math.max(pos.width, 200), maxHeight: 240, borderColor: P.border }}>
+          {/* A click picks before the box loses focus */}
+          {!q && (
+            <div onMouseDown={e => { e.preventDefault(); pick('') }}
+              className="px-3 py-1.5 text-xs cursor-pointer hover:bg-teal-50" style={{ color: P.muted }}>
               {placeholder}
             </div>
-            {options.map(o => (
-              <div key={o.value} onClick={() => pick(o.value)}
-                className="px-3 py-1.5 text-xs cursor-pointer hover:bg-teal-50 transition-colors"
-                style={{ color: String(o.value) === String(value) ? P.tealGr : P.text, fontWeight: String(o.value) === String(value) ? 700 : 400 }}>
-                {o.label}
-              </div>
-            ))}
-          </div>
-        </>
+          )}
+          {list.length === 0 && <div className="px-3 py-2 text-xs" style={{ color: P.muted }}>No match</div>}
+          {list.map((o, i) => (
+            <div key={o.value} ref={i === hi ? (el) => el?.scrollIntoView({ block: 'nearest' }) : undefined}
+              onMouseDown={e => { e.preventDefault(); pick(o.value) }} onMouseEnter={() => setHi(i)}
+              className="px-3 py-1.5 text-xs cursor-pointer"
+              style={{ background: i === hi ? '#E6F4F1' : undefined, color: String(o.value) === String(value) ? P.tealGr : P.text, fontWeight: String(o.value) === String(value) ? 700 : 400 }}>
+              {o.label}
+            </div>
+          ))}
+        </div>
       )}
-    </>
+    </div>
   )
 }
 
