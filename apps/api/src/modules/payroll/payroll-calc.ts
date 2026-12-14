@@ -40,6 +40,17 @@ export const INFO_SOURCES: Record<string, string> = {
 /** Information columns filled when the sheet is shaped (payments, today's bank details), not when it is worked out. */
 export const SHAPE_INFO = ['paid', 'balance', 'bank', 'account_title', 'account_no', 'iban']
 
+/** Built-in salary columns. Each can be set up like any salary column (user, 2026-12-14): how it is worked out,
+ *  who it applies to and, for a deduction, its own account. 'source' = the profile amount or the late coming rules. */
+export const BUILTIN_SALARY = ['travelling', 'other', 'lateDock'] as const
+export type BuiltinSalary = (typeof BUILTIN_SALARY)[number]
+export const BUILTIN_METHODS: Record<BuiltinSalary, readonly string[]> = {
+  travelling: ['source', 'manual', 'fixed', 'percent_basic'],
+  other: ['source', 'manual', 'fixed', 'percent_basic'],
+  lateDock: ['source', 'manual'],
+}
+export interface BuiltinRule { method: string; amount: number | null; roles: string[]; departments: string[]; accountId: string | null }
+
 /** Entry types that add to a built-in salary column instead of being a column of their own. */
 export const BUILTIN_ENTRY_ITEMS: Record<string, 'travelling' | 'other' | 'lateDock'> = {
   payroll_item_travelling: 'travelling', payroll_item_other: 'other', payroll_item_late: 'lateDock',
@@ -67,6 +78,7 @@ export interface PayrollSettings {
   }
   columns: Record<BuiltinColumn, ColumnState>
   labels: Partial<Record<BuiltinColumn, string>>   // built-in columns renamed in Settings (user, 2026-12-14)
+  rules?: Partial<Record<BuiltinSalary, BuiltinRule>>   // none = from the source, for everyone
   notOnPayroll: string[]          // people whose salary does not apply (e.g. owners): left off the sheet
   payableAccountId?: string | null // the GL payroll is linked to (Payments page, user 2026-12-14); none = "Salaries Payable"
 }
@@ -134,7 +146,7 @@ export interface Line {
   extraPaidLeaves: number; excluded: boolean; held: boolean; salaryMissing: boolean
 }
 
-export const applies = (it: ItemIn, s: StaffIn) =>
+export const applies = (it: Pick<ItemIn, 'roles' | 'departments'>, s: Pick<StaffIn, 'role' | 'department'>) =>
   (!it.roles.length || it.roles.includes(s.role)) && (!it.departments.length || (!!s.department && it.departments.includes(s.department)))
 
 export function computeLine(a: {
@@ -190,8 +202,15 @@ export function computeLine(a: {
   // Earnings first, so a percent-of-gross deduction sees the full gross
   for (const it of own.filter(i => i.kind === 'earning')) items[it.id] = valueOf(it, 0)
   const earnings = Object.values(items).reduce((s, v) => s + v, 0)
-  const travelling = columnOn(S, 'travelling') ? rs(staff.travelling + (a.extra?.travelling ?? 0)) : 0
-  const other = columnOn(S, 'other') ? rs(staff.other + (a.extra?.other ?? 0)) : 0
+  // A built-in salary column before Fines & Bonuses entries: its source, or what its rule says
+  const builtin = (k: BuiltinSalary, source: number) => {
+    const r = S.rules?.[k]
+    if (!r || r.method === 'source') return r && !applies(r, staff) ? 0 : source
+    if (!applies(r, staff) || staff.basic <= 0) return 0
+    return r.method === 'fixed' ? r.amount ?? 0 : r.method === 'percent_basic' ? staff.basic * (r.amount ?? 0) / 100 : 0
+  }
+  const travelling = columnOn(S, 'travelling') ? rs(builtin('travelling', staff.travelling) + (a.extra?.travelling ?? 0)) : 0
+  const other = columnOn(S, 'other') ? rs(builtin('other', staff.other) + (a.extra?.other ?? 0)) : 0
   const gross = basicForMonth + punctuality + travelling + other + earnings
   for (const it of own.filter(i => i.kind === 'deduction')) items[it.id] = valueOf(it, gross)
   // Entries for a column that no longer applies to this person still count, so nothing typed is lost
@@ -199,7 +218,7 @@ export function computeLine(a: {
 
   const kindOf = (id: string) => a.items.find(i => i.id === id)?.kind ?? 'deduction'
   const countDock = S.late.every > 0 ? Math.floor((lateDays - free) / S.late.every) * S.late.everyDays * perDay : 0
-  const lateDock_ = columnOn(S, 'lateDock') ? lateList.reduce((s, l) => s + l.dock, 0) + rs(countDock) + rs(a.extra?.lateDock ?? 0) : 0
+  const lateDock_ = columnOn(S, 'lateDock') ? rs(builtin('lateDock', lateList.reduce((s, l) => s + l.dock, 0) + rs(countDock))) + rs(a.extra?.lateDock ?? 0) : 0
   const deductionItems = Object.entries(items).filter(([id]) => kindOf(id) === 'deduction').reduce((s, [, v]) => s + v, 0)
   const extraEarnings = Object.entries(items).filter(([id]) => kindOf(id) === 'earning' && !own.some(o => o.id === id)).reduce((s, [, v]) => s + v, 0)
   const grossAll = gross + extraEarnings

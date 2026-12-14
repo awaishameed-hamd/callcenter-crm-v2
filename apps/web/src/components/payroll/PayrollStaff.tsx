@@ -7,7 +7,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { Panel, get, put, del, errText } from '@/components/accounting/arShared'
-import { F, NAVY, TEAL, P, shortDate, amount, whole, EARN, DEDUCT, ICON, Icon, Btn, Chip, MiniTable, td, card, Toggle, colName, MONEY_INFO } from './payrollShared'
+import { F, NAVY, TEAL, P, shortDate, amount, whole, EARN, DEDUCT, ICON, Icon, Btn, Chip, MiniTable, td, card, Toggle, colName } from './payrollShared'
 
 const RAJ = "'Rajdhani', sans-serif"
 
@@ -153,7 +153,6 @@ function Box({ icon, label, value, note = null, tone }) {
 
 export function Slip({ sheet, l }) {
   const earn = sheet.columns.filter(c => c.kind === 'earning'), ded = sheet.columns.filter(c => c.kind === 'deduction')
-  const info = sheet.columns.filter(c => c.kind === 'info' && l.info && c.id in l.info)   // only the ones that apply to this person
   const on = (k) => (sheet.settings?.columns?.[k] ?? 'on') === 'on'   // built-in columns switched off in Settings are left out
   const nm = (k, fallback) => colName(sheet.settings, k, fallback)
   const earnings = [
@@ -220,12 +219,6 @@ export function Slip({ sheet, l }) {
             {on('accountNo') && <KV k={nm('accountNo', 'Account number')} v={l.accountNo ?? l.iban} />}
             <KV k="Paid days" v={`${l.paidDays} of ${l.workingDays}`} />
           </div>
-          {info.length > 0 && (
-            <div>
-              <Heading>DETAILS</Heading>
-              {info.map(c => <KV key={c.id} k={c.name} v={MONEY_INFO.includes(c.method) ? amount(l.info[c.id]) : String(l.info[c.id])} />)}
-            </div>
-          )}
         </div>
 
         {/* Attendance */}

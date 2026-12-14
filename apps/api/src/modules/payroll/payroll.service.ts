@@ -9,7 +9,7 @@ import { V, fail } from '../../common/utils/validate'
 import { Actor } from '../../common/utils/staff-policy'
 import { BUSINESS_TZ, PKT_TZ, addDays, addMonths, dateOnly, dayRangeUtc, fmtDateOnly, todayIn, zonedParts } from '../../common/utils/time'
 import { dayTypeFor, partialHoliday } from '../../common/day-type'
-import { BUILTIN_COLUMNS, BUILTIN_ENTRY_ITEMS, CORE_ITEMS, DEFAULT_SETTINGS, INFO_SOURCES, SHAPE_INFO, columnOn, SLAB_TYPES, computeLine, periodOf, type DayIn, type ItemIn, type Line, type PayrollSettings } from './payroll-calc'
+import { BUILTIN_COLUMNS, BUILTIN_ENTRY_ITEMS, BUILTIN_METHODS, BUILTIN_SALARY, CORE_ITEMS, DEFAULT_SETTINGS, INFO_SOURCES, SHAPE_INFO, columnOn, SLAB_TYPES, computeLine, periodOf, type DayIn, type ItemIn, type Line, type PayrollSettings } from './payroll-calc'
 
 const SETTINGS_KEY = 'payroll_settings'
 const KINDS   = ['earning', 'deduction', 'info'] as const   // info: shown on the sheet only
@@ -76,6 +76,22 @@ export class PayrollService {
       const next = slabs[i + 1]
       if (next && (s.to == null || s.to >= next.from)) fail('Two late rules cover the same minutes. Give each range its own minutes.')
     })
+    // Built-in salary columns set up like any other column
+    const list = (v: unknown) => (Array.isArray(v) ? [...new Set(v.map(String).map(x => x.trim()).filter(Boolean))] : [])
+    const rules: NonNullable<PayrollSettings['rules']> = {}
+    for (const k of BUILTIN_SALARY) {
+      const r = (b.rules ?? current.rules ?? {})[k]
+      if (!r) continue
+      const method = V.oneOf(r.method, 'How it is worked out', BUILTIN_METHODS[k], { required: true })!
+      const amount = method === 'fixed' || method === 'percent_basic'
+        ? V.num(r.amount, method === 'fixed' ? 'Amount' : 'Percent', { required: true, min: 0, ...(method === 'fixed' ? {} : { max: 100 }) })! : null
+      const accountId = k === 'lateDock' ? V.str(r.accountId, 'Account') ?? null : null
+      if (accountId) {
+        const a = await this.prisma.account.findUnique({ where: { id: accountId }, select: { isPosting: true, isActive: true } })
+        if (!a?.isPosting || !a.isActive) fail('Pick an active account that takes postings.')
+      }
+      rules[k] = { method, amount, roles: list(r.roles).filter(x => ROLE_ORDER.includes(x)), departments: list(r.departments), accountId }
+    }
     const s: PayrollSettings = {
       cycleStartDay: int(b.cycleStartDay, 'Salary cycle start day', 1, 28),
       paidLeavesPerMonth: V.num(b.paidLeavesPerMonth, 'Paid leaves per month', { required: true, min: 0, max: 31 })!,
@@ -101,6 +117,7 @@ export class PayrollService {
         const v = V.str((b.labels ?? current.labels ?? {})[k], 'Column name', { max: 60 })?.trim()
         return v ? [[k, v]] : []
       })) as PayrollSettings['labels'],
+      rules,
     }
     const value = JSON.stringify(s)
     await this.prisma.appSetting.upsert({ where: { key: SETTINGS_KEY }, update: { value }, create: { key: SETTINGS_KEY, value } })
@@ -578,6 +595,7 @@ export class PayrollService {
       this.account(ACCOUNTS.agent), this.account(ACCOUNTS.staff), this.payableAccount().then(a => a.id),
     ])
     const toAccount = new Map<string, number>()
+    const lateAcc: string | null = settings.rules?.lateDock?.accountId ?? null
     let agent = 0, staff = 0, net = 0
     for (const l of run.lines) {
       const d = l.data as any
@@ -587,6 +605,7 @@ export class PayrollService {
         const v = Number(d.items?.[c.id] ?? 0)
         if (c.kind === 'deduction' && c.accountId && v) { own += v; toAccount.set(c.accountId, (toAccount.get(c.accountId) ?? 0) + v) }
       }
+      if (lateAcc && d.lateDock) { own += d.lateDock; toAccount.set(lateAcc, (toAccount.get(lateAcc) ?? 0) + d.lateDock) }
       const expense = d.net + own
       if (d.role === Role.AGENT) agent += expense; else staff += expense
       net += d.net
@@ -602,7 +621,8 @@ export class PayrollService {
     add(agentExp, agent, `Agent salaries, ${label}`, 'debit')
     add(staffExp, staff, `Staff salaries, ${label}`, 'debit')
     add(payable, net, `Salaries payable, ${label}`, 'credit')
-    for (const [accountId, v] of toAccount) add(accountId, v, `${columns.filter(c => c.accountId === accountId).map(c => c.name).join(', ')}, ${label}`, 'credit')
+    const namesOn = (id: string) => [...columns.filter(c => c.accountId === id).map(c => c.name), ...(id === lateAcc ? [settings.labels?.lateDock ?? 'Late coming'] : [])]
+    for (const [accountId, v] of toAccount) add(accountId, v, `${namesOn(accountId).join(', ')}, ${label}`, 'credit')
 
     const voucher = await this.acc.vouchersStore(actor.id, {
       formType: 'journal', date: settings.period.to, currency: 'PKR', memo: `Payroll for ${label}`, referenceNumber: `PAYROLL-${month}`, lines,

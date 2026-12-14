@@ -273,6 +273,13 @@ const BUILTINS = [
   ['accountTitle', 'Account title', 'detail', 'From each profile'],
   ['accountNo', 'Account number', 'detail', 'From each profile'],
 ]
+/** How a built-in salary column can be worked out; 'source' is where it comes from by default. */
+const BUILTIN_METHODS = {
+  travelling: ['source', 'manual', 'fixed', 'percent_basic'],
+  other: ['source', 'manual', 'fixed', 'percent_basic'],
+  lateDock: ['source', 'manual'],
+}
+const SOURCE_LABEL = { travelling: 'From each profile', other: 'From each profile', lateDock: 'Late coming rules' }
 const KIND = {
   earning: { label: 'Earnings', sub: 'Added to gross salary', tone: EARN, icon: ICON.plus },
   deduction: { label: 'Deductions', sub: 'Taken off gross salary', tone: DEDUCT, icon: ICON.minus },
@@ -286,7 +293,7 @@ function Columns({ items, departments, flash, onChanged }) {
   const { others } = useAccounts()
   useEffect(() => { get('/payroll/settings').then(setSettings).catch(e => flash(errText(e), false)) }, []) // eslint-disable-line
 
-  const how = (i) => i.method === 'manual' ? 'Entered each month' : i.method === 'fixed' ? `Fixed ${amount(i.amount)}` : `${Number(i.amount)}% of ${i.method === 'percent_basic' ? 'basic' : 'gross'}`
+  const how = (i) => i.method === 'source' ? null : i.method === 'manual' ? 'Entered each month' : i.method === 'fixed' ? `Fixed ${amount(i.amount)}` : `${Number(i.amount)}% of ${i.method === 'percent_basic' ? 'basic' : 'gross'}`
   const who = (i) => [...i.roles.map(r => ROLE_OPTS.find(o => o[0] === r)?.[1] ?? r), ...i.departments].join(', ') || 'Everyone'
 
   async function setBuiltin(key, state, label) {
@@ -296,9 +303,9 @@ function Columns({ items, departments, flash, onChanged }) {
       flash(state === 'on' ? `${label} is on.` : state === 'off' ? `${label} is off.` : `${label} deleted. Restore it from the bottom of this page.`)
     } catch (e) { flash(errText(e), false) }
   }
-  // Built-in columns can only be renamed: their amounts come from profiles, rules or payments
-  async function renameBuiltin(key, name) {
-    const s = await put('/payroll/settings', { ...settings, labels: { ...settings.labels, [key]: name } })
+  // A built-in column: its name, and for a salary column how it is worked out and who it applies to
+  async function saveBuiltin(key, name, rule) {
+    const s = await put('/payroll/settings', { ...settings, labels: { ...settings.labels, [key]: name }, ...(rule ? { rules: { ...settings.rules, [key]: rule } } : {}) })
     setSettings(s); onChanged()
   }
   async function toggleItem(i, isActive) {
@@ -311,7 +318,8 @@ function Columns({ items, departments, flash, onChanged }) {
 
   const cards = [
     ...BUILTINS.filter(([k]) => settings?.columns?.[k] !== 'removed').map(([k, label, kind, sub]) => ({
-      key: k, label: colName(settings, k, label), kind, sub, on: settings?.columns?.[k] === 'on', builtin: true,
+      key: k, label: colName(settings, k, label), kind, sub: (settings?.rules?.[k] && how(settings.rules[k])) ?? sub, rule: settings?.rules?.[k],
+      on: settings?.columns?.[k] === 'on', builtin: true,
       onToggle: v => setBuiltin(k, v ? 'on' : 'off', label), onDelete: () => setBuiltin(k, 'removed', label),
     })),
     ...items.filter(i => !CORE_ITEMS.includes(i.id) && !i.builtin).map(i => ({
@@ -330,13 +338,13 @@ function Columns({ items, departments, flash, onChanged }) {
     </span>
   ) : (
     <span style={{ display: 'inline-flex', gap: 6 }}>
-      <Btn style={{ padding: '4px 11px' }} onClick={() => setEdit(c.item ?? { builtin: c.key, name: c.label, kind: c.kind, sub: c.sub })}>Edit</Btn>
+      <Btn style={{ padding: '4px 11px' }} onClick={() => setEdit(c.item ?? { ...c.rule, builtin: c.key, name: c.label, kind: c.kind, sub: BUILTINS.find(([k]) => k === c.key)[3] })}>Edit</Btn>
       {/* Turn a column off before deleting it, so nothing on the sheet vanishes by accident */}
       <Btn kind="red" style={{ padding: '4px 11px' }} disabled={c.on} title={c.on ? 'Turn it off first' : undefined} onClick={() => setRemoving(c.key)}>Delete</Btn>
     </span>
   )
   const nameCell = (c) => <td style={td({ fontWeight: 800, color: c.on ? NAVY : '#94A3B8' })}>{c.label}</td>
-  const form = edit && <ColumnForm item={edit} departments={departments} accounts={others} onRename={renameBuiltin} onCancel={() => setEdit(null)} onSaved={() => { setEdit(null); onChanged() }} flash={flash} />
+  const form = edit && <ColumnForm item={edit} departments={departments} accounts={others} onBuiltin={saveBuiltin} onCancel={() => setEdit(null)} onSaved={() => { setEdit(null); onChanged() }} flash={flash} />
 
   if (!settings) return <p style={{ margin: 0, fontSize: 13, color: '#94A3B8' }}>Loading the columns…</p>
   return (
@@ -351,8 +359,8 @@ function Columns({ items, departments, flash, onChanged }) {
               <td style={td({ textAlign: 'center', color: '#94A3B8', width: 44 })}>{n + 1}</td>
               {nameCell(c)}
               <td style={td({ textAlign: 'center' })}><Chip tone={c.kind === 'earning' ? EARN : DEDUCT}>{c.kind === 'earning' ? 'Earning' : 'Deduction'}</Chip></td>
-              <td style={td()}>{c.sub}{c.item?.accountId ? <span style={{ color: '#94A3B8' }}>, own account</span> : ''}</td>
-              <td style={td()}>{c.item ? who(c.item) : 'Everyone'}</td>
+              <td style={td()}>{c.sub}{c.item?.accountId || c.rule?.accountId ? <span style={{ color: '#94A3B8' }}>, own account</span> : ''}</td>
+              <td style={td()}>{c.item ?? c.rule ? who(c.item ?? c.rule) : 'Everyone'}</td>
               <td style={td({ textAlign: 'center' })}><Toggle checked={c.on} onChange={c.onToggle} /></td>
               <td style={td({ textAlign: 'right', whiteSpace: 'nowrap' })}>{actions(c)}</td>
             </tr>
@@ -450,26 +458,29 @@ function ColumnSection({ icon, accent, title, sub, add, children }) {
 }
 
 /** The add or edit form, inline above the tables. Salary columns: type, amount, who; information columns: what it shows, who. */
-function ColumnForm({ item, departments, accounts, onRename, onCancel, onSaved, flash }) {
+function ColumnForm({ item, departments, accounts, onBuiltin, onCancel, onSaved, flash }) {
   const isInfo = item.kind === 'info' || item.kind === 'detail'
-  const builtin = item.builtin   // a built-in column: only its name changes
+  const builtin = item.builtin   // a built-in column: a detail only changes its name; a salary column is set up like any other
   const [f, setF] = useState({
-    name: item.name ?? '', kind: item.kind ?? 'deduction', method: item.method ?? (isInfo ? 'sales_final_approved' : 'manual'), amount: item.amount != null ? String(Number(item.amount)) : '',
+    name: item.name ?? '', kind: item.kind ?? 'deduction', method: item.method ?? (builtin ? 'source' : isInfo ? 'sales_final_approved' : 'manual'), amount: item.amount != null ? String(Number(item.amount)) : '',
     roles: item.roles ?? [], departments: item.departments ?? [], accountId: item.accountId ?? '', isActive: item.isActive ?? true,
   })
   const [saving, setSaving] = useState(false)
   const { verticals } = useVerticals()
   const campaigns = [...new Set([...verticals.filter(v => v.isActive && !v.isOther).map(v => v.name), 'Management', ...departments, ...f.departments])]
   const set = (k) => (v) => setF(x => ({ ...x, [k]: v, ...(k === 'kind' && v === 'earning' && x.method === 'percent_gross' ? { method: 'manual' } : {}) }))
-  const methods = Object.entries(METHOD_LABEL).filter(([m]) => f.kind === 'deduction' || m !== 'percent_gross').map(([value, label]) => ({ value, label }))
-  const locked = item._count?.entries > 0
+  const methods = builtin
+    ? BUILTIN_METHODS[builtin]?.map(m => ({ value: m, label: m === 'source' ? SOURCE_LABEL[builtin] : METHOD_LABEL[m] })) ?? []
+    : Object.entries(METHOD_LABEL).filter(([m]) => f.kind === 'deduction' || m !== 'percent_gross').map(([value, label]) => ({ value, label }))
+  const needsAmount = ['fixed', 'percent_basic', 'percent_gross'].includes(f.method)
+  const locked = item._count?.entries > 0 || !!builtin   // a built-in column's type comes from where its amount comes from
   const [c1, c2] = isInfo ? [NAVY, '#2B4C7E'] : f.kind === 'earning' ? ['#16A34A', '#166534'] : ['#1E8496', '#0E5F6E']
 
   async function save() {
     setSaving(true)
-    const body = { ...f, amount: isInfo || f.method === 'manual' ? null : Number(f.amount), accountId: f.kind === 'deduction' ? f.accountId || null : null }
+    const body = { ...f, amount: isInfo || !needsAmount ? null : Number(f.amount), accountId: f.kind === 'deduction' ? f.accountId || null : null }
     try {
-      if (builtin) await onRename(builtin, f.name.trim())
+      if (builtin) await onBuiltin(builtin, f.name.trim(), isInfo ? null : { method: body.method, amount: body.amount, roles: body.roles, departments: body.departments, accountId: body.accountId })
       else if (item.id) await put(`/payroll/items/${item.id}`, body); else await post('/payroll/items', body)
       flash(item.id || builtin ? `${f.name} saved.` : `${f.name} added to the sheet.`); onSaved()
     } catch (e) { flash(errText(e), false) } finally { setSaving(false) }
@@ -500,7 +511,7 @@ function ColumnForm({ item, departments, accounts, onRename, onCancel, onSaved, 
       </div>
 
       <div style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 14, background: '#FBFCFD' }}>
-        {builtin ? (
+        {builtin && isInfo ? (
           <FormGroup n={1} title="Name">
             <Field label="Column name" hint={`${item.sub}. Only the name can change; it shows on the sheet and the slip.`}>
               <input value={f.name} onChange={e => set('name')(e.target.value)} style={{ ...inputCss, height: 40 }} maxLength={60} autoFocus />
@@ -519,15 +530,15 @@ function ColumnForm({ item, departments, accounts, onRename, onCancel, onSaved, 
         </> : <>
           <FormGroup n={1} title="Name and type">
             <Field label="Column name"><input value={f.name} onChange={e => set('name')(e.target.value)} placeholder="For example: Provident Fund, EOBI" style={{ ...inputCss, height: 40 }} maxLength={60} autoFocus /></Field>
-            <Field label="It is" hint={locked ? 'Has amounts entered, so it stays as it is.' : null}>
+            <Field label="It is" hint={builtin ? 'Set by where its amount comes from.' : locked ? 'Has amounts entered, so it stays as it is.' : null}>
               <StyledSelect value={f.kind} onChange={set('kind')} disabled={locked} options={[{ value: 'earning', label: 'Added to salary' }, { value: 'deduction', label: 'Taken off salary' }]} />
             </Field>
           </FormGroup>
           <FormGroup n={2} title="Amount">
-            <Field label="Worked out as" hint={f.method === 'manual' ? 'Typed per person under Fines & Bonuses.' : null}>
+            <Field label="Worked out as" hint={f.method === 'manual' ? 'Typed per person under Fines & Bonuses.' : f.method === 'source' ? `${item.sub}. Fines & Bonuses entries add to it.` : null}>
               <StyledSelect value={f.method} onChange={set('method')} options={methods} />
             </Field>
-            {f.method !== 'manual' && <Field label={f.method === 'fixed' ? 'Amount (PKR)' : 'Percent'}>
+            {needsAmount && <Field label={f.method === 'fixed' ? 'Amount (PKR)' : 'Percent'}>
               <input type="number" min="0" step="0.01" value={f.amount} onChange={e => set('amount')(e.target.value)} placeholder={f.method === 'fixed' ? 'PKR' : '%'} style={{ ...inputCss, height: 40 }} />
             </Field>}
             {f.kind === 'deduction' && (
@@ -542,7 +553,7 @@ function ColumnForm({ item, departments, accounts, onRename, onCancel, onSaved, 
 
       <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, padding: '12px 20px', background: '#fff', borderTop: '1px solid #EEF1F5' }}>
         <Btn onClick={onCancel} disabled={saving}>Cancel</Btn>
-        <Btn kind="teal" icon={ICON.check} onClick={save} disabled={saving || !f.name.trim() || (!isInfo && f.method !== 'manual' && f.amount === '')}>{saving ? 'Saving…' : 'Save column'}</Btn>
+        <Btn kind="teal" icon={ICON.check} onClick={save} disabled={saving || !f.name.trim() || (!isInfo && needsAmount && f.amount === '')}>{saving ? 'Saving…' : 'Save column'}</Btn>
       </div>
     </div>
   )

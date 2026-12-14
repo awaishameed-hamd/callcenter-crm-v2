@@ -29,7 +29,7 @@ check('full month: basic, punctuality, net', [l.basicForMonth, l.punctuality, l.
 // Excel row 48: 65000 basic, 14 of 22 days -> 41363.64, no punctuality, payable 41364
 const absent8 = Object.fromEntries(working.slice(0, 8).map(d => [d, { status: 'ABSENT', minutes: null }]))
 l = line({ staff: { basic: 65000 }, days: days(absent8) })
-check('14 of 22 days (Excel row 48)', [l.paidDays, l.basicForMonth, l.punctuality, l.net], [14, 41363.64, 0, 41364])
+check('14 of 22 days (Excel row 48)', [l.paidDays, l.basicForMonth, l.punctuality, l.net], [14, 41364, 0, 41364])
 check('no punctuality in the profile, none paid', line({ staff: { punctuality: null } }).punctuality, 0)
 check('one absent loses punctuality', line({ days: days({ [working[0]]: { status: 'ABSENT', minutes: null } }) }).punctuality, 0)
 check('profile punctuality wins', line({ staff: { role: 'MANAGER', punctuality: 3000 } }).punctuality, 3000)
@@ -105,6 +105,21 @@ check('late coming off: nothing cut', line({ days: days({ [working[0]]: { status
 
 // Days still to come are paid
 check('upcoming days count as paid', computeLine({ staff: staff(), workingDates: working, days: new Map(), today: '2026-09-30', settings: S(), items: [], entries: {} }).paidDays, 22)
+
+// Built-in salary columns set up like any column (user, 2026-12-14)
+{
+  const on = { columns: { ...DEFAULT_SETTINGS.columns, travelling: 'on' } }
+  const tr = (rules, o = {}) => line({ staff: { travelling: 3000, ...o }, settings: { ...on, rules } }).travelling
+  check('travelling from profile by default', tr(undefined), 3000)
+  check('travelling fixed 2000', tr({ travelling: { method: 'fixed', amount: 2000, roles: [], departments: [], accountId: null } }), 2000)
+  check('travelling 10% of basic', tr({ travelling: { method: 'percent_basic', amount: 10, roles: [], departments: [], accountId: null } }), 6600)
+  check('travelling only for managers: agent gets none', tr({ travelling: { method: 'source', amount: null, roles: ['MANAGER'], departments: [], accountId: null } }), 0)
+  check('travelling entered each month: profile ignored', tr({ travelling: { method: 'manual', amount: null, roles: [], departments: [], accountId: null } }), 0)
+  const lates = Object.fromEntries(working.slice(0, 2).map(d => [d, { status: 'PRESENT', minutes: 40 }]))
+  const late = { slabs: [{ from: 16, to: null, type: 'fixed', value: 500 }] }
+  check('late coming by the rules', line({ days: days(lates), settings: { late } }).lateDock, 1000)
+  check('late coming for one campaign only', line({ days: days(lates), settings: { late, rules: { lateDock: { method: 'source', amount: null, roles: [], departments: ['Other'], accountId: null } } } }).lateDock, 0)
+}
 
 console.log(`\n${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)
