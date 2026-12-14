@@ -140,7 +140,7 @@ function SheetHome({ sheet, month, setMonth, canApprove, departments, flash, onS
             note={sheet.lines.length > t.employees ? `${sheet.lines.length - t.employees} left out` : `${sheet.workingDays} working days`} />
           <Kpi icon={ICON.wallet} label="Gross salary" value={whole(t.gross)} tone={[TEAL, '#E0F2F4']} note={`Basic ${whole(t.basicForMonth)}`} />
           <Kpi icon={ICON.minus} label="Deductions" value={whole(t.deductions)} tone={['#B91C1C', '#FDECEC']} note={`QA Dock ${whole(qaCol ? t.items?.[qaCol.id] ?? 0 : 0)}`} />
-          <Kpi icon={ICON.check} label="Net payable" value={whole(t.net)} tone={['#15803D', '#DCF5E5']} note={`Without management ${whole(t.net - coreNet)}`} />
+          <Kpi icon={ICON.check} label="Net payable" value={whole(t.net)} tone={['#15803D', '#DCF5E5']} note={`Ex Mgmt ${whole(t.net - coreNet)}`} hint="Net payable without core management (Hammad Tariq, Zulqarnain Haider, Muhammad Talha, Awais Hameed)" />
           <Kpi icon={ICON.cash} label="Paid" value={whole(t.paid)} tone={['#B7791F', '#FBF0D6']} note={t.toPay ? `${t.toPay} left, ${whole(t.left)}` : 'Everyone paid'} />
         </div>
       )}
