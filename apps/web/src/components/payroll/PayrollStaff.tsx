@@ -5,7 +5,7 @@
 // profiles can show their own slips later). Beside it: the this-month-only changes (extra paid leaves, leave out),
 // fines and bonuses, the payment and the late days.
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Panel, get, put, errText } from '@/components/accounting/arShared'
 import { EntryDelete } from './PayrollTabs'
 import { F, NAVY, TEAL, P, shortDate, amount, whole, EARN, DEDUCT, ICON, Icon, Btn, Chip, MiniTable, td, card, Toggle, colName } from './payrollShared'
@@ -27,11 +27,36 @@ export function inWords(n) {
   return out.join(' ')
 }
 
+/**
+ * Print / PDF (user, 2026-12-15): prints only the slip, in a hidden frame with the page's own styles and fonts,
+ * so the browser's print window can print it or "Save as PDF" (the file is named after the person and month).
+ */
+export function printSlip(node, title) {
+  if (!node) return
+  const f = document.createElement('iframe')
+  f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0'
+  document.body.appendChild(f)
+  const d = f.contentDocument
+  const esc = (t) => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
+  const css = [...document.querySelectorAll('link[rel="stylesheet"], style')].map(n => n.outerHTML).join('')
+  d.open()
+  d.write(`<!doctype html><html><head><base href="${location.origin}/"><title>${esc(title)}</title>${css}<style>@page{size:A4;margin:8mm}html,body{margin:0;background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}body>div{box-shadow:none!important;max-width:none!important;border-radius:0!important}</style></head><body>${node.innerHTML}</body></html>`)
+  d.close()
+  const images = [...d.images].map(i => (i.complete ? null : new Promise(r => { i.onload = i.onerror = r })))
+  Promise.all([d.fonts?.ready, ...images]).then(() => {
+    f.contentWindow.focus()
+    f.contentWindow.print()
+    setTimeout(() => f.remove(), 1000)
+  })
+}
+
 export function StaffView({ sheet, month, line: l, flash, onBack, onChanged, onAddEntry, onPay }) {
   const [entries, setEntries] = useState([])
   const [saving, setSaving] = useState(false)
   const loadEntries = useCallback(() => get('/payroll/entries', { month }).then(all => setEntries(all.filter(e => e.userId === l?.userId))).catch(() => {}), [month, l?.userId])
   useEffect(() => { loadEntries() }, [loadEntries])
+  const [deleting, setDeleting] = useState(null)   // the red popup, as every delete (user, 2026-12-14)
+  const slipRef = useRef(null)
   if (!l) return <Panel title="Not found" onClose={onBack} home={false}><p style={{ margin: 0, fontSize: 13 }}>This person is not on {sheet.label}.</p></Panel>
 
   const draft = sheet.status === 'draft'
@@ -39,12 +64,12 @@ export function StaffView({ sheet, month, line: l, flash, onBack, onChanged, onA
     setSaving(true)
     try { await put(`/payroll/runs/${month}/staff/${l.userId}`, body); await onChanged() } catch (e) { flash(errText(e), false) } finally { setSaving(false) }
   }
-  const [deleting, setDeleting] = useState(null)   // the red popup, as every delete (user, 2026-12-14)
 
   return (
-    <Panel title="Pay Slip" chip={`${l.name}, ${sheet.label}`} onClose={onBack} home={false}>
+    <Panel title="Pay Slip" chip={`${l.name}, ${sheet.label}`} onClose={onBack} home={false}
+      right={<Btn icon={ICON.download} onClick={() => printSlip(slipRef.current, `Payslip ${l.name} ${sheet.label}`)}>Print / PDF</Btn>}>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 20, alignItems: 'flex-start' }}>
-        <div style={{ flex: '999 1 660px', minWidth: 0, background: '#E9EDF2', borderRadius: 14, padding: 18, display: 'flex', justifyContent: 'center' }}>
+        <div ref={slipRef} style={{ flex: '999 1 660px', minWidth: 0, background: '#E9EDF2', borderRadius: 14, padding: 18, display: 'flex', justifyContent: 'center' }}>
           <Slip sheet={sheet} l={l} />
         </div>
 
