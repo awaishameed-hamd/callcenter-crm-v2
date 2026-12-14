@@ -19,7 +19,7 @@ import * as crypto from 'crypto'
 import * as os from 'os'
 import { PrismaClient } from '@prisma/client'
 import * as QRCode from 'qrcode'
-import { firstWord, askAi, applyProposal, RetryLater, MAX_FILE_BYTES } from './modules/inbox/inbox-core'
+import { firstWord, askAi, applyProposal, RetryLater, MAX_FILE_BYTES, loadWords, intentOf, DEFAULT_WORDS, type Words, type Intent } from './modules/inbox/inbox-core'
 import { answer, HELP } from './modules/inbox/inbox-ask'
 import { askCrm } from './modules/inbox/inbox-crm'
 import { runAction } from './modules/inbox/inbox-actions'
@@ -212,9 +212,11 @@ async function onMessage(m: any) {
 
   // Forgot "Meta"? Reply to the picture or PDF with "Meta ..." (the rest is its caption), or to a message
   // with just "Meta": the replied-to one is taken, once (user, 2026-12-11)
+  // The first word says what it is: an entry, a question or a command (user, 2026-12-15; set in WhatsApp Settings)
   const said = firstWord(textOf(own))
+  const intent = intentOf(words, said.word)
   const ctx = own.extendedTextMessage?.contextInfo
-  const quoted = said.word === 'meta' && ctx?.quotedMessage && ctx.stanzaId ? B.normalizeMessageContent(ctx.quotedMessage) : null
+  const quoted = !!intent && ctx?.quotedMessage && ctx.stanzaId ? B.normalizeMessageContent(ctx.quotedMessage) : null
   const fromReply = !!quoted && (!!mediaOf(quoted) || !!voiceOf(quoted) || (!said.rest && !!textOf(quoted)))
   const c = fromReply ? quoted : own
   const src = fromReply ? { key: { remoteJid: jid, id: ctx.stanzaId, participant: ctx.participant }, message: ctx.quotedMessage } : m   // to download its file
@@ -231,8 +233,8 @@ async function onMessage(m: any) {
 
   if (media) {
     const { word, rest } = firstWord(media.caption)
-    if (word !== 'meta' && !fromReply) return                      // only "Meta ..." captions count ("Skip ..." never)
-    const caption = fromReply ? said.rest || (word === 'meta' ? rest : (media.caption ?? '').trim()) : rest
+    if (intentOf(words, word) !== 'entry' && !fromReply) return     // only captions starting with the entry word count ("Skip ..." never)
+    const caption = fromReply ? said.rest || (intentOf(words, word) ? rest : (media.caption ?? '').trim()) : rest
     if (Number(media.fileLength ?? 0) > MAX_FILE_BYTES) return
     const data: Buffer = await B.downloadMediaMessage(src, 'buffer', {}, { logger: quiet, reuploadRequest: sock.updateMediaMessage })
     if (data.length > MAX_FILE_BYTES) return
@@ -263,20 +265,20 @@ async function onMessage(m: any) {
     fs.mkdirSync(path.join(UPLOAD_ROOT, 'accounting-inbox'), { recursive: true })
     writeEncryptedFile(path.join(UPLOAD_ROOT, fileKey), data)   // AES-256-GCM at rest
     await create(m, {
-      ...base, kind: 'voice', text: fromReply ? said.rest : null,
+      ...base, kind: 'voice', text: fromReply ? said.rest : null, ...(fromReply ? { ai: { intent } } : {}),
       fileKey, fileName: `Voice note${ext}`, mimeType: mime, fileSize: data.length,
       fileHash: crypto.createHash('sha256').update(data).digest('hex'),
     })
     return
   }
 
-  if (fromReply) {   // "Meta" alone on a message: that message's text, without its own "Meta" if it had one
+  if (fromReply) {   // a word alone on a message: that message's text, without its own first word if it was one
     const q = firstWord(textOf(c))
-    const text = q.word === 'meta' ? q.rest : textOf(c)
-    if (text) await create(m, { ...base, kind: 'text', text })
+    const text = intentOf(words, q.word) ? q.rest : textOf(c)
+    if (text) await create(m, { ...base, kind: 'text', text, ai: { intent } })
     return
   }
-  if (said.word === 'meta' && said.rest) await create(m, { ...base, kind: 'text', text: said.rest })   // other text is ignored and not kept
+  if (intent && said.rest) await create(m, { ...base, kind: 'text', text: said.rest, ai: { intent } })   // other text is ignored and not kept
 }
 
 async function create(m: any, data: Parameters<typeof prisma.inboxItem.create>[0]['data']) {
@@ -297,6 +299,7 @@ async function reply(item: { messageId: string; chatJid: string }, text: string,
 }
 
 let lastRead = 0
+let words: Words = DEFAULT_WORDS   // the first words, from WhatsApp Settings (read with the linked chats)
 async function readNext() {
   const item = await prisma.inboxItem.findFirst({ where: { status: 'reading', nextTryAt: { lte: new Date() } }, orderBy: [{ kind: 'desc' }, { receivedAt: 'asc' }] })   // voice and text (instructions, questions) first
   if (!item) return
@@ -309,28 +312,31 @@ async function readNext() {
   lastRead = Date.now()
   try {
     const file = item.fileKey ? { data: readDecryptedFile(path.join(UPLOAD_ROOT, item.fileKey)), mimeType: item.mimeType ?? 'image/jpeg' } : null
-    const ai = await askAi(keys, file, item.text, item.receivedAt, prisma)
+    let intent: Intent | null = (item.ai as any)?.intent ?? null   // the word it started with, kept when it came in
+    const ai = await askAi(keys, file, item.text, item.receivedAt, prisma, intent)
     if (item.kind === 'voice') {
-      if (item.text === null && !ai.saidMeta) {   // "Meta" not said: ignored and not kept, as text without it is
+      const spokenWord = intentOf(words, ai.saidWord)
+      if (item.text === null && !spokenWord) {   // none of the words said: ignored and not kept, as text without one is
         await prisma.inboxItem.delete({ where: { id: item.id } })
         fs.rmSync(path.join(UPLOAD_ROOT, item.fileKey!), { force: true })
         return
       }
-      const h = firstWord(ai.heard)   // what was said, after "Meta", is the instruction or question
-      item.text = [item.text, h.word === 'meta' ? h.rest : (ai.heard ?? '').trim()].filter(Boolean).join('\n') || null
+      intent ||= spokenWord
+      const h = firstWord(ai.heard)   // what was said after the word is the instruction, question or command
+      item.text = [item.text, spokenWord ? h.rest : (ai.heard ?? '').trim()].filter(Boolean).join('\n') || null
       await prisma.inboxItem.update({ where: { id: item.id }, data: { text: item.text } })
     }
     const spoken = item.kind === 'text' || item.kind === 'voice'
-    if (spoken && ai.kind === 'action') {   // a command: only from the linked WhatsApp itself, never an entry to review
+    intent ||= 'entry'   // pictures and PDFs, and items from before the words
+    if (spoken && intent === 'action') {   // a command: only from the linked WhatsApp itself, never an entry to review
       const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' })
       const text = item.senderName !== 'Me' ? 'Only messages sent from the linked WhatsApp itself can give commands.' : await runAction(prisma, ai.action ?? {}, today)
       await prisma.inboxItem.update({ where: { id: item.id }, data: { status: 'answered', ai: ai as object, error: null } })
       await reply(item, text, true)
       return
     }
-    const asked = spoken && (ai.kind === 'question' || !!ai.question)
     const chat = spoken ? await prisma.waChat.findUnique({ where: { jid: item.chatJid }, select: { answers: true } }) : null
-    if (asked || (chat?.answers && spoken && (ai.isTransaction === false || ai.kind === 'other'))) {
+    if (spoken && intent === 'question') {   // a question is only answered, never an entry
       // A question, only in chats allowed to ask: the fixed reports (PDFs) first, else any question from the CRM
       let res: { text: string; pdf?: { data: Buffer; fileName: string } } = { text: 'Questions are not switched on for this chat.' }
       if (chat?.answers) {
@@ -342,11 +348,10 @@ async function readNext() {
       if (res.pdf && sock) await sock.sendMessage(item.chatJid, { document: res.pdf.data, mimetype: 'application/pdf', fileName: res.pdf.fileName }).catch(() => {})
       return
     }
-    if (spoken && (ai.isTransaction === false || ai.kind === 'other')) {
-      await prisma.inboxItem.update({ where: { id: item.id }, data: { status: 'excluded', ai: ai as object, error: 'Not a transaction or a question.' } })
-      await reply(item, `I did not understand that. I record transactions, for example: Meta record salary expense of April 2 million from cash.
-
-${HELP}`)
+    if (spoken && (ai.isTransaction === false || (ai.kind && ai.kind !== 'transaction'))) {
+      await prisma.inboxItem.update({ where: { id: item.id }, data: { status: 'excluded', ai: ai as object, error: 'Not a transaction.' } })
+      await reply(item, `I did not understand that as an entry. "${words.entry}" records entries, for example: ${words.entry} record salary expense of April 2 million from cash.
+For a question start with "${words.question}" (${words.question} balance of Ahsan), for a command with "${words.action}" (${words.action} approve today's attendance).`)
       return
     }
     let done = await applyProposal(prisma, item.id, ai)
@@ -390,6 +395,7 @@ async function control() {
   if (wanted && !sock) await start()
   if (!wanted && sock) { sock.end(undefined); sock = null; await set('wa.status', 'off') }
   await loadLinked()
+  words = await loadWords(prisma)
 }
 
 // Two loops that never overlap themselves: the link (every 3 s) and the reading queue (every 2 s)

@@ -51,6 +51,23 @@ export function payeeKey(name: string | null | undefined) {
 
 export class RetryLater extends Error {}
 
+/**
+ * The first word of a WhatsApp message says what it is (user, 2026-12-15): an entry to record, a question,
+ * or a command to the CRM. Set in WhatsApp Settings; these are the defaults.
+ */
+export type Intent = 'entry' | 'question' | 'action'
+export type Words = Record<Intent, string>
+export const DEFAULT_WORDS: Words = { entry: 'Meta', question: 'Ask', action: 'Task' }
+export const WORD_KEYS: Record<Intent, string> = { entry: 'inbox.word.entry', question: 'inbox.word.question', action: 'inbox.word.action' }
+export async function loadWords(db: Db): Promise<Words> {
+  const rows = await db.appSetting.findMany({ where: { key: { in: Object.values(WORD_KEYS) } } })
+  const get = (i: Intent) => rows.find(r => r.key === WORD_KEYS[i])?.value?.trim() || DEFAULT_WORDS[i]
+  return { entry: get('entry'), question: get('question'), action: get('action') }
+}
+/** Which of the words this is (the first word of a message, any case), or null. */
+export const intentOf = (words: Words, word: string | null | undefined): Intent | null =>
+  (Object.keys(words) as Intent[]).find(i => words[i].toLowerCase() === String(word ?? '').trim().toLowerCase()) ?? null
+
 export type AiEntry = {
   kind?: 'transaction' | 'question' | 'action' | 'other'
   action?: AiAction | null   // a command to the CRM ("approve today's attendance"), from the linked WhatsApp only
@@ -70,7 +87,7 @@ export type AiEntry = {
   similarTo?: string | null   // a past entry of the same kind (2nd priority): its accounts and split are copied
   people?: { code?: string; amount?: number }[]   // staff a salary, advance or other payroll entry is for: ticked on payroll when it is posted
   heard?: string          // a voice note: what was said
-  saidMeta?: boolean      // a voice note: it starts with "Meta"
+  saidWord?: string       // a voice note: which of the trigger words it starts with, '' for none
 }
 
 type Acc = { id: string; accountCode: string; accountName: string; accountType: string; level3: string }
@@ -100,13 +117,14 @@ export function journalAsCash<L extends { accountId: string | null; debit: numbe
 
 const ymdIn = (d: Date, tz: string) => d.toLocaleDateString('en-CA', { timeZone: tz })
 
-function prompt(accounts: Acc[], parties: string[], text: string | null, receivedAt: Date, hints: string[] = [], staff: string[] = []) {
+function prompt(accounts: Acc[], parties: string[], text: string | null, receivedAt: Date, hints: string[] = [], staff: string[] = [], words: Words = DEFAULT_WORDS, intent: Intent | null = null) {
+  const said = intent === 'entry' ? 'a transaction to record (kind transaction)' : intent === 'question' ? 'a question (kind question)' : 'a command to the CRM (kind action)'
   return [
     'You read payment receipts and accounting instructions for MetaVoice, a call center in Pakistan. Books are in PKR.',
     'Reply with JSON only, this shape:',
-    '{"kind":"transaction|question|action|other","isTransaction":true,"direction":"payment|receipt|journal","date":"YYYY-MM-DD","amount":0,"currency":"PKR|USD|GBP|EUR","payee":"","reference":"","description":"","paymentAccountCode":"","lines":[{"accountCode":"","amount":0,"debit":0,"credit":0,"description":""}],"confidence":0.0,"ruleId":null,"similarTo":null,"people":[],"question":null,"action":null,"heard":"","saidMeta":false}',
+    '{"kind":"transaction|question|action|other","isTransaction":true,"direction":"payment|receipt|journal","date":"YYYY-MM-DD","amount":0,"currency":"PKR|USD|GBP|EUR","payee":"","reference":"","description":"","paymentAccountCode":"","lines":[{"accountCode":"","amount":0,"debit":0,"credit":0,"description":""}],"confidence":0.0,"ruleId":null,"similarTo":null,"people":[],"question":null,"action":null,"heard":"","saidWord":""}',
     'Meaning:',
-    '- A voice note (audio) is a spoken instruction or question, read exactly like typed text: heard = everything said, word for word, in the language and script spoken (Roman Urdu stays Roman Urdu); saidMeta = true only when the speaker starts by saying "Meta" (the name of this assistant; it may sound like "Metta" or "Mehta"). The instruction or question is what was said after "Meta". With no voice note: heard "", saidMeta false.',
+    `- A voice note (audio) is a spoken instruction or question, read exactly like typed text: heard = everything said, word for word, in the language and script spoken (Roman Urdu stays Roman Urdu); saidWord = the word the speaker starts with when it is one of these, written exactly as here: "${words.entry}" (an entry to record), "${words.question}" (a question), "${words.action}" (a command); words that sound like them count ("Meta" may sound like "Metta" or "Mehta"); "" when it starts with none. The instruction, question or command is what was said after that word. With no voice note: heard "", saidWord "".`,
     '- kind: "transaction" for something to record (a receipt, bill, payment or an instruction like "record salary expense"); "question" when the text ASKS anything (about the books, sales, clients, invoices, staff, attendance or anything else in the CRM); "action" when it tells the CRM to DO something that is not recording a transaction (for example "approve today\'s attendance"); "other" otherwise. A picture or PDF is a transaction; a voice note is whatever was said.',
     '- question (only when kind is question, else null): {"type":"...","target":"","targetKind":"account|party","from":"YYYY-MM-DD","to":"YYYY-MM-DD","limit":1,"text":"","amount":0,"metric":"expense|revenue"} where type is "other" for any question that is not exactly one of these:',
     '  balance (balance of an account or party, as of "to"), ledger (an account or party ledger from..to, sent as a PDF), entries (the last "limit" entries of an account or party; "last entry" = 1),',
@@ -129,6 +147,7 @@ function prompt(accounts: Acc[], parties: string[], text: string | null, receive
     '  2. Else past entries: if a past entry below is the same kind of entry (same payee, or the same purpose), set similarTo to its id and use its accounts and its split.',
     '  3. Else choose the accounts yourself, as the best accountant would. ruleId and similarTo stay null when not used.',
     ...hints,
+    intent ? `The sender marked this message as ${said}.` : '',
     `Today is ${ymdIn(new Date(), 'Asia/Karachi')}. The message was sent ${ymdIn(receivedAt, 'Asia/Karachi')}.`,
     `Caption or instruction: ${JSON.stringify(text ?? '')}`,
     parties.length ? `Known parties: ${parties.slice(0, 300).join('; ')}` : '',
@@ -152,7 +171,7 @@ const parseJson = (out: string, who: string): any => {
 export type AiKeys = { gemini?: string | null; groq?: string | null }
 
 /** Asks the free AIs to read a receipt file and/or an instruction, as the proposal for review. */
-export async function askAi(keys: AiKeys, file: { data: Buffer; mimeType: string } | null, text: string | null, receivedAt: Date, db: Db): Promise<AiEntry> {
+export async function askAi(keys: AiKeys, file: { data: Buffer; mimeType: string } | null, text: string | null, receivedAt: Date, db: Db, intent: Intent | null = null): Promise<AiEntry> {
   const [accounts, parties, staff] = await Promise.all([
     db.account.findMany({ where: { isPosting: true, isActive: true }, select: { id: true, accountCode: true, accountName: true, accountType: true, level3: true }, orderBy: { accountCode: 'asc' } }),
     db.accountingParty.findMany({ where: { isActive: true }, select: { name: true }, orderBy: { name: 'asc' } }),
@@ -160,7 +179,7 @@ export async function askAi(keys: AiKeys, file: { data: Buffer; mimeType: string
   ])
   // Full name, and the short name staff go by when it differs (the WhatsApp message often uses that one)
   const names = staff.map(u => { const f = fullName(u); return `${u.userCode} | ${f}${u.displayName && !f.toLowerCase().includes(u.displayName.toLowerCase()) ? ` (${u.displayName})` : ''}` })
-  return callAi(keys, prompt(accounts, parties.map(p => p.name), text, receivedAt, await entryHints(db, accounts), names), file)
+  return callAi(keys, prompt(accounts, parties.map(p => p.name), text, receivedAt, await entryHints(db, accounts), names, await loadWords(db), intent), file)
 }
 
 /** The rules and recent past entries, as prompt lines: what the AI checks before choosing accounts itself. */
@@ -255,7 +274,7 @@ export async function callAi(keys: AiKeys, ask: string, file: { data: Buffer; mi
         form.append('model', model)
         const t = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', { method: 'POST', headers: { Authorization: `Bearer ${keys.groq}` }, body: form, signal: AbortSignal.timeout(90_000) }).catch(() => null)
         if (!t?.ok) continue   // this model's limit: the next has its own
-        text = `${ask}\nThe voice note, written out (fill heard and saidMeta from it): ${JSON.stringify(String(((await t.json()) as any)?.text ?? ''))}`
+        text = `${ask}\nThe voice note, written out (fill heard and saidWord from it): ${JSON.stringify(String(((await t.json()) as any)?.text ?? ''))}`
         break
       }
     }

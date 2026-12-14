@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import api, { apiGet, apiPost, apiPut, errMsg } from '@/lib/api'
 import { P } from '@/lib/palette'
-import type { InboxSettings as Settings, WaState } from './inboxShared'
+import type { InboxSettings as Settings, WaState, Words } from './inboxShared'
 
 // WhatsApp Inbox settings: link the spare WhatsApp (QR scan), choose which chats and groups are read
 // (and which may ask questions about the books), the free AI keys, and the replies switch.
@@ -29,6 +29,7 @@ export default function InboxSettings({ onClose, notify }: { onClose: () => void
   const [st, setSt] = useState<Settings | null>(null)
   const [gemini, setGemini] = useState('')
   const [groq, setGroq] = useState('')
+  const [words, setWords] = useState<Words | null>(null)   // the first words, as being edited
   const [busy, setBusy] = useState(false)
   const [adding, setAdding] = useState(false)
   const [q, setQ] = useState('')
@@ -56,6 +57,13 @@ export default function InboxSettings({ onClose, notify }: { onClose: () => void
     } catch (e) { notify(errMsg(e), 'error') } finally { setBusy(false) }
   }
   const clearKey = async (field: 'geminiKey' | 'groqKey') => setSt(await apiPut<Settings>('/inbox/settings', { [field]: '' }))
+  async function saveWords() {
+    if (!words) return
+    setBusy(true)
+    try { setSt(await apiPut<Settings>('/inbox/settings', { words })); setWords(null); notify('First words saved.') }
+    catch (e) { notify(errMsg(e), 'error') } finally { setBusy(false) }
+  }
+  const W = st?.words ?? { entry: 'Meta', question: 'Ask', action: 'Task' }
 
   const linked = wa?.chats.filter(c => c.linked).length ?? 0
   // Fetch the groups and the saved contacts again without a new QR link; the list reloads when they are in
@@ -117,8 +125,8 @@ export default function InboxSettings({ onClose, notify }: { onClose: () => void
             <div style={section}>
               <h3 style={h}>2. Choose the chats and groups to read <span style={{ fontWeight: 600, color: P.textMuted }}>({linked} linked)</span></h3>
               <p style={{ margin: '0 0 10px', fontSize: 12.5, color: '#475569', lineHeight: 1.6 }}>
-                Only linked chats are read; everything else is ignored and never saved. In a linked chat a picture, PDF, message or voice note becomes an entry only when it starts with <b>Meta</b> (for a picture or PDF, its caption; for a voice note, the first word said). Forgot it? Reply to it with <b>Meta</b>. <b>Skip</b> never makes an entry.
-                &quot;Can ask questions&quot; lets that chat ask about the books, for example <i>Meta balance of Ahsan</i> or <i>Meta VoIP ledger for January</i>.
+                Only linked chats are read; everything else is ignored and never saved. In a linked chat a picture, PDF, message or voice note becomes an entry only when it starts with <b>{W.entry}</b> (for a picture or PDF, its caption; for a voice note, the first word said). Forgot it? Reply to it with <b>{W.entry}</b>. <b>Skip</b> never makes an entry.
+                &quot;Can ask questions&quot; lets that chat ask, starting with <b>{W.question}</b>, for example <i>{W.question} balance of Ahsan</i> or <i>{W.question} VoIP ledger for January</i>.
               </p>
 
               {/* Linked chats only; others are found by searching */}
@@ -213,11 +221,39 @@ export default function InboxSettings({ onClose, notify }: { onClose: () => void
               </div>
             )}
 
-            {/* 4. Replies */}
+            {/* 4. First words (user, 2026-12-15): what a message starts with says what it is */}
+            {st && (() => {
+              const w = words ?? st.words
+              const rows = [['entry', 'Entry', 'records a transaction', 'record food expense 1000 from cash'], ['question', 'Question', 'is only answered, never an entry', 'balance of Ahsan'],
+                ['action', 'Command', 'does something in the CRM; only from the linked WhatsApp itself', 'approve today\'s attendance']] as const
+              return (
+                <div style={section}>
+                  <h3 style={h}>4. First words</h3>
+                  <p style={{ margin: '0 0 10px', fontSize: 12.5, color: '#475569', lineHeight: 1.6 }}>
+                    A message (or a voice note&apos;s first spoken word, or a picture&apos;s caption) is read only when it starts with one of these, and the word says what it is. Messages without one are ignored.
+                  </p>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12 }}>
+                    {rows.map(([k, lbl, what, eg]) => (
+                      <div key={k}>
+                        <span style={label}>{lbl}</span>
+                        <input value={w[k]} maxLength={20} onChange={e => setWords({ ...w, [k]: e.target.value.replace(/\s/g, '') })} style={input} />
+                        <div style={{ fontSize: 11.5, color: P.textMuted, marginTop: 4 }}>{what}, e.g. <i>{w[k] || lbl} {eg}</i></div>
+                      </div>
+                    ))}
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 10 }}>
+                    {words && <button disabled={busy} onClick={() => setWords(null)} style={btn('#fff', P.navy, `1px solid ${P.border}`)}>Cancel</button>}
+                    <button disabled={busy || !words} onClick={saveWords} style={{ ...btn(P.teal), opacity: busy || !words ? 0.5 : 1 }}>Save words</button>
+                  </div>
+                </div>
+              )
+            })()}
+
+            {/* 5. Replies */}
             {st && (
               <div style={{ ...section, display: 'flex', alignItems: 'center', gap: 12 }}>
                 <div style={{ flex: 1 }}>
-                  <h3 style={{ ...h, margin: 0 }}>4. Reply in WhatsApp</h3>
+                  <h3 style={{ ...h, margin: 0 }}>5. Reply in WhatsApp</h3>
                   <div style={{ fontSize: 12.5, color: '#475569' }}>A short &quot;✓ Received …&quot; when an entry is read. Answers to questions are always sent.</div>
                 </div>
                 <Toggle on={st.replies} disabled={busy} onChange={async v => setSt(await apiPut<Settings>('/inbox/settings', { replies: v }))} />

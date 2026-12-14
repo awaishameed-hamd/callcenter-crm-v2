@@ -38,7 +38,8 @@ export type InboxOptions = { accounts: InboxAccount[]; parties: { id: string; na
 
 export type WaChat = { id: string; name: string; isGroup: boolean; linked: boolean; linkedAt: string | null; answers: boolean }
 export type WaState = { running: boolean; status: 'off' | 'connecting' | 'qr' | 'connected'; qr: string | null; phone: string | null; error: string | null; wanted: boolean; chats: WaChat[] }
-export type InboxSettings = { geminiKey: string | null; groqKey: string | null; replies: boolean }
+export type Words = { entry: string; question: string; action: string }   // the first word of a WhatsApp message: entry, question, command
+export type InboxSettings = { geminiKey: string | null; groqKey: string | null; replies: boolean; words: Words }
 
 export const fmtMoney = (v: number | null | undefined, currency = 'PKR') =>
   v === null || v === undefined ? '' : `${currency === 'PKR' ? 'Rs' : currency} ${Number(v).toLocaleString('en-US', { maximumFractionDigits: 2 })}`

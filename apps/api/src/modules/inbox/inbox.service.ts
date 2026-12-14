@@ -7,7 +7,7 @@ import { PayrollService } from '../payroll/payroll.service'
 import { ArApService } from '../accounting/ar-ap.service'
 import { V, fail, pageArgs, toPage } from '../../common/utils/validate'
 import { dateOnly, fmtDateOnly } from '../../common/utils/time'
-import { payeeKey, voucherTypeOf, isCashOrBank, journalAsCash } from './inbox-core'
+import { payeeKey, voucherTypeOf, isCashOrBank, journalAsCash, loadWords, WORD_KEYS } from './inbox-core'
 
 // WhatsApp Inbox (user, 2026-12-03): review what the WhatsApp worker read, edit or split it, then Add
 // (a Draft voucher with the receipt attached), Post (its real number, into the books) or Send back.
@@ -438,9 +438,9 @@ export class InboxService {
   // ── Settings and the WhatsApp link ──────────────────────────────────────────
 
   async settings() {
-    const [gemini, groq, replies] = await Promise.all([this.setting('gemini.key'), this.setting('groq.key'), this.setting('inbox.replies')])
+    const [gemini, groq, replies, words] = await Promise.all([this.setting('gemini.key'), this.setting('groq.key'), this.setting('inbox.replies'), loadWords(this.prisma)])
     const masked = (k: string | null) => (k ? `••••${k.slice(-4)}` : null)
-    return { geminiKey: masked(gemini), groqKey: masked(groq), replies: replies !== 'off' }
+    return { geminiKey: masked(gemini), groqKey: masked(groq), replies: replies !== 'off', words }
   }
 
   async saveSettings(b: Record<string, any>) {
@@ -450,6 +450,20 @@ export class InboxService {
       await this.save(key, (v ?? '').trim())
     }
     if (b.replies !== undefined) await this.save('inbox.replies', V.bool(b.replies) === false ? 'off' : 'on')
+    // The three first words (user, 2026-12-15): one word each, all different, never "Skip"
+    if (b.words !== undefined) {
+      const w = V.obj(b.words, 'Words') ?? {}
+      const next = { ...(await loadWords(this.prisma)) }
+      for (const i of ['entry', 'question', 'action'] as const) {
+        if (w[i] === undefined) continue
+        const v = String(w[i] ?? '').trim()
+        if (!/^[A-Za-z][A-Za-z0-9]{1,19}$/.test(v)) fail('Each word must be one word of 2 to 20 letters or digits, starting with a letter.')
+        if (v.toLowerCase() === 'skip') fail('"Skip" is kept for messages to leave out.')
+        next[i] = v
+      }
+      if (new Set(Object.values(next).map(v => v.toLowerCase())).size < 3) fail('The three words must be different.')
+      for (const i of ['entry', 'question', 'action'] as const) await this.save(WORD_KEYS[i], next[i])
+    }
     return this.settings()
   }
 

@@ -224,7 +224,7 @@ export default function WhatsAppInboxPage({ embedded = false, initialTab = null 
             )}
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, padding: '7px 14px', borderRadius: 30, background: '#fff', border: `1px solid ${WA.green}55`, color: WA.dark, fontSize: 12, fontWeight: 600, fontFamily: F }}>
               <WaGlyph size={14} color={WA.green} />
-              Send a photo, a PDF, or a message that starts with &ldquo;Meta&rdquo;
+              Send a photo, a PDF, or a message that starts with &ldquo;{settings?.words?.entry ?? 'Meta'}&rdquo;
             </span>
           </div>
         </Hero>
@@ -265,7 +265,7 @@ export default function WhatsAppInboxPage({ embedded = false, initialTab = null 
         <DataTable<InboxItem>
           id="whatsappInbox" rows={rows} loading={loading} rowKey={r => r.id} minWidth={1300}
           onRowClick={r => setOpen(r)}
-          emptyText={tab === 'review' ? 'Nothing waiting. Pictures, PDFs and messages starting with "Meta" in linked WhatsApp chats show up here.' : 'Nothing here.'}
+          emptyText={tab === 'review' ? `Nothing waiting. Pictures, PDFs and messages starting with "${settings?.words?.entry ?? 'Meta'}" in linked WhatsApp chats show up here.` : 'Nothing here.'}
           columns={columns}
         />
         {data && <Pager page={data.currentPage} lastPage={data.lastPage} perPage={data.perPage} total={data.total} shown={rows.length} noun="items" onPage={setPage} />}
