@@ -7,7 +7,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { Panel, get, put, del, errText } from '@/components/accounting/arShared'
-import { F, NAVY, TEAL, P, shortDate, amount, whole, EARN, DEDUCT, ICON, Icon, Btn, Chip, MiniTable, td, card, Toggle } from './payrollShared'
+import { F, NAVY, TEAL, P, shortDate, amount, whole, EARN, DEDUCT, ICON, Icon, Btn, Chip, MiniTable, td, card, Toggle, colName } from './payrollShared'
 
 const RAJ = "'Rajdhani', sans-serif"
 
@@ -155,14 +155,15 @@ export function Slip({ sheet, l }) {
   const earn = sheet.columns.filter(c => c.kind === 'earning'), ded = sheet.columns.filter(c => c.kind === 'deduction')
   const info = sheet.columns.filter(c => c.kind === 'info' && l.info && c.id in l.info)   // only the ones that apply to this person
   const on = (k) => (sheet.settings?.columns?.[k] ?? 'on') === 'on'   // built-in columns switched off in Settings are left out
+  const nm = (k, fallback) => colName(sheet.settings, k, fallback)
   const earnings = [
     ['Basic salary', l.basic],
     ['Basic for the month', l.basicForMonth],
     ['Punctuality', l.punctuality],
-    ...(on('travelling') ? [['Travelling allowance', l.travelling]] : []), ...(on('other') ? [['Other allowance', l.other]] : []),
+    ...(on('travelling') ? [[nm('travelling', 'Travelling allowance'), l.travelling]] : []), ...(on('other') ? [[nm('other', 'Other allowance'), l.other]] : []),
     ...earn.map(c => [c.name, l.items[c.id] ?? 0]),
   ]
-  const deductions = [...(on('lateDock') && l.lateDock > 0 ? [['Late coming', l.lateDock, l.lateMinutes ? `${l.lateMinutes} min late` : null]] : []), ...ded.map(c => [c.name, l.items[c.id] ?? 0])]
+  const deductions = [...(on('lateDock') && l.lateDock > 0 ? [[nm('lateDock', 'Late coming'), l.lateDock, l.lateMinutes ? `${l.lateMinutes} min late` : null]] : []), ...ded.map(c => [c.name, l.items[c.id] ?? 0])]
   const rows = Math.max(earnings.length, deductions.length)
   const mine = (sheet.payments ?? []).flatMap(p => {
     const me = p.people.find(x => x.userId === l.userId)
@@ -214,9 +215,9 @@ export function Slip({ sheet, l }) {
           <div>
             <Heading>BANK</Heading>
             {/* Information columns switched off in Settings are left off the slip too */}
-            {on('bank') && <KV k="Bank" v={l.bank} />}
-            {on('accountTitle') && <KV k="Account title" v={l.accountTitle} />}
-            {on('accountNo') && <KV k="Account number" v={l.accountNo ?? l.iban} />}
+            {on('bank') && <KV k={nm('bank', 'Bank')} v={l.bank} />}
+            {on('accountTitle') && <KV k={nm('accountTitle', 'Account title')} v={l.accountTitle} />}
+            {on('accountNo') && <KV k={nm('accountNo', 'Account number')} v={l.accountNo ?? l.iban} />}
             <KV k="Paid days" v={`${l.paidDays} of ${l.workingDays}`} />
           </div>
           {info.length > 0 && (

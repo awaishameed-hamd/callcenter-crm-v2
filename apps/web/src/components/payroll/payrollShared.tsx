@@ -48,6 +48,8 @@ export function lateDock(minutes, perDay, late) {
   return perDay * v
 }
 
+/** A built-in column's name: as renamed in Settings, else its own. */
+export const colName = (settings, key, fallback) => settings?.labels?.[key] || fallback
 export const METHOD_LABEL = { manual: 'Entered each month', fixed: 'Fixed amount', percent_basic: 'Percent of basic', percent_gross: 'Percent of gross' }
 export const ROLE_OPTS = [['AGENT', 'Agents'], ['MANAGER', 'Managers'], ['DIRECTOR', 'Directors'], ['ADMIN', 'Admin'], ['SUPPORT', 'Support Staff']]
 export const PAY_METHODS = [['online_transfer', 'Online transfer'], ['cheque', 'Cheque'], ['cash', 'Cash'], ['pay_order', 'Pay order']]

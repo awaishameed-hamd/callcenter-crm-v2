@@ -11,7 +11,7 @@ import { useVerticals } from '@/lib/verticals'
 import { Panel, get, post, put, del, errText, useAccounts } from '@/components/accounting/arShared'
 import {
   F, NAVY, TEAL, P, monthLabel, shortDate, ordinal, amount, periodOf, lateDock, SLAB_TYPES, METHOD_LABEL, ROLE_OPTS, EARN, DEDUCT, ICON, Icon,
-  Btn, Chip, Choice, MultiChips, Field, inputCss, MiniTable, td, card, Toggle,
+  Btn, Chip, Choice, MultiChips, Field, inputCss, MiniTable, td, card, Toggle, colName,
 } from './payrollShared'
 
 export function SettingsView({ month, items, departments, flash, onBack, onChanged }) {
@@ -296,6 +296,11 @@ function Columns({ items, departments, flash, onChanged }) {
       flash(state === 'on' ? `${label} is on.` : state === 'off' ? `${label} is off.` : `${label} deleted. Restore it from the bottom of this page.`)
     } catch (e) { flash(errText(e), false) }
   }
+  // Built-in columns can only be renamed: their amounts come from profiles, rules or payments
+  async function renameBuiltin(key, name) {
+    const s = await put('/payroll/settings', { ...settings, labels: { ...settings.labels, [key]: name } })
+    setSettings(s); onChanged()
+  }
   async function toggleItem(i, isActive) {
     try { await put(`/payroll/items/${i.id}`, { ...i, amount: i.amount == null ? null : Number(i.amount), isActive }); onChanged(); flash(isActive ? `${i.name} is on.` : `${i.name} is off.`) }
     catch (e) { flash(errText(e), false) }
@@ -306,7 +311,7 @@ function Columns({ items, departments, flash, onChanged }) {
 
   const cards = [
     ...BUILTINS.filter(([k]) => settings?.columns?.[k] !== 'removed').map(([k, label, kind, sub]) => ({
-      key: k, label, kind, sub, on: settings?.columns?.[k] === 'on', builtin: true,
+      key: k, label: colName(settings, k, label), kind, sub, on: settings?.columns?.[k] === 'on', builtin: true,
       onToggle: v => setBuiltin(k, v ? 'on' : 'off', label), onDelete: () => setBuiltin(k, 'removed', label),
     })),
     ...items.filter(i => !CORE_ITEMS.includes(i.id) && !i.builtin).map(i => ({
@@ -325,13 +330,13 @@ function Columns({ items, departments, flash, onChanged }) {
     </span>
   ) : (
     <span style={{ display: 'inline-flex', gap: 6 }}>
-      {c.item && <Btn style={{ padding: '4px 11px' }} onClick={() => setEdit(c.item)}>Edit</Btn>}
+      <Btn style={{ padding: '4px 11px' }} onClick={() => setEdit(c.item ?? { builtin: c.key, name: c.label, kind: c.kind, sub: c.sub })}>Edit</Btn>
       {/* Turn a column off before deleting it, so nothing on the sheet vanishes by accident */}
       <Btn kind="red" style={{ padding: '4px 11px' }} disabled={c.on} title={c.on ? 'Turn it off first' : undefined} onClick={() => setRemoving(c.key)}>Delete</Btn>
     </span>
   )
   const nameCell = (c) => <td style={td({ fontWeight: 800, color: c.on ? NAVY : '#94A3B8' })}>{c.label}</td>
-  const form = edit && <ColumnForm item={edit} departments={departments} accounts={others} onCancel={() => setEdit(null)} onSaved={() => { setEdit(null); onChanged() }} flash={flash} />
+  const form = edit && <ColumnForm item={edit} departments={departments} accounts={others} onRename={renameBuiltin} onCancel={() => setEdit(null)} onSaved={() => { setEdit(null); onChanged() }} flash={flash} />
 
   if (!settings) return <p style={{ margin: 0, fontSize: 13, color: '#94A3B8' }}>Loading the columns…</p>
   return (
@@ -340,7 +345,7 @@ function Columns({ items, departments, flash, onChanged }) {
 
       <ColumnSection icon={ICON.cash} accent={['#1E8496', '#0E5F6E']} title="Salary Columns" sub="Added to or taken off each person's pay"
         add={<Btn kind="teal" icon={ICON.plus} onClick={() => setEdit({ kind: 'deduction' })}>Add salary column</Btn>}>
-        <MiniTable heads={['#', 'Column', 'Type', 'Amount', 'Applies to', 'Entries', 'On', '']}>
+        <MiniTable heads={['#', 'Column', 'Type', 'Amount', 'Applies to', 'On', '']}>
           {salary.map((c, n) => (
             <tr key={c.key} style={{ background: n % 2 ? '#FAFCFC' : '#fff', color: c.on ? undefined : '#94A3B8' }}>
               <td style={td({ textAlign: 'center', color: '#94A3B8', width: 44 })}>{n + 1}</td>
@@ -348,7 +353,6 @@ function Columns({ items, departments, flash, onChanged }) {
               <td style={td({ textAlign: 'center' })}><Chip tone={c.kind === 'earning' ? EARN : DEDUCT}>{c.kind === 'earning' ? 'Earning' : 'Deduction'}</Chip></td>
               <td style={td()}>{c.sub}{c.item?.accountId ? <span style={{ color: '#94A3B8' }}>, own account</span> : ''}</td>
               <td style={td()}>{c.item ? who(c.item) : 'Everyone'}</td>
-              <td style={td({ textAlign: 'center' })}>{c.item ? c.item._count?.entries ?? 0 : ''}</td>
               <td style={td({ textAlign: 'center' })}><Toggle checked={c.on} onChange={c.onToggle} /></td>
               <td style={td({ textAlign: 'right', whiteSpace: 'nowrap' })}>{actions(c)}</td>
             </tr>
@@ -422,8 +426,9 @@ function ColumnSection({ icon, accent, title, sub, add, children }) {
 }
 
 /** The add or edit form, inline above the tables. Salary columns: type, amount, who; information columns: what it shows, who. */
-function ColumnForm({ item, departments, accounts, onCancel, onSaved, flash }) {
-  const isInfo = item.kind === 'info'
+function ColumnForm({ item, departments, accounts, onRename, onCancel, onSaved, flash }) {
+  const isInfo = item.kind === 'info' || item.kind === 'detail'
+  const builtin = item.builtin   // a built-in column: only its name changes
   const [f, setF] = useState({
     name: item.name ?? '', kind: item.kind ?? 'deduction', method: item.method ?? (isInfo ? 'sales_final_approved' : 'manual'), amount: item.amount != null ? String(Number(item.amount)) : '',
     roles: item.roles ?? [], departments: item.departments ?? [], accountId: item.accountId ?? '', isActive: item.isActive ?? true,
@@ -440,8 +445,9 @@ function ColumnForm({ item, departments, accounts, onCancel, onSaved, flash }) {
     setSaving(true)
     const body = { ...f, amount: isInfo || f.method === 'manual' ? null : Number(f.amount), accountId: f.kind === 'deduction' ? f.accountId || null : null }
     try {
-      if (item.id) await put(`/payroll/items/${item.id}`, body); else await post('/payroll/items', body)
-      flash(item.id ? `${f.name} saved.` : `${f.name} added to the sheet.`); onSaved()
+      if (builtin) await onRename(builtin, f.name.trim())
+      else if (item.id) await put(`/payroll/items/${item.id}`, body); else await post('/payroll/items', body)
+      flash(item.id || builtin ? `${f.name} saved.` : `${f.name} added to the sheet.`); onSaved()
     } catch (e) { flash(errText(e), false) } finally { setSaving(false) }
   }
 
@@ -458,10 +464,10 @@ function ColumnForm({ item, departments, accounts, onCancel, onSaved, flash }) {
         <span aria-hidden style={{ position: 'absolute', right: -30, top: -50, width: 160, height: 160, borderRadius: '50%', background: '#fff', opacity: 0.08 }} />
         <span aria-hidden style={{ position: 'absolute', right: 110, bottom: -40, width: 90, height: 90, borderRadius: '50%', background: '#fff', opacity: 0.06 }} />
         <span style={{ width: 44, height: 44, borderRadius: 13, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(255,255,255,0.18)', border: '1px solid rgba(255,255,255,0.3)' }}>
-          <Icon d={item.id ? ICON.cog : isInfo ? ICON.bank : f.kind === 'earning' ? ICON.plus : ICON.minus} size={20} stroke={2.2} />
+          <Icon d={item.id || builtin ? ICON.cog : isInfo ? ICON.bank : f.kind === 'earning' ? ICON.plus : ICON.minus} size={20} stroke={2.2} />
         </span>
         <div style={{ position: 'relative', flex: 1 }}>
-          <div style={{ fontFamily: "'Outfit', sans-serif", fontSize: 19, fontWeight: 700 }}>{item.id ? `Edit ${item.name}` : isInfo ? 'New information column' : 'New salary column'}</div>
+          <div style={{ fontFamily: "'Outfit', sans-serif", fontSize: 19, fontWeight: 700 }}>{item.id || builtin ? `Edit ${item.name}` : isInfo ? 'New information column' : 'New salary column'}</div>
           <div style={{ fontSize: 12, opacity: 0.85, marginTop: 2 }}>{isInfo ? 'Shown on the payroll sheet for reference. It does not change anyone\'s pay.' : 'Earnings add to gross salary; deductions come off it.'}</div>
         </div>
         <span style={{ position: 'relative', padding: '4px 12px', borderRadius: 99, background: 'rgba(255,255,255,0.18)', fontSize: 11.5, fontWeight: 800, letterSpacing: '0.05em' }}>
@@ -470,7 +476,13 @@ function ColumnForm({ item, departments, accounts, onCancel, onSaved, flash }) {
       </div>
 
       <div style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 14, background: '#FBFCFD' }}>
-        {isInfo ? <>
+        {builtin ? (
+          <FormGroup n={1} title="Name">
+            <Field label="Column name" hint={`${item.sub}. Only the name can change; it shows on the sheet and the slip.`}>
+              <input value={f.name} onChange={e => set('name')(e.target.value)} style={{ ...inputCss, height: 40 }} maxLength={60} autoFocus />
+            </Field>
+          </FormGroup>
+        ) : isInfo ? <>
           <FormGroup n={1} title="Name">
             <Field label="Column name"><input value={f.name} onChange={e => set('name')(e.target.value)} placeholder="For example: Approved Sales" style={{ ...inputCss, height: 40 }} maxLength={60} autoFocus /></Field>
           </FormGroup>

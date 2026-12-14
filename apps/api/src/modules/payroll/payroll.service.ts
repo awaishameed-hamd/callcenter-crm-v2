@@ -93,6 +93,11 @@ export class PayrollService {
       },
       notOnPayroll: Array.isArray(b.notOnPayroll) ? [...new Set(b.notOnPayroll.map(String))].slice(0, 5000) as string[] : current.notOnPayroll ?? [],
       columns: Object.fromEntries(BUILTIN_COLUMNS.map(k => [k, V.oneOf(b.columns?.[k] ?? current.columns[k], 'Column', ['on', 'off', 'removed'], { required: true })!])) as PayrollSettings['columns'],
+      // A blank name goes back to the built-in one
+      labels: Object.fromEntries(BUILTIN_COLUMNS.flatMap(k => {
+        const v = V.str((b.labels ?? current.labels ?? {})[k], 'Column name', { max: 60 })?.trim()
+        return v ? [[k, v]] : []
+      })) as PayrollSettings['labels'],
     }
     const value = JSON.stringify(s)
     await this.prisma.appSetting.upsert({ where: { key: SETTINGS_KEY }, update: { value }, create: { key: SETTINGS_KEY, value } })

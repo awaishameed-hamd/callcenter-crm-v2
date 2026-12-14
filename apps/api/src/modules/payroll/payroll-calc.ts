@@ -49,6 +49,7 @@ export interface PayrollSettings {
     freeDays?: number              // the first late days each month cost nothing (0 = off)
   }
   columns: Record<BuiltinColumn, ColumnState>
+  labels: Partial<Record<BuiltinColumn, string>>   // built-in columns renamed in Settings (user, 2026-12-14)
   notOnPayroll: string[]          // people whose salary does not apply (e.g. owners): left off the sheet
 }
 
@@ -61,6 +62,7 @@ export const DEFAULT_SETTINGS: PayrollSettings = {
   // Travelling and other allowance start switched off (user, 2026-12-12)
   notOnPayroll: [],
   columns: { travelling: 'off', other: 'off', lateDock: 'on', paid: 'on', balance: 'on', bank: 'on', accountTitle: 'on', accountNo: 'on' },
+  labels: {},
 }
 
 /** Whether a built-in column counts, for settings saved before the column existed too. */

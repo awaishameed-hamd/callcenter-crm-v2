@@ -18,7 +18,7 @@ import { makeXLSX } from '@/components/accounting/shared'
 import { get, post, errText } from '@/components/accounting/arShared'
 import {
   F, NAVY, TEAL, P, thisMonth, shortDate, amount, whole, STATUS, EARN, ICON, Icon, monthOptions, yearOptions,
-  Card, Kpi, Btn, Chip, inputCss, card,
+  Card, Kpi, Btn, Chip, inputCss, card, colName,
 } from './payrollShared'
 import { StaffView } from './PayrollStaff'
 import { EntriesView, PaymentsView } from './PayrollTabs'
@@ -189,20 +189,21 @@ function sheetColumns(sheet) {
   // Built-in columns switched off or deleted in Settings stay off the sheet (months saved before had no switches: all on)
   const on = (k) => (sheet.settings?.columns?.[k] ?? 'on') === 'on'
   const only = (k, col) => (on(k) ? [col] : [])
+  const nm = (k, fallback) => colName(sheet.settings, k, fallback)
   return [
     s('code', 'ID', l => l.userCode), s('name', 'Name', l => l.name), s('department', 'Campaign', l => l.department ?? ''), s('designation', 'Designation', l => l.designation ?? ''),
     m('basic', 'Basic Salary', l => l.basic),
     d('working', 'Working Days', l => l.workingDays), d('present', 'Present', l => l.present + l.upcoming), d('leave', 'Paid Leave', l => l.paidLeave),
     d('unpaid', 'Unpaid Leave', l => l.leave - l.paidLeave), d('absent', 'Absent', l => l.absent + l.notEmployed), d('lateDays', 'Late Days', l => l.lateDays), d('lateMin', 'Late Minutes', l => l.lateMinutes),
-    m('bfm', 'Basic for Month', l => l.basicForMonth), m('punct', 'Punctuality', l => l.punctuality), ...only('travelling', m('travel', 'Travelling', l => l.travelling)), ...only('other', m('other', 'Other Allowance', l => l.other)),
+    m('bfm', 'Basic for Month', l => l.basicForMonth), m('punct', 'Punctuality', l => l.punctuality), ...only('travelling', m('travel', nm('travelling', 'Travelling'), l => l.travelling)), ...only('other', m('other', nm('other', 'Other Allowance'), l => l.other)),
     ...earn.map(c => m(`i_${c.id}`, c.name, l => l.items[c.id] ?? 0, 'earn')),
     m('gross', 'Gross Salary', l => l.gross, 'bold'),
-    ...only('lateDock', m('lateDock', 'Late Dock', l => l.lateDock, 'ded')),
+    ...only('lateDock', m('lateDock', nm('lateDock', 'Late Dock'), l => l.lateDock, 'ded')),
     ...ded.map(c => m(`i_${c.id}`, c.name, l => l.items[c.id] ?? 0, 'ded')),
     m('ded', 'Total Deductions', l => l.deductions, 'ded'),
     m('net', 'Net Payable', l => l.net, 'net'),
-    ...only('paid', m('paid', 'Paid', l => l.paid)), ...only('balance', m('balance', 'Balance', l => l.balance, 'bold')),
-    ...only('bank', s('bank', 'Bank', l => l.bank ?? '')), ...only('accountTitle', s('title', 'Account Title', l => l.accountTitle ?? '')), ...only('accountNo', s('acc', 'Account No', l => l.accountNo ?? l.iban ?? '')),
+    ...only('paid', m('paid', nm('paid', 'Paid'), l => l.paid)), ...only('balance', m('balance', nm('balance', 'Balance'), l => l.balance, 'bold')),
+    ...only('bank', s('bank', nm('bank', 'Bank'), l => l.bank ?? '')), ...only('accountTitle', s('title', nm('accountTitle', 'Account Title'), l => l.accountTitle ?? '')), ...only('accountNo', s('acc', nm('accountNo', 'Account No'), l => l.accountNo ?? l.iban ?? '')),
     ...sheet.columns.filter(c => c.kind === 'info').map(c => s(`info_${c.id}`, c.name, l => l.info?.[c.id] ?? '')),
   ]
 }
