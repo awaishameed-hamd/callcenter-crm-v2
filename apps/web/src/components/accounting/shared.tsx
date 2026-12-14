@@ -574,15 +574,6 @@ export function Btn({ children, onClick, variant = 'primary', size = 'sm', disab
 export const FilterBar = CrmFilterBar
 
 /** One choice pill in the filter bar: navy when chosen, white text otherwise (same as PageChrome's FilterPills). */
-export function FilterPill({ label, active, onClick }) {
-  return (
-    <button type="button" onClick={onClick}
-      style={{ flexShrink: 0, padding: '4px 12px', borderRadius: 40, border: 'none', cursor: 'pointer', fontSize: 12, fontWeight: 600, whiteSpace: 'nowrap', transition: 'all .15s', background: active ? P.navyGr : 'transparent', color: active ? '#fff' : 'rgba(255,255,255,0.85)' }}>
-      {label}
-    </button>
-  )
-}
-
 /** White label inside the filter bar, e.g. "Compare". */
 export const FilterLabel = ({ children }) => <span style={{ flexShrink: 0, color: '#fff', fontSize: 12, fontWeight: 700, padding: '0 2px' }}>{children}</span>
 

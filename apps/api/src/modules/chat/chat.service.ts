@@ -362,23 +362,24 @@ export class ChatService {
   }
 
   async getUnreadCount(userId: string) {
-    const participations = await this.prisma.conversationParticipant.findMany({
-      where:  { userId },
-      select: { conversationId: true, lastReadAt: true },
-    })
-    const counts = await Promise.all(
-      participations.map(p =>
-        this.prisma.message.count({
-          where: {
-            conversationId: p.conversationId,
-            senderId:       { not: userId },
-            NOT:            { deletedForUserIds: { has: userId } },
-            ...(p.lastReadAt ? { createdAt: { gt: p.lastReadAt } } : {}),
-          },
-        }),
-      ),
-    )
-    return counts.reduce((sum, c) => sum + c, 0)
+    return [...(await this.unreadByConversation(userId)).values()].reduce((sum, n) => sum + n, 0)
+  }
+
+  /**
+   * Unread messages per conversation for one person, in one query: messages from others, not deleted for them, after
+   * they last read it. It was one count per conversation, and the sidebar asks every 10 seconds for everyone, which
+   * kept the database's few connections busy (2026-12-14).
+   */
+  private async unreadByConversation(userId: string) {
+    const rows = await this.prisma.$queryRaw<{ id: string; n: number }[]>`
+      SELECT m."conversationId" AS id, count(*)::int AS n
+      FROM messages m
+      JOIN conversation_participants p ON p."conversationId" = m."conversationId" AND p."userId" = ${userId}
+      WHERE m."senderId" <> ${userId}
+        AND NOT (${userId} = ANY (m."deletedForUserIds"))
+        AND (p."lastReadAt" IS NULL OR m."createdAt" > p."lastReadAt")
+      GROUP BY m."conversationId"`
+    return new Map(rows.map(r => [r.id, Number(r.n)]))
   }
 
   async getConversationsByUser(userId: string) {
@@ -406,21 +407,7 @@ export class ChatService {
     })
     const userMap = new Map(users.map(u => [u.id, u]))
 
-    const unreadCounts = await Promise.all(
-      conversations.map(async c => {
-        const me = c.participants.find(p => p.userId === userId)
-        const count = await this.prisma.message.count({
-          where: {
-            conversationId: c.id,
-            senderId:       { not: userId },
-            NOT:            { deletedForUserIds: { has: userId } },
-            ...(me?.lastReadAt ? { createdAt: { gt: me.lastReadAt } } : {}),
-          },
-        })
-        return [c.id, count] as const
-      }),
-    )
-    const unreadMap = new Map(unreadCounts)
+    const unreadMap = await this.unreadByConversation(userId)
 
     return conversations.map(c => {
       const unreadCount = unreadMap.get(c.id) ?? 0

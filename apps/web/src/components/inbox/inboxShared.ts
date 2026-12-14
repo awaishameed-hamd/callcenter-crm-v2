@@ -45,12 +45,6 @@ export const fmtMoney = (v: number | null | undefined, currency = 'PKR') =>
 export const fmtDay = (ymd: string | null | undefined) =>
   ymd ? new Date(`${ymd.slice(0, 10)}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : ''
 
-export const DIRECTIONS = [
-  { value: 'payment', label: 'Payment (money out)' },
-  { value: 'receipt', label: 'Receipt (money in)' },
-  { value: 'journal', label: 'Journal (no cash or bank)' },
-]
-
 export type InboxRule = {
   id: string; name: string; priority: number; isActive: boolean
   direction: 'payment' | 'receipt' | null; payeeContains: string | null; textContains: string | null

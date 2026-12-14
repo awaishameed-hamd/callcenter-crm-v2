@@ -37,8 +37,9 @@ export const rolePill = (role?: string | null) => ROLE_PILL[String(role ?? '')] 
 type Actor = { id?: string; role: Role | string; managerType?: string | null } | null | undefined
 export const hasHrDesk = (u: Actor) => u?.role === Role.ADMIN || u?.role === Role.DIRECTOR || isHrManager(u)
 export function attendanceRoles(u: Actor): string[] {
-  if (u?.role === Role.ADMIN) return [Role.DIRECTOR, Role.MANAGER, Role.AGENT]
-  return hasHrDesk(u) ? [Role.MANAGER, Role.AGENT] : []
+  // Support staff too: they are edited from the Attendance Report (user, 2026-12-14), as the API allows
+  if (u?.role === Role.ADMIN) return [Role.DIRECTOR, Role.MANAGER, Role.AGENT, Role.SUPPORT]
+  return hasHrDesk(u) ? [Role.MANAGER, Role.AGENT, Role.SUPPORT] : []
 }
 /** Whether the user may edit this staff member's attendance (never their own). */
 export const canManageAttendance = (u: Actor, target: { id?: string; role?: string | null }) =>

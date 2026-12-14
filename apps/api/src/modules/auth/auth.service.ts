@@ -1,6 +1,7 @@
 import { Injectable, UnauthorizedException, ForbiddenException, Logger, HttpException, HttpStatus } from '@nestjs/common'
 import { JwtService }    from '@nestjs/jwt'
 import { ConfigService } from '@nestjs/config'
+import { Cron } from '@nestjs/schedule'
 import { Prisma } from '@prisma/client'
 import { hashSecret, verifySecret, burnTime, newToken, tokenDigest } from '../../common/crypto/password'
 import { writeEncryptedFile } from '../../common/crypto/crypto'
@@ -60,6 +61,12 @@ export class AuthService {
     private attendance: AttendanceService,
     private email:      EmailService,
   ) {}
+
+  /** Expired sign-ins are never used again: cleared nightly so the table does not only grow (2026-12-14). */
+  @Cron('20 3 * * *')
+  async pruneExpiredTokens() {
+    await this.prisma.refreshToken.deleteMany({ where: { expiresAt: { lt: new Date() } } }).catch(() => {})
+  }
 
   async login(identifier: string, password: string, ip = '') {
     const id = String(identifier ?? '').trim()

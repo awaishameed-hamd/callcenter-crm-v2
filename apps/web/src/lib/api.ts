@@ -96,27 +96,4 @@ export function errFields(err: unknown): Record<string, string[]> {
   return (err as any)?.response?.data?.errors ?? {}
 }
 
-export async function downloadBlob(url: string, params: Record<string, unknown> | undefined, filename: string) {
-  const res = await api.get(url, { params: cleanParams(params), responseType: 'blob' })
-  const href = window.URL.createObjectURL(new Blob([res.data]))
-  const a = document.createElement('a')
-  a.href = href
-  a.setAttribute('download', filename)
-  document.body.appendChild(a)
-  a.click()
-  a.remove()
-  window.URL.revokeObjectURL(href)
-}
-
-export function downloadText(text: string, filename: string, type = 'text/csv;charset=utf-8') {
-  const href = window.URL.createObjectURL(new Blob([text], { type }))
-  const a = document.createElement('a')
-  a.href = href
-  a.setAttribute('download', filename)
-  document.body.appendChild(a)
-  a.click()
-  a.remove()
-  window.URL.revokeObjectURL(href)
-}
-
 export default api
