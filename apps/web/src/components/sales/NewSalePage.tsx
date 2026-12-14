@@ -267,7 +267,8 @@ export default function NewSalePage() {
 
   // Teal until a vertical is picked
   const vColor = selectedVertical?.color ?? FALLBACK_COLOR
-  const verticalOptions = verticals.filter(v => v.isActive)
+  // Agents no longer get "Other" (user, 2026-12-14): every sale needs a real vertical and its DID
+  const verticalOptions = verticals.filter(v => v.isActive && !v.isOther)
   const selectedDid = dids.find(d => d.id === form.client_id)
   const customer = [form.first_name, form.last_name].filter(filled).join(' ')
   const address = [form.address, form.city, [form.state, form.postal_code].filter(filled).join(' ')].filter(filled).join(', ')

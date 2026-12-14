@@ -101,8 +101,9 @@ export class CustomersService {
     }
     // The vertical must be one of the active verticals; only the "Other" vertical goes without a DID
     const vertical = verticalType ? await this.verticals.find(verticalType) : null
-    if (verticalType && (!vertical || !vertical.isActive)) E.add('vertical_type', 'Please choose one of the listed verticals.')
-    const clientId = E.run('client_id', () => V.str(b.clientId, label('client_id', 'DID'), { required: !vertical?.isOther }))
+    // Agents no longer submit to "Other" (user, 2026-12-14), so every new sale has a DID
+    if (verticalType && (!vertical || !vertical.isActive || vertical.isOther)) E.add('vertical_type', 'Please choose one of the listed verticals.')
+    const clientId = E.run('client_id', () => V.str(b.clientId, label('client_id', 'DID'), { required: true }))
     if (clientId) {
       const client = await this.prisma.client.findUnique({ where: { id: clientId }, select: { isActive: true } })
       if (!client?.isActive) E.add('client_id', 'The selected DID is invalid.')
