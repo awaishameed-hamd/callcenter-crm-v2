@@ -50,18 +50,20 @@ export function EntriesView({ sheet, month, items, preset, flash, onBack, onChan
 
   async function save() {
     if (!form.itemId || !form.userId || !(Number(form.amount) > 0)) return flash('Pick the type and the employee, and enter an amount.', false)
+    const entry = { month: form.month, itemId: form.itemId, userId: form.userId, amount: Number(form.amount), note: form.note.trim() || null }
+    // A column with its own GL (an advance to Advances to Employees) goes to Record Transaction first; the entry is
+    // saved only with its voucher there, so Back or Cancel leaves nothing behind (user, 2026-12-14)
+    const item = active.find(i => i.id === form.itemId)
+    const glId = item?.builtin ? sheet.settings?.rules?.[item.builtin]?.accountId : item?.accountId
+    if (glId) {
+      const who = sheet.lines.find(l => l.userId === form.userId)
+      const what = `${item.name}, ${who ? `${who.userCode} ${who.name}` : 'employee'}`
+      return setPaying({ entry, glId, amount: entry.amount, label: what, description: what, memo: [what, entry.note].filter(Boolean).join(', '), count: 1 })
+    }
     setSaving(true)
     try {
-      await post('/payroll/entries', { month: form.month, itemId: form.itemId, userId: form.userId, amount: Number(form.amount), note: form.note.trim() || null })
+      await post('/payroll/entries', entry)
       flash(`Saved to ${monthLabel(form.month)}.`)
-      // A column with its own GL (an advance to Advances to Employees) is then recorded in Accounting (user, 2026-12-14)
-      const item = active.find(i => i.id === form.itemId)
-      const glId = item?.builtin ? sheet.settings?.rules?.[item.builtin]?.accountId : item?.accountId
-      if (glId) {
-        const who = sheet.lines.find(l => l.userId === form.userId)
-        const what = `${item.name}, ${who ? `${who.userCode} ${who.name}` : 'employee'}`
-        setPaying({ glId, amount: Number(form.amount), label: what, description: what, memo: [what, form.note.trim()].filter(Boolean).join(', '), count: 1 })
-      }
       setForm(f => ({ ...f, userId: '', amount: '', note: '' })); changed()
     } catch (e) { flash(errText(e), false) } finally { setSaving(false) }
   }
@@ -70,7 +72,10 @@ export function EntriesView({ sheet, month, items, preset, flash, onBack, onChan
   }
   const shown = list?.filter(e => tab.of(e.item)) ?? null
 
-  if (paying) return <TransactionsTab onClose={() => setPaying(null)} payroll={{ ...paying, onDone: () => { setPaying(null); flash('Recorded in Accounting.') } }} />
+  if (paying) return <TransactionsTab onClose={() => setPaying(null)} payroll={{ ...paying, onDone: () => {
+    setPaying(null); flash(`Saved to ${monthLabel(paying.entry.month)} and recorded in Accounting.`)
+    setForm(f => ({ ...f, userId: '', amount: '', note: '' })); changed()
+  } }} />
   return (
     <Panel title="Fines & Bonuses" chip={monthLabel(form.month)} onClose={onBack} home={false}>
       <div style={{ display: 'inline-flex', gap: 4, background: '#EEF3F6', borderRadius: 12, padding: 4, marginBottom: 16 }}>

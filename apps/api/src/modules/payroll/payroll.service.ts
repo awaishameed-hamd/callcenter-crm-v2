@@ -222,7 +222,15 @@ export class PayrollService {
     if (!item?.isActive || item.kind === 'info') fail('Pick a type that is turned on.')
     const amount = V.num(b.amount, 'Amount', { required: true, min: 0.01 })!
     const note = V.str(b.note, 'Note', { max: 255 }) ?? null
-    await this.prisma.payrollEntry.createMany({ data: [...new Set(userIds)].map(userId => ({ month, userId, itemId, amount, note, createdById: actor.id })) })
+    // A column with its own GL comes with its Accounting voucher (user, 2026-12-14): both are saved or neither
+    const voucher = b.voucher ? await this.acc.vouchersStore(actor.id, b.voucher) : null
+    try {
+      await this.prisma.payrollEntry.createMany({ data: [...new Set(userIds)].map(userId => ({ month, userId, itemId, amount, note, createdById: actor.id })) })
+    } catch (e) {
+      if (voucher) await this.acc.vouchersReverse(actor.id, voucher.id).catch(() => {})
+      throw e
+    }
+    if (voucher) await this.acc.attachFiles([voucher.id], b.voucher.attachments, actor.id)
 
     // Tell each person what was booked against their salary (user, 2026-12-14). Support staff do not sign in.
     const rs = `Rs ${amount.toLocaleString('en-US', { maximumFractionDigits: 2 })}`

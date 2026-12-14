@@ -627,9 +627,9 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
         onSaved?.()
         return
       }
-      if (payroll) {   // payroll records who it paid against the voucher; a Fines & Bonuses entry (no month) is a plain voucher
+      if (payroll) {   // payroll records who it paid against the voucher; a Fines & Bonuses entry is saved with its voucher
         if (payroll.month) await api.post(`/payroll/runs/${payroll.month}/pay`, { ...payroll.target, voucher: payload })
-        else await api.post('/accounting/vouchers', payload)
+        else await api.post('/payroll/entries', { ...payroll.entry, voucher: payload })
         payroll.onDone()
         return
       }
