@@ -26,7 +26,7 @@ const PERIODS: { key: PeriodKey; label: string }[] = [
 ]
 const FROZEN: string[] = [CustomerStatus.FINAL_APPROVED, CustomerStatus.DISAPPROVED, CustomerStatus.FINAL_DISAPPROVED]
 type Col = { key: string; label: string; w: number; show: boolean; minW?: number }
-type Filters = { search: string; status: string; agentId: string; clientId: string; companyName: string; verticalType: string; dateFrom: string; dateTo: string }
+type Filters = { search: string; status: string; agentId: string; clientId: string; companyName: string; companyId: string; verticalType: string; dateFrom: string; dateTo: string }
 
 const snapDid     = (c: Customer) => (FROZEN.includes(c.status) && c.saleDidCode ? c.saleDidCode : c.client?.didCode) ?? null
 const snapCompany = (c: Customer) => (FROZEN.includes(c.status) && c.saleCompanyName ? c.saleCompanyName : c.client?.companyName) ?? null
@@ -53,7 +53,7 @@ function buildCols(canSeeAgent: boolean, canSeeCompany: boolean): Col[] {
   ]
   if (canSeeAgent) cols.push({ key: 'agent', label: 'Agent', w: 165, show: true })
   cols.push({ key: 'did', label: 'DID', w: 78, show: true }, { key: 'saleType', label: 'Sale Type', w: 80, show: true })
-  if (canSeeCompany) cols.push({ key: 'client', label: 'Client', w: 140, show: true }, { key: 'rateType', label: 'Rate Type', w: 88, show: true }, { key: 'rate', label: 'Rate', w: 88, show: true })
+  if (canSeeCompany) cols.push({ key: 'client', label: 'Line', w: 140, show: true }, { key: 'rateType', label: 'Rate Type', w: 88, show: true }, { key: 'rate', label: 'Rate', w: 88, show: true })
   cols.push(
     { key: 'rejReason', label: 'Rejection Reason', w: 155, show: true },
     { key: 'pakTime', label: 'Pak Time', w: 88, show: true },
@@ -159,7 +159,7 @@ function SaleDetailModal({ c, onClose, canSeeCompany, onEdit, onDelete }: { c: C
           <MS title="Business Information">
             <DR label="Vertical" value={c.verticalType} /><DR label="DID" value={snapDid(c)} />
             <DR label="Sale Type" value={c.client?.saleType ? <SaleTypePill v={c.client.saleType} /> : null} />
-            {canSeeCompany && <DR label="Client" value={snapCompany(c)} />}
+            {canSeeCompany && <DR label="Line" value={snapCompany(c)} />}
             {canSeeCompany && snapRateType(c) && <DR label="Rate Type" value={<RateTypePill v={snapRateType(c)} />} />}
             {canSeeCompany && <DR label="Rate" value={snapRate(c)} />}
           </MS>
@@ -199,13 +199,14 @@ export default function ReportsPage() {
   const LS_KEY = `reports_cols_v6_${user?.role ?? ''}`
 
   // Opens on This Week (user, 2026-11-14)
-  const base: Filters = { search: '', status: '', agentId: '', clientId: '', companyName: '', verticalType: '', ...periodDates('week')! }
+  const base: Filters = { search: '', status: '', agentId: '', clientId: '', companyName: '', companyId: '', verticalType: '', ...periodDates('week')! }
   const [period, setPeriod]   = useState<PeriodKey>('week')
   const [searchInput, setSearchInput] = useState('')
   const [filters, setFilters] = useState<Filters>(base)
   const [agents, setAgents]   = useState<{ id: string; displayName: string; firstName?: string | null; midName?: string | null; lastName?: string | null }[]>([])
   const [dids, setDids]       = useState<{ id: string; didCode: string }[]>([])
   const [companies, setCompanies] = useState<string[]>([])
+  const [owners, setOwners] = useState<[string, string][]>([])   // [client id, client name]
   const [data, setData]       = useState<Page<Customer> | null>(null)
   const [page, setPage]       = useState(1)
   const [loading, setLoading] = useState(false)
@@ -237,7 +238,10 @@ export default function ReportsPage() {
     apiGet<{ id: string; didCode: string }[]>('/clients/dropdown').then(setDids).catch(() => {})
     if (canSeeCompany) {
       apiGet<Client[]>('/clients', { perPage: 'all' })
-        .then(list => setCompanies(Array.from(new Set(list.map(c => c.companyName))).sort()))
+        .then(list => {
+          setCompanies(Array.from(new Set(list.map(c => c.companyName))).sort())   // the lines
+          setOwners([...new Map(list.filter(c => c.company).map(c => [c.company!.id, c.company!.name])).entries()].sort((a, b) => a[1].localeCompare(b[1])))   // their clients
+        })
         .catch(() => {})
     }
   }, [canSeeAgent, canSeeCompany])
@@ -269,7 +273,7 @@ export default function ReportsPage() {
     if (dates) { setFilters(prev => ({ ...prev, ...dates })); setPage(1) }
   }
   const handleReset = () => { setFilters({ ...base, ...periodDates('week')! }); setPeriod('week'); setSearchInput(''); setPage(1) }
-  const dirty = period !== 'week' || filters.search || filters.status || filters.agentId || filters.clientId || filters.companyName || filters.verticalType
+  const dirty = period !== 'week' || filters.search || filters.status || filters.agentId || filters.clientId || filters.companyName || filters.companyId || filters.verticalType
 
   const handleExport = async () => {
     setExporting(true)
@@ -281,7 +285,7 @@ export default function ReportsPage() {
       const agent = agents.find(a => a.id === f.agentId)
       const shownFilters = [
         f.status && (STATUS_LABEL[f.status as CustomerStatus] ?? f.status), agent && fullName(agent),
-        f.verticalType, dids.find(d => d.id === f.clientId)?.didCode, f.companyName, f.search && `"${f.search}"`,
+        f.verticalType, dids.find(d => d.id === f.clientId)?.didCode, owners.find(o => o[0] === f.companyId)?.[1], f.companyName, f.search && `"${f.search}"`,
       ].filter(Boolean)
       const wide: Record<string, number> = { Agent: 22, Address: 30, Comments: 30, 'QA Comments': 30, 'Rejection Reason': 26, Reason: 18, Company: 22 }
       await makeXLSX({
@@ -346,10 +350,12 @@ export default function ReportsPage() {
           )}
           <PillSelect value={filters.clientId} onChange={v => setF('clientId', v)} dimValue="" minWidth={110} searchable
             options={[{ value: '', label: 'All DIDs' }, ...dids.map(d => ({ value: d.id, label: d.didCode }))]} />
-          {canSeeCompany && (
+          {canSeeCompany && (<>
+            <PillSelect value={filters.companyId} onChange={v => setF('companyId', v)} dimValue="" minWidth={140} searchable
+              options={[{ value: '', label: 'All Clients' }, ...owners.map(([id, name]) => ({ value: id, label: name }))]} />
             <PillSelect value={filters.companyName} onChange={v => setF('companyName', v)} dimValue="" minWidth={150} searchable
-              options={[{ value: '', label: 'All Clients' }, ...companies.map(c => ({ value: c, label: c }))]} />
-          )}
+              options={[{ value: '', label: 'All Lines' }, ...companies.map(c => ({ value: c, label: c }))]} />
+          </>)}
           <FilterSep />
           <ColumnPicker columns={allCols} visible={shown} onChange={changeShown} />
           {dirty && <FilterButton onClick={handleReset}>Reset</FilterButton>}

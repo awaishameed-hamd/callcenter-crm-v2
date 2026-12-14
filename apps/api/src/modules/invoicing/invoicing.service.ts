@@ -59,7 +59,7 @@ export class InvoicingService {
       type === 'agent'    ? `a_${c.agentId}` :
       type === 'vertical' ? `v_${c.verticalType ?? 'N/A'}` : `cu_${c.id}`
     const label = (c: Cust) =>
-      type === 'client'   ? { label: c.client?.companyName ?? 'Unknown Client', sublabel: c.client?.didCode ?? '' } :
+      type === 'client'   ? { label: c.client?.companyName ?? 'Unknown Line', sublabel: c.client?.didCode ?? '' } :
       type === 'agent'    ? { label: (c.agent && fullName(c.agent)) || 'Unknown Agent', sublabel: c.agent?.userCode ?? '' } :
       type === 'vertical' ? { label: c.verticalType ?? 'N/A', sublabel: '' } :
                             { label: `${c.firstName} ${c.lastName}`.trim(), sublabel: c.customerCode ?? '' }

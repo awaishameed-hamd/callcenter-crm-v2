@@ -16,8 +16,8 @@ import { P } from '@/lib/palette'
 type RevenueRow = { label: string; sublabel: string; expected: number; confirmed: number; invoice: number }
 type GroupBy = 'client' | 'agent' | 'vertical'
 
-const GROUPS = [['client', 'Client wise'], ['agent', 'Agent wise'], ['vertical', 'Vertical wise']] as const
-const NAME_LABEL: Record<GroupBy, string> = { client: 'Client', agent: 'Agent', vertical: 'Vertical' }
+const GROUPS = [['client', 'Line wise'], ['agent', 'Agent wise'], ['vertical', 'Vertical wise']] as const
+const NAME_LABEL: Record<GroupBy, string> = { client: 'Line', agent: 'Agent', vertical: 'Vertical' }
 const PERIODS = [
   { value: 'today', label: 'Today' }, { value: 'week', label: 'This Week' }, { value: 'month', label: 'This Month' },
   { value: 'custom', label: 'Custom' },

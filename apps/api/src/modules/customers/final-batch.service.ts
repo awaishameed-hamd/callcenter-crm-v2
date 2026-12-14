@@ -75,12 +75,12 @@ export class FinalBatchService {
   constructor(private prisma: PrismaService) {}
 
   private async client(id: unknown) {
-    const clientId = V.str(id, 'Client', { required: true })!
+    const clientId = V.str(id, 'Line', { required: true })!
     const c = await this.prisma.client.findUnique({
       where: { id: clientId },
       select: { id: true, companyName: true, didCode: true, rateType: true, rateOfSaleAmount: true },
     })
-    if (!c) throw new NotFoundException('Client not found.')
+    if (!c) throw new NotFoundException('Line not found.')
     return c
   }
 

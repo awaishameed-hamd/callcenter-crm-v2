@@ -367,7 +367,7 @@ export default function DashboardPage() {
         </div>
 
         <div style={cardStyle}>
-          <div style={titleStyle}>Sales by Client (Approved)</div>
+          <div style={titleStyle}>Sales by Line (Approved)</div>
           {clientPie.length === 0 ? <Empty text="No approved sales" /> : (
             <div style={{ display: 'flex', gap: 10, alignItems: 'center', justifyContent: 'center' }}>
               <PieBox data={clientPie} colors={CHART_COLORS} />

@@ -407,7 +407,7 @@ function Notice({ color, children }: { color: string; children: React.ReactNode 
 
 function Steps({ hasClient }: { hasClient: boolean }) {
   const steps = [
-    ['Pick the client', 'The sheet is matched only to that client\'s sales.'],
+    ['Pick the line', 'The sheet is matched only to that line\'s sales.'],
     ['Fill the template', 'Download Template, then paste the phone numbers and rates from the client\'s report. Masked numbers like 478-836-XXXX are fine: the first 6 digits must be there.'],
     ['Import the file', 'The sheet opens here. Every row shows whether it is ready, not in our record, or needs a look. Nothing is approved until you confirm.'],
   ]

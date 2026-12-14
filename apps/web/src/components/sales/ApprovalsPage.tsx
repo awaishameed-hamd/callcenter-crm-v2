@@ -580,7 +580,7 @@ export default function ApprovalsPage() {
                         <Info label="Vertical">{selected.verticalType}</Info>
                         {other ? <Info label="Vertical Other">{selected.verticalOther}</Info> : <Info label="DID">{selected.client?.didCode}</Info>}
                         <Info label="Sale Type">{selected.client?.saleType && <SaleTypeBadge type={selected.client.saleType} />}</Info>
-                        {isFinalApprover && <Info label="Client">{selected.client?.companyName}</Info>}
+                        {isFinalApprover && <Info label="Line">{selected.client?.companyName}</Info>}
                         {isFinalApprover && <Info label="Rate Type">{selected.client?.rateType && (selected.client.rateType === 'fixed' ? 'Fixed' : 'Variable')}</Info>}
                         {isFinalApprover && (
                           <Info label="Rate">
@@ -626,7 +626,7 @@ export default function ApprovalsPage() {
                         {isFinalApprover && selected.saleRateAmount != null && (
                           <>
                             <Info label="DID at Close">{selected.saleDidCode}</Info>
-                            <Info label="Client at Close">{selected.saleCompanyName}</Info>
+                            <Info label="Line at Close">{selected.saleCompanyName}</Info>
                             <Info label="Rate at Close">{`$${Number(selected.saleRateAmount).toFixed(2)} (${selected.saleRateType ?? ''})`}</Info>
                           </>
                         )}

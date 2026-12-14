@@ -114,7 +114,7 @@ export default function BatchReject({ onClose, onChanged }: { onClose: () => voi
 
       <Card muted={!clientId}>
         {err && <div style={{ margin: '14px 20px', padding: '10px 14px', borderRadius: 10, border: '1px solid #FECACA', background: '#FEF2F2', color: RED, fontSize: 13, fontWeight: 600 }}>{err}</div>}
-        {!clientId && <p style={{ textAlign: 'center', color: P.textMuted, fontSize: 13, marginTop: 60 }}>Pick a client to see its sales waiting for final approval.</p>}
+        {!clientId && <p style={{ textAlign: 'center', color: P.textMuted, fontSize: 13, marginTop: 60 }}>Pick a line to see its sales waiting for final approval.</p>}
         {clientId && (
           <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 0, color: '#1F2937' }}>
             <thead>

@@ -28,7 +28,9 @@ export class ReportsService {
     if (status && status in CustomerStatus) where.status = status as CustomerStatus
     if (q.agentId && actor.role !== Role.AGENT) where.agentId = q.agentId
     if (q.clientId) where.clientId = q.clientId
-    if (q.companyName && FINAL_ROLES.includes(actor.role)) where.client = { companyName: q.companyName }
+    // Line (its full label) and client (the company its lines belong to): final roles only
+    if (FINAL_ROLES.includes(actor.role) && (q.companyName || q.companyId))
+      where.client = { ...(q.companyName ? { companyName: q.companyName } : {}), ...(q.companyId ? { companyId: q.companyId } : {}) }
     if (q.verticalType) where.verticalType = q.verticalType
     // The search box: customer name words or the full phone number
     const search = q.search?.trim().slice(0, 80)
@@ -79,7 +81,7 @@ export class ReportsService {
       'Age', 'CX DOB', 'Phone', 'Address', 'City', 'State', 'ZIP',
       'Vertical', 'Vertical Other', 'Comments', 'Transferred From', 'QA Comments',
       'Reason', 'Rejection Reason', 'DID Code', 'Sale Type',
-      ...(showCommercial ? ['Company', 'Rate', 'Rate Type'] : []),
+      ...(showCommercial ? ['Line', 'Rate', 'Rate Type'] : []),
       'Status', 'Pak Time (PKT)', 'USA Time (EST)', 'Date Submitted',
     ]
     const lines: unknown[][] = []
