@@ -29,6 +29,9 @@ import { SettingsView } from './PayrollSetup'
 
 const COLS_KEY = 'payroll:columns'
 
+/** Core management (user, 2026-12-15): Hammad Tariq, Zulqarnain Haider, Muhammad Talha, Awais Hameed */
+const CORE_MANAGEMENT = ['M001', 'M003', 'M004', 'M007']
+
 export default function PayrollPage() {
   const { user } = useAuth()
   const canApprove = user?.role === 'ADMIN' || user?.role === 'DIRECTOR'
@@ -92,6 +95,9 @@ function SheetHome({ sheet, month, setMonth, canApprove, departments, flash, onS
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const t = sheet?.totals
+  // Under the cards (user, 2026-12-15): QA Dock, and net payable without the core management
+  const qaCol = sheet?.columns?.find(c => /^qa\s*dock/i.test(c.name))
+  const coreNet = (sheet?.lines ?? []).filter(l => !l.excluded && CORE_MANAGEMENT.includes(l.userCode)).reduce((s, l) => s + l.net, 0)
   const status = STATUS[sheet?.status] ?? STATUS.draft
   const draft = sheet?.status === 'draft'
 
@@ -133,8 +139,8 @@ function SheetHome({ sheet, month, setMonth, canApprove, departments, flash, onS
           <Kpi icon={ICON.people} label="Employees" value={t.employees} tone={[NAVY, '#E8EEF7']}
             note={sheet.lines.length > t.employees ? `${sheet.lines.length - t.employees} left out` : `${sheet.workingDays} working days`} />
           <Kpi icon={ICON.wallet} label="Gross salary" value={whole(t.gross)} tone={[TEAL, '#E0F2F4']} note={`Basic ${whole(t.basicForMonth)}`} />
-          <Kpi icon={ICON.minus} label="Deductions" value={whole(t.deductions)} tone={['#B91C1C', '#FDECEC']} note={`Late coming ${whole(t.lateDock)}`} />
-          <Kpi icon={ICON.check} label="Net payable" value={whole(t.net)} tone={['#15803D', '#DCF5E5']} note={draft ? 'Draft, updates live' : status.label} />
+          <Kpi icon={ICON.minus} label="Deductions" value={whole(t.deductions)} tone={['#B91C1C', '#FDECEC']} note={`QA Dock ${whole(qaCol ? t.items?.[qaCol.id] ?? 0 : 0)}`} />
+          <Kpi icon={ICON.check} label="Net payable" value={whole(t.net)} tone={['#15803D', '#DCF5E5']} note={`Without management ${whole(t.net - coreNet)}`} />
           <Kpi icon={ICON.cash} label="Paid" value={whole(t.paid)} tone={['#B7791F', '#FBF0D6']} note={t.toPay ? `${t.toPay} left, ${whole(t.left)}` : 'Everyone paid'} />
         </div>
       )}
