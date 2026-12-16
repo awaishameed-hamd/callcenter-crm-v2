@@ -60,10 +60,13 @@ function fromPayroll(p) {
  * payroll GL: tick someone and what they are owed fills in; change it for a part payment. The entry saves only
  * when these add up to what it takes off the GL.
  */
-function SalaryPeople({ link, owed, month, setMonth, paid, setPaid, onGl, glName }) {
+function SalaryPeople({ link, owed, month, setMonth, paid, setPaid, onGl, glName, first }) {
   const [q, setQ] = useState('')
   const people = owed?.people ?? []
-  const shown = q.trim() ? people.filter(p => `${p.user_code} ${p.name} ${p.department ?? ''}`.toLowerCase().includes(q.trim().toLowerCase())) : people
+  // An opened entry lists the people it paid at the top, the rest in staff order (user, 2026-12-16)
+  const pin = new Set(first ?? [])
+  const shown = (q.trim() ? people.filter(p => `${p.user_code} ${p.name} ${p.department ?? ''}`.toLowerCase().includes(q.trim().toLowerCase())) : people)
+    .slice().sort((a, b) => Number(pin.has(b.user_id)) - Number(pin.has(a.user_id)))
   const total = Object.values(paid).reduce((s, v) => s + (parseFloat(v) || 0), 0)
   const match = Object.keys(paid).length > 0 && total > 0 && Math.abs(total - onGl) < 0.01
   const months = Array.from({ length: 13 }, (_, i) => {
@@ -649,7 +652,8 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
   }, [linkKey]) // eslint-disable-line
   useEffect(() => {
     if (!link) return
-    if (!payMonth) { const m = link.kind === 'salary' ? links?.salary_month : links?.entry_month; if (m) setPayMonth(m); return }
+    // cur: the month an opened entry recorded, set by the effect above in this same render, wins over the current one
+    if (!payMonth) { const m = link.kind === 'salary' ? links?.salary_month : links?.entry_month; if (m) setPayMonth(cur => cur || m); return }
     setOwed(null)
     api.get('/payroll/payable', { params: { month: payMonth, mode: link.kind } }).then(r => setOwed(r.data)).catch(() => setOwed(null))
   }, [payMonth, linkKey, links, reload]) // eslint-disable-line
@@ -1079,7 +1083,7 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
           </div>
         </fieldset>
       </form>
-      {showStaff && <div style={locked ? { pointerEvents: 'none', opacity: 0.85 } : undefined}><SalaryPeople link={link} owed={owed} month={payMonth} setMonth={pickMonth} paid={paid} setPaid={setPaid} onGl={onGl} glName={glName} /></div>}
+      {showStaff && <div style={locked ? { pointerEvents: 'none', opacity: 0.85 } : undefined}><SalaryPeople link={link} owed={owed} month={payMonth} setMonth={pickMonth} paid={paid} setPaid={setPaid} onGl={onGl} glName={glName} first={recorded?.people?.map(x => x.user_id)} /></div>}
     </Panel>
   )
 }
