@@ -695,6 +695,8 @@ export class AttendanceService {
       lateMinutes: dto.lateMinutes ?? 0,
       notes:       dto.notes,
       editedById:  editorId,
+      // Added by hand by someone who approves attendance: approved as added (user, 2026-12-16)
+      approvalStatus: 'approved', approvedById: editorId, approvedAt: new Date(),
     }
     if (dto.loginTime) {
       const [h, m] = dto.loginTime.split(':').map(Number)
@@ -747,6 +749,10 @@ export class AttendanceService {
         if (dto.status === undefined) data.status = AttendanceStatus.ABSENT
       }
     }
+
+    // An edit supersedes everything before it (user, 2026-12-16): the day is approved as edited, by the editor.
+    // Payroll pays only approved days, so a rejected or pending day edited to present stayed absent there.
+    Object.assign(data, { approvalStatus: 'approved', approvedById: actor.id, approvedAt: new Date() })
 
     return this.prisma.attendance.update({ where: { id }, data })
   }
