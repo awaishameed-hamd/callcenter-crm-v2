@@ -854,8 +854,10 @@ export class AccountingService {
       const o = ob.get(a.id), t = act.get(a.id)
       if (!o && !t && (hideZero || !a.isPosting)) continue   // a heading shows only if something was posted to it before it got sub-accounts
       const obD = o?.d ?? 0, obC = o?.c ?? 0, actD = t?.d ?? 0, actC = t?.c ?? 0
-      const clD = obD + actD, clC = obC + actC
-      if (hideZero && Math.abs(clD - clC) < 0.01 && clD === 0) continue
+      const sumD = obD + actD, sumC = obC + actC
+      if (hideZero && Math.abs(sumD - sumC) < 0.01 && sumD === 0) continue
+      // Closing is the net balance on one side only (user, 2026-12-17): Dr = max(0, debits less credits), Cr the other way
+      const net = r2(sumD - sumC), clD = Math.max(0, net), clC = Math.max(0, -net)
       rows.push({
         accountId: a.id, accountCode: a.accountCode, accountName: a.accountName,
         level1: a.level1, level2: a.level2, level3: a.level3, level4: a.level4, normalBalance: a.normalBalance,
