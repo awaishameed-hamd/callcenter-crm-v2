@@ -4,6 +4,16 @@ import { CurrentUser } from '../../common/decorators/current-user.decorator'
 import { AccountantGuard } from '../accounting/accounting.controller'
 import { PayrollService } from './payroll.service'
 
+// Anyone signed in: their own pay slips only, for the Profile page (user, 2026-12-17)
+@UseGuards(JwtAuthGuard)
+@Controller('payroll/mine')
+export class MyPayslipsController {
+  constructor(private payroll: PayrollService) {}
+
+  @Get()       list(@CurrentUser() u: any) { return this.payroll.mySlips(u.id) }
+  @Get(':month') one(@CurrentUser() u: any, @Param('month') month: string) { return this.payroll.mySlip(u.id, month) }
+}
+
 // Payroll: Accountant, Director and Admin, as Accounting. Approving or sending back is the director's (checked in the service).
 @UseGuards(JwtAuthGuard, AccountantGuard)
 @Controller('payroll')

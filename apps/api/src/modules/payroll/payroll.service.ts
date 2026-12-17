@@ -591,6 +591,46 @@ export class PayrollService {
     return runs.map(r => ({ ...r, label: monthLabel(r.month) }))
   }
 
+  // ── Own pay slips (Profile) ────────────────────────────────────────────────
+
+  /** A month shows on a person's profile once it is approved or they were paid for it, whichever comes first (user, 2026-12-17). */
+  private visibleTo = (userId: string): Prisma.PayrollRunWhereInput => ({ OR: [{ status: 'approved' }, { payments: { some: { people: { some: { userId } } } } }] })
+
+  /** One person's line of a month, with only what their slip needs: no one else's figures or payments. */
+  private async ownSlip(userId: string, month: string) {
+    const s = await this.sheet(month)
+    const l = s.lines.find(x => x.userId === userId)
+    if (!l || (l.excluded && !(l.paid > 0))) return null
+    const { vouchers, ...line } = l as typeof l & { vouchers?: unknown }
+    void vouchers
+    const { notOnPayroll, payableAccountId, rules, ...settings } = s.settings as PayrollSettings
+    void notOnPayroll; void payableAccountId; void rules
+    const payments = s.payments.filter(p => p.people.some(x => x.userId === userId))
+      .map(p => ({ id: p.id, date: p.date, methodLabel: p.methodLabel, reference: p.reference, people: p.people.filter(x => x.userId === userId) }))
+    return { sheet: { month: s.month, label: s.label, status: s.status, period: s.period, settings, columns: s.columns, payments }, line }
+  }
+
+  async mySlips(userId: string) {
+    const runs = await this.prisma.payrollRun.findMany({ where: this.visibleTo(userId), orderBy: { month: 'desc' }, select: { month: true } })
+    const out: Record<string, unknown>[] = []
+    // shortcut: works each month's sheet out in full; fine for a few years of months, keep a per-person summary if it gets slow
+    for (const r of runs) {
+      const slip = await this.ownSlip(userId, r.month)
+      if (!slip) continue
+      const l = slip.line
+      out.push({ month: r.month, label: slip.sheet.label, basic: l.basic, present: l.present + l.upcoming, absent: l.absent + l.notEmployed, gross: l.gross, net: l.net, paid: l.paid, balance: l.balance })
+    }
+    return out
+  }
+
+  async mySlip(userId: string, m: string) {
+    const month = this.month(m)
+    const run = await this.prisma.payrollRun.findFirst({ where: { month, ...this.visibleTo(userId) }, select: { id: true } })
+    const slip = run && await this.ownSlip(userId, month)
+    if (!slip) throw new NotFoundException('No pay slip for that month yet.')
+    return slip
+  }
+
   // ── Approval ───────────────────────────────────────────────────────────────
 
   /** The accountant (or a director/admin) freezes the month and sends it to the director. */

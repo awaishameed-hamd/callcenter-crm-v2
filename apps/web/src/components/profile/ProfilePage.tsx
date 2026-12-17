@@ -23,6 +23,7 @@ import { P } from '@/lib/palette'
 import { inputCls, ICONS, Svg, Field } from '@/components/sales/saleUi'
 import type { FormField, User } from '@/types'
 import { FormManagementTab } from '@/components/crm/FormManagementTab'
+import MyPayslips from './MyPayslips'
 
 const OUTFIT = "'Outfit', 'Aptos', sans-serif"
 const FONT   = "'Aptos', sans-serif"
@@ -599,6 +600,7 @@ export default function ProfilePage() {
           </div>
         </div>
         {salaryCard}
+        <MyPayslips Card={Card} />
       </div>
     </>
   )
