@@ -9,7 +9,7 @@ const F = "'Aptos', sans-serif"
 // (on by default for lists longer than 6) the open list has a search box on top, so a long list
 // (agents, DIDs, clients) is found by typing instead of scrolling. The "All ..." choice (value
 // equal to `dimValue`) always stays at the top while searching.
-export default function PillSelect({ value, onChange, options, minWidth = 150, dimValue, triggerStyle, align = 'left', searchable }: {
+export default function PillSelect({ value, onChange, options, minWidth = 150, dimValue, triggerStyle, align = 'left', searchable, label }: {
   value: string
   onChange: (v: string) => void
   options: { value: string; label: string }[]
@@ -18,6 +18,7 @@ export default function PillSelect({ value, onChange, options, minWidth = 150, d
   triggerStyle?: React.CSSProperties
   align?: 'left' | 'right'
   searchable?: boolean
+  label?: string   // the pill's name, before the choice: "Salary: All"
 }) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
@@ -52,7 +53,7 @@ export default function PillSelect({ value, onChange, options, minWidth = 150, d
           background: dimValue !== undefined && value === dimValue ? 'rgba(255,255,255,0.18)' : NAVY,
           ...triggerStyle,
         }}>
-        <span style={{ flex: 1, textAlign: 'inherit', overflow: 'hidden', textOverflow: 'ellipsis' }}>{sel?.label}</span>
+        <span style={{ flex: 1, textAlign: 'inherit', overflow: 'hidden', textOverflow: 'ellipsis' }}>{label ? `${label}: ` : ''}{sel?.label}</span>
         <svg width={11} height={11} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5} style={{ flexShrink: 0 }}>
           <path strokeLinecap="round" strokeLinejoin="round" d={open ? 'M18 15l-6-6-6 6' : 'M6 9l6 6 6-6'} />
         </svg>
