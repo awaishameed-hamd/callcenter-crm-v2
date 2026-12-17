@@ -1,13 +1,14 @@
 // @ts-nocheck
 'use client'
 
-// Dimensions: Locations, Cost Centres and Projects that transactions can be tagged with.
+// Dimensions: Locations, Cost Centres, Projects and Services that transactions can be tagged with.
 
 import { useState, useEffect, useCallback } from 'react'
 import api from './accApi'
 import DataTable from '@/components/ui/DataTable'
 import PillSelect from '@/components/ui/PillSelect'
 import { FilterBar, FilterSep, FilterSearch, FilterCount, FilterPills, PrimaryButton, PlusIcon } from '@/components/ui/PageChrome'
+import { DeleteConfirm } from '@/components/ui/DeleteConfirm'
 import { P, Btn, Input, Select, Modal, AccHeader } from './shared'
 // ══════════════════════════════════════════════════════════════════════════════
 // DIMENSIONS TAB: Locations, Cost Centres, Projects
@@ -17,7 +18,14 @@ const DIM_TABS = [
   { key: 'locations',    label: 'Locations',    desc: 'Branches and offices: balance sheet and P&L by location' },
   { key: 'cost_centres', label: 'Cost Centres', desc: 'Departments and divisions: P&L by cost centre' },
   { key: 'projects',     label: 'Projects',     desc: 'Campaigns and client work: P&L per project' },
+  { key: 'services',     label: 'Services',     desc: 'What you sell: pick one on invoice and receipt lines, then see sales by service' },
 ]
+
+// Cost centres and services share one panel: code, name, description (user, 2026-12-17)
+const SIMPLE = {
+  cost_centres: { path: 'cost-centres', noun: 'cost centre', Noun: 'Cost Centre', code: 'e.g. MKT, SALES, OPS', name: 'e.g. Marketing', desc: 'What does this cost centre cover?' },
+  services:     { path: 'services',     noun: 'service',     Noun: 'Service',     code: 'e.g. MED, ACA, FE',   name: 'e.g. Medicare transfers', desc: 'What is this service?' },
+}
 
 /** Heading and teal filter bar shared by the three panels: the Faster One title, Add, then section pills, search and count. */
 function DimTop({ nav, addLabel, onAdd, search, setSearch, noun, count, children = null }) {
@@ -157,8 +165,9 @@ function LocationsPanel({ nav }) {
   )
 }
 
-// ── Cost Centres Panel ────────────────────────────────────────────────────────
-function CostCentresPanel({ nav }) {
+// ── Cost Centres and Services Panel ───────────────────────────────────────────
+function SimplePanel({ nav, kind }) {
+  const S = SIMPLE[kind]
   const [rows, setRows]       = useState([])
   const [loading, setLoading] = useState(true)
   const [search, setSearch]   = useState('')
@@ -166,6 +175,7 @@ function CostCentresPanel({ nav }) {
   const [editing, setEditing] = useState(null)
   const [saving, setSaving]   = useState(false)
   const [msg, setMsg]         = useState(null)
+  const [removing, setRemoving] = useState(null)
 
   const blank = { code: '', name: '', description: '' }
   const [form, setForm] = useState(blank)
@@ -175,9 +185,9 @@ function CostCentresPanel({ nav }) {
 
   const fetchRows = useCallback(async () => {
     setLoading(true)
-    try { const r = await api.get('/accounting/dimensions/cost-centres', { params: { search } }); setRows(r.data.data) }
+    try { const r = await api.get(`/accounting/dimensions/${S.path}`, { params: { search } }); setRows(r.data.data) }
     finally { setLoading(false) }
-  }, [search])
+  }, [search, S.path])
   useEffect(() => { fetchRows() }, [fetchRows])
 
   const openAdd  = () => { setEditing(null); setForm(blank); setModal(true) }
@@ -186,24 +196,21 @@ function CostCentresPanel({ nav }) {
   const save = async (e) => {
     e.preventDefault(); setSaving(true)
     try {
-      if (editing) await api.put(`/accounting/dimensions/cost-centres/${editing.id}`, form)
-      else         await api.post('/accounting/dimensions/cost-centres', form)
+      if (editing) await api.put(`/accounting/dimensions/${S.path}/${editing.id}`, form)
+      else         await api.post(`/accounting/dimensions/${S.path}`, form)
       setModal(false); fetchRows()
-      setMsg({ type: 'ok', text: editing ? 'Cost centre updated.' : 'Cost centre added.' })
+      setMsg({ type: 'ok', text: `${S.Noun} ${editing ? 'updated' : 'added'}.` })
     } catch (err) { setMsg({ type: 'err', text: err.response?.data?.message ?? 'Save failed.' }) }
     finally { setSaving(false) }
   }
 
   const toggle = async (row) => {
-    try { await api.patch(`/accounting/dimensions/cost-centres/${row.id}/toggle`); fetchRows() }
+    try { await api.patch(`/accounting/dimensions/${S.path}/${row.id}/toggle`); fetchRows() }
     catch { setMsg({ type: 'err', text: 'Toggle failed.' }) }
   }
 
-  const del = async (row) => {
-    if (!window.confirm(`Delete cost centre "${row.name}"?`)) return
-    try { await api.delete(`/accounting/dimensions/cost-centres/${row.id}`); fetchRows(); setMsg({ type: 'ok', text: 'Deleted.' }) }
-    catch (err) { setMsg({ type: 'err', text: err.response?.data?.message ?? 'Delete failed.' }) }
-  }
+  // The red popup shows the API's refusal (already used on a voucher line) itself
+  const del = async () => { await api.delete(`/accounting/dimensions/${S.path}/${removing.id}`); setRemoving(null); fetchRows(); setMsg({ type: 'ok', text: 'Deleted.' }) }
 
   const cols = [
     { key: 'code', label: 'Code', nowrap: true, render: r => <span className="font-black" style={{ color: P.tealGr }}>{r.code}</span> },
@@ -225,20 +232,25 @@ function CostCentresPanel({ nav }) {
           <button onClick={() => setMsg(null)} className="opacity-50 hover:opacity-100 ml-1">×</button>
         </div>
       )}
-      <DimTop nav={nav} addLabel="Add Cost Centre" onAdd={openAdd} search={search} setSearch={setSearch} noun="cost centre" count={rows.length} />
-      <DimTable id="acc-dim-cost-centres" cols={cols} rows={rows} loading={loading} onEdit={openEdit} onToggle={toggle} onDelete={del} emptyMsg="No cost centres yet. Click Add Cost Centre to create one." />
+      <DimTop nav={nav} addLabel={`Add ${S.Noun}`} onAdd={openAdd} search={search} setSearch={setSearch} noun={S.noun} count={rows.length} />
+      <DimTable id={`acc-dim-${S.path}`} cols={cols} rows={rows} loading={loading} onEdit={openEdit} onToggle={toggle} onDelete={setRemoving} emptyMsg={`No ${S.noun}s yet. Click Add ${S.Noun} to create one.`} />
+      {removing && (
+        <DeleteConfirm eyebrow="DIMENSIONS" title={`Delete ${S.Noun}`} name={removing.name} confirmLabel="Delete" onClose={() => setRemoving(null)} onConfirm={del}>
+          Delete <strong style={{ color: P.navyGr }}>{removing.name}</strong>? This cannot be undone. One already used on an entry cannot be deleted; disable it instead.
+        </DeleteConfirm>
+      )}
 
-      <Modal open={modal} onClose={() => setModal(false)} title={editing ? 'Edit Cost Centre' : 'Add Cost Centre'}
+      <Modal open={modal} onClose={() => setModal(false)} title={`${editing ? 'Edit' : 'Add'} ${S.Noun}`}
         width="max-w-md" headerStyle={{ background: `linear-gradient(135deg, ${P.tealDk} 0%, ${P.tealGr} 100%)` }}>
         <form onSubmit={save} className="space-y-3 p-1">
           <div className="grid grid-cols-2 gap-3">
-            <Input label="Code *" value={form.code} onChange={v => setF('code', v)} required placeholder="e.g. MKT, SALES, OPS" />
-            <Input label="Name *" value={form.name} onChange={v => setF('name', v)} required placeholder="e.g. Marketing" />
+            <Input label="Code *" value={form.code} onChange={v => setF('code', v)} required placeholder={S.code} />
+            <Input label="Name *" value={form.name} onChange={v => setF('name', v)} required placeholder={S.name} />
           </div>
-          <Input label="Description" value={form.description} onChange={v => setF('description', v)} placeholder="What does this cost centre cover?" />
+          <Input label="Description" value={form.description} onChange={v => setF('description', v)} placeholder={S.desc} />
           <div className="flex justify-end gap-2 pt-1">
             <Btn variant="ghost" type="button" onClick={() => setModal(false)}>Cancel</Btn>
-            <Btn type="submit" disabled={saving}>{saving ? 'Saving…' : editing ? 'Update Cost Centre' : 'Add Cost Centre'}</Btn>
+            <Btn type="submit" disabled={saving}>{saving ? 'Saving…' : `${editing ? 'Update' : 'Add'} ${S.Noun}`}</Btn>
           </div>
         </form>
       </Modal>
@@ -366,7 +378,7 @@ export function DimensionsTab() {
   return (
     <div>
       {dim === 'locations'    && <LocationsPanel nav={nav} />}
-      {dim === 'cost_centres' && <CostCentresPanel nav={nav} />}
+      {SIMPLE[dim]            && <SimplePanel key={dim} nav={nav} kind={dim} />}
       {dim === 'projects'     && <ProjectsPanel nav={nav} />}
     </div>
   )

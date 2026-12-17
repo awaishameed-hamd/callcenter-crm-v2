@@ -7,7 +7,7 @@ import { useState, useEffect, useCallback, useRef } from 'react'
 import api from './accApi'
 import DateInput from '@/components/ui/DateInput'
 import StyledSelect from '@/components/ui/StyledSelect'
-import { P, today, fmt, Btn, Select, Badge, TableSelect } from './shared'
+import { P, today, fmt, Btn, Select, Badge, TableSelect, MoneyInput } from './shared'
 import { Panel, inputStyle, labelStyle } from './arShared'
 import { goAccounting } from '@/lib/accountingNav'
 import ReceiptThumb, { receiptFrom, RECEIPT_PREFIX } from '@/components/inbox/ReceiptThumb'
@@ -16,7 +16,7 @@ import AttachBox, { attachments } from './AttachBox'
 // MODULE 2: RECORD TRANSACTIONS
 // ══════════════════════════════════════════════════════════════════════════════
 
-const LINE = () => ({ account_id: '', description: '', cost_centre_id: '', project_id: '', location_id: '', party_id: '', amount: '', is_billable: false })
+const LINE = () => ({ account_id: '', description: '', cost_centre_id: '', project_id: '', location_id: '', party_id: '', service_id: '', amount: '', is_billable: false })
 const JV   = () => ({ account_id: '', debit: '', credit: '', description: '', cost_centre_id: '', project_id: '', location_id: '', party_id: '' })
 const num  = (v) => parseFloat(v) || 0
 const amt  = (v) => (num(v) ? num(v).toFixed(2) : '')
@@ -194,7 +194,7 @@ function fromVoucher(v) {
   const type = FORM_OF[v.voucherType]
   const pkr = v.currency === 'PKR'
   const dr = (l) => num(pkr ? l.debitPkr : l.foreignDebit), cr = (l) => num(pkr ? l.creditPkr : l.foreignCredit)
-  const dims = (l) => ({ description: l.description ?? '', cost_centre_id: l.costCentreId ?? '', project_id: l.projectId ?? '', location_id: l.locationId ?? '', party_id: l.partyId ?? '' })
+  const dims = (l) => ({ description: l.description ?? '', cost_centre_id: l.costCentreId ?? '', project_id: l.projectId ?? '', location_id: l.locationId ?? '', party_id: l.partyId ?? '', service_id: l.serviceId ?? '' })
   const moneyIn = MONEY_IN.includes(type)
   const lines = v.lines.filter(l => (moneyIn ? cr(l) : dr(l)) > 0)
     .map(l => ({ ...LINE(), ...dims(l), account_id: l.accountId, amount: amt(moneyIn ? cr(l) : dr(l)), is_billable: !!l.isBillable }))
@@ -217,7 +217,7 @@ export function useAccounts() {
   return accounts
 }
 
-function useParties(type = '') {
+export function useParties(type = '') {
   const [parties, setParties] = useState([])
   useEffect(() => {
     api.get('/accounting/parties', { params: { type, active: 1 } }).then(r => setParties(r.data.data))
@@ -225,7 +225,7 @@ function useParties(type = '') {
   return parties
 }
 
-function useDimension(endpoint) {
+export function useDimension(endpoint) {
   const [items, setItems] = useState([])
   useEffect(() => {
     api.get(endpoint)
@@ -272,7 +272,8 @@ function VoucherTypeBadge({ formType, paymentAccountId }) {
   return <Badge type={type} />
 }
 
-function LineItemsTable({ lines, setLines, accounts, parties = [], costCentres = [], projects = [], locations = [], showCostCentre = true, showProject = true, showLocation = true, showPayee = true, showBillable = true, amountLabel = 'Amount (PKR)' }) {
+/** The line grid of Record Transaction, the invoice and the bill. `showService`: the service sold, on money-in lines (user, 2026-12-17). */
+export function LineItemsTable({ lines, setLines, accounts, parties = [], costCentres = [], projects = [], locations = [], services = [], showCostCentre = true, showProject = true, showLocation = true, showPayee = true, showService = false, showBillable = true, amountLabel = 'Amount (PKR)' }) {
   const addLine    = () => setLines(p => [...p, { account_id: '', description: '', cost_centre_id: '', project_id: '', location_id: '', party_id: '', amount: '', is_billable: false }])
   const removeLine = (i) => setLines(p => p.filter((_, x) => x !== i))
   const setLine    = (i, k, v) => setLines(p => p.map((l, x) => x === i ? { ...l, [k]: v } : l))
@@ -288,6 +289,7 @@ function LineItemsTable({ lines, setLines, accounts, parties = [], costCentres =
             <col style={{ width: 28 }} />
             <col style={{ width: 100 }} />
             <col style={{ width: 169 }} />
+            {showService    && <col style={{ width: 130 }} />}
             <col />
             {showCostCentre && <col style={{ width: 120 }} />}
             {showProject    && <col style={{ width: 120 }} />}
@@ -302,6 +304,7 @@ function LineItemsTable({ lines, setLines, accounts, parties = [], costCentres =
               <th className="px-2 py-2 text-center font-bold text-gray-900">#</th>
               <th className="px-2 py-2 text-center font-bold text-gray-900">Acc Code</th>
               <th className="px-2 py-2 text-center font-bold text-gray-900">Account Name</th>
+              {showService    && <th className="px-2 py-2 text-center font-bold text-gray-900">Service</th>}
               <th className="px-2 py-2 text-center font-bold text-gray-900">Description</th>
               {showCostCentre && <th className="px-2 py-2 text-center font-bold text-gray-900">Cost Centre</th>}
               {showProject    && <th className="px-2 py-2 text-center font-bold text-gray-900">Project</th>}
@@ -336,6 +339,13 @@ function LineItemsTable({ lines, setLines, accounts, parties = [], costCentres =
                     options={accounts.map(a => ({ value: String(a.id), label: a.account_name }))}
                   />
                 </td>
+
+                {showService && (
+                  <td className="px-2 py-[7px]">
+                    <TableSelect value={l.service_id ?? ''} onChange={v => setLine(i, 'service_id', v)}
+                      placeholder="Select" options={services.map(s => ({ value: String(s.id), label: s.name }))} />
+                  </td>
+                )}
 
                 {/* Description */}
                 <td className="px-2 py-[7px]">
@@ -378,8 +388,7 @@ function LineItemsTable({ lines, setLines, accounts, parties = [], costCentres =
 
                 {/* Amount */}
                 <td className="px-2 py-[7px]">
-                  <input type="text" inputMode="decimal" value={l.amount} onChange={e => setLine(i, 'amount', e.target.value)}
-                    onBlur={e => { const v = parseFloat(e.target.value); setLine(i, 'amount', isNaN(v) ? '' : v.toFixed(2)) }}
+                  <MoneyInput value={l.amount} onChange={v => setLine(i, 'amount', v)}
                     placeholder="0.00"
                     className="w-full rounded border outline-none text-right"
                     style={{ fontSize: 11, padding: '3px 7px', height: 26, borderColor: P.border, background: P.white, color: P.text }} />
@@ -400,7 +409,7 @@ function LineItemsTable({ lines, setLines, accounts, parties = [], costCentres =
           </tbody>
           <tfoot>
             <tr style={{ background: P.navyGr + '08' }}>
-              <td colSpan={4 + (showCostCentre?1:0) + (showProject?1:0) + (showLocation?1:0) + (showPayee?1:0)} className="px-3 py-2">
+              <td colSpan={4 + (showService?1:0) + (showCostCentre?1:0) + (showProject?1:0) + (showLocation?1:0) + (showPayee?1:0)} className="px-3 py-2">
                 <button type="button" onClick={addLine} className="text-xs font-bold" style={{ color: P.tealGr }}>+ Add Line</button>
               </td>
               <td className="px-2 py-[7px]">
@@ -475,14 +484,14 @@ function JournalGrid({ lines, setLines, parties = [], costCentres = [], projects
                     options={all.map(a => ({ value: String(a.id), label: a.account_name }))} />
                 </td>
                 <td className="px-2 py-[7px]">
-                  <input type="number" step="0.01" min="0" value={l.debit}
-                    onChange={e => setLine(i, 'debit', e.target.value)}
+                  <MoneyInput value={l.debit}
+                    onChange={v => setLine(i, 'debit', v)}
                     disabled={!!l.credit} placeholder="0.00"
                     className="w-full px-2 rounded border text-xs outline-none text-right" style={{ borderColor: P.border, height: 26 }} />
                 </td>
                 <td className="px-2 py-[7px]">
-                  <input type="number" step="0.01" min="0" value={l.credit}
-                    onChange={e => setLine(i, 'credit', e.target.value)}
+                  <MoneyInput value={l.credit}
+                    onChange={v => setLine(i, 'credit', v)}
                     disabled={!!l.debit} placeholder="0.00"
                     className="w-full px-2 rounded border text-xs outline-none text-right" style={{ borderColor: P.border, height: 26 }} />
                 </td>
@@ -591,6 +600,7 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
   const costCentres = useDimension('/accounting/dimensions/cost-centres')
   const projects    = useDimension('/accounting/dimensions/projects')
   const locations   = useDimension('/accounting/dimensions/locations')
+  const services    = useDimension('/accounting/dimensions/services')
 
   const [start] = useState(() => (voucher ? fromVoucher(voucher) : inbox ? fromInbox(inbox) : payroll ? fromPayroll(payroll) : null))
   const head = voucher ? start : null   // an edited voucher's own header
@@ -1065,9 +1075,10 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
               ? <LineItemsTable lines={lines} setLines={setLines} accounts={lineAccounts}
                   showCostCentre={false} showProject={false} showLocation={false} showPayee={false} showBillable={false} />
               : <LineItemsTable lines={lines} setLines={setLines} accounts={lineAccounts} parties={partyList}
-                  costCentres={costCentres} projects={projects} locations={locations}
+                  costCentres={costCentres} projects={projects} locations={locations} services={services}
                   showCostCentre={cols.costCentre} showProject={cols.project}
                   showLocation={cols.location}     showPayee={cols.payee}
+                  showService={MONEY_IN.includes(formType)}
                   showBillable={!['cash_payment', 'bank_payment'].includes(formType)} />
             }
           </div>

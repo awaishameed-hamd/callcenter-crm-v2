@@ -66,9 +66,9 @@ export function useAccounts() {
   return {
     all,
     uf: all.find(isUf),
-    // Lines offer every active account (user, 2026-12-14), less Receivable, Payable and Undeposited Funds, which the forms post themselves
-    income:  all.filter(a => !control(a)).map(opt),
-    billable: all.filter(a => !control(a)).map(opt),
+    // Invoice and bill lines offer every active account (user, 2026-12-14), less Receivable, Payable and Undeposited Funds, which the forms post themselves.
+    // Shaped for Record Transaction's line grid, which the two forms use (user, 2026-12-17)
+    lineAccounts: all.filter(a => !control(a)).map(a => ({ id: a.id, account_code: a.accountCode, account_name: a.accountName })),
     banks:   all.filter(isCash).map(opt),
     bankNames: all.filter(isCash).map(a => ({ value: a.id, label: a.accountName })),   // name alone: Pay Bills, Deposit (user, 2026-12-09)
     others:  all.filter(a => !control(a)).map(opt),

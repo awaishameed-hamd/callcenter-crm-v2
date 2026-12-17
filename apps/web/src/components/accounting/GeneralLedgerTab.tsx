@@ -27,9 +27,9 @@ const OPTIONAL = [
   { key: 'accountCode', label: 'Acc Code', width: 100 }, { key: 'accountName', label: 'Account', width: 170 },
   { key: 'reference', label: 'Reference', width: 110 }, { key: 'party', label: 'Party', width: 140 },
   { key: 'description', label: 'Description', width: 220 }, { key: 'memo', label: 'Memo', width: 200 }, { key: 'costCentre', label: 'Cost Centre', width: 130 },
-  { key: 'project', label: 'Project', width: 130 }, { key: 'location', label: 'Location', width: 130 },
+  { key: 'project', label: 'Project', width: 130 }, { key: 'location', label: 'Location', width: 130 }, { key: 'service', label: 'Service', width: 130 },
 ]
-const COLS_KEY = 'acc-gl-cols-2'   // -2: the account columns joined, so older choices start over with every column shown
+const COLS_KEY = 'acc-gl-cols-3'   // -3: Service added (2026-12-17), so older choices start over with every column shown
 const bal = (v) => (Math.abs(v) < 0.005 ? '0.00' : `${fmt(Math.abs(v))} ${v > 0 ? 'Dr' : 'Cr'}`)
 
 // Rows 20% lower than the other tables, the font with them; the heading a little taller (user, 2026-12-11)
@@ -44,6 +44,8 @@ export function GLTab({ initial = null }) {
   const period = usePeriod(start.preset ?? 'last30', null, start.preset === 'custom' ? [start.from, start.to] : null)
   const { from, to } = period
   const [vType, setVType] = useState('')
+  // A by-segment report's cell: only that cost centre, project, location, service or party (user, 2026-12-17)
+  const [seg, setSeg] = useState(start.seg ?? null)   // { by, key, label }
   const [data, setData] = useState(null), [loading, setLoading] = useState(false), [error, setError] = useState('')
   const [search, setSearch] = useState('')
   const [shown, setShown] = useState(() => { try { return JSON.parse(localStorage.getItem(COLS_KEY)) ?? OPTIONAL.map(c => c.key) } catch { return OPTIONAL.map(c => c.key) } })
@@ -53,10 +55,10 @@ export function GLTab({ initial = null }) {
 
   const load = useCallback(async () => {
     setLoading(true); setError('')
-    try { setData(await get('/accounting/gl/accounts', { accountId: accountId || undefined, from, to, voucherType: vType || undefined })) }
+    try { setData(await get('/accounting/gl/accounts', { accountId: accountId || undefined, from, to, voucherType: vType || undefined, segBy: seg?.by, segKey: seg ? seg.key : undefined })) }
     catch (e) { setError(errText(e, 'Could not load the ledger.')); setData(null) }
     finally { setLoading(false) }
-  }, [accountId, from, to, vType])
+  }, [accountId, from, to, vType, seg])
   useEffect(() => { load() }, [load])
   useEffect(() => { if (start.voucherId) open(start.voucherId) }, []) // eslint-disable-line   -- a voucher link from the payroll sheet
 
@@ -68,7 +70,7 @@ export function GLTab({ initial = null }) {
   }
 
   const q = search.trim().toLowerCase()
-  const match = (r) => !q || [r.voucherNumber, r.voucherType, r.accountCode, r.accountName, r.reference, r.party, r.description, r.memo, r.costCentre, r.project, r.location].some(v => String(v ?? '').toLowerCase().includes(q))
+  const match = (r) => !q || [r.voucherNumber, r.voucherType, r.accountCode, r.accountName, r.reference, r.party, r.description, r.memo, r.costCentre, r.project, r.location, r.service].some(v => String(v ?? '').toLowerCase().includes(q))
   const groups = (data?.groups ?? [])
     .map(g => ({ ...g, list: g.rows.map(r => ({ ...r, accountCode: g.accountCode, accountName: g.accountName })).filter(match) }))
     .filter(g => !q || g.list.length)
@@ -81,22 +83,22 @@ export function GLTab({ initial = null }) {
   // Exports: the same layout, every column; the account headings, balances brought forward and totals coloured
   const blank = (n) => Array(n).fill('')
   const exportRows = () => groups.flatMap(g => [
-    [`${g.accountCode}  ${g.accountName}`, ...blank(13)],
-    [...blank(7), 'Balance BF', ...blank(5), bal(g.opening)],
-    ...g.list.map(r => [r.date, r.voucherNumber, r.voucherType, r.accountCode, r.accountName, r.reference ?? '', r.party ?? '', r.description ?? r.memo ?? '', r.costCentre ?? '', r.project ?? '', r.location ?? '', r.debit ? fmt(r.debit) : '', r.credit ? fmt(r.credit) : '', bal(r.balance)]),
-    [...blank(7), `Total for ${g.accountName}`, ...blank(3), fmt(g.debit), fmt(g.credit), bal(g.closing)],
+    [`${g.accountCode}  ${g.accountName}`, ...blank(14)],
+    [...blank(7), 'Balance BF', ...blank(6), bal(g.opening)],
+    ...g.list.map(r => [r.date, r.voucherNumber, r.voucherType, r.accountCode, r.accountName, r.reference ?? '', r.party ?? '', r.description ?? r.memo ?? '', r.costCentre ?? '', r.project ?? '', r.location ?? '', r.service ?? '', r.debit ? fmt(r.debit) : '', r.credit ? fmt(r.credit) : '', bal(r.balance)]),
+    [...blank(7), `Total for ${g.accountName}`, ...blank(4), fmt(g.debit), fmt(g.credit), bal(g.closing)],
   ])
   const exportKinds = () => groups.flatMap(g => ['group', 'opening', ...g.list.map(() => null), 'total'])
-  const exportFoot = () => [...blank(7), 'Total', ...blank(3), fmt(totalD), fmt(totalC), '']
-  const HEADERS = ['Date', 'Voucher #', 'Type', 'Acc Code', 'Account', 'Reference', 'Party', 'Description', 'Cost Centre', 'Project', 'Location', 'Debit (PKR)', 'Credit (PKR)', 'Balance']
-  const subtitle = () => `Account: ${accountId ? all.find(a => String(a.id) === String(accountId))?.account_name ?? 'Selected' : 'All accounts'}  |  Period: ${from} to ${to}`
+  const exportFoot = () => [...blank(7), 'Total', ...blank(4), fmt(totalD), fmt(totalC), '']
+  const HEADERS = ['Date', 'Voucher #', 'Type', 'Acc Code', 'Account', 'Reference', 'Party', 'Description', 'Cost Centre', 'Project', 'Location', 'Service', 'Debit (PKR)', 'Credit (PKR)', 'Balance']
+  const subtitle = () => `Account: ${accountId ? all.find(a => String(a.id) === String(accountId))?.account_name ?? 'Selected' : 'All accounts'}${seg ? `  |  ${seg.label}` : ''}  |  Period: ${from} to ${to}`
   async function doPDF() {
     setExporting(true)
     try {
-      const widths = [17, 22, 9, 18, 26, 16, 20, 34, 17, 17, 17, 20, 20, 24]   // 277 mm, the landscape page less its margins
+      const widths = [17, 22, 9, 18, 24, 15, 18, 30, 16, 16, 16, 16, 19, 19, 22]   // 277 mm, the landscape page less its margins
       makePDF({
         title: 'General Ledger', subtitle: subtitle(), orientation: 'landscape', body: exportRows(), rowKinds: exportKinds(), fontSize: 6.5,
-        cols: HEADERS.map((label, i) => ({ label: label.replace(' (PKR)', ''), width: widths[i], bold: i === 1, right: i >= 11 })),
+        cols: HEADERS.map((label, i) => ({ label: label.replace(' (PKR)', ''), width: widths[i], bold: i === 1, right: i >= 12 })),
         footerRow: exportFoot(),
       })
     } finally { setExporting(false) }
@@ -107,7 +109,7 @@ export function GLTab({ initial = null }) {
       makeXLSX({
         filename: `General_Ledger_${from}_to_${to}.xlsx`, sheetName: 'General Ledger', title: 'General Ledger', subtitle: subtitle(),
         headers: HEADERS, rows: exportRows(), rowKinds: exportKinds(), footerRow: exportFoot(),
-        colWidths: [12, 16, 8, 13, 26, 14, 20, 40, 18, 18, 18, 16, 16, 18],
+        colWidths: [12, 16, 8, 13, 26, 14, 20, 40, 18, 18, 18, 18, 16, 16, 18],
       })
     } finally { setExporting(false) }
   }
@@ -129,6 +131,12 @@ export function GLTab({ initial = null }) {
         <FilterSep />
         <PeriodPicker p={period} />
         <ColumnPicker columns={OPTIONAL} visible={shown} onChange={setShown} />
+        {seg && (
+          <button type="button" onClick={() => setSeg(null)} title="Show every line again"
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '4px 12px', borderRadius: 30, border: '1px solid #fff', background: '#fff', color: P.navyGr, fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>
+            {seg.label} <span style={{ fontSize: 14, lineHeight: 1, color: P.muted }}>×</span>
+          </button>
+        )}
         {data && <FilterCount>{groups.length} account{groups.length === 1 ? '' : 's'}, {lineCount} line{lineCount === 1 ? '' : 's'}</FilterCount>}
       </FilterBar>
       {error && <div className="mb-2 px-4 py-2 rounded-lg text-xs font-bold" style={{ background: '#FFEBEE', color: P.red, border: '1px solid #FFCDD2' }}>{error}</div>}

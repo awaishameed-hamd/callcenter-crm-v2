@@ -28,4 +28,11 @@ export class DimensionsController {
   @Put('projects/:id')          updateProject(@Param('id') id: string, @Body() b: Record<string, any>) { return this.dims.update('project', id, b) }
   @Patch('projects/:id/toggle') toggleProject(@Param('id') id: string) { return this.dims.toggle('project', id) }
   @Delete('projects/:id')       deleteProject(@Param('id') id: string) { return this.dims.remove('project', id) }
+
+  // Services sold, picked on invoice lines (user, 2026-12-17)
+  @Get('services')              services(@Query() q: Record<string, string>) { return this.dims.list('service', q) }
+  @Post('services')             createService(@Body() b: Record<string, any>) { return this.dims.create('service', b) }
+  @Put('services/:id')          updateService(@Param('id') id: string, @Body() b: Record<string, any>) { return this.dims.update('service', id, b) }
+  @Patch('services/:id/toggle') toggleService(@Param('id') id: string) { return this.dims.toggle('service', id) }
+  @Delete('services/:id')       deleteService(@Param('id') id: string) { return this.dims.remove('service', id) }
 }

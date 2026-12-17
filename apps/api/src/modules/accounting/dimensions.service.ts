@@ -4,14 +4,14 @@ import { V, fail } from '../../common/utils/validate'
 import { dateOnly } from '../../common/utils/time'
 
 const PROJECT_STATUSES = ['active', 'completed', 'on_hold', 'cancelled']
-type Kind = 'location' | 'costCentre' | 'project'
+type Kind = 'location' | 'costCentre' | 'project' | 'service'
 
 @Injectable()
 export class DimensionsService {
   constructor(private prisma: PrismaService) {}
 
   private delegate(kind: Kind): any {
-    return kind === 'location' ? this.prisma.location : kind === 'costCentre' ? this.prisma.costCentre : this.prisma.project
+    return kind === 'location' ? this.prisma.location : kind === 'costCentre' ? this.prisma.costCentre : kind === 'service' ? this.prisma.serviceItem : this.prisma.project
   }
 
   private async assertCodeFree(kind: Kind, code: string, ignoreId?: string) {
@@ -51,7 +51,7 @@ export class DimensionsService {
         notes:   V.str(b.notes, 'Notes') ?? null,
       }
     }
-    if (kind === 'costCentre') return { ...base, description: V.str(b.description, 'Description') ?? null }
+    if (kind === 'costCentre' || kind === 'service') return { ...base, description: V.str(b.description, 'Description') ?? null }
     const start = V.date(b.startDate, 'Start date') ?? null
     const end   = V.date(b.endDate, 'End date') ?? null
     if (start && end && end < start) fail('End date must be on or after the start date.')
@@ -86,7 +86,7 @@ export class DimensionsService {
 
   async remove(kind: Kind, id: string) {
     await this.find(kind, id)
-    const col = kind === 'location' ? 'locationId' : kind === 'costCentre' ? 'costCentreId' : 'projectId'
+    const col = kind === 'location' ? 'locationId' : kind === 'costCentre' ? 'costCentreId' : kind === 'service' ? 'serviceId' : 'projectId'
     const used = await this.prisma.voucherLine.count({ where: { [col]: id } })
     if (used > 0) fail(`Cannot delete: ${used} voucher line(s) reference it. Deactivate it instead.`)
     await this.delegate(kind).delete({ where: { id } })

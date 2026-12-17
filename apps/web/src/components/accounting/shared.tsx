@@ -33,6 +33,22 @@ export const yearStart = () => `${pktToday().slice(0, 4)}-01-01`
 export const pkr    = (v) => 'PKR ' + Number(v || 0).toLocaleString('en-PK', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 export const fmt    = (v) => Number(v || 0).toLocaleString('en-PK', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
+/**
+ * An amount box in accounting format, as the totals (user, 2026-12-17): 1,000.00 once you leave it, plain digits
+ * while typing. The value kept and sent stays plain ("1000.00"), never with commas.
+ */
+export function MoneyInput({ value, onChange, ...rest }) {
+  const [typing, setTyping] = useState(false)
+  const v = parseFloat(value)
+  return (
+    <input type="text" inputMode="decimal" {...rest}
+      value={typing || isNaN(v) ? (value ?? '') : fmt(v)}
+      onFocus={() => setTyping(true)}
+      onBlur={() => { setTyping(false); const out = isNaN(v) ? '' : v.toFixed(2); if (out !== value) onChange(out) }}
+      onChange={e => onChange(e.target.value.replace(/,/g, ''))} />
+  )
+}
+
 // ── Export Helpers ────────────────────────────────────────────────────────────
 // Colourful, in the CRM's own colours (user, 2026-12-11): teal banner with a yellow rule, yellow column
 // headings as on screen, tinted stripes, navy totals; Dr amounts teal and Cr amounts red. `rowKinds`
@@ -754,7 +770,7 @@ export function TableSelect({ value, onChange, options, placeholder = 'Select' }
               {placeholder}
             </div>
           )}
-          {list.length === 0 && <div className="px-3 py-2 text-xs" style={{ color: P.muted }}>No match</div>}
+          {list.length === 0 && <div className="px-3 py-2 text-xs" style={{ color: P.muted }}>{q ? 'No match' : 'None added yet.'}</div>}
           {list.map((o, i) => (
             <div key={o.value} ref={i === hi ? (el) => el?.scrollIntoView({ block: 'nearest' }) : undefined}
               onMouseDown={e => { e.preventDefault(); pick(o.value) }} onMouseEnter={() => setHi(i)}

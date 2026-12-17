@@ -13,6 +13,8 @@ import {
   NAVY, TEAL, F, fmtDate, inputStyle, get, post, saveVia, errText, money, r2, todayPk, plusDays, savedRate,
   METHODS, StatusChip, Panel, Field, Totals, Actions, cell, headCell, numIn, termsLabel, btn,
 } from './arShared'
+import { MoneyInput } from './shared'
+import { LineItemsTable, useDimension, useParties } from './TransactionsTab'
 
 /** From the WhatsApp Inbox: the receipt, and a way back to Record Transaction when the suggestion was wrong. */
 const RecordBtn = ({ onRecord }) => onRecord
@@ -108,20 +110,23 @@ export function DocumentPanel({ side, parties, partyId: initialParty, accounts, 
   const [due, setDue] = useState(''), [dueTouched, setDueTouched] = useState(false)
   const [rate, setRate] = useState('')
   const [reference, setReference] = useState(''), [memo, setMemo] = useState('')
-  const [lines, setLines] = useState([{ accountId: '', description: '', amount: '' }, { accountId: '', description: '', amount: '' }])
+  const blank = () => ({ account_id: '', description: '', cost_centre_id: '', project_id: '', location_id: '', party_id: '', service_id: '', amount: '' })
+  const [lines, setLines] = useState([blank(), blank()])
+  // Record Transaction's line grid (user, 2026-12-17): cost centre, project, location and payee, and on an invoice the service sold
+  const payees = useParties()
+  const costCentres = useDimension('/accounting/dimensions/cost-centres'), projects = useDimension('/accounting/dimensions/projects')
+  const locations = useDimension('/accounting/dimensions/locations'), services = useDimension('/accounting/dimensions/services')
   const [saving, setSaving] = useState(false), [error, setError] = useState(''), [files, setFiles] = useState([])
 
   useEffect(() => { if (!dueTouched) setDue(plusDays(date, party?.termsDays ?? 0)) }, [date, party?.id, dueTouched])
   useEffect(() => { if (party) savedRate(currency, date).then(r => setRate(p => p || r)) }, [party?.id, date])
 
-  const setLine = (i, k, v) => setLines(ls => ls.map((l, j) => (j === i ? { ...l, [k]: v } : l)))
-  const filled = lines.filter(l => l.accountId || Number(l.amount))
+  const filled = lines.filter(l => l.account_id || Number(l.amount))
   const total = r2(filled.reduce((s, l) => s + (Number(l.amount) || 0), 0))
-  const options = isBill ? accounts.billable : accounts.income
 
   async function save() {
     if (!party) { setError(`Choose a ${isBill ? 'vendor' : 'customer'}.`); return }
-    if (!filled.length || filled.some(l => !l.accountId || !(Number(l.amount) > 0))) { setError('Every line needs an account and an amount.'); return }
+    if (!filled.length || filled.some(l => !l.account_id || !(Number(l.amount) > 0))) { setError('Every line needs an account and an amount.'); return }
     if (currency !== 'PKR' && !(Number(rate) > 0)) { setError('Enter the exchange rate.'); return }
     setSaving(true); setError('')
     try {
@@ -129,7 +134,10 @@ export function DocumentPanel({ side, parties, partyId: initialParty, accounts, 
         formType: isBill ? 'bill' : 'invoice', partyId, date, dueDate: due || undefined, currency,
         exchangeRate: currency === 'PKR' ? undefined : Number(rate),
         referenceNumber: reference || undefined, memo: memo || undefined,
-        lines: filled.map(l => ({ accountId: l.accountId, amount: Number(l.amount), description: l.description || undefined })),
+        lines: filled.map(l => ({
+          accountId: l.account_id, amount: Number(l.amount), description: l.description || undefined, partyId: l.party_id || undefined,
+          costCentreId: l.cost_centre_id || undefined, projectId: l.project_id || undefined, locationId: l.location_id || undefined, serviceId: l.service_id || undefined,
+        })),
         attachments: attachments(files),
       }))
     } catch (e) { setError(errText(e, `Could not save the ${isBill ? 'bill' : 'invoice'}.`)) } finally { setSaving(false) }
@@ -152,32 +160,9 @@ export function DocumentPanel({ side, parties, partyId: initialParty, accounts, 
         <Field label={isBill ? 'Bill number' : 'Reference'}><input value={reference} onChange={e => setReference(e.target.value)} placeholder={isBill ? "Vendor's bill number" : 'PO or reference'} style={inputStyle} /></Field>
         <RateField currency={currency} rate={rate} setRate={setRate} />
       </HeadFields>
-      <div style={box}>
-        <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 0, minWidth: 620 }}>
-          <thead><tr>
-            <th style={{ ...headCell, width: 36 }}>#</th>
-            <th style={{ ...headCell, width: '34%' }}>{isBill ? 'Expense account' : 'Income account'}</th>
-            <th style={headCell}>Description</th>
-            <th style={{ ...headCell, width: 140 }}>Amount ({currency})</th>
-            <th style={{ ...headCell, width: 36 }} />
-          </tr></thead>
-          <tbody>
-            {lines.map((l, i) => (
-              <tr key={i}>
-                <td style={{ ...cell, textAlign: 'center', color: '#94A3B8', fontWeight: 700 }}>{i + 1}</td>
-                <td style={cell}><StyledSelect compact value={l.accountId} onChange={v => setLine(i, 'accountId', v)} options={options} placeholder="Choose account" /></td>
-                <td style={cell}><input value={l.description} onChange={e => setLine(i, 'description', e.target.value)} style={{ ...inputStyle, padding: '5px 8px', fontSize: 12 }} /></td>
-                <td style={cell}><input type="number" min={0} value={l.amount} onChange={e => setLine(i, 'amount', e.target.value)} placeholder="0" style={numIn} /></td>
-                <td style={{ ...cell, textAlign: 'center' }}>
-                  {lines.length > 1 && <button onClick={() => setLines(ls => ls.filter((_, j) => j !== i))} title="Remove line" style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#94A3B8', fontSize: 16 }}>×</button>}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <button onClick={() => setLines(ls => [...ls, { accountId: '', description: '', amount: '' }])}
-        style={{ marginTop: 8, background: 'none', border: `1px dashed ${TEAL}`, color: TEAL, borderRadius: 8, padding: '5px 12px', fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: F }}>+ Add line</button>
+      <LineItemsTable lines={lines} setLines={setLines} accounts={accounts.lineAccounts} parties={payees}
+        costCentres={costCentres} projects={projects} locations={locations} services={services}
+        showService={!isBill} showBillable={false} amountLabel={`Amount (${currency})`} />
 
       <Footer memo={memo} setMemo={setMemo}>
         <Totals rows={[
@@ -240,7 +225,7 @@ export function ReceivePaymentPanel({ party, accounts, onClose, onSaved }) {
         {depositTo === accounts.uf?.id && <p style={{ margin: '0 0 8px', fontSize: 11.5, color: '#5B21B6', fontWeight: 600 }}>The payment waits in Undeposited Funds until you make a Deposit, so several cheques can go to the bank as one deposit.</p>}
         <div style={{ ...sectionTitle, margin: '4px 0 0' }}>OUTSTANDING INVOICES</div>
       </>}>
-        <Field label={`Amount received (${currency})`} required><input type="number" min={0} value={received} onChange={e => onAmount(e.target.value)} placeholder="0" style={inputStyle} autoFocus /></Field>
+        <Field label={`Amount received (${currency})`} required><MoneyInput value={received} onChange={onAmount} placeholder="0.00" style={inputStyle} autoFocus /></Field>
         <Field label="Payment date" required><input type="date" value={date} onChange={e => setDate(e.target.value)} style={inputStyle} /></Field>
         <Field label="Deposit to"><StyledSelect value={depositTo} onChange={setDepositTo} options={depositOptions} /></Field>
         <Field label="Method"><StyledSelect value={method} onChange={setMethod} options={METHODS} /></Field>
@@ -264,8 +249,8 @@ export function ReceivePaymentPanel({ party, accounts, onClose, onSaved }) {
                   <td style={{ ...cell, textAlign: 'center' }}><StatusChip status={d.status} days={d.daysOverdue} /></td>
                   <td style={{ ...cell, textAlign: 'right' }}>{money(d.total, currency)}</td>
                   <td style={{ ...cell, textAlign: 'right', fontWeight: 700 }}>{money(d.open, currency)}</td>
-                  <td style={cell}><input type="number" min={0} disabled={!picked[d.id]} value={amounts[d.id] ?? ''} placeholder="0"
-                    onChange={e => setAmounts(a => ({ ...a, [d.id]: e.target.value }))} style={numIn} /></td>
+                  <td style={cell}><MoneyInput disabled={!picked[d.id]} value={amounts[d.id] ?? ''} placeholder="0.00"
+                    onChange={v => setAmounts(a => ({ ...a, [d.id]: v }))} style={numIn} /></td>
                 </tr>
               ))}
             </tbody>
@@ -320,7 +305,7 @@ export function ApplyCreditPanel({ side, payment, onClose, onSaved }) {
                   <td style={{ ...cell, fontWeight: 700, color: TEAL }}>{d.number}</td>
                   <td style={{ ...cell, textAlign: 'center', color: '#64748B' }}>{fmtDate(d.dueDate)}</td>
                   <td style={{ ...cell, textAlign: 'right', fontWeight: 700 }}>{money(d.open, cur)}</td>
-                  <td style={cell}><input type="number" min={0} value={amounts[d.id] ?? ''} placeholder="0" onChange={e => setAmounts(a => ({ ...a, [d.id]: e.target.value }))} style={numIn} /></td>
+                  <td style={cell}><MoneyInput value={amounts[d.id] ?? ''} placeholder="0.00" onChange={v => setAmounts(a => ({ ...a, [d.id]: v }))} style={numIn} /></td>
                 </tr>
               ))}
             </tbody>
@@ -412,7 +397,7 @@ export function PayBillsPanel({ vendor, accounts, onClose, onSaved, inbox = null
                     <td style={{ ...cell, textAlign: 'center', color: b.status === 'Overdue' ? '#B91C1C' : '#64748B' }}>{fmtDate(b.dueDate)}</td>
                     <td style={{ ...cell, textAlign: 'center' }}><StatusChip status={b.status} days={b.daysOverdue} /></td>
                     <td style={{ ...cell, textAlign: 'right', fontWeight: 700 }}>{money(b.open, b.currency)}</td>
-                    <td style={cell}><input type="number" min={0} disabled={!picked[b.id]} value={amounts[b.id] ?? ''} placeholder="0" onChange={e => setAmounts(a => ({ ...a, [b.id]: e.target.value }))} style={numIn} /></td>
+                    <td style={cell}><MoneyInput disabled={!picked[b.id]} value={amounts[b.id] ?? ''} placeholder="0.00" onChange={v => setAmounts(a => ({ ...a, [b.id]: v }))} style={numIn} /></td>
                   </tr>
                 )
               })}
@@ -532,7 +517,7 @@ export function DepositPanel({ accounts, parties, onClose, onSaved, inbox = null
                   <td style={{ ...cell, textAlign: 'center', color: TEAL, fontWeight: 700 }}>{i.number}</td>
                   <td style={{ ...cell, textAlign: 'center', color: i.status === 'Overdue' ? '#B91C1C' : '#64748B' }}>{fmtDate(i.dueDate)}</td>
                   <td style={{ ...cell, textAlign: 'right', fontWeight: 700 }}>{money(i.open, i.currency)}</td>
-                  <td style={cell}><input type="number" min={0} disabled={!picked[i.id]} value={invAmounts[i.id] ?? ''} placeholder="0" onChange={e => setInvAmounts(a => ({ ...a, [i.id]: e.target.value }))} style={numIn} /></td>
+                  <td style={cell}><MoneyInput disabled={!picked[i.id]} value={invAmounts[i.id] ?? ''} placeholder="0.00" onChange={v => setInvAmounts(a => ({ ...a, [i.id]: v }))} style={numIn} /></td>
                 </tr>
               ))}
             </tbody>
@@ -553,7 +538,7 @@ export function DepositPanel({ accounts, parties, onClose, onSaved, inbox = null
                   <td style={cell}><StyledSelect compact value={l.accountId} onChange={v => setLine(i, 'accountId', v)} options={otherAccs.map(a => ({ value: a.id, label: a.accountCode }))} placeholder="Code" /></td>
                   <td style={cell}><StyledSelect compact value={l.accountId} onChange={v => setLine(i, 'accountId', v)} options={otherAccs.map(a => ({ value: a.id, label: a.accountName }))} placeholder="Choose account" /></td>
                   <td style={cell}><input value={l.description} onChange={e => setLine(i, 'description', e.target.value)} style={{ ...inputStyle, padding: '5px 8px', fontSize: 12 }} /></td>
-                  <td style={cell}><input type="number" min={0} value={l.amount} onChange={e => setLine(i, 'amount', e.target.value)} placeholder="0" style={numIn} /></td>
+                  <td style={cell}><MoneyInput value={l.amount} onChange={v => setLine(i, 'amount', v)} placeholder="0.00" style={numIn} /></td>
                   <td style={{ ...cell, textAlign: 'center' }}><button onClick={() => setLines(ls => ls.filter((_, j) => j !== i))} title="Remove line" style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#94A3B8', fontSize: 16 }}>×</button></td>
                 </tr>
               ))}

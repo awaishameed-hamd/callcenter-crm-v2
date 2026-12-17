@@ -21,6 +21,10 @@ const isMoneyAccount = (a: { accountType: string; level3: string | null; level4:
   a.accountType === 'asset' && a.level3 !== 'Undeposited Funds' && /bank|cash/i.test(`${a.level3 ?? ''} ${a.level4 ?? ''}`)
 const NOTES_REQUIRED     = ['Property, Plant & Equipment', 'Intangible Assets', 'Right of Use Assets', 'Investment Properties', 'Lease Liability', 'Concession Assets']
 const SUB_NOTES_REQUIRED = ['Property, Plant & Equipment', 'Intangible Assets', 'Investment Properties']
+/** What the by-segment reports split income and expenses by (user, 2026-12-17); party = customer or vendor. */
+const SEGMENTS = ['costCentre', 'project', 'location', 'service', 'party'] as const
+type Segment = (typeof SEGMENTS)[number]
+const SEGMENT_COL = { costCentre: 'costCentreId', project: 'projectId', location: 'locationId', service: 'serviceId' } as const
 
 const normalBalance = (type: string) => (type === 'asset' || type === 'expense' ? 'debit' : 'credit')
 type Classified = { level1: string; level2: string; level3: string; level4: string | null; level5: string | null; accountType: string; normalBalance: string }
@@ -472,6 +476,7 @@ export class AccountingService {
         costCentreId: V.str(l.costCentreId, `Line ${i + 1} cost centre`) ?? null,
         projectId:    V.str(l.projectId, `Line ${i + 1} project`) ?? null,
         locationId:   V.str(l.locationId, `Line ${i + 1} location`) ?? null,
+        serviceId:    V.str(l.serviceId, `Line ${i + 1} service`) ?? null,
       }))
       .filter(l => l.accountId || l.amount || l.debit || l.credit)
     if (!lines.length) fail('At least one line is required.')
@@ -493,7 +498,7 @@ export class AccountingService {
     const foreign = (d: number, c: number) => (currency === 'PKR' ? {} : { foreignDebit: d || null, foreignCredit: c || null })
     const lineDims = (l: (typeof lines)[number]) => ({
       description: l.description, partyId: l.partyId, isBillable: l.isBillable,
-      project: l.project, costCentreId: l.costCentreId, projectId: l.projectId, locationId: l.locationId,
+      project: l.project, costCentreId: l.costCentreId, projectId: l.projectId, locationId: l.locationId, serviceId: l.serviceId,
     })
 
     if (journal) {
@@ -685,7 +690,7 @@ export class AccountingService {
               foreignDebit: l.foreignCredit, foreignCredit: l.foreignDebit,
               description: `Reversal: ${l.description ?? ''}`.trim(), partyId: l.partyId,
               currency: l.currency, exchangeRate: l.exchangeRate,
-              costCentreId: l.costCentreId, projectId: l.projectId, locationId: l.locationId,
+              costCentreId: l.costCentreId, projectId: l.projectId, locationId: l.locationId, serviceId: l.serviceId,
             })),
           },
         },
@@ -769,7 +774,8 @@ export class AccountingService {
     const from = V.date(q.from, 'From') ?? undefined
     const to   = V.date(q.to, 'To') ?? undefined
     const ids = accountId ? [accountId, ...(await this.prisma.account.findMany({ where: { parentId: accountId }, select: { id: true } })).map(a => a.id)] : null
-    const onAccounts = ids ? { accountId: { in: ids } } : {}
+    // A by-segment report's cell opens the ledger of that segment alone (user, 2026-12-17)
+    const onAccounts = { ...(ids ? { accountId: { in: ids } } : {}), AND: [this.segmentWhere(q.segBy, q.segKey)] }
     // shortcut: the whole period loads at once (search and totals run on it), page by account if a period passes this
     const MAX = 20_000
     const [lines, before] = await Promise.all([
@@ -789,14 +795,15 @@ export class AccountingService {
     ])
     if (lines.length > MAX) fail('Too many lines for one page. Pick an account or a shorter period.')
 
-    const dimIds = (k: 'costCentreId' | 'projectId' | 'locationId') => [...new Set(lines.map(l => l[k]).filter((x): x is string => !!x))]
+    const dimIds = (k: 'costCentreId' | 'projectId' | 'locationId' | 'serviceId') => [...new Set(lines.map(l => l[k]).filter((x): x is string => !!x))]
     const named = (rows: { id: string; code: string; name: string }[]) => new Map(rows.map(r => [r.id, `${r.code} ${r.name}`]))
     const accIds = [...new Set([...lines.map(l => l.accountId), ...(ids && !lines.length ? [accountId!] : [])])]
-    const [accounts, centres, projects, locations] = await Promise.all([
+    const [accounts, centres, projects, locations, services] = await Promise.all([
       this.prisma.account.findMany({ where: { id: { in: accIds } }, select: { id: true, accountCode: true, accountName: true } }),
       this.prisma.costCentre.findMany({ where: { id: { in: dimIds('costCentreId') } }, select: { id: true, code: true, name: true } }).then(named),
       this.prisma.project.findMany({ where: { id: { in: dimIds('projectId') } }, select: { id: true, code: true, name: true } }).then(named),
       this.prisma.location.findMany({ where: { id: { in: dimIds('locationId') } }, select: { id: true, code: true, name: true } }).then(named),
+      this.prisma.serviceItem.findMany({ where: { id: { in: dimIds('serviceId') } }, select: { id: true, code: true, name: true } }).then(named),
     ])
 
     const groups = accounts.sort((a, b) => a.accountCode.localeCompare(b.accountCode)).map(a => {
@@ -810,7 +817,7 @@ export class AccountingService {
           id: l.id, voucherId: l.voucher.id, date: fmtDateOnly(l.voucher.date), voucherType: l.voucher.voucherType, voucherNumber: l.voucher.voucherNumber,
           reference: l.voucher.referenceNumber, memo: l.voucher.memo, method: l.voucher.paymentMethod, party: l.party?.name ?? null, description: l.description,
           costCentre: l.costCentreId ? centres.get(l.costCentreId) ?? null : null, project: (l.projectId && projects.get(l.projectId)) || l.project || null,
-          location: l.locationId ? locations.get(l.locationId) ?? null : null, billable: l.isBillable,
+          location: l.locationId ? locations.get(l.locationId) ?? null : null, service: l.serviceId ? services.get(l.serviceId) ?? null : null, billable: l.isBillable,
           currency: l.currency, foreign: l.currency !== 'PKR' ? n(l.foreignDebit) || n(l.foreignCredit) : null,
           debit: d, credit: c, balance,
         }
@@ -818,6 +825,15 @@ export class AccountingService {
       return { accountId: a.id, accountCode: a.accountCode, accountName: a.accountName, opening, rows, debit: r2(debit), credit: r2(credit), closing: balance }
     })
     return { groups, lines: lines.length }
+  }
+
+  /** Lines of one segment value; key '' = lines with none set. A line with no payee counts for its voucher's party. */
+  private segmentWhere(by?: string, key?: string): Prisma.VoucherLineWhereInput {
+    if (!by) return {}
+    const seg = V.oneOf(by, 'Segment', SEGMENTS, { required: true })! as Segment
+    const id = key || null
+    if (seg === 'party') return id ? { OR: [{ partyId: id }, { partyId: null, voucher: { partyId: id } }] } : { partyId: null, voucher: { partyId: null } }
+    return { [SEGMENT_COL[seg]]: id }
   }
 
   // ══ Trial balance ═══════════════════════════════════════════════════════════
@@ -876,6 +892,42 @@ export class AccountingService {
     const to   = V.date(q.to, 'To') ?? todayIn(PKT_TZ)
     const cmpFrom = V.date(q.cmpFrom, 'Compare from'), cmpTo = V.date(q.cmpTo, 'Compare to')
     return { current: await this.pnlData(from, to), compare: cmpFrom && cmpTo ? await this.pnlData(cmpFrom, cmpTo) : null }
+  }
+
+  /**
+   * Profit and loss by segment (user, 2026-12-17), as QuickBooks' P&L by Class or Location: every income and
+   * expense account split by cost centre, project, location, service, or customer and vendor (a line with no
+   * payee counts for its voucher's party, so an invoice's income goes to its customer). Key '' = none set.
+   */
+  async segmentReport(q: Record<string, string | undefined>) {
+    const by = V.oneOf(q.by, 'Segment', SEGMENTS, { required: true })! as Segment
+    const from = V.date(q.from, 'From') ?? this.yearStart()
+    const to   = V.date(q.to, 'To') ?? todayIn(PKT_TZ)
+    const key = by === 'party' ? Prisma.sql`COALESCE(l."partyId", v."partyId")` : Prisma.raw(`l."${SEGMENT_COL[by]}"`)
+    const cells = await this.prisma.$queryRaw<{ key: string | null; accountId: string; d: number; c: number }[]>`
+      SELECT ${key} AS key, l."accountId" AS "accountId", SUM(l."debitPkr")::float8 AS d, SUM(l."creditPkr")::float8 AS c
+      FROM voucher_lines l JOIN vouchers v ON v.id = l."voucherId" JOIN accounts a ON a.id = l."accountId"
+      WHERE v.status IN ('posted', 'reversed') AND v.date >= ${from}::date AND v.date <= ${to}::date
+        AND a."accountType" IN ('revenue', 'expense')
+      GROUP BY 1, 2`
+    const keys = [...new Set(cells.map(c => c.key).filter((x): x is string => !!x))]
+    const source: any = by === 'party' ? this.prisma.accountingParty : by === 'costCentre' ? this.prisma.costCentre
+      : by === 'project' ? this.prisma.project : by === 'location' ? this.prisma.location : this.prisma.serviceItem
+    const [names, accounts] = await Promise.all([
+      source.findMany({ where: { id: { in: keys } }, select: { id: true, name: true } }) as Promise<{ id: string; name: string }[]>,
+      this.prisma.account.findMany({ where: { id: { in: [...new Set(cells.map(c => c.accountId))] } }, select: { id: true, accountCode: true, accountName: true, accountType: true, level2: true }, orderBy: { accountCode: 'asc' } }),
+    ])
+    const nameOf = new Map(names.map(x => [x.id, x.name]))
+    const segments = keys.map(k => ({ key: k, name: nameOf.get(k) ?? 'Unknown' })).sort((a, b) => a.name.localeCompare(b.name))
+    if (cells.some(c => !c.key)) segments.push({ key: '', name: 'Not set' })
+    // values: one amount per segment, in the segments' order (ids as object keys would not survive key renaming)
+    const rows = accounts.map(a => {
+      const sums = new Map<string, number>()
+      for (const c of cells) if (c.accountId === a.id) sums.set(c.key ?? '', (sums.get(c.key ?? '') ?? 0) + (a.accountType === 'revenue' ? c.c - c.d : c.d - c.c))
+      const values = segments.map(s => r2(sums.get(s.key) ?? 0))
+      return { accountId: a.id, accountCode: a.accountCode, accountName: a.accountName, type: a.accountType, level2: a.level2, values, total: r2(values.reduce((s, x) => s + x, 0)) }
+    })
+    return { by, from, to, segments, rows }
   }
 
   async balanceSheet(q: Record<string, string | undefined>) {

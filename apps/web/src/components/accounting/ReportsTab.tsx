@@ -1,13 +1,15 @@
 // @ts-nocheck
 'use client'
 
-// Reports: Profit & Loss, Balance Sheet, AR and AP Ageing, and Cash Flow.
+// Reports: Profit & Loss, Balance Sheet, Cash Flow, Profit & Loss by segment, and AR and AP Ageing.
 
 import { useState, useEffect, useCallback } from 'react'
 import api from './accApi'
-import { FilterSep } from '@/components/ui/PageChrome'
+import { FilterSep, FilterPills } from '@/components/ui/PageChrome'
 import { P, usePeriod, PeriodPicker, COMPARE_PRESETS, AS_OF_PRESETS, pkr, fmt, makePDF, makeXLSX, ExportBtn, FilterBar, FilterLabel, EmptyState, Th, Td, THEAD_STYLE } from './shared'
 import { Hero } from './scenes'
+import { get, errText } from './arShared'
+import { goAccounting } from '@/lib/accountingNav'
 // ══════════════════════════════════════════════════════════════════════════════
 // MODULE 6: REPORTS
 // ══════════════════════════════════════════════════════════════════════════════
@@ -532,33 +534,173 @@ function CashFlowReport() {
   )
 }
 
-export function ReportsTab({ initialReport }) {
-  const REPORT_TYPES = [
-    { key: 'pnl',      label: 'Profit & Loss' },
-    { key: 'bs',       label: 'Balance Sheet' },
-    { key: 'ar',       label: 'AR Ageing' },
-    { key: 'ap',       label: 'AP Ageing' },
-    { key: 'cf',       label: 'Cash Flow' },
+// ── Profit & Loss by segment (user, 2026-12-17) ─────────────────────────────────
+// QuickBooks' P&L by Class / Location: Summary is a row per cost centre (project, location, service, customer or
+// vendor) with its income, expenses and net; By account splits every income and expense account across them.
+// A click on a row or an amount opens the General Ledger of those lines.
+const SEGMENTS = {
+  cc:      { by: 'costCentre', label: 'Cost Centre' },
+  project: { by: 'project',    label: 'Project' },
+  loc:     { by: 'location',   label: 'Location' },
+  service: { by: 'service',    label: 'Service' },
+  party:   { by: 'party',      label: 'Customer / Vendor' },
+}
+const signed = (v) => (v < 0 ? `(${fmt(-v)})` : fmt(v))
+const cellAmt = (v) => (Math.abs(v) < 0.005 ? '' : signed(v))
+const segTh = { padding: '6px 12px', fontSize: 11, fontWeight: 700, color: '#1a1a1a', fontFamily: "'Aptos', sans-serif", letterSpacing: '0.07em', textTransform: 'uppercase', textAlign: 'center', whiteSpace: 'nowrap' }
+const segTd = { padding: '4px 12px', fontSize: 11.5, fontFamily: "'Aptos', sans-serif", color: '#1a1a1a', borderBottom: `1px solid ${P.border}50`, whiteSpace: 'nowrap' }
+
+function SegmentReport({ by, label }) {
+  const period = usePeriod('ytd')
+  const { from, to } = period
+  const [view, setView] = useState('summary')
+  const [data, setData] = useState(null), [loading, setLoading] = useState(false), [error, setError] = useState('')
+  useEffect(() => {
+    setLoading(true); setError('')
+    get('/accounting/reports/by-segment', { by, from, to })
+      .then(setData).catch(e => { setError(errText(e, 'Could not load the report.')); setData(null) }).finally(() => setLoading(false))
+  }, [by, from, to])
+
+  const segs = data?.segments ?? [], rows = data?.rows ?? []
+  const income = rows.filter(r => r.type === 'revenue'), expenses = rows.filter(r => r.type === 'expense')
+  const colSum = (list, i) => list.reduce((s, r) => s + r.values[i], 0)
+  const sumTotal = (list) => list.reduce((s, r) => s + r.total, 0)
+  const summary = segs.map((s, i) => { const inc = colSum(income, i), exp = colSum(expenses, i); return { ...s, income: inc, expenses: exp, net: inc - exp } })
+  const tot = { income: sumTotal(income), expenses: sumTotal(expenses) }
+  tot.net = tot.income - tot.expenses
+  const title = `Profit & Loss by ${label}`
+  const sub = `Period: ${from} to ${to}`
+  const open = (seg, accountId = '') => goAccounting('gl', JSON.stringify({ accountId, preset: 'custom', from, to, seg: { by, key: seg.key, label: `${label}: ${seg.name}` } }))
+  const hover = { onMouseEnter: e => { e.currentTarget.style.background = P.tealGr + '10' }, onMouseLeave: e => { e.currentTarget.style.background = '' } }
+
+  // Exports follow the view on screen
+  const summaryRows = () => summary.map(s => [s.name, signed(s.income), signed(s.expenses), signed(s.net)])
+  const accountRows = () => [
+    ['INCOME', ...segs.map(() => ''), ''],
+    ...income.map(r => [r.accountName, ...r.values.map(cellAmt), signed(r.total)]),
+    ['Total income', ...segs.map((_, i) => signed(colSum(income, i))), signed(tot.income)],
+    ['EXPENSES', ...segs.map(() => ''), ''],
+    ...expenses.map(r => [r.accountName, ...r.values.map(cellAmt), signed(r.total)]),
+    ['Total expenses', ...segs.map((_, i) => signed(colSum(expenses, i))), signed(tot.expenses)],
   ]
+  const accountKinds = () => ['group', ...income.map(() => null), 'total', 'group', ...expenses.map(() => null), 'total']
+  const netRow = () => view === 'summary' ? ['Total', signed(tot.income), signed(tot.expenses), signed(tot.net)] : ['Net profit', ...summary.map(s => signed(s.net)), signed(tot.net)]
+  const headers = () => view === 'summary' ? [label, 'Income', 'Expenses', 'Net profit'] : ['Account', ...segs.map(s => s.name), 'Total']
+  const doPDF = () => {
+    const h = headers(), rest = (277 - 70) / (h.length - 1)
+    makePDF({ title, subtitle: sub, orientation: view === 'summary' ? 'portrait' : 'landscape', body: view === 'summary' ? summaryRows() : accountRows(), rowKinds: view === 'summary' ? null : accountKinds(),
+      cols: h.map((l, i) => (i === 0 ? { label: l, width: view === 'summary' ? 90 : 70 } : { label: l, width: view === 'summary' ? 32 : rest, right: true })), footerRow: netRow() })
+  }
+  const doXLSX = () => makeXLSX({ filename: `PnL_by_${by}_${from}_to_${to}.xlsx`, sheetName: `By ${label}`.slice(0, 31).replace('/', ' '), title, subtitle: sub,
+    headers: headers(), rows: view === 'summary' ? summaryRows() : accountRows(), rowKinds: view === 'summary' ? null : accountKinds(), footerRow: netRow(), colWidths: headers().map((_, i) => (i ? 18 : 36)) })
+
+  const empty = !loading && !error && !rows.length
+  return (
+    <div>
+      <FilterBar>
+        <FilterLabel>Period</FilterLabel>
+        <PeriodPicker p={period} />
+        <FilterSep />
+        <FilterPills value={view} onChange={setView} options={[['summary', 'Summary'], ['accounts', 'By account']]} />
+        <div style={{ marginLeft: 'auto' }}><ExportBtn onPDF={doPDF} onXLSX={doXLSX} disabled={!rows.length} /></div>
+      </FilterBar>
+      {error && <div className="mb-2 px-4 py-2 rounded-lg text-xs font-bold" style={{ background: '#FFEBEE', color: P.red, border: '1px solid #FFCDD2' }}>{error}</div>}
+
+      <div className="bg-white rounded-xl border shadow-sm" style={{ borderColor: P.border, overflowX: 'auto' }}>
+        {loading ? <EmptyState msg="Loading…" /> : empty ? <EmptyState msg="No income or expenses in this period." /> : !rows.length ? null : view === 'summary' ? (
+          <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 0 }}>
+            <thead><tr style={THEAD_STYLE}>
+              <th style={{ ...segTh, width: 50 }}>#</th><th style={segTh}>{label}</th>
+              <th style={{ ...segTh, width: 170 }}>Income</th><th style={{ ...segTh, width: 170 }}>Expenses</th><th style={{ ...segTh, width: 170 }}>Net profit</th>
+            </tr></thead>
+            <tbody>
+              {summary.map((s, i) => (
+                <tr key={s.key || 'none'} onClick={() => open(s)} title="Open these lines in the General Ledger" style={{ cursor: 'pointer' }} {...hover}>
+                  <td style={{ ...segTd, textAlign: 'center', color: P.muted }}>{i + 1}</td>
+                  <td style={{ ...segTd, fontWeight: 700, color: s.key ? P.navyGr : P.muted }}>{s.name}</td>
+                  <td style={{ ...segTd, textAlign: 'right' }}>{signed(s.income)}</td>
+                  <td style={{ ...segTd, textAlign: 'right' }}>{signed(s.expenses)}</td>
+                  <td style={{ ...segTd, textAlign: 'right', fontWeight: 700, color: s.net < 0 ? '#B91C1C' : '#15803D' }}>{signed(s.net)}</td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot><tr>
+              <td colSpan={2} style={{ ...TOTAL_ROW, padding: '5px 12px' }}>TOTAL</td>
+              <td style={{ ...TOTAL_ROW, padding: '5px 12px', textAlign: 'right' }}>{signed(tot.income)}</td>
+              <td style={{ ...TOTAL_ROW, padding: '5px 12px', textAlign: 'right' }}>{signed(tot.expenses)}</td>
+              <td style={{ ...TOTAL_ROW, padding: '5px 12px', textAlign: 'right', color: tot.net < 0 ? '#B91C1C' : '#15803D' }}>{signed(tot.net)}</td>
+            </tr></tfoot>
+          </table>
+        ) : (
+          <table style={{ width: '100%', minWidth: 300 + segs.length * 140, borderCollapse: 'separate', borderSpacing: 0 }}>
+            <thead><tr style={THEAD_STYLE}>
+              <th style={{ ...segTh, textAlign: 'left' }}>Account</th>
+              {segs.map(s => <th key={s.key || 'none'} style={{ ...segTh, width: 140 }}>{s.name}</th>)}
+              <th style={{ ...segTh, width: 150 }}>Total</th>
+            </tr></thead>
+            <tbody>
+              {[['Income', income], ['Expenses', expenses]].map(([name, list]) => [
+                <tr key={`${name}-h`}><td colSpan={segs.length + 2} style={{ ...segTd, background: P.tealDk + '18', color: P.tealDk, fontWeight: 900 }}>{name}</td></tr>,
+                ...list.map(r => (
+                  <tr key={r.accountId}>
+                    <td style={segTd}><span style={{ color: P.muted, marginRight: 8 }}>{r.accountCode}</span>{r.accountName}</td>
+                    {r.values.map((v, i) => (
+                      <td key={i} onClick={v ? () => open(segs[i], r.accountId) : undefined} title={v ? 'Open these lines in the General Ledger' : undefined}
+                        style={{ ...segTd, textAlign: 'right', cursor: v ? 'pointer' : 'default' }} {...(v ? hover : {})}>{cellAmt(v)}</td>
+                    ))}
+                    <td style={{ ...segTd, textAlign: 'right', fontWeight: 700 }}>{signed(r.total)}</td>
+                  </tr>
+                )),
+                <tr key={`${name}-t`} style={{ background: P.gold + '18' }}>
+                  <td style={{ ...segTd, fontWeight: 900, color: P.navyGr }}>Total {name.toLowerCase()}</td>
+                  {segs.map((_, i) => <td key={i} style={{ ...segTd, textAlign: 'right', fontWeight: 800 }}>{signed(colSum(list, i))}</td>)}
+                  <td style={{ ...segTd, textAlign: 'right', fontWeight: 900 }}>{signed(sumTotal(list))}</td>
+                </tr>,
+              ])}
+            </tbody>
+            <tfoot><tr>
+              <td style={{ ...TOTAL_ROW, padding: '5px 12px' }}>NET PROFIT / (LOSS)</td>
+              {summary.map((s, i) => <td key={i} style={{ ...TOTAL_ROW, padding: '5px 12px', textAlign: 'right', color: s.net < 0 ? '#B91C1C' : '#15803D' }}>{signed(s.net)}</td>)}
+              <td style={{ ...TOTAL_ROW, padding: '5px 12px', textAlign: 'right', color: tot.net < 0 ? '#B91C1C' : '#15803D' }}>{signed(tot.net)}</td>
+            </tr></tfoot>
+          </table>
+        )}
+      </div>
+    </div>
+  )
+}
+
+// The reports in three groups (user, 2026-12-17), so each is easy to find: the statements, P&L by a segment, and what is owed
+const REPORT_GROUPS = [
+  { title: 'Financial statements', items: [['pnl', 'Profit & Loss'], ['bs', 'Balance Sheet'], ['cf', 'Cash Flow']] },
+  { title: 'Profit & Loss by', items: Object.entries(SEGMENTS).map(([k, s]) => [k, s.label]) },
+  { title: 'Owed to and by you', items: [['ar', 'AR Ageing'], ['ap', 'AP Ageing']] },
+]
+
+export function ReportsTab({ initialReport }) {
   const [report, setReport] = useState(initialReport || 'pnl')
+  const seg = SEGMENTS[report]
 
   return (
     <div>
-      {/* No subtitle (user, 2026-12-05): title, then the report pills on the line below */}
+      {/* No subtitle (user, 2026-12-05): title, then the report pills, one row per group */}
       <Hero scene="reports" height={150} home style={{ margin: '0 0 6px' }}>
-        <div className="flex flex-col items-start gap-3" style={{ maxWidth: 720 }}>
-          <h1 style={{ margin: 0, fontFamily: "'Faster One', cursive", fontSize: 26, fontWeight: 400, textTransform: 'uppercase', color: P.tealGr, lineHeight: 1.15 }}>Reports</h1>
-          <div className="flex flex-wrap gap-1.5">
-          {REPORT_TYPES.map(r => (
-            <button key={r.key} onClick={() => setReport(r.key)}
-              className="px-3 py-1 text-xs font-bold transition-all"
-              style={report === r.key
-                ? { borderRadius: 30, background: P.navyGr, color: '#fff', border: '1px solid ' + P.navyGr }
-                : { borderRadius: 30, background: '#fff', color: P.navyGr, border: '1px solid #DCE2EA' }}>
-              {r.label}
-            </button>
+        <div className="flex flex-col items-start gap-2" style={{ maxWidth: 760 }}>
+          <h1 style={{ margin: '0 0 2px', fontFamily: "'Faster One', cursive", fontSize: 26, fontWeight: 400, textTransform: 'uppercase', color: P.tealGr, lineHeight: 1.15 }}>Reports</h1>
+          {REPORT_GROUPS.map(g => (
+            <div key={g.title} className="flex flex-wrap items-center gap-1.5">
+              <span style={{ width: 150, fontSize: 10, fontWeight: 900, letterSpacing: '0.1em', textTransform: 'uppercase', color: P.navyGr, opacity: 0.7 }}>{g.title}</span>
+              {g.items.map(([key, label]) => (
+                <button key={key} onClick={() => setReport(key)}
+                  className="px-3 py-1 text-xs font-bold transition-all"
+                  style={report === key
+                    ? { borderRadius: 30, background: P.navyGr, color: '#fff', border: '1px solid ' + P.navyGr }
+                    : { borderRadius: 30, background: '#fff', color: P.navyGr, border: '1px solid #DCE2EA' }}>
+                  {label}
+                </button>
+              ))}
+            </div>
           ))}
-          </div>
         </div>
       </Hero>
       {report === 'pnl'    && <PnLReport />}
@@ -566,6 +708,7 @@ export function ReportsTab({ initialReport }) {
       {report === 'ar'     && <Ageing key="ar" side="ar" />}
       {report === 'ap'     && <Ageing key="ap" side="ap" />}
       {report === 'cf'     && <CashFlowReport />}
+      {seg                 && <SegmentReport key={report} by={seg.by} label={seg.label} />}
     </div>
   )
 }
