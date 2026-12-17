@@ -60,7 +60,8 @@ function fromPayroll(p) {
  * payroll GL: tick someone and what they are owed fills in; change it for a part payment. The entry saves only
  * when these add up to what it takes off the GL.
  */
-function SalaryPeople({ link, owed, month, setMonth, paid, setPaid, onGl, glName, first }) {
+function SalaryPeople({ link, owed, month, setMonth, paid, setPaid, onGl, glName, first, rowMonth, setRowMonth, owedBy }) {
+  const perRow = link.kind !== 'salary'   // a column (an advance): each person's month follows the one above, and can be changed
   const [q, setQ] = useState('')
   const people = owed?.people ?? []
   // An opened entry lists the people it paid at the top, the rest in staff order (user, 2026-12-16)
@@ -101,22 +102,29 @@ function SalaryPeople({ link, owed, month, setMonth, paid, setPaid, onGl, glName
               <th className={th + ' text-center'} style={{ width: 90 }}>ID</th>
               <th className={th + ' text-center'}>Name</th>
               <th className={th + ' text-center'}>Department</th>
+              {perRow && <th className={th + ' text-center'} style={{ width: 160 }}>Month</th>}
               <th className={th + ' text-center'} style={{ width: 140 }}>Payable (PKR)</th>
               <th className={th + ' text-center'} style={{ width: 150 }}>Amount (PKR)</th>
             </tr>
           </thead>
           <tbody>
-            {!owed && <tr><td colSpan={6} className="px-3 py-5 text-center" style={{ color: P.muted }}>Loading…</td></tr>}
-            {owed && shown.length === 0 && <tr><td colSpan={6} className="px-3 py-5 text-center" style={{ color: P.muted }}>{people.length ? 'No one matches the search.' : link.kind === 'salary' ? `No salary left to pay for ${owed.label}.` : `No one is on the ${owed.label} payroll.`}</td></tr>}
+            {!owed && <tr><td colSpan={perRow ? 7 : 6} className="px-3 py-5 text-center" style={{ color: P.muted }}>Loading…</td></tr>}
+            {owed && shown.length === 0 && <tr><td colSpan={perRow ? 7 : 6} className="px-3 py-5 text-center" style={{ color: P.muted }}>{people.length ? 'No one matches the search.' : link.kind === 'salary' ? `No salary left to pay for ${owed.label}.` : `No one is on the ${owed.label} payroll.`}</td></tr>}
             {shown.map(p => {
               const on = p.user_id in paid
+              const m = (perRow && rowMonth[p.user_id]) || month
+              const bal = m === month ? p.balance : owedBy[m]?.people?.find(x => x.user_id === p.user_id)?.balance
               return (
                 <tr key={p.user_id} className="border-t cursor-pointer" style={{ borderColor: P.border, background: on ? '#E0F2F4' : undefined }} onClick={() => tick(p)}>
                   <td className="px-3 py-[7px] text-center"><input type="checkbox" readOnly checked={on} /></td>
                   <td className="px-3 py-[7px] text-center">{p.user_code}</td>
                   <td className="px-3 py-[7px] font-bold" style={{ color: P.navyGr }}>{p.name}</td>
                   <td className="px-3 py-[7px]">{p.department ?? ''}</td>
-                  <td className="px-3 py-[7px] text-right">{fmt(p.balance)}</td>
+                  {perRow && <td className="px-3 py-[5px]" onClick={e => e.stopPropagation()}>
+                    {on && <StyledSelect compact value={m} options={months}
+                      onChange={v => setRowMonth(x => { const n = { ...x }; if (v === month) delete n[p.user_id]; else n[p.user_id] = v; return n })} />}
+                  </td>}
+                  <td className="px-3 py-[7px] text-right">{bal == null ? '…' : fmt(bal)}</td>
                   <td className="px-3 py-[5px]" onClick={e => e.stopPropagation()}>
                     <input type="number" min="0" step="0.01" value={paid[p.user_id] ?? ''} placeholder="0.00"
                       onChange={e => setPaid(x => ({ ...x, [p.user_id]: e.target.value }))}
@@ -642,12 +650,15 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
   const [owed, setOwed] = useState(null)   // { month, label, people }
   const [reload, setReload] = useState(0)
   const [paid, setPaid] = useState(() => Object.fromEntries((payroll?.people ?? []).map(p => [p.userId, p.amount ? String(p.amount) : ''])))
+  const [rowMonth, setRowMonth] = useState({})   // a column's people whose month differs from the one above: { userId: 'YYYY-MM' }
+  const [owedBy, setOwedBy] = useState({})       // payable lists of those other months, for the Payable column
   const lastKey = useRef(linkKey)
   useEffect(() => {   // another linked account: its own employees, from its own month (an edited voucher: what it recorded)
     if (lastKey.current === linkKey) return
     lastKey.current = linkKey
     const r = recorded?.kind && `${recorded.kind}:${recorded.item_id ?? ''}` === linkKey ? recorded : null
     setPaid(r ? Object.fromEntries(r.people.map(x => [x.user_id, String(x.amount)])) : {})
+    setRowMonth(r ? Object.fromEntries(r.people.filter(x => x.month && x.month !== r.month).map(x => [x.user_id, x.month])) : {})
     setPayMonth(r ? r.month : '')
   }, [linkKey]) // eslint-disable-line
   useEffect(() => {
@@ -657,7 +668,15 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
     setOwed(null)
     api.get('/payroll/payable', { params: { month: payMonth, mode: link.kind } }).then(r => setOwed(r.data)).catch(() => setOwed(null))
   }, [payMonth, linkKey, links, reload]) // eslint-disable-line
-  const pickMonth = (m) => { if (m !== payMonth) { setPaid({}); setPayMonth(m) } }
+  // Salary: another month has other balances, so the ticks go. A column: the ticks stay and every row moves to that month (user, 2026-12-17)
+  const pickMonth = (m) => { if (m === payMonth) return; if (link?.kind === 'salary') setPaid({}); setRowMonth({}); setPayMonth(m) }
+  useEffect(() => {
+    for (const m of new Set(Object.values(rowMonth))) {
+      if (m === payMonth || owedBy[m]) continue
+      setOwedBy(x => ({ ...x, [m]: { people: null } }))
+      api.get('/payroll/payable', { params: { month: m, mode: 'entry' } }).then(r => setOwedBy(x => ({ ...x, [m]: r.data }))).catch(() => {})
+    }
+  }, [rowMonth, payMonth]) // eslint-disable-line
   // A WhatsApp entry on a payroll-linked account (salaries payable, an advance, any linked column): the staff the AI read are ticked with their amounts (user, 2026-12-15)
   const autoTicked = useRef(false)
   useEffect(() => {
@@ -765,7 +784,7 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
   const save = async (action) => {
     // Trigger native HTML5 validation
     if (!formRef.current?.checkValidity()) { formRef.current?.reportValidity(); return }
-    const people = Object.entries(paid).map(([userId, v]) => ({ userId, amount: parseFloat(v) || 0 }))
+    const people = Object.entries(paid).map(([userId, v]) => ({ userId, amount: parseFloat(v) || 0, ...(link?.kind === 'salary' ? {} : { month: rowMonth[userId] || payMonth }) }))
     if (showStaff) {
       const total = people.reduce((s, p) => s + p.amount, 0)
       if (!people.length) return setErrorMsg(`Tick the employees this pays, under the entry.`)
@@ -1083,7 +1102,7 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
           </div>
         </fieldset>
       </form>
-      {showStaff && <div style={locked ? { pointerEvents: 'none', opacity: 0.85 } : undefined}><SalaryPeople link={link} owed={owed} month={payMonth} setMonth={pickMonth} paid={paid} setPaid={setPaid} onGl={onGl} glName={glName} first={recorded?.people?.map(x => x.user_id)} /></div>}
+      {showStaff && <div style={locked ? { pointerEvents: 'none', opacity: 0.85 } : undefined}><SalaryPeople link={link} owed={owed} month={payMonth} setMonth={pickMonth} paid={paid} setPaid={setPaid} onGl={onGl} glName={glName} first={recorded?.people?.map(x => x.user_id)} rowMonth={rowMonth} setRowMonth={setRowMonth} owedBy={owedBy} /></div>}
     </Panel>
   )
 }

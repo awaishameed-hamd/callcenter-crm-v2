@@ -373,14 +373,16 @@ export async function applyProposal(db: Db, itemId: string, ai: AiEntry) {
     const last = (key ? await db.inboxItem.findFirst({ where: { ...past, payeeKey: key }, orderBy: { updatedAt: 'desc' }, include: withLines }) : null)
       ?? (typeof ai.similarTo === 'string' ? await db.inboxItem.findFirst({ where: { ...past, id: { equals: ai.similarTo, not: itemId } }, include: withLines }) : null)
     const copy = last?.lines.filter(l => l.accountId) ?? []
+    // The accounts come from the past entry, the words from this message: a past line's text names its own people and month (user, 2026-12-17)
+    const said = ai.description ? String(ai.description).slice(0, 500) : null
     if (copy.length) {
       if (direction === 'journal') {
         const total = r2(lines.reduce((t, l) => t + l.debit, 0)) || amount
         const dr = scaleSplit(copy.map(l => Number(l.debit)), total), cr = scaleSplit(copy.map(l => Number(l.credit)), total)
-        lines = copy.map((l, i) => ({ accountId: l.accountId, amount: 0, debit: dr[i], credit: cr[i], description: l.description, sort: i }))
+        lines = copy.map((l, i) => ({ accountId: l.accountId, amount: 0, debit: dr[i], credit: cr[i], description: lines[i]?.description ?? said, sort: i }))
       } else {
         const split = scaleSplit(copy.map(l => Number(l.amount)), amount)
-        lines = copy.map((l, i) => ({ accountId: l.accountId, amount: split[i], debit: 0, credit: 0, description: lines[i]?.description ?? l.description, sort: i }))
+        lines = copy.map((l, i) => ({ accountId: l.accountId, amount: split[i], debit: 0, credit: 0, description: lines[i]?.description ?? said, sort: i }))
       }
       source = 'memory'
     }

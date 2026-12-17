@@ -217,10 +217,12 @@ export class PayrollService {
     const month = this.month(b.month)
     await this.assertDraft(month)
     // One amount for everyone picked (Fines & Bonuses), or each person's own (from Record Transaction)
-    const people: { userId: string; amount: number }[] = Array.isArray(b.people)
-      ? b.people.map((x: any) => ({ userId: String(x?.userId ?? ''), amount: r2(V.num(x?.amount, 'Amount', { required: true, min: 0.01 })!) }))
-      : [...new Set((Array.isArray(b.userIds) ? b.userIds : [b.userId]).map(String).filter(Boolean))].map(userId => ({ userId, amount: V.num(b.amount, 'Amount', { required: true, min: 0.01 })! }))
+    // Each person may carry their own month (user, 2026-12-17): one advance can be for November for one, December for another
+    const people: { userId: string; amount: number; month: string }[] = Array.isArray(b.people)
+      ? b.people.map((x: any) => ({ userId: String(x?.userId ?? ''), amount: r2(V.num(x?.amount, 'Amount', { required: true, min: 0.01 })!), month: x?.month ? this.month(x.month) : month }))
+      : [...new Set((Array.isArray(b.userIds) ? b.userIds : [b.userId]).map(String).filter(Boolean))].map(userId => ({ userId, amount: V.num(b.amount, 'Amount', { required: true, min: 0.01 })!, month }))
     if (!people.length) fail('Pick an employee.')
+    for (const m of new Set(people.map(p => p.month))) if (m !== month) await this.assertDraft(m)
     if (new Set(people.map(p => p.userId)).size !== people.length) fail('An employee is picked twice.')
     const staff = await this.prisma.user.findMany({ where: { id: { in: people.map(p => p.userId) }, role: { in: STAFF_ROLES } }, select: { id: true, role: true } })
     if (staff.length !== people.length) fail('One of the employees picked is not on the payroll.')
@@ -236,7 +238,7 @@ export class PayrollService {
     const voucher = entry?.existing ?? (b.voucher ? await this.acc.vouchersStore(actor.id, b.voucher) : null)
     try {
       await this.prisma.$transaction([...(old?.drop ?? []),
-        this.prisma.payrollEntry.createMany({ data: people.map(p => ({ month, userId: p.userId, itemId, amount: p.amount, note, voucherId: voucher?.id ?? null, createdById: actor.id })) })])
+        this.prisma.payrollEntry.createMany({ data: people.map(p => ({ month: p.month, userId: p.userId, itemId, amount: p.amount, note, voucherId: voucher?.id ?? null, createdById: actor.id })) })])
     } catch (e) {
       if (voucher && !entry?.existing) await this.acc.vouchersReverse(actor.id, voucher.id).catch(() => {})
       throw e
@@ -247,7 +249,8 @@ export class PayrollService {
     const title = itemId === 'payroll_item_advance' ? 'Advance booked'
       : item!.kind === 'earning' ? `${item!.name} added to your salary` : `${item!.name} taken off your salary`
     for (const u of staff.filter(s => s.role !== Role.SUPPORT)) {
-      const rs = `Rs ${people.find(p => p.userId === u.id)!.amount.toLocaleString('en-US', { maximumFractionDigits: 2 })}`
+      const mine = people.find(p => p.userId === u.id)!, month = mine.month
+      const rs = `Rs ${mine.amount.toLocaleString('en-US', { maximumFractionDigits: 2 })}`
       const body = (itemId === 'payroll_item_advance'
         ? `${rs} advance booked for you. It will be taken off your ${monthLabel(month)} salary.`
         : `${rs} for ${monthLabel(month)}.`) + (note ? ` Note: ${note}` : '')
@@ -835,7 +838,7 @@ export class PayrollService {
   async byVoucher(voucherId: string) {
     const { payment, entries } = await this.findRecorded(voucherId)
     if (payment) return { kind: 'salary', month: payment.run.month, people: payment.people.map(p => ({ userId: p.userId, amount: num(p.amount) })) }
-    if (entries.length) return { kind: 'entry', month: entries[0].month, itemId: entries[0].itemId, note: entries[0].note, people: entries.map(e => ({ userId: e.userId, amount: num(e.amount) })) }
+    if (entries.length) return { kind: 'entry', month: entries[0].month, itemId: entries[0].itemId, note: entries[0].note, people: entries.map(e => ({ userId: e.userId, amount: num(e.amount), month: e.month })) }
     return { kind: null }
   }
 
