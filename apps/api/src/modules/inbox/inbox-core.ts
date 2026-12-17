@@ -141,6 +141,7 @@ function prompt(accounts: Acc[], parties: string[], text: string | null, receive
     '- payee: who was paid (payment) or who paid (receipt). reference: transaction or receipt number.',
     '- paymentAccountCode: for transfer, the bank or cash account the money left. For payment or receipt, the account (from the list) the money left (credit) or arrived in (debit). Usually cash or bank: bank transfers, JazzCash, Easypaisa, Payoneer, Wise and cheques are bank; cash slips and "from cash" are cash. When a person paid for the business from their own money (for example "Yasin paid Awais"), it is that person\'s account (payable or current account) from the list.',
     '- lines: transfer: the bank or cash account(s) the money went to, amounts adding up to the total, debit and credit 0. payment or receipt: the other side, amounts adding up to the total, debit and credit 0 (more than one line is a split). journal: balanced debit and credit lines, amount 0.',
+    '- lines[].description: written for that line on its own, as a good accountant writes a ledger narration: what it is for, who it is for (the full staff or vendor name from the lists when known) and the month or period when known, for example "Salary for November 2026, Jessica Akhtar" or "Internet bill for December 2026, PTCL". Never a bare word such as "Salary payment" or "Payment". Do not copy description word for word, do not name the account the money came from, and in a split each line names only its own person or item.',
     '- Use only account codes from the list. If unsure, pick the closest and lower confidence (0 to 1).',
     '- people: when the money is paid to or for staff members (salary, salaries payable, advance, loan, bonus, fine), each one it is for from the staff list: {"code":"","amount":0}, amounts adding up to the total (split as the message says, else equally). Names may be short or misspelt ("Zulqer" is Zulqarnain). [] when it is not for staff or the person is not in the list.',
     '- Choosing the accounts for a transaction, in this order (user, 2026-12-15):',
@@ -378,15 +379,14 @@ export async function applyProposal(db: Db, itemId: string, ai: AiEntry) {
       ?? (typeof ai.similarTo === 'string' ? await db.inboxItem.findFirst({ where: { ...past, id: { equals: ai.similarTo, not: itemId } }, include: withLines }) : null)
     const copy = last?.lines.filter(l => l.accountId) ?? []
     // The accounts come from the past entry, the words from this message: a past line's text names its own people and month (user, 2026-12-17)
-    const said = ai.description ? String(ai.description).slice(0, 500) : null
     if (copy.length) {
       if (direction === 'journal') {
         const total = r2(lines.reduce((t, l) => t + l.debit, 0)) || amount
         const dr = scaleSplit(copy.map(l => Number(l.debit)), total), cr = scaleSplit(copy.map(l => Number(l.credit)), total)
-        lines = copy.map((l, i) => ({ accountId: l.accountId, amount: 0, debit: dr[i], credit: cr[i], description: lines[i]?.description ?? said, sort: i }))
+        lines = copy.map((l, i) => ({ accountId: l.accountId, amount: 0, debit: dr[i], credit: cr[i], description: lines[i]?.description ?? null, sort: i }))
       } else {
         const split = scaleSplit(copy.map(l => Number(l.amount)), amount)
-        lines = copy.map((l, i) => ({ accountId: l.accountId, amount: split[i], debit: 0, credit: 0, description: lines[i]?.description ?? said, sort: i }))
+        lines = copy.map((l, i) => ({ accountId: l.accountId, amount: split[i], debit: 0, credit: 0, description: lines[i]?.description ?? null, sort: i }))
       }
       source = 'memory'
     }
