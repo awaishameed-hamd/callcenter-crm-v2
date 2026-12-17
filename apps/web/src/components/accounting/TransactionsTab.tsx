@@ -676,7 +676,7 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
     // cur: the month an opened entry recorded, set by the effect above in this same render, wins over the current one
     if (!payMonth) { const m = link.kind === 'salary' ? links?.salary_month : links?.entry_month; if (m) setPayMonth(cur => cur || m); return }
     setOwed(null)
-    api.get('/payroll/payable', { params: { month: payMonth, mode: link.kind } }).then(r => setOwed(r.data)).catch(() => setOwed(null))
+    api.get('/payroll/payable', { params: { month: payMonth, mode: link.kind, ...(voucher ? { except: voucher.id } : {}) } }).then(r => setOwed(r.data)).catch(() => setOwed(null))
   }, [payMonth, linkKey, links, reload]) // eslint-disable-line
   // Salary: another month has other balances, so the ticks go. A column: the ticks stay and every row moves to that month (user, 2026-12-17)
   const pickMonth = (m) => { if (m === payMonth) return; if (link?.kind === 'salary') setPaid({}); setRowMonth({}); setPayMonth(m) }
@@ -689,10 +689,12 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
   }, [rowMonth, payMonth]) // eslint-disable-line
   // A WhatsApp entry on a payroll-linked account (salaries payable, an advance, any linked column): the staff the AI read are ticked with their amounts (user, 2026-12-15)
   const autoTicked = useRef(false)
+  const [aiPicked, setAiPicked] = useState([])   // shown at the top with the people an opened entry paid (user, 2026-12-17)
   useEffect(() => {
     if (autoTicked.current || !inbox || voucher || !link || !owed?.people?.length || Object.keys(paid).length || !(onGl > 0)) return
     autoTicked.current = true
-    setPaid(staffFromAi(inbox, owed.people, onGl))
+    const t = staffFromAi(inbox, owed.people, onGl)
+    setPaid(t); setAiPicked(Object.keys(t))
   }, [owed, onGl]) // eslint-disable-line
 
   // ── Optional column visibility ────────────────────────────────────────────
@@ -1113,7 +1115,7 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
           </div>
         </fieldset>
       </form>
-      {showStaff && <div style={locked ? { pointerEvents: 'none', opacity: 0.85 } : undefined}><SalaryPeople link={link} owed={owed} month={payMonth} setMonth={pickMonth} paid={paid} setPaid={setPaid} onGl={onGl} glName={glName} first={recorded?.people?.map(x => x.user_id)} rowMonth={rowMonth} setRowMonth={setRowMonth} owedBy={owedBy} /></div>}
+      {showStaff && <div style={locked ? { pointerEvents: 'none', opacity: 0.85 } : undefined}><SalaryPeople link={link} owed={owed} month={payMonth} setMonth={pickMonth} paid={paid} setPaid={setPaid} onGl={onGl} glName={glName} first={[...(recorded?.people?.map(x => x.user_id) ?? []), ...aiPicked, ...(payroll?.people ?? []).map(p => p.userId)]} rowMonth={rowMonth} setRowMonth={setRowMonth} owedBy={owedBy} /></div>}
     </Panel>
   )
 }

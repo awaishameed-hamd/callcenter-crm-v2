@@ -872,13 +872,16 @@ export class PayrollService {
     }
   }
 
-  /** The employees on a month's payroll: those still owed salary (mode salary), or everyone (an entry). */
-  async payable(m: string, mode?: string) {
+  /** The employees on a month's payroll: those still owed salary (mode salary), or everyone (an entry).
+   *  except: a salary voucher being edited (user, 2026-12-17): what it paid counts as still owed, so its people stay listed. */
+  async payable(m: string, mode?: string, except?: string) {
     const month = this.month(m)
-    const sheet = await this.sheet(month)
+    const [sheet, mine] = await Promise.all([this.sheet(month), except ? this.findRecorded(String(except)).then(r => r.payment) : null])
+    const back = new Map(mine?.run.month === month ? mine.people.map(p => [p.userId, num(p.amount)]) : [])
     return {
       month, label: sheet.label,
-      people: sheet.lines.filter(l => !l.excluded && (mode === 'entry' || l.balance > 0))
+      people: sheet.lines.map(l => ({ ...l, balance: r2(l.balance + (back.get(l.userId) ?? 0)) }))
+        .filter(l => !l.excluded && (mode === 'entry' || l.balance > 0))
         .map(l => ({ userId: l.userId, userCode: l.userCode, name: l.name, department: l.department, balance: l.balance })),
     }
   }
