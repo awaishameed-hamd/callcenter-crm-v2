@@ -1011,7 +1011,8 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
         </div>
       </fieldset>
       {receipt && <ReceiptThumb item={receipt} height={250} />}
-      <AttachBox files={files} setFiles={setFiles} saved={savedFiles} disabled={locked} voucherId={voucher?.id} />
+      {/* Narrower beside a WhatsApp receipt, so the voucher pills stay on one row (user, 2026-12-17) */}
+      <AttachBox files={files} setFiles={setFiles} saved={savedFiles} disabled={locked} voucherId={voucher?.id} style={receipt ? { width: 190 } : undefined} />
       </div>
 
         <fieldset disabled={locked} className="space-y-3 mt-3" style={lockBox}>
