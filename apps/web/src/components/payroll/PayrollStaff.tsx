@@ -92,6 +92,16 @@ export function StaffView({ sheet, month, line: l, flash, onBack, onChanged, onA
                   <Btn style={{ padding: '4px 12px' }} disabled={saving} onClick={() => override({ extraPaidLeaves: l.extraPaidLeaves + 1 })}>+</Btn>
                 </div>
               </div>
+              {l.halfDays > 0 && (
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 14 }}>
+                  <div style={{ fontSize: 12.5, fontWeight: 700, color: NAVY }}>Spare half days<div style={{ fontSize: 11, color: '#94A3B8', fontWeight: 500 }}>{l.halfDays} this month; a spared one is not cut</div></div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <Btn style={{ padding: '4px 12px' }} disabled={saving || !l.sparedHalfDays} onClick={() => override({ spareHalfDays: l.sparedHalfDays - 1 })}>−</Btn>
+                    <span style={{ minWidth: 28, textAlign: 'center', fontSize: 17, fontWeight: 900, color: NAVY }}>{l.sparedHalfDays}</span>
+                    <Btn style={{ padding: '4px 12px' }} disabled={saving || l.sparedHalfDays >= l.halfDays} onClick={() => override({ spareHalfDays: l.sparedHalfDays + 1 })}>+</Btn>
+                  </div>
+                </div>
+              )}
               <label style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 12.5, fontWeight: 700, color: NAVY, cursor: 'pointer' }}>
                 <Toggle checked={l.excluded && !l.held} disabled={saving} onChange={v => override({ excluded: v })} />Leave out of this month's payroll
               </label>
@@ -156,6 +166,7 @@ const SLIP_ICON = {
   calendar: 'M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 012.25-2.25h13.5A2.25 2.25 0 0121 7.5v11.25m-18 0A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75m-18 0v-7.5A2.25 2.25 0 015.25 9h13.5A2.25 2.25 0 0121 11.25v7.5',
   sun: 'M12 3v2.25m6.364.386l-1.591 1.591M21 12h-2.25m-.386 6.364l-1.591-1.591M12 18.75V21m-4.773-4.227l-1.591 1.591M5.25 12H3m4.227-4.773L5.636 5.636M15.75 12a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0z',
   cross: 'M9.75 9.75l4.5 4.5m0-4.5l-4.5 4.5M21 12a9 9 0 11-18 0 9 9 0 0118 0z',
+  half: 'M12 3a9 9 0 100 18V3zM21 12a9 9 0 01-9 9V3a9 9 0 019 9z',
 }
 
 /** Same look as the figure cards on the Profile page: icon tile, accent bar, soft circles. */
@@ -253,6 +264,7 @@ export function Slip({ sheet, l }) {
           <Box icon={SLIP_ICON.sun} label="Paid leave" value={l.paidLeave} tone={[TEAL, '#E0F2F4']} />
           <Box icon={ICON.minus} label="Unpaid leave" value={l.leave - l.paidLeave} tone={['#B7791F', '#FBF0D6']} />
           <Box icon={SLIP_ICON.cross} label="Absent" value={absent} tone={['#B91C1C', '#FEE2E2']} />
+          {l.halfDays > 0 && <Box icon={SLIP_ICON.half} label="Half days" value={l.halfDays} note={l.sparedHalfDays ? `${l.sparedHalfDays} spared` : null} tone={['#0F766E', '#CCFBF1']} />}
           <Box icon={ICON.clock} label="Late days" value={l.lateDays} note={l.lateMinutes ? `${l.lateMinutes} minutes` : null} tone={['#C2410C', '#FFEDD5']} />
         </div>
 

@@ -121,5 +121,19 @@ check('upcoming days count as paid', computeLine({ staff: staff(), workingDates:
   check('late coming for one campaign only', line({ days: days(lates), settings: { late, rules: { lateDock: { method: 'source', amount: null, roles: [], departments: ['Other'], accountId: null } } } }).lateDock, 0)
 }
 
+// Half days (user, 2026-12-17): half a day of basic cut, never also late, can be spared; punctuality kept unless the rule says
+{
+  const half = days({ [working[0]]: { status: 'PRESENT', minutes: 240, half: true }, [working[1]]: { status: 'PRESENT', minutes: 0, half: true } })
+  const late = { slabs: [{ from: 16, to: null, type: 'fixed', value: 500 }] }
+  l = line({ days: half, settings: { late } })
+  check('2 half days cut one day, no late charge', [l.halfDays, l.paidDays, l.basicForMonth, l.lateDays, l.lateDock], [2, 21, 63000, 0, 0])
+  check('half days keep punctuality by default', l.punctuality, 5000)
+  check('half days cost punctuality when the rule says', line({ days: half, settings: { punctuality: { halfDayKeepsIt: false } } }).punctuality, 0)
+  l = line({ days: half, override: { spareHalfDays: 1 } })
+  check('one half day spared', [l.sparedHalfDays, l.paidDays, l.basicForMonth], [1, 21.5, 64500])
+  check('spare capped at the half days taken', line({ days: half, override: { spareHalfDays: 5 } }).basicForMonth, 66000)
+  check('spared half days do not cost punctuality', line({ days: half, override: { spareHalfDays: 2 }, settings: { punctuality: { halfDayKeepsIt: false } } }).punctuality, 5000)
+}
+
 console.log(`\n${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)

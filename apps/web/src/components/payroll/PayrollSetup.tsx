@@ -156,6 +156,7 @@ function Rules({ month, flash, onSaved }) {
           <div style={line}>Lost after more than {n('punctuality.maxAbsents', s.punctuality.maxAbsents, 60)} absents</div>
           <div style={{ ...line, marginTop: 10 }}>or more than {n('punctuality.maxLateDays', s.punctuality.maxLateDays, 60)} late days <span style={{ fontSize: 11, color: '#94A3B8', fontWeight: 500 }}>(blank: lates never cost it)</span></div>
           <label style={{ ...line, marginTop: 14 }}><Toggle checked={s.punctuality.leaveKeepsIt} onChange={v => set('punctuality.leaveKeepsIt', v)} />Paid leave does not count as absent</label>
+          <label style={{ ...line, marginTop: 10 }}><Toggle checked={s.punctuality.halfDayKeepsIt !== false} onChange={v => set('punctuality.halfDayKeepsIt', v)} />Half days do not count as absent <span style={{ fontSize: 11, color: '#94A3B8', fontWeight: 500 }}>(off: each counts as half an absent)</span></label>
         </RuleCard>
       </div>
 

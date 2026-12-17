@@ -14,6 +14,7 @@ import { fullName } from '@crm/shared'
 import { pktToday, addDaysStr, periodDates } from '@/lib/format'
 import { staffRole, rolePill, hasHrDesk, isHrManager, canManageAttendance } from '@/lib/roles'
 import { FilterDate } from '@/components/ui/PageChrome'
+import { errText } from '@/components/accounting/arShared'
 
 const MONTH_NAMES = ['January','February','March','April','May','June','July','August','September','October','November','December']
 const MODULE_START_YEAR  = 2026
@@ -21,9 +22,13 @@ const MODULE_START_MONTH = 1
 
 
 
+/** A half day is kept as a present day with halfDay set (user, 2026-12-17); shown as its own status. */
+const shownStatus = (r: any) => r.halfDay && (r.status === 'PRESENT' || r.status === 'LATE') ? 'HALF_DAY' : r.status
+
 function statusLabel(s: string) {
   if (s === 'PRESENT') return 'Present'
   if (s === 'LATE')    return 'Late'
+  if (s === 'HALF_DAY') return 'Half Day'
   if (s === 'ABSENT')  return 'Absent'
   if (s === 'LEAVE')   return 'Leave'
   if (s === 'HOLIDAY') return 'Holiday'
@@ -34,6 +39,7 @@ function statusLabel(s: string) {
 const STATUS_STYLE: Record<string, { bg: string; color: string }> = {
   PRESENT: { bg: '#D1FAE5', color: '#065F46' },
   LATE:    { bg: '#FEF3C7', color: '#92400E' },
+  HALF_DAY: { bg: '#CCFBF1', color: '#115E59' },
   ABSENT:  { bg: '#FEE2E2', color: '#991B1B' },
   LEAVE:   { bg: '#DBEAFE', color: '#1E40AF' },
   HOLIDAY: { bg: '#EDE9FE', color: '#5B21B6' },
@@ -275,7 +281,7 @@ function RangeDetailModal({ emp, label, onClose }: { emp: EmpSummary; label: str
               </thead>
               <tbody>
                 {recs.map((r, i) => {
-                  const st = STATUS_STYLE[r.status] ?? { bg: '#F3F4F6', color: '#6B7280' }
+                  const st = STATUS_STYLE[shownStatus(r)] ?? { bg: '#F3F4F6', color: '#6B7280' }
                   const dayName = DAY_NAMES[new Date(r.date + 'T00:00:00').getDay()]
                   return (
                     <tr key={r.id} style={{ background: i % 2 === 0 ? '#fff' : '#FAFCFC', borderBottom: `1px solid ${P.border}30` }}>
@@ -283,7 +289,7 @@ function RangeDetailModal({ emp, label, onClose }: { emp: EmpSummary; label: str
                       <td style={{ padding: '6px 12px', color: P.textMuted, fontSize: 12 }}>{dayName}</td>
                       <td style={{ padding: '6px 12px' }}>
                         <span style={{ display: 'inline-flex', alignItems: 'center', padding: '2px 8px', borderRadius: 9999, fontSize: 11, fontWeight: 700, background: st.bg, color: st.color }}>
-                          {statusLabel(r.status)}
+                          {statusLabel(shownStatus(r))}
                         </span>
                       </td>
                       <td style={{ padding: '6px 12px', color: P.textMuted, fontSize: 12 }}>{formatTime12h(r.loginTime) ?? ''}</td>
@@ -314,6 +320,7 @@ function DetailModal({ emp, month, year, onClose }: { emp: EmpSummary; month: nu
   const [editDate,    setEditDate]    = useState<string>('')
   const [editForm,    setEditForm]    = useState({ status: 'PRESENT', loginTime: '', notes: '' })
   const [saving,      setSaving]      = useState(false)
+  const [editErr,     setEditErr]     = useState('')
 
   const daysInMonth = new Date(year, month, 0).getDate()
   const firstDay    = new Date(year, month - 1, 1).getDay()
@@ -340,6 +347,7 @@ function DetailModal({ emp, month, year, onClose }: { emp: EmpSummary; month: nu
   const CAL_MAP: Record<string, { bg: string; pill: string; pillText: string; dayColor: string; label: string }> = {
     PRESENT:    { bg: '#bbf7d0', pill: '#16a34a', pillText: '#fff', dayColor: '#14532d', label: 'Present'    },
     LATE:       { bg: '#fde68a', pill: '#d97706', pillText: '#fff', dayColor: '#78350f', label: 'Late'       },
+    HALF_DAY:   { bg: '#99f6e4', pill: '#0d9488', pillText: '#fff', dayColor: '#134e4a', label: 'Half Day'   },
     ABSENT:     { bg: '#fecaca', pill: '#dc2626', pillText: '#fff', dayColor: '#7f1d1d', label: 'Absent'     },
     LEAVE:      { bg: '#bfdbfe', pill: '#2563eb', pillText: '#fff', dayColor: '#1e3a8a', label: 'Leave'      },
     HOLIDAY:    { bg: '#ddd6fe', pill: '#7c3aed', pillText: '#fff', dayColor: '#4c1d95', label: 'Holiday'    },
@@ -347,39 +355,41 @@ function DetailModal({ emp, month, year, onClose }: { emp: EmpSummary; month: nu
     NOT_JOINED: { bg: '#fef3c7', pill: '#b45309', pillText: '#fff', dayColor: '#78350f', label: 'Not Joined' },
     PENDING:    { bg: '#e0e7ff', pill: '#4f46e5', pillText: '#fff', dayColor: '#312e81', label: 'Pending'    },   // not approved yet: counted nowhere
   }
-  const todayStr = new Date().toISOString().split('T')[0]
+  const todayStr = todayStr2   // Pakistan date (the UTC one marked yesterday as today until 5 AM)
 
   function openEdit(rec: any) {
     setEditId(rec.id)
-    setEditDate('')
-    setEditForm({ status: rec.markedStatus ?? rec.status, loginTime: rec.loginTime ?? '', notes: rec.notes ?? '' })
+    setEditDate(rec.date)
+    setEditErr('')
+    // Late is not picked: the server works it out from the login time, as payroll charges it
+    const marked = shownStatus({ ...rec, status: rec.markedStatus ?? rec.status })
+    setEditForm({ status: marked === 'LATE' ? 'PRESENT' : marked, loginTime: rec.loginTime ?? '', notes: rec.notes ?? '' })
   }
 
   function openCreate(dateStr: string) {
     setEditId('NEW')
     setEditDate(dateStr)
+    setEditErr('')
     // Only ever used for gap-filling days with no record (Absent/Not Joined), default to 10 AM
     setEditForm({ status: 'PRESENT', loginTime: '10:00', notes: '' })
   }
 
   async function saveEdit() {
     if (!editId) return
+    const came = editForm.status === 'PRESENT' || editForm.status === 'HALF_DAY'
+    if (came && !editForm.loginTime) { setEditErr('Pick the login time.'); return }
     setSaving(true)
+    setEditErr('')
     try {
-      const payload: any = { status: editForm.status, notes: editForm.notes || undefined }
-      if (editForm.status === 'PRESENT' || editForm.status === 'LATE') {
-        payload.loginTime = editForm.loginTime || undefined
-        payload.isLate    = editForm.status === 'LATE'
-      }
-      if (editId === 'NEW') {
-        const { data } = await api.post('/attendance/create', { userId: emp.userId, date: editDate, ...payload })
-        setRecords(prev => [...prev, { ...data, date: editDate, loginTime: editForm.loginTime }])
-      } else {
-        await api.patch(`/attendance/${editId}`, payload)
-        setRecords(prev => prev.map(r => r.id === editId ? { ...r, ...payload, loginTime: editForm.loginTime || r.loginTime } : r))
-      }
+      // Absent or leave clears the login time; a cleared note is saved cleared
+      const payload = { status: came ? 'PRESENT' : editForm.status, halfDay: editForm.status === 'HALF_DAY', loginTime: came ? editForm.loginTime : '', notes: editForm.notes }
+      if (editId === 'NEW') await api.post('/attendance/create', { userId: emp.userId, date: editDate, ...payload })
+      else await api.patch(`/attendance/${editId}`, payload)
+      // Show the server's day (status, late minutes), not a guess from the form
+      const { data } = await api.get('/attendance/report', { params: { month, year, userId: emp.userId } })
+      setRecords(data.data ?? [])
       setEditId(null)
-    } catch { /* ignore */ } finally { setSaving(false) }
+    } catch (e) { setEditErr(errText(e, 'Could not save. Try again.')) } finally { setSaving(false) }
   }
 
   const isWeekendDay = (dateStr: string) => {
@@ -388,15 +398,16 @@ function DetailModal({ emp, month, year, onClose }: { emp: EmpSummary; month: nu
   }
 
   const summary = useMemo(() => {
-    let present = 0, late = 0, absent = 0, leave = 0, holiday = 0
+    let present = 0, late = 0, absent = 0, leave = 0, holiday = 0, half = 0
     records.forEach(r => {
+      if (shownStatus(r) === 'HALF_DAY') half++
       if (r.status === 'PRESENT') present++
       if (r.status === 'LATE')  { late++; present++ }
       if (r.status === 'ABSENT')  absent++
       if (r.status === 'LEAVE')   leave++
       if (r.status === 'HOLIDAY') holiday++
     })
-    return { present, late, absent, leave, holiday }
+    return { present, late, absent, leave, holiday, half }
   }, [records])
 
   return (
@@ -424,6 +435,7 @@ function DetailModal({ emp, month, year, onClose }: { emp: EmpSummary; month: nu
               { label: 'Present', val: summary.present },
               { label: 'Absent',  val: summary.absent  },
               { label: 'Late',    val: summary.late    },
+              { label: 'Half Day', val: summary.half   },
               { label: 'Leave',   val: summary.leave   },
               { label: 'Holiday', val: summary.holiday },
             ].map(({ label, val }) => (
@@ -457,7 +469,7 @@ function DetailModal({ emp, month, year, onClose }: { emp: EmpSummary; month: nu
               const rec        = dayMap[d]
               const isNotJoined = !rec && !!emp.joinDate && dateStr < emp.joinDate
               const weekend    = !rec && !isNotJoined && isWeekendDay(dateStr)
-              const status     = isNotJoined ? 'NOT_JOINED' : (rec?.status ?? (weekend ? 'WEEKEND' : null))
+              const status     = isNotJoined ? 'NOT_JOINED' : rec ? shownStatus(rec) : weekend ? 'WEEKEND' : null
               const cs         = status ? (CAL_MAP[status] ?? null) : null
               const isToday    = dateStr === todayStr
               const inEditWin = canEdit && dateStr >= sevenDaysAgo && dateStr <= todayStr2
@@ -520,61 +532,81 @@ function DetailModal({ emp, month, year, onClose }: { emp: EmpSummary; month: nu
         </div>
       </div>
 
-      {editId && (
-        <div style={{ position: 'fixed', inset: 0, zIndex: 100, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(0,0,0,0.45)', backdropFilter: 'blur(2px)' }}>
-          <div style={{ background: '#fff', borderRadius: 16, width: 400, boxShadow: '0 20px 60px rgba(0,0,0,0.25)', border: `1px solid ${P.border}`, overflow: 'hidden' }}>
-            <div style={{ background: P.gold, padding: '14px 20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <span style={{ fontFamily: '"Aptos", sans-serif', fontWeight: 900, fontSize: 15, color: P.navy, letterSpacing: '0.04em' }}>
-                {editId === 'NEW' ? `Add Record: ${editDate}` : 'Edit Record'}
-              </span>
-              <button onClick={() => setEditId(null)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: P.navy, fontSize: 18, lineHeight: 1, fontWeight: 700, padding: '0 2px' }}>×</button>
-            </div>
-            <div style={{ padding: '20px 20px 0' }}>
-              <div style={{ marginBottom: 16 }}>
-                <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: P.textMuted, fontFamily: '"Aptos", sans-serif', marginBottom: 8 }}>Status</div>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                  {[
-                    { key: 'PRESENT', label: 'Present', activeBg: P.teal,    activeText: '#fff' },
-                    { key: 'LATE',    label: 'Late',    activeBg: '#d97706', activeText: '#fff' },
-                    { key: 'ABSENT',  label: 'Absent',  activeBg: '#dc2626', activeText: '#fff' },
-                    { key: 'LEAVE',   label: 'Leave',   activeBg: '#2563eb', activeText: '#fff' },
-                  ].map(({ key, label, activeBg, activeText }) => {
-                    const isActive = editForm.status === key
+      {editId && (() => {
+        const OPTIONS = [
+          { key: 'PRESENT',  label: 'Present',  color: '#16a34a', tint: '#f0fdf4', hint: 'Late is worked out from the login time.' },
+          { key: 'HALF_DAY', label: 'Half Day', color: '#0d9488', tint: '#f0fdfa', hint: "Half a day's basic is cut in payroll. Late is not charged." },
+          { key: 'ABSENT',   label: 'Absent',   color: '#dc2626', tint: '#fef2f2', hint: 'This day is not paid.' },
+          { key: 'LEAVE',    label: 'Leave',    color: '#2563eb', tint: '#eff6ff', hint: 'Paid while within the paid leaves allowed.' },
+        ]
+        const came = editForm.status === 'PRESENT' || editForm.status === 'HALF_DAY'
+        const pick = OPTIONS.find(o => o.key === editForm.status) ?? OPTIONS[0]
+        const when = new Date(`${editDate}T00:00:00`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+        const lbl = { display: 'block', fontSize: 11, fontWeight: 800, letterSpacing: '0.08em', textTransform: 'uppercase', color: P.textMuted, marginBottom: 8 } as const
+        const box = { boxSizing: 'border-box', border: `1.5px solid ${P.border}`, borderRadius: 10, padding: '10px 12px', fontSize: 13.5, fontWeight: 600, outline: 'none', fontFamily: 'inherit', color: P.textHeading, background: '#F8FAFC' } as const
+        const close = () => { if (!saving) setEditId(null) }
+        return (
+          <div onClick={close} style={{ position: 'fixed', inset: 0, zIndex: 100, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(15,23,42,0.5)', backdropFilter: 'blur(3px)' }}>
+            <div role="dialog" aria-label={editId === 'NEW' ? 'Add attendance' : 'Edit attendance'} onClick={e => e.stopPropagation()}
+              style={{ background: '#fff', borderRadius: 18, width: 460, maxWidth: 'calc(100vw - 32px)', boxShadow: '0 24px 64px rgba(15,23,42,0.3)', overflow: 'hidden', fontFamily: '"Aptos", sans-serif' }}>
+              <div style={{ background: `linear-gradient(135deg, ${P.navy} 0%, ${P.deepTeal} 100%)`, padding: '18px 20px 18px 22px', display: 'flex', alignItems: 'center', gap: 14 }}>
+                <div style={{ width: 42, height: 42, borderRadius: 12, background: 'rgba(255,255,255,0.14)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                    <rect x="3" y="4" width="18" height="18" rx="2" /><line x1="16" y1="2" x2="16" y2="6" /><line x1="8" y1="2" x2="8" y2="6" /><line x1="3" y1="10" x2="21" y2="10" /><path d="m9 16 2 2 4-4" />
+                  </svg>
+                </div>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontSize: 17, fontWeight: 800, color: '#fff', letterSpacing: '0.02em' }}>{editId === 'NEW' ? 'Add Attendance' : 'Edit Attendance'}</div>
+                  <div style={{ fontSize: 12.5, color: 'rgba(255,255,255,0.78)', marginTop: 3, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{emp.userName}, {when}</div>
+                </div>
+                <button onClick={close} aria-label="Close" style={{ width: 32, height: 32, borderRadius: 10, border: 'none', background: 'rgba(255,255,255,0.14)', color: '#fff', fontSize: 18, lineHeight: 1, cursor: 'pointer', flexShrink: 0 }}>×</button>
+              </div>
+
+              <div style={{ padding: '20px 22px 6px' }}>
+                <div style={lbl}>Status</div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8 }}>
+                  {OPTIONS.map(o => {
+                    const on = editForm.status === o.key
                     return (
-                      <button key={key} onClick={() => setEditForm(f => ({
-                        ...f,
-                        status: key,
-                        // Switching to Present/Late from a status with no login time (e.g. Absent, Not Joined), default to 10 AM
-                        loginTime: (key === 'PRESENT' || key === 'LATE') && !f.loginTime ? '10:00' : f.loginTime,
-                      }))} style={{ padding: '7px 14px', borderRadius: 8, fontSize: 12, fontWeight: 700, fontFamily: '"Aptos", sans-serif', cursor: 'pointer', transition: 'all 0.15s', background: isActive ? activeBg : '#F8FAFC', color: isActive ? activeText : P.textMuted, border: isActive ? `1.5px solid ${activeBg}` : `1.5px solid ${P.border}`, boxShadow: isActive ? `0 2px 8px ${activeBg}40` : 'none' }}>
-                        {label}
+                      <button key={o.key} type="button" aria-pressed={on} onClick={() => setEditForm(f => ({
+                        ...f, status: o.key,
+                        // Switching to a day they came in from one with no login time (Absent, Not Joined): 10 AM
+                        loginTime: (o.key === 'PRESENT' || o.key === 'HALF_DAY') && !f.loginTime ? '10:00' : f.loginTime,
+                      }))} style={{ padding: '13px 4px 11px', borderRadius: 12, cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 7, fontFamily: 'inherit', transition: 'all 0.15s', background: on ? o.tint : '#fff', border: `1.5px solid ${on ? o.color : P.border}`, boxShadow: on ? `0 4px 14px ${o.color}2e` : 'none' }}>
+                        <span style={{ width: 14, height: 14, borderRadius: '50%', border: `2px solid ${o.color}`, boxSizing: 'border-box', background: o.key === 'HALF_DAY' ? `linear-gradient(90deg, ${o.color} 50%, #fff 50%)` : o.color }} />
+                        <span style={{ fontSize: 12.5, fontWeight: 800, color: on ? o.color : P.textMuted }}>{o.label}</span>
                       </button>
                     )
                   })}
                 </div>
-              </div>
-              {(editForm.status === 'PRESENT' || editForm.status === 'LATE') && (
-                <div style={{ marginBottom: 16 }}>
-                  <label style={{ display: 'block', fontSize: 11, fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: P.textMuted, fontFamily: '"Aptos", sans-serif', marginBottom: 6 }}>Login Time</label>
-                  <input type="time" value={editForm.loginTime} onChange={e => setEditForm(f => ({ ...f, loginTime: e.target.value }))}
-                    style={{ border: `1.5px solid ${P.border}`, borderRadius: 8, padding: '8px 12px', fontSize: 13, fontWeight: 600, outline: 'none', fontFamily: '"Aptos", sans-serif', color: P.textHeading, background: '#F8FAFC' }} />
+                <div style={{ fontSize: 11.5, color: P.textMuted, marginTop: 9 }}>{pick.hint}</div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: came ? '150px 1fr' : '1fr', gap: 12, marginTop: 18 }}>
+                  {came && (
+                    <div>
+                      <label htmlFor="att-login" style={lbl}>Login Time</label>
+                      <input id="att-login" type="time" value={editForm.loginTime} onChange={e => setEditForm(f => ({ ...f, loginTime: e.target.value }))} style={{ ...box, width: '100%' }} />
+                    </div>
+                  )}
+                  <div>
+                    <label htmlFor="att-note" style={lbl}>Note <span style={{ textTransform: 'none', letterSpacing: 0, fontWeight: 600 }}>(optional)</span></label>
+                    <input id="att-note" type="text" value={editForm.notes} placeholder="Why it was changed" onChange={e => setEditForm(f => ({ ...f, notes: e.target.value }))} style={{ ...box, width: '100%', fontWeight: 500 }} />
+                  </div>
                 </div>
-              )}
-              <div style={{ marginBottom: 20 }}>
-                <label style={{ display: 'block', fontSize: 11, fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: P.textMuted, fontFamily: '"Aptos", sans-serif', marginBottom: 6 }}>Notes (optional)</label>
-                <input type="text" value={editForm.notes} placeholder="Optional note…" onChange={e => setEditForm(f => ({ ...f, notes: e.target.value }))}
-                  style={{ width: '100%', border: `1.5px solid ${P.border}`, borderRadius: 8, padding: '8px 12px', fontSize: 13, outline: 'none', fontFamily: '"Aptos", sans-serif', color: P.textHeading, background: '#F8FAFC', boxSizing: 'border-box' }} />
+
+                {editErr && <div role="alert" style={{ marginTop: 14, padding: '9px 12px', borderRadius: 10, background: '#FEF2F2', border: '1px solid #FECACA', color: '#B91C1C', fontSize: 12.5, fontWeight: 600 }}>{editErr}</div>}
               </div>
-            </div>
-            <div style={{ padding: '14px 20px', borderTop: `1px solid ${P.border}`, display: 'flex', justifyContent: 'flex-end', gap: 10, background: '#FAFBFC' }}>
-              <button onClick={() => setEditId(null)} style={{ padding: '9px 18px', borderRadius: 8, fontSize: 12, fontWeight: 700, border: `1.5px solid ${P.border}`, background: '#fff', color: P.textMuted, cursor: 'pointer', fontFamily: '"Aptos", sans-serif' }}>Cancel</button>
-              <button onClick={saveEdit} disabled={saving} style={{ padding: '9px 22px', borderRadius: 8, fontSize: 12, fontWeight: 700, border: 'none', cursor: saving ? 'default' : 'pointer', background: `linear-gradient(135deg, ${P.teal} 0%, ${P.deepTeal} 100%)`, color: '#fff', fontFamily: '"Aptos", sans-serif', opacity: saving ? 0.6 : 1, boxShadow: '0 2px 8px rgba(30,132,150,0.3)' }}>
-                {saving ? 'Saving…' : editId === 'NEW' ? 'Add Record' : 'Save Changes'}
-              </button>
+
+              <div style={{ padding: '16px 22px 20px', display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+                <button onClick={close} style={{ padding: '10px 20px', borderRadius: 10, fontSize: 12.5, fontWeight: 700, border: `1.5px solid ${P.border}`, background: '#fff', color: P.textMuted, cursor: 'pointer', fontFamily: 'inherit' }}>Cancel</button>
+                <button onClick={saveEdit} disabled={saving} style={{ padding: '10px 24px', borderRadius: 10, fontSize: 12.5, fontWeight: 800, border: 'none', cursor: saving ? 'default' : 'pointer', background: `linear-gradient(135deg, ${P.teal} 0%, ${P.deepTeal} 100%)`, color: '#fff', fontFamily: 'inherit', opacity: saving ? 0.6 : 1, boxShadow: '0 4px 12px rgba(30,132,150,0.3)' }}>
+                  {saving ? 'Saving…' : editId === 'NEW' ? 'Add Attendance' : 'Save Changes'}
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        )
+      })()}
     </>
   )
 }
@@ -854,7 +886,7 @@ export default function AttendanceReportPage() {
 
       {/* Detail view */}
       {selected && viewMode === 'monthly' && (
-        <DetailModal emp={selected} month={month} year={year} onClose={() => setSelected(null)} />
+        <DetailModal emp={selected} month={month} year={year} onClose={() => { setSelected(null); fetchReport(true) }} />
       )}
       {selected && viewMode === 'custom' && (
         <RangeDetailModal emp={selected} label={rangeLabel} onClose={() => setSelected(null)} />

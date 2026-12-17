@@ -22,6 +22,10 @@ export class UpdateAttendanceDto {
   @IsOptional()
   @IsString()
   notes?: string
+
+  @IsOptional()
+  @IsBoolean()
+  halfDay?: boolean
 }
 
 /** Body of POST /attendance/create: the staff member and day plus the same editable fields. */

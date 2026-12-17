@@ -67,6 +67,7 @@ export interface PayrollSettings {
     maxAbsents: number             // missed days allowed before it is lost
     maxLateDays: number | null     // late days allowed before it is lost; null = lates never cost it
     leaveKeepsIt: boolean          // paid leave days do not count as missed days
+    halfDayKeepsIt: boolean        // half days do not count as missed days (else each counts as half a day)
   }
   late: {
     spareMinutes: number           // minutes late that are always forgiven
@@ -87,7 +88,7 @@ export const DEFAULT_SETTINGS: PayrollSettings = {
   cycleStartDay: 1,
   paidLeavesPerMonth: 0,
   quotaCoversAbsents: false,
-  punctuality: { maxAbsents: 0, maxLateDays: null, leaveKeepsIt: false },
+  punctuality: { maxAbsents: 0, maxLateDays: null, leaveKeepsIt: false, halfDayKeepsIt: true },   // a half day keeps punctuality (user, 2026-12-17)
   late: { spareMinutes: 15, shiftHours: 8, slabs: [], every: 0, everyDays: 1, freeDays: 0 },
   // Travelling and other allowance start switched off (user, 2026-12-12)
   notOnPayroll: [],
@@ -132,12 +133,13 @@ export interface StaffIn {
   joined: string | null; left: string | null
 }
 /** One day's attendance; minutes = minutes after the official login time. */
-export interface DayIn { status: string; minutes: number | null }
+export interface DayIn { status: string; minutes: number | null; half?: boolean }
 
 export interface Line {
   userId: string
   workingDays: number; present: number; upcoming: number; leave: number; paidLeave: number
   absent: number; coveredAbsent: number; notEmployed: number; paidDays: number
+  halfDays: number; sparedHalfDays: number   // half days, and those forgiven for this month (not cut)
   lateDays: number; lateMinutes: number; lateList: { date: string; minutes: number; dock: number }[]
   basic: number; perDay: number; basicForMonth: number
   punctuality: number; travelling: number; other: number
@@ -153,10 +155,10 @@ export function computeLine(a: {
   staff: StaffIn; workingDates: string[]; days: Map<string, DayIn>; today: string
   extra?: { travelling?: number; other?: number; lateDock?: number }   // Fines & Bonuses entries under the built-in columns
   settings: PayrollSettings; items: ItemIn[]; entries: Record<string, number>
-  override?: { extraPaidLeaves?: number; excluded?: boolean; held?: boolean }
+  override?: { extraPaidLeaves?: number; spareHalfDays?: number; excluded?: boolean; held?: boolean }
 }): Line {
   const { staff, settings: S } = a
-  let present = 0, upcoming = 0, leave = 0, absent = 0, notEmployed = 0
+  let present = 0, upcoming = 0, leave = 0, absent = 0, notEmployed = 0, halfDays = 0
   const lateList: Line['lateList'] = []
   const workingDays = a.workingDates.length
   const perDay = workingDays ? staff.basic / workingDays : 0
@@ -169,6 +171,7 @@ export function computeLine(a: {
     if (!day || day.status === 'ABSENT') { absent++; continue }
     if (day.status === 'LEAVE') { leave++; continue }
     present++
+    if (day.half) { halfDays++; continue }   // half a day is cut instead: never charged late as well
     const m = day.minutes ?? 0
     if (m > S.late.spareMinutes) lateList.push({ date: d, minutes: m, dock: rs(lateDock(m, perDay, S.late)) })
   }
@@ -177,7 +180,9 @@ export function computeLine(a: {
   const quota = S.paidLeavesPerMonth + extraPaidLeaves
   const paidLeave = Math.min(leave, quota)
   const coveredAbsent = S.quotaCoversAbsents ? Math.min(absent, quota - paidLeave) : 0
-  const paidDays = present + upcoming + paidLeave + coveredAbsent
+  const sparedHalfDays = Math.min(halfDays, Math.max(0, a.override?.spareHalfDays ?? 0))
+  const cutHalfDays = halfDays - sparedHalfDays
+  const paidDays = present + upcoming + paidLeave + coveredAbsent - cutHalfDays / 2
   const basicForMonth = rs(perDay * paidDays)
 
   const lateDays = lateList.length
@@ -185,6 +190,7 @@ export function computeLine(a: {
   const free = Math.min(Math.max(0, S.late.freeDays ?? 0), lateDays)
   for (let i = 0; i < free; i++) lateList[i].dock = 0
   const misses = notEmployed + absent + leave - (S.punctuality.leaveKeepsIt ? paidLeave + coveredAbsent : 0)
+    + (S.punctuality.halfDayKeepsIt === false ? cutHalfDays / 2 : 0)
   const P = S.punctuality
   const punctualityRate = staff.punctuality ?? 0   // only staff whose profile has a punctuality amount (user, 2026-12-11)
   const keepsPunctuality = misses <= P.maxAbsents && (P.maxLateDays == null || lateDays <= P.maxLateDays)
@@ -225,7 +231,7 @@ export function computeLine(a: {
   const deductions = lateDock_ + deductionItems
 
   return {
-    userId: staff.id, workingDays, present, upcoming, leave, paidLeave, absent, coveredAbsent, notEmployed, paidDays,
+    userId: staff.id, workingDays, present, upcoming, leave, paidLeave, absent, coveredAbsent, notEmployed, paidDays, halfDays, sparedHalfDays,
     lateDays, lateMinutes: lateList.reduce((s, l) => s + l.minutes, 0), lateList,
     basic: staff.basic, perDay: r2(perDay), basicForMonth, punctuality, travelling, other,
     items, lateDock: lateDock_, gross: grossAll, deductions, net: grossAll - deductions,

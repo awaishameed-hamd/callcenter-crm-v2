@@ -570,6 +570,7 @@ export class AttendanceService {
       status:      awaiting(r) ? 'PENDING' : r.status,
       markedStatus: r.status,   // what was marked, for the Approval page
       isLate:      r.isLate,
+      halfDay:     r.halfDay,
       lateMinutes: r.lateMinutes,
       approvalStatus: r.approvalStatus,
       notes:       r.notes,
@@ -682,29 +683,13 @@ export class AttendanceService {
   async createAttendance(userId: string, date: string, dto: UpdateAttendanceDto, actor: Actor) {
     await this.assertManages(actor, userId)
     await this.assertEditWindow(actor, date)
-    const editorId = actor.id
-
     const existing = await this.prisma.attendance.findFirst({ where: { userId, date: new Date(date) } })
     if (existing) return this.updateAttendance(existing.id, dto, actor)
 
-    const data: any = {
-      userId,
-      date:        new Date(date),
-      status:      dto.status ?? 'PRESENT',
-      isLate:      dto.isLate ?? false,
-      lateMinutes: dto.lateMinutes ?? 0,
-      notes:       dto.notes,
-      editedById:  editorId,
-      // Added by hand by someone who approves attendance: approved as added (user, 2026-12-16)
-      approvalStatus: 'approved', approvedById: editorId, approvedAt: new Date(),
-    }
-    if (dto.loginTime) {
-      const [h, m] = dto.loginTime.split(':').map(Number)
-      const d      = new Date(date)
-      d.setUTCHours(h - 5, m, 0, 0)
-      data.loginTime = d
-    }
-    return this.prisma.attendance.create({ data })
+    // A bare row, then the same edit as any other day, so late minutes and half day are worked out in one place
+    // (added days used to keep 0 late minutes). The edit approves it as added (user, 2026-12-16).
+    const row = await this.prisma.attendance.create({ data: { userId, date: new Date(date), status: AttendanceStatus.ABSENT, editedById: actor.id } })
+    return this.updateAttendance(row.id, { status: AttendanceStatus.PRESENT, ...dto }, actor)
   }
 
   async updateAttendance(id: string, dto: UpdateAttendanceDto, actor: Actor) {
@@ -719,6 +704,9 @@ export class AttendanceService {
     if (dto.isLate !== undefined)      data.isLate      = dto.isLate
     if (dto.lateMinutes !== undefined) data.lateMinutes = dto.lateMinutes
     if (dto.notes !== undefined)       data.notes       = dto.notes
+    const cameIn = (s: AttendanceStatus) => s === AttendanceStatus.PRESENT || s === AttendanceStatus.LATE
+    // Half day only on a day they came in (user, 2026-12-17): marked absent or leave, it goes
+    data.halfDay = cameIn(dto.status ?? att.status) && (dto.halfDay ?? att.halfDay)
 
     if (dto.loginTime !== undefined) {
       if (dto.loginTime) {
@@ -727,7 +715,8 @@ export class AttendanceService {
         d.setUTCHours(h - 5, m, 0, 0)
         data.loginTime = d
 
-        if (dto.status === undefined && dto.isLate === undefined && dto.lateMinutes === undefined) {
+        // Late always follows the login time, as payroll charges it: a day picked Present with a late time was still charged late
+        if (dto.status === undefined || cameIn(dto.status)) {
           const settings      = await this.getSettings()
           const workingDay    = await this.prisma.workingDay.findUnique({ where: { date: att.date } })
           const dayOfWeek     = att.date.getUTCDay()
@@ -749,6 +738,8 @@ export class AttendanceService {
         if (dto.status === undefined) data.status = AttendanceStatus.ABSENT
       }
     }
+
+    if (data.halfDay) Object.assign(data, { status: AttendanceStatus.PRESENT, isLate: false, lateMinutes: null })   // a half day is not also charged late
 
     // An edit supersedes everything before it (user, 2026-12-16): the day is approved as edited, by the editor.
     // Payroll pays only approved days, so a rejected or pending day edited to present stayed absent there.

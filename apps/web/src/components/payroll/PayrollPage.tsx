@@ -203,7 +203,7 @@ function sheetColumns(sheet) {
     s('code', 'ID', l => l.userCode), s('name', 'Name', l => l.name), s('department', 'Campaign', l => l.department ?? ''), s('designation', 'Designation', l => l.designation ?? ''),
     m('basic', 'Basic Salary', l => l.basic),
     d('working', 'Working Days', l => l.workingDays), d('present', 'Present', l => l.present + l.upcoming), d('leave', 'Paid Leave', l => l.paidLeave),
-    d('unpaid', 'Unpaid Leave', l => l.leave - l.paidLeave), d('absent', 'Absent', l => l.absent + l.notEmployed), d('lateDays', 'Late Days', l => l.lateDays), d('lateMin', 'Late Minutes', l => l.lateMinutes),
+    d('unpaid', 'Unpaid Leave', l => l.leave - l.paidLeave), d('absent', 'Absent', l => l.absent + l.notEmployed), d('half', 'Half Days', l => l.halfDays ?? 0), d('lateDays', 'Late Days', l => l.lateDays), d('lateMin', 'Late Minutes', l => l.lateMinutes),
     m('bfm', 'Basic for Month', l => l.basicForMonth), m('punct', 'Punctuality', l => l.punctuality), ...only('travelling', m('travel', nm('travelling', 'Travelling'), l => l.travelling)), ...only('other', m('other', nm('other', 'Other Allowance'), l => l.other)),
     ...earn.map(c => m(`i_${c.id}`, c.name, l => l.items[c.id] ?? 0, 'earn')),
     m('gross', 'Gross Salary', l => l.gross, 'bold'),

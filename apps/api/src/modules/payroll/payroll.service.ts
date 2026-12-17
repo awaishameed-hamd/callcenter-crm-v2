@@ -31,7 +31,7 @@ const monthLabel = (m: string) => `${MONTHS[Number(m.slice(5)) - 1]} ${m.slice(0
 const num = (d: Prisma.Decimal | number | null | undefined) => (d == null ? 0 : Number(d))
 const r2 = (n: number) => Math.round(n * 100) / 100
 const canApprove = (a: Actor) => a.role === Role.ADMIN || a.role === Role.DIRECTOR
-type Override = { extraPaidLeaves?: number; excluded?: boolean; held?: boolean }
+type Override = { extraPaidLeaves?: number; spareHalfDays?: number; excluded?: boolean; held?: boolean }
 type Column = { id: string; name: string; kind: string; method: string; amount: number; accountId: string | null; isActive: boolean }
 type Payment = Awaited<ReturnType<PayrollService["paymentsOf"]>>[number]
 
@@ -100,6 +100,7 @@ export class PayrollService {
         maxAbsents: int(p.maxAbsents, 'Missed days allowed', 0, 31),
         maxLateDays: optInt(p.maxLateDays, 'Late days allowed', 0, 31),
         leaveKeepsIt: !!V.bool(p.leaveKeepsIt),
+        halfDayKeepsIt: V.bool(p.halfDayKeepsIt) !== false,
       },
       late: {
         spareMinutes: int(l.spareMinutes, 'Spare minutes', 0, 600),
@@ -372,7 +373,7 @@ export class PayrollService {
     const atts = await this.prisma.attendance.findMany({
       // Only approved attendance counts (user, 2026-12-12): a day still pending or rejected is paid as absent
       where: { userId: { in: ids }, date: { gte: dateOnly(from), lte: dateOnly(to) }, approvalStatus: 'approved' },
-      select: { userId: true, date: true, status: true, loginTime: true, lateMinutes: true },
+      select: { userId: true, date: true, status: true, loginTime: true, lateMinutes: true, halfDay: true },
     })
     const days = new Map<string, Map<string, DayIn>>()
     for (const a of atts) {
@@ -385,7 +386,7 @@ export class PayrollService {
         minutes = Math.max(0, m)
       } else if (a.lateMinutes != null) minutes = a.lateMinutes + grace   // edited by hand: the stored figure is after the grace
       if (!days.has(a.userId)) days.set(a.userId, new Map())
-      days.get(a.userId)!.set(d, { status: a.status, minutes })
+      days.get(a.userId)!.set(d, { status: a.status, minutes, half: a.halfDay })
     }
 
     const allItems = await this.items()
@@ -562,13 +563,14 @@ export class PayrollService {
     const cur = all[userId] ?? {}
     const next: Override = {
       extraPaidLeaves: V.int(b.extraPaidLeaves, 'Extra paid leaves', { min: 0, max: 31 }) ?? cur.extraPaidLeaves ?? 0,
+      spareHalfDays: V.int(b.spareHalfDays, 'Spared half days', { min: 0, max: 31 }) ?? cur.spareHalfDays ?? 0,
       excluded: V.bool(b.excluded) ?? cur.excluded ?? false,
       held: V.bool(b.held) ?? cur.held ?? false,
     }
     // Left out and paid as arrears next month exclude each other: the one just switched on wins
     if (b.held === true) next.excluded = false
     if (b.excluded === true) next.held = false
-    if (!next.extraPaidLeaves && !next.excluded && !next.held) delete all[userId]
+    if (!next.extraPaidLeaves && !next.spareHalfDays && !next.excluded && !next.held) delete all[userId]
     else all[userId] = next
     await this.prisma.payrollRun.upsert({ where: { month }, update: { overrides: all }, create: { month, overrides: all } })
     return next

@@ -285,6 +285,7 @@ model Attendance {
   loginTime      DateTime?
   isLate         Boolean          @default(false)
   lateMinutes    Int?
+  halfDay        Boolean          @default(false) // came in for half the day: payroll cuts half a day, no late charge
   notes          String?
   editedById     String?
   editedBy       User?            @relation("AttendanceEdits", fields: [editedById], references: [id])
