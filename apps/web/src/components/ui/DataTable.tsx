@@ -52,16 +52,12 @@ export default function DataTable<T>({
   )
 
   const [widths, setWidths] = useState<Record<string, number>>(defaults)
-  const [hydrated, setHydrated] = useState(false)
 
   // Stored widths are read after mount so the server and client first paint match
   useEffect(() => {
     const saved = id ? lsGet(`dt:${id}:widths`) : null
     setWidths(saved ? { ...defaults(), ...saved } : defaults())
-    setHydrated(true)
   }, [id, defaults])
-
-  useEffect(() => { if (hydrated && id) lsSet(`dt:${id}:widths`, widths) }, [widths, hydrated, id])
 
   const dragging = useRef<{ key: string; startX: number; startW: number } | null>(null)
 
@@ -69,19 +65,23 @@ export default function DataTable<T>({
     e.preventDefault()
     e.stopPropagation()
     dragging.current = { key, startX: e.clientX, startW: widths[key] ?? 140 }
+    let last: number | null = null
     const onMove = (ev: MouseEvent) => {
       const d = dragging.current
       if (!d) return
-      setWidths(prev => ({ ...prev, [d.key]: Math.max(50, d.startW + ev.clientX - d.startX) }))
+      last = Math.max(50, d.startW + ev.clientX - d.startX)
+      setWidths(prev => ({ ...prev, [d.key]: last! }))
     }
+    // Only a dragged column is remembered, and kept until dragged again (user, 2026-12-17); the others keep fitting their contents
     const onUp = () => {
+      if (id && last !== null) lsSet(`dt:${id}:widths`, { ...(lsGet(`dt:${id}:widths`) ?? {}), [key]: last })
       dragging.current = null
       window.removeEventListener('mousemove', onMove)
       window.removeEventListener('mouseup', onUp)
     }
     window.addEventListener('mousemove', onMove)
     window.addEventListener('mouseup', onUp)
-  }, [widths])
+  }, [widths, id])
 
   const th: React.CSSProperties = {
     padding: '7px 12px', textAlign: 'left', fontSize: 11, fontWeight: 700,

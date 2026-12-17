@@ -272,7 +272,7 @@ function Sheet({ sheet, month, setMonth, departments, onRow }) {
         {sheet && <FilterButton onClick={() => exportSheet(sheet, visible, rows, [dept, desig, pay && (pay === 'paid' ? 'Paid' : 'Unpaid'), q && `"${q}"`].filter(Boolean).join(', '))} disabled={!rows.length}><DownloadIcon />Export</FilterButton>}
         {sheet && <FilterCount>{rows.length} {rows.length === 1 ? 'person' : 'people'}</FilterCount>}
       </FilterBar>
-      <DataTable columns={columns} rows={rows} loading={!sheet} rowKey={l => l.userId} onRowClick={onRow} stickyHeader
+      <DataTable id="payroll-sheet" columns={columns} rows={rows} loading={!sheet} rowKey={l => l.userId} onRowClick={onRow} stickyHeader
         rowStyle={l => (l.excluded ? { opacity: 0.45 } : undefined)}
         containerStyle={{ maxHeight: '70vh', overflow: 'auto' }}
         emptyText={sheet?.lines.length ? 'Nobody matches the filters.' : 'No staff for this month.'}
