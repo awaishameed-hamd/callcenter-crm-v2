@@ -10,7 +10,6 @@ import Link from 'next/link'
 import { useAuth } from '@/contexts/AuthContext'
 import Toast from '@/components/ui/Toast'
 import { DialogShell, DialogHead, DeleteConfirm } from '@/components/ui/DeleteConfirm'
-import { Hero } from '@/components/accounting/scenes'
 import { get, post, errText } from '@/components/accounting/arShared'
 import { F, NAVY, TEAL, P, whole, ICON, Icon, Kpi, Btn, Chip, inputCss, card } from '@/components/payroll/payrollShared'
 import { JournalPreview } from '@/components/payroll/PayrollPage'
@@ -39,10 +38,9 @@ export default function GeneralApprovalsPage() {
       <div className="px-6 pt-4 pb-6" style={{ fontFamily: F, display: 'flex', flexDirection: 'column', gap: 14 }}>
         {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
 
-        <Hero scene="payroll" height={168}>
-          <span style={{ display: 'inline-block', fontSize: 10.5, fontWeight: 800, letterSpacing: '0.14em', textTransform: 'uppercase', padding: '4px 10px', borderRadius: 20, background: '#E0F2F4', color: '#0E5F6E' }}>Approvals</span>
-          <h1 style={{ margin: '10px 0 6px', fontFamily: "'Faster One', cursive", fontSize: 29, fontWeight: 400, textTransform: 'uppercase', color: TEAL, lineHeight: 1.15 }}>General Approval</h1>
-          <p style={{ margin: '0 0 14px', fontSize: 13, color: '#475569', maxWidth: 520 }}>Everything that needs your sign-off. Approved items are locked, and can be undone if approved by mistake.</p>
+        {/* Plain header: no photo, chip or blurb (user, 2026-12-17) */}
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+          <h1 style={{ margin: 0, fontFamily: "'Faster One', cursive", fontSize: 29, fontWeight: 400, textTransform: 'uppercase', color: TEAL, lineHeight: 1.15 }}>General Approval</h1>
           <div style={{ display: 'inline-flex', gap: 4, padding: 4, borderRadius: 12, background: '#fff', border: '1px solid #E6EAF0', boxShadow: '0 2px 8px rgba(19,46,87,0.06)' }}>
             {[['waiting', 'Waiting', waiting.length, AMBER], ['approved', 'Approved', approved.length, GREEN]].map(([k, label, n, tone]) => {
               const on = tab === k
@@ -56,7 +54,7 @@ export default function GeneralApprovalsPage() {
               )
             })}
           </div>
-        </Hero>
+        </div>
 
         {runs && list.length === 0 && (
           <div style={{ ...card, padding: '44px 20px', textAlign: 'center' }}>
