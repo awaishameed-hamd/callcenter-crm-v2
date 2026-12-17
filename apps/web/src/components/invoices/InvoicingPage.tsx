@@ -379,8 +379,8 @@ export default function InvoicingPage() {
                     } },
                     { key: 'ref', label: 'Reference', width: 128, cellStyle: { color: TEAL, fontWeight: 700 } },
                     { key: 'description', label: 'Description', width: 260, cellStyle: { fontWeight: 400 } },
-                    { key: 'charge', label: 'Charge', width: 100, align: 'right', render: (t: any) => t.charge ? money(t.charge) : '' },
-                    { key: 'credit', label: 'Payment', width: 100, align: 'right', cellStyle: { color: '#16a34a' }, render: (t: any) => t.credit ? money(t.credit) : '' },
+                    { key: 'charge', label: 'Charge', width: 100, align: 'right', render: (t: any) => money(t.charge || 0) },
+                    { key: 'credit', label: 'Payment', width: 100, align: 'right', cellStyle: { color: '#16a34a' }, render: (t: any) => money(t.credit || 0) },
                     { key: 'balance', label: 'Balance', width: 100, align: 'right',
                       render: (t: any) => <span style={{ color: t.balance > 0 ? '#D62828' : '#16a34a' }}>{money(t.balance)}</span> },
                     { key: 'actions', label: '', width: 92, resizable: false, cellStyle: { overflow: 'visible' }, render: (t: any) => {

@@ -466,7 +466,7 @@ export function HomeTab({ onNavigate }) {
                       <div style={{ fontSize: 10.5, color: '#94A3B8' }}>{fmtDate(v.date)}{v.memo ? `, ${v.memo}` : ''}</div>
                     </div>
                     {v.status === 'reversed' && <Chip>Voided</Chip>}
-                    <span style={{ fontSize: 12.5, fontWeight: 800, color: NAVY, whiteSpace: 'nowrap' }}>{v.total ? money(v.total, v.currency) : ''}</span>
+                    <span style={{ fontSize: 12.5, fontWeight: 800, color: NAVY, whiteSpace: 'nowrap' }}>{money(v.total || 0, v.currency)}</span>
                   </div>
                 ))}
               </div>

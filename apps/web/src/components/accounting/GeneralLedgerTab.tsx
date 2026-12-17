@@ -85,7 +85,7 @@ export function GLTab({ initial = null }) {
   const exportRows = () => groups.flatMap(g => [
     [`${g.accountCode}  ${g.accountName}`, ...blank(14)],
     [...blank(7), 'Balance BF', ...blank(6), bal(g.opening)],
-    ...g.list.map(r => [r.date, r.voucherNumber, r.voucherType, r.accountCode, r.accountName, r.reference ?? '', r.party ?? '', r.description ?? r.memo ?? '', r.costCentre ?? '', r.project ?? '', r.location ?? '', r.service ?? '', r.debit ? fmt(r.debit) : '', r.credit ? fmt(r.credit) : '', bal(r.balance)]),
+    ...g.list.map(r => [r.date, r.voucherNumber, r.voucherType, r.accountCode, r.accountName, r.reference ?? '', r.party ?? '', r.description ?? r.memo ?? '', r.costCentre ?? '', r.project ?? '', r.location ?? '', r.service ?? '', fmt(r.debit || 0), fmt(r.credit || 0), bal(r.balance)]),
     [...blank(7), `Total for ${g.accountName}`, ...blank(4), fmt(g.debit), fmt(g.credit), bal(g.closing)],
   ])
   const exportKinds = () => groups.flatMap(g => ['group', 'opening', ...g.list.map(() => null), 'total'])
@@ -175,8 +175,8 @@ export function GLTab({ initial = null }) {
                   <td style={{ ...td, color: '#64748B' }}>{r.date}</td>
                   <td style={{ ...td, color: P.tealGr, fontWeight: 700 }}>{r.voucherNumber}</td>
                   {cols.map(c => <td key={c.key} style={{ ...td, textAlign: c.key === 'type' ? 'center' : 'left', color: ['description', 'memo'].includes(c.key) ? P.muted : td.color }} title={typeof cell(r, c.key) === 'string' ? cell(r, c.key) : undefined}>{cell(r, c.key)}</td>)}
-                  <td style={{ ...td, textAlign: 'right' }}>{r.debit ? fmt(r.debit) : ''}</td>
-                  <td style={{ ...td, textAlign: 'right' }}>{r.credit ? fmt(r.credit) : ''}</td>
+                  <td style={{ ...td, textAlign: 'right' }}>{fmt(r.debit || 0)}</td>
+                  <td style={{ ...td, textAlign: 'right' }}>{fmt(r.credit || 0)}</td>
                   <td style={{ ...td, textAlign: 'right', fontWeight: 700, color: r.balance < 0 ? P.red : P.tealGr }}>{bal(r.balance)}</td>
                 </tr>
               )),
@@ -237,8 +237,8 @@ function VoucherView({ v, onClose }) {
                   <td style={tdv}>{l.account?.accountCode}  {l.account?.accountName}</td>
                   <td style={tdv}>{l.party?.name ?? ''}</td>
                   <td style={{ ...tdv, color: P.muted }}>{l.description ?? ''}</td>
-                  <td style={{ ...tdv, textAlign: 'right' }}>{Number(l.debitPkr) ? fmt(l.debitPkr) : ''}</td>
-                  <td style={{ ...tdv, textAlign: 'right' }}>{Number(l.creditPkr) ? fmt(l.creditPkr) : ''}</td>
+                  <td style={{ ...tdv, textAlign: 'right' }}>{fmt(Number(l.debitPkr) || 0)}</td>
+                  <td style={{ ...tdv, textAlign: 'right' }}>{fmt(Number(l.creditPkr) || 0)}</td>
                 </tr>
               ))}
             </tbody>

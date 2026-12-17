@@ -406,7 +406,7 @@ function Account({ S, isVendor, phone, detail, party, tab, setTab, onBack, onEdi
               ) },
               { key: 'dueDate', label: 'Due date', width: 96, render: r => <span style={{ color: r.status === 'Overdue' ? '#B91C1C' : '#64748B' }}>{r.dueDate ? fmtDate(r.dueDate) : ''}</span> },
               { key: 'total', label: 'Total', width: 120, align: 'right', render: r => money(r.total, r.currency) },
-              { key: 'open', label: 'Open', width: 120, align: 'right', render: r => (r.open > 0 ? <span style={{ color: '#D62828' }}>{money(r.open, r.currency)}</span> : r.unapplied > 0 ? <span style={{ color: '#5B21B6' }} title="Credit not yet applied">{money(r.unapplied, r.currency)} cr</span> : '') },
+              { key: 'open', label: 'Open', width: 120, align: 'right', render: r => (r.open > 0 ? <span style={{ color: '#D62828' }}>{money(r.open, r.currency)}</span> : r.unapplied > 0 ? <span style={{ color: '#5B21B6' }} title="Credit not yet applied">{money(r.unapplied, r.currency)} cr</span> : money(0, r.currency)) },
               { key: 'status', label: 'Status', width: 120, align: 'center', render: r => <span title={r.deposit ? `In ${r.deposit.number}` : undefined}><StatusChip status={r.status} days={r.daysOverdue} /></span> },
               { key: 'links', label: 'Linked', width: 120, cellStyle: { overflow: 'visible', fontWeight: 400 }, render: r => (
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
@@ -435,8 +435,8 @@ function Account({ S, isVendor, phone, detail, party, tab, setTab, onBack, onEdi
               { key: 'type', label: 'Type', width: 110, render: r => <TypeChip type={r.type} /> },
               { key: 'number', label: 'No.', width: 124, cellStyle: { color: TEAL, fontWeight: 700 } },
               { key: 'memo', label: 'Memo', width: 170, cellStyle: { fontWeight: 400 } },
-              { key: 'charge', label: isVendor ? 'Billed' : 'Charge', width: 124, align: 'right', render: r => (r.charge ? money(r.charge, cur) : '') },
-              { key: 'paid', label: 'Paid', width: 124, align: 'right', cellStyle: { color: '#16a34a' }, render: r => (r.paid ? money(r.paid, cur) : '') },
+              { key: 'charge', label: isVendor ? 'Billed' : 'Charge', width: 124, align: 'right', render: r => money(r.charge || 0, cur) },
+              { key: 'paid', label: 'Paid', width: 124, align: 'right', cellStyle: { color: '#16a34a' }, render: r => money(r.paid || 0, cur) },
               { key: 'balance', label: 'Balance', width: 136, align: 'right', render: r => <span style={{ color: r.balance > 0 ? '#D62828' : r.balance < 0 ? '#5B21B6' : '#16a34a' }}>{money(r.balance, cur)}</span> },
             ]} />
         )}

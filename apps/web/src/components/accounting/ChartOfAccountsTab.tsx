@@ -113,10 +113,10 @@ function AccountLedgerDrawer({ account, onClose }) {
                       {r.description || r.voucher_memo || ''}
                     </td>
                     <td className="px-4 py-1.5 text-xs text-right" style={{ color: r.debit_pkr > 0 ? P.text : P.muted }}>
-                      {r.debit_pkr > 0 ? fmt(r.debit_pkr) : ''}
+                      {fmt(r.debit_pkr || 0)}
                     </td>
                     <td className="px-4 py-1.5 text-xs text-right" style={{ color: r.credit_pkr > 0 ? P.text : P.muted }}>
-                      {r.credit_pkr > 0 ? fmt(r.credit_pkr) : ''}
+                      {fmt(r.credit_pkr || 0)}
                     </td>
                     <td className="px-4 py-1.5 text-xs text-right font-bold" style={{ color: r.running >= 0 ? P.tealGr : P.red }}>
                       {r.running < 0 ? '(' : ''}{fmt(r.running)}{r.running < 0 ? ')' : ''}

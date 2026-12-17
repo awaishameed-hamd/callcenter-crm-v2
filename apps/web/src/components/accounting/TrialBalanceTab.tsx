@@ -74,12 +74,8 @@ export function TBTab() {
     ]
     const body = rows.map(r => [
       r.account_code, r.account_name, ...levelsOf(r),
-      r.ob_debit  > 0 ? fmt(r.ob_debit)  : '',
-      r.ob_credit > 0 ? fmt(r.ob_credit) : '',
-      r.act_debit  > 0 ? fmt(r.act_debit)  : '',
-      r.act_credit > 0 ? fmt(r.act_credit) : '',
-      r.cl_debit  > 0 ? fmt(r.cl_debit)  : '',
-      r.cl_credit > 0 ? fmt(r.cl_credit) : '',
+      // Empty amount cells show 0.00 (user, 2026-12-17)
+      fmt(r.ob_debit || 0), fmt(r.ob_credit || 0), fmt(r.act_debit || 0), fmt(r.act_credit || 0), fmt(r.cl_debit || 0), fmt(r.cl_credit || 0),
     ])
     const footerRow = [
       '', 'TOTAL', '', '', '', '',
@@ -150,7 +146,7 @@ export function TBTab() {
           ...levelsShown.map(([key, label]) => ({ key, label, width: { level_1: 160, level_2: 165, level_3: 185, level_4: 200 }[key], cellStyle: { ...row, color: P.muted } })),
           ...colsShown.flatMap(c => ['debit', 'credit'].map(side => ({
             key: `${c}_${side}`, label: `${colLabels[c]} ${side === 'debit' ? 'Dr' : 'Cr'}`, width: 120, align: 'right', cellStyle: row,
-            render: r => (r[`${c}_${side}`] > 0 ? fmt(r[`${c}_${side}`]) : ''),
+            render: r => fmt(r[`${c}_${side}`] || 0),
           }))),
         ]}
         footer={data && rows.length > 0 && (

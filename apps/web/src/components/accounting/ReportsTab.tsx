@@ -59,7 +59,7 @@ function PnLReport() {
             <div key={r.id} className={`flex items-center px-6 py-0.5 border-b ${i % 2 === 0 ? 'bg-white' : 'bg-gray-50/30'}`} style={{ borderColor: P.border + '60' }}>
               <span className="flex-1 text-xs" style={{ color: P.text }}>{r.account_name}</span>
               <span className="text-xs font-bold w-48 text-right" style={{ color: P.navyGr }}>{fmt(val)}</span>
-              {cmp && <span className="text-xs w-48 text-right" style={{ color: P.muted }}>{cmpVal !== null ? fmt(cmpVal) : ''}</span>}
+              {cmp && <span className="text-xs w-48 text-right" style={{ color: P.muted }}>{fmt(cmpVal ?? 0)}</span>}
             </div>
           )
         })}
@@ -87,7 +87,7 @@ function PnLReport() {
     body.push(['▌ REVENUE', '', ...(hasCmp ? [''] : [])])
     for (const r of cur.revenue ?? []) {
       const cv = cmpValOf(r, cmp?.revenue)
-      body.push([r.account_name, fmt(valOf(r)), ...(hasCmp ? [cv !== null ? fmt(cv) : ''] : [])])
+      body.push([r.account_name, fmt(valOf(r)), ...(hasCmp ? [fmt(cv ?? 0)] : [])])
     }
     const totRev = (cur.revenue ?? []).reduce((s, r) => s + valOf(r), 0)
     body.push(['Total Revenue', fmt(totRev), ...(hasCmp ? [''] : [])])
@@ -96,7 +96,7 @@ function PnLReport() {
     body.push(['▌ EXPENSES', '', ...(hasCmp ? [''] : [])])
     for (const r of cur.expenses ?? []) {
       const cv = cmpValOf(r, cmp?.expenses)
-      body.push([r.account_name, fmt(valOf(r)), ...(hasCmp ? [cv !== null ? fmt(cv) : ''] : [])])
+      body.push([r.account_name, fmt(valOf(r)), ...(hasCmp ? [fmt(cv ?? 0)] : [])])
     }
     const totExp = (cur.expenses ?? []).reduce((s, r) => s + valOf(r), 0)
     body.push(['Total Expenses', fmt(totExp), ...(hasCmp ? [''] : [])])
@@ -546,7 +546,7 @@ const SEGMENTS = {
   party:   { by: 'party',      label: 'Customer / Vendor' },
 }
 const signed = (v) => (v < 0 ? `(${fmt(-v)})` : fmt(v))
-const cellAmt = (v) => (Math.abs(v) < 0.005 ? '' : signed(v))
+const cellAmt = (v) => signed(Math.abs(v) < 0.005 ? 0 : v)   // empty cells show 0.00 (user, 2026-12-17)
 const segTh = { padding: '6px 12px', fontSize: 11, fontWeight: 700, color: '#1a1a1a', fontFamily: "'Aptos', sans-serif", letterSpacing: '0.07em', textTransform: 'uppercase', textAlign: 'center', whiteSpace: 'nowrap' }
 const segTd = { padding: '4px 12px', fontSize: 11.5, fontFamily: "'Aptos', sans-serif", color: '#1a1a1a', borderBottom: `1px solid ${P.border}50`, whiteSpace: 'nowrap' }
 
