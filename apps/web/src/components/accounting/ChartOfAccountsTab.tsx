@@ -8,7 +8,7 @@ import api from './accApi'
 import StyledSelect from '@/components/ui/StyledSelect'
 import { FilterBar, FilterPills, FilterSearch, FilterCount, PrimaryButton, PlusIcon } from '@/components/ui/PageChrome'
 import DateInput from '@/components/ui/DateInput'
-import { P, today, fmt, makePDF, makeXLSX, ExportBtn, COA_STRUCTURE, L1_OPTIONS, L1_TO_TYPE, L1_TO_L2, L4_REQUIRED, CODE_L1, CODE_L2, CODE_L3, CODE_L4_FIXED, CODE_L5_FIXED, COA_L1_COLORS, COA_L1_TEXT, ACCOUNT_TYPE_OPTS, Btn, Input, Select, Modal, AccHeader } from './shared'
+import { P, today, fmt, MoneyInput, makePDF, makeXLSX, ExportBtn, COA_STRUCTURE, L1_OPTIONS, L1_TO_TYPE, L1_TO_L2, L4_REQUIRED, CODE_L1, CODE_L2, CODE_L3, CODE_L4_FIXED, CODE_L5_FIXED, COA_L1_COLORS, COA_L1_TEXT, ACCOUNT_TYPE_OPTS, Btn, Input, Select, Modal, AccHeader } from './shared'
 import { Panel, Field, Actions, inputStyle, NAVY, TEAL } from './arShared'
 
 // AR, AP and Undeposited Funds use customers, vendors and deposits instead of sub-accounts (the API refuses them too)
@@ -942,7 +942,7 @@ export function CoaTab() {
                     <div style={{ ...span2, border: `1px solid ${P.border}`, borderRadius: 10, background: '#F8FAFC', padding: 14, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
                       <div style={{ ...span2, fontSize: 12.5, fontWeight: 800, color: NAVY }}>Opening balance (optional)</div>
                       <Field label={`Amount (${form.currency})`}>
-                        <input type="number" step="0.01" min="0" value={form.ob_amount} onChange={e => setF('ob_amount', e.target.value)} placeholder="0.00" style={{ ...inputStyle, background: '#fff' }} />
+                        <MoneyInput value={form.ob_amount} onChange={v => setF('ob_amount', v)} placeholder="0.00" style={{ ...inputStyle, background: '#fff' }} />
                       </Field>
                       <Field label="As of date">
                         <DateInput value={form.ob_date} onChange={e => setF('ob_date', e.target.value)} style={{ ...inputStyle, background: '#fff' }} />

@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { apiDelete, apiGet, apiPost, apiPut, errMsg } from '@/lib/api'
 import { P } from '@/lib/palette'
 import StyledSelect from '@/components/ui/StyledSelect'
+import { MoneyInput } from '@/components/accounting/shared'
 import type { InboxOptions, InboxRule } from './inboxShared'
 
 // Rules, like QuickBooks bank rules: when an item matches, the rule chooses its accounts (before memory
@@ -85,8 +86,8 @@ export default function InboxRules({ options, start, onClose, notify }: {
                   <div><span style={label}>Payee contains</span><input value={edit.payeeContains ?? ''} onChange={e => set('payeeContains', e.target.value)} placeholder="e.g. Awais" style={input} /></div>
                   <div><span style={label}>Description contains</span><input value={edit.textContains ?? ''} onChange={e => set('textContains', e.target.value)} placeholder="e.g. PTCL" style={input} /></div>
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                    <div><span style={label}>Amount from</span><input type="number" min={0} value={edit.minAmount ?? ''} onChange={e => set('minAmount', e.target.value === '' ? null : e.target.value)} style={input} /></div>
-                    <div><span style={label}>Amount to</span><input type="number" min={0} value={edit.maxAmount ?? ''} onChange={e => set('maxAmount', e.target.value === '' ? null : e.target.value)} style={input} /></div>
+                    <div><span style={label}>Amount from</span><MoneyInput value={edit.minAmount ?? ''} onChange={(v: string) => set('minAmount', v === '' ? null : v)} style={input} /></div>
+                    <div><span style={label}>Amount to</span><MoneyInput value={edit.maxAmount ?? ''} onChange={(v: string) => set('maxAmount', v === '' ? null : v)} style={input} /></div>
                   </div>
                 </div>
               </div>

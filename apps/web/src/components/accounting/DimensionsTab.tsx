@@ -355,7 +355,7 @@ function ProjectsPanel({ nav }) {
           <div className="grid grid-cols-3 gap-3">
             <Input label="Start Date" type="date" value={form.start_date} onChange={v => setF('start_date', v)} />
             <Input label="End Date"   type="date" value={form.end_date}   onChange={v => setF('end_date', v)} />
-            <Input label="Budget (PKR)" type="number" step="0.01" min="0" value={form.budget} onChange={v => setF('budget', v)} placeholder="0.00" />
+            <Input label="Budget (PKR)" type="money" value={form.budget} onChange={v => setF('budget', v)} placeholder="0.00" />
           </div>
           <Input label="Description" value={form.description} onChange={v => setF('description', v)} placeholder="Brief description of this project…" />
           <div className="flex justify-end gap-2 pt-1">

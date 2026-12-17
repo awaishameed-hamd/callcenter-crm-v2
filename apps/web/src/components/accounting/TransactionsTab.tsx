@@ -126,8 +126,8 @@ function SalaryPeople({ link, owed, month, setMonth, paid, setPaid, onGl, glName
                   </td>}
                   <td className="px-3 py-[7px] text-right">{bal == null ? '…' : fmt(bal)}</td>
                   <td className="px-3 py-[5px]" onClick={e => e.stopPropagation()}>
-                    <input type="number" min="0" step="0.01" value={paid[p.user_id] ?? ''} placeholder="0.00"
-                      onChange={e => setPaid(x => ({ ...x, [p.user_id]: e.target.value }))}
+                    <MoneyInput value={paid[p.user_id] ?? ''} placeholder="0.00"
+                      onChange={v => setPaid(x => ({ ...x, [p.user_id]: v }))}
                       className="w-full px-2 rounded border text-xs outline-none text-right" style={{ borderColor: P.border, height: 26 }} />
                   </td>
                 </tr>

@@ -659,10 +659,12 @@ export function Input({ label, value, onChange, type = 'text', required, placeho
   return (
     <div className={className}>
       {label && <label className="block font-bold mb-0.5" style={{ fontSize: 10, color: P.navyGr }}>{label}{required && ' *'}</label>}
-      <input type={type} value={value} onChange={e => onChange(e.target.value)} required={required}
-        placeholder={placeholder} disabled={disabled}
-        className="w-full rounded border outline-none transition-all"
-        style={{ fontSize: 11, padding: '3px 7px', borderColor: P.border, background: disabled ? '#F5F5F5' : P.white, color: P.text, height: 24 }} />
+      {/* type money: accounting format, 1,000.00 (user, 2026-12-17) */}
+      {(() => {
+        const box = { required, placeholder, disabled, className: 'w-full rounded border outline-none transition-all',
+          style: { fontSize: 11, padding: '3px 7px', borderColor: P.border, background: disabled ? '#F5F5F5' : P.white, color: P.text, height: 24 } }
+        return type === 'money' ? <MoneyInput value={value} onChange={onChange} {...box} /> : <input type={type} value={value} onChange={e => onChange(e.target.value)} {...box} />
+      })()}
     </div>
   )
 }
