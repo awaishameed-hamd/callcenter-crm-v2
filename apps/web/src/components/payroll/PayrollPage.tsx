@@ -222,6 +222,7 @@ function Sheet({ sheet, month, setMonth, departments, onRow }) {
   const [q, setQ] = useState('')
   const [dept, setDept] = useState('')
   const [desig, setDesig] = useState('')
+  const [pay, setPay] = useState('')   // paid = nothing left to pay, unpaid = a balance left (user, 2026-12-17)
   const [hidden, setHidden] = useState([])   // hidden rather than shown, so a new column appears by itself
   const accounting = usePathname().replace(/\/payroll.*$/, '/accounting')   // same role area: /admin, /director, /manager
   useEffect(() => { try { setHidden(JSON.parse(localStorage.getItem(COLS_KEY) ?? '[]')) } catch { /* private mode */ } }, [])
@@ -233,7 +234,8 @@ function Sheet({ sheet, month, setMonth, departments, onRow }) {
   }
   const designations = useMemo(() => [...new Set((sheet?.lines ?? []).map(l => l.designation).filter(Boolean))].sort(), [sheet])
   const rows = useMemo(() => (sheet?.lines ?? []).filter(l => (!dept || l.department === dept) && (!desig || l.designation === desig)
-    && (!q || `${l.name} ${l.userCode} ${l.accountTitle ?? ''}`.toLowerCase().includes(q.toLowerCase()))), [sheet, q, dept, desig])
+    && (!pay || (pay === 'unpaid') === (l.balance > 0.005))
+    && (!q || `${l.name} ${l.userCode} ${l.accountTitle ?? ''}`.toLowerCase().includes(q.toLowerCase()))), [sheet, q, dept, desig, pay])
 
   // Each column as wide as its longest value or its heading, so the sheet reads like a spreadsheet
   const columns = useMemo(() => {
@@ -265,8 +267,9 @@ function Sheet({ sheet, month, setMonth, departments, onRow }) {
         <FilterSearch value={q} onChange={setQ} placeholder="Name, ID or account title" width={220} />
         <PillSelect value={dept} onChange={setDept} minWidth={150} options={[{ value: '', label: 'All campaigns' }, ...departments.map(d => ({ value: d, label: d }))]} />
         <PillSelect value={desig} onChange={setDesig} minWidth={150} options={[{ value: '', label: 'All designations' }, ...designations.map(d => ({ value: d, label: d }))]} />
+        <PillSelect value={pay} onChange={setPay} minWidth={120} searchable={false} options={[{ value: '', label: 'Paid and unpaid' }, { value: 'paid', label: 'Paid' }, { value: 'unpaid', label: 'Unpaid' }]} />
         {sheet && <ColumnPicker columns={all.map(c => ({ key: c.key, label: c.label }))} visible={visible.map(c => c.key)} onChange={setVisible} />}
-        {sheet && <FilterButton onClick={() => exportSheet(sheet, visible, rows, [dept, desig, q && `"${q}"`].filter(Boolean).join(', '))} disabled={!rows.length}><DownloadIcon />Export</FilterButton>}
+        {sheet && <FilterButton onClick={() => exportSheet(sheet, visible, rows, [dept, desig, pay && (pay === 'paid' ? 'Paid' : 'Unpaid'), q && `"${q}"`].filter(Boolean).join(', '))} disabled={!rows.length}><DownloadIcon />Export</FilterButton>}
         {sheet && <FilterCount>{rows.length} {rows.length === 1 ? 'person' : 'people'}</FilterCount>}
       </FilterBar>
       <DataTable columns={columns} rows={rows} loading={!sheet} rowKey={l => l.userId} onRowClick={onRow} stickyHeader
