@@ -46,6 +46,9 @@ export default function PayrollPage() {
 
   // Opens on last month until its salary is approved and paid in full, then on this month
   useEffect(() => {
+    // General Approval's Open the full sheet links here with ?month=
+    const asked = new URLSearchParams(window.location.search).get('month')
+    if (/^\d{4}-\d{2}$/.test(asked ?? '')) { setMonth(asked); return }
     const now = thisMonth(), [y, m] = now.split('-').map(Number)
     const prev = m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`
     get(`/payroll/runs/${prev}`)
@@ -92,7 +95,8 @@ export default function PayrollPage() {
 // ── The month at a glance ────────────────────────────────────────────────────
 
 function SheetHome({ sheet, month, setMonth, canApprove, canSubmit, departments, flash, onSheet, go }) {
-  const [confirm, setConfirm] = useState(null)   // submit | approve | sendBack
+  const [confirm, setConfirm] = useState(null)   // submit
+  const base = usePathname().split('/payroll')[0]   // /admin, /director or /manager
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const t = sheet?.totals
@@ -125,10 +129,12 @@ function SheetHome({ sheet, month, setMonth, canApprove, canSubmit, departments,
         <h1 style={{ margin: '10px 0 18px', fontFamily: "'Faster One', cursive", fontSize: 29, fontWeight: 400, textTransform: 'uppercase', color: TEAL, lineHeight: 1.15 }}>Payroll</h1>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', maxWidth: 640 }}>
           {draft && canSubmit && <Btn kind="teal" icon={ICON.send} onClick={() => setConfirm('submit')} disabled={!sheet.lines.length}>Submit for approval</Btn>}
-          {sheet?.status === 'submitted' && canApprove && <>
-            <Btn kind="green" icon={ICON.check} onClick={() => setConfirm('approve')}>Approve and post</Btn>
-            <Btn kind="red" icon={ICON.undo} onClick={() => setConfirm('sendBack')}>Send back</Btn>
-          </>}
+          {/* Approving, sending back and undoing live in Approvals, General Approval (user, 2026-12-17) */}
+          {(sheet?.status === 'submitted' || sheet?.status === 'approved') && canApprove && (
+            <Link href={`${base}/approvals/general`} style={{ textDecoration: 'none' }}>
+              <Btn kind={sheet.status === 'submitted' ? 'green' : 'white'} icon={ICON.check}>{sheet.status === 'submitted' ? 'Review in General Approval' : 'Open in General Approval'}</Btn>
+            </Link>
+          )}
           <Btn icon={ICON.gift} onClick={() => go('entries')}>Fines & Bonuses</Btn>
           <Btn icon={ICON.cash} onClick={() => go('payments')}>Payments</Btn>
           <Btn icon={ICON.cog} onClick={() => go('settings')}>Settings</Btn>
@@ -165,7 +171,7 @@ function SheetHome({ sheet, month, setMonth, canApprove, canSubmit, departments,
         </section>
       )}
 
-      {sheet && draft && sheet.returnNote && <Strip tone="amber" icon={ICON.undo}><b>Sent back by the director:</b> {sheet.returnNote}</Strip>}
+      {sheet && draft && sheet.returnNote && <Strip tone="amber" icon={ICON.undo}><b>Returned for changes:</b> {sheet.returnNote}</Strip>}
       {sheet && draft && sheet.salaryMissing.length > 0 && (
         <Strip tone="amber" icon={ICON.alert}>
           <b>{sheet.salaryMissing.length} {sheet.salaryMissing.length === 1 ? 'person has' : 'people have'} no basic salary:</b>{' '}
@@ -310,7 +316,7 @@ function exportSheet(sheet, cols, shown, filters) {
 }
 
 /** The salary journal approval will post (user, 2026-12-17), so the director sees the ledgers before approving. */
-function JournalPreview({ month }) {
+export function JournalPreview({ month }) {
   const [j, setJ] = useState(null)
   const [err, setErr] = useState('')
   useEffect(() => { get(`/payroll/runs/${month}/journal`).then(setJ).catch(e => setErr(errText(e))) }, [month])

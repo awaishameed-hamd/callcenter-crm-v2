@@ -476,7 +476,7 @@ export class PayrollService {
   private async frozen(run: Prisma.PayrollRunGetPayload<{ include: { lines: true } }>, payments: Payment[]) {
     const settings = run.settings as any
     const journal = run.voucherId ? await this.prisma.voucher.findUnique({ where: { id: run.voucherId }, select: { id: true, voucherNumber: true, status: true } }) : null
-    const people = await this.people(run.lines.map(l => l.userId))
+    const people = await this.people([...run.lines.map(l => l.userId), ...[run.submittedById, run.approvedById].filter((x): x is string => !!x)])
     return this.shape({
       month: run.month, status: run.status, returnNote: run.returnNote, period: settings.period,
       workingDays: settings.workingDays, upcomingDays: settings.upcomingDays ?? 0, settings,
@@ -587,8 +587,15 @@ export class PayrollService {
   }
 
   async history() {
-    const runs = await this.prisma.payrollRun.findMany({ orderBy: { month: 'desc' }, select: { month: true, status: true, totals: true, submittedAt: true, approvedAt: true } })
-    return runs.map(r => ({ ...r, label: monthLabel(r.month) }))
+    const runs = await this.prisma.payrollRun.findMany({ orderBy: { month: 'desc' }, select: { month: true, status: true, totals: true, submittedAt: true, approvedAt: true, submittedById: true, approvedById: true, voucherId: true, returnNote: true } })
+    // Who sent and approved it, and its journal, for General Approval
+    const people = await this.people(runs.flatMap(r => [r.submittedById, r.approvedById]).filter((x): x is string => !!x))
+    const vouchers = await this.prisma.voucher.findMany({ where: { id: { in: runs.map(r => r.voucherId).filter((x): x is string => !!x) } }, select: { id: true, voucherNumber: true } })
+    return runs.map(({ submittedById, approvedById, voucherId, ...r }) => ({
+      ...r, label: monthLabel(r.month),
+      submittedBy: people.get(submittedById ?? '')?.displayName ?? null, approvedBy: people.get(approvedById ?? '')?.displayName ?? null,
+      journal: vouchers.find(v => v.id === voucherId)?.voucherNumber ?? null,
+    }))
   }
 
   // ── Own pay slips (Profile) ────────────────────────────────────────────────
@@ -658,9 +665,7 @@ export class PayrollService {
       await tx.payrollLine.deleteMany({ where: { runId: saved.id } })
       await tx.payrollLine.createMany({ data: sheet.lines.map(l => ({ runId: saved.id, userId: l.userId, data: keep(l) as any, net: l.net })) })
     })
-    const approvers = await this.prisma.user.findMany({ where: { isActive: true, role: { in: [Role.DIRECTOR, Role.ADMIN] }, id: { not: actor.id } }, select: { id: true } })
-    await this.tell(approvers.map(u => u.id), 'Payroll waiting for your approval',
-      `${monthLabel(month)} payroll: ${sheet.totals.employees} people, net PKR ${Math.round(sheet.totals.net).toLocaleString('en-US')}. Open Payroll to check the salary journal, then approve or send it back.`, month)
+    // No notification to the approvers: it waits in Approvals, General Approval, with a badge (user, 2026-12-17)
     return this.sheet(month)
   }
 
@@ -676,6 +681,32 @@ export class PayrollService {
       this.prisma.payrollRun.update({ where: { id: run.id }, data: { status: 'draft', returnNote: reason, settings: Prisma.DbNull, columns: Prisma.DbNull, totals: Prisma.DbNull } }),
     ])
     await this.tell([run.submittedById !== actor.id ? run.submittedById : null], 'Payroll sent back', `${monthLabel(month)} payroll was sent back: ${reason}`, month)
+    return this.sheet(month)
+  }
+
+  /**
+   * Undoes a wrong approval, after a red are-you-sure popup (user, 2026-12-17): the salary journal comes out of
+   * the books, the held salaries added to next month go, and the month is a draft again to be changed, sent and
+   * approved once more.
+   */
+  async undoApproval(actor: Actor, m: string) {
+    if (!canApprove(actor)) throw new ForbiddenException('Only a director or admin can undo an approval.')
+    const month = this.month(m)
+    const run = await this.prisma.payrollRun.findUnique({ where: { month } })
+    if (run?.status !== 'approved') fail('Only approved payroll can be undone.')
+    const label = monthLabel(month)
+    const arrears = { month: addMonths(`${month}-01`, 1).slice(0, 7), itemId: ARREARS_ITEM, note: `Salary of ${label} (held)` }
+    if (await this.prisma.payrollEntry.count({ where: arrears })) await this.assertDraft(arrears.month)
+    await this.prisma.$transaction(async tx => {
+      await tx.payrollRun.update({ where: { id: run.id }, data: {
+        status: 'draft', returnNote: 'Approval undone. Make the changes and send it again.', settings: Prisma.DbNull, columns: Prisma.DbNull, totals: Prisma.DbNull,
+        approvedById: null, approvedAt: null, voucherId: null,
+      } })
+      await tx.payrollLine.deleteMany({ where: { runId: run.id } })
+      await tx.payrollEntry.deleteMany({ where: arrears })
+      if (run.voucherId) await this.acc.vouchersDeleteIn(tx, [run.voucherId])
+    })
+    await this.tell([run.submittedById !== actor.id ? run.submittedById : null], 'Payroll approval undone', `${label} payroll is open again for changes.`, month)
     return this.sheet(month)
   }
 

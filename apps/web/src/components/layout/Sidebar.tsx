@@ -31,6 +31,7 @@ const ICONS: Record<string, string> = {
   team:        'M18 18.72a9.094 9.094 0 003.741-.479 3 3 0 00-4.682-2.72m.94 3.198l.001.031c0 .225-.012.447-.037.666A11.944 11.944 0 0112 21c-2.17 0-4.207-.576-5.963-1.584A6.062 6.062 0 016 18.719m12 0a5.971 5.971 0 00-.941-3.197m0 0A5.995 5.995 0 0012 12.75a5.995 5.995 0 00-5.058 2.772m0 0a3 3 0 00-4.681 2.72 8.986 8.986 0 003.74.477m.94-3.197a5.971 5.971 0 00-.94 3.197M15 6.75a3 3 0 11-6 0 3 3 0 016 0zm6 3a2.25 2.25 0 11-4.5 0 2.25 2.25 0 014.5 0zm-13.5 0a2.25 2.25 0 11-4.5 0 2.25 2.25 0 014.5 0z',
   clients:     'M2.25 21h19.5m-18-18v18m10.5-18v18m6-13.5V21M6.75 6.75h.75m-.75 3h.75m-.75 3h.75m3-6h.75m-.75 3h.75m-.75 3h.75M6.75 21v-3.375c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125V21M3 3h12m-.75 4.5H21m-3.75 3.75h.008v.008h-.008v-.008zm0 3h.008v.008h-.008v-.008zm0 3h.008v.008h-.008v-.008z',
   approvals:   'M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z',
+  genApprovals: 'M11.35 3.836c-.065.21-.1.433-.1.664 0 .414.336.75.75.75h4.5a.75.75 0 00.75-.75 2.25 2.25 0 00-.1-.664m-5.8 0A2.251 2.251 0 0113.5 2.25H15c1.012 0 1.867.668 2.15 1.586m-5.8 0c-.376.023-.75.05-1.124.08C9.095 4.01 8.25 4.973 8.25 6.108V8.25m8.9-4.414c.376.023.75.05 1.124.08 1.131.094 1.976 1.057 1.976 2.192V16.5A2.25 2.25 0 0118 18.75h-2.25m-7.5-10.5H4.875c-.621 0-1.125.504-1.125 1.125v11.25c0 .621.504 1.125 1.125 1.125h9.75c.621 0 1.125-.504 1.125-1.125V18.75m-7.5-10.5h6.375c.621 0 1.125.504 1.125 1.125v9.375m-8.25-3l1.5 1.5 3-3.75',
   reports:     'M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 013 19.875v-6.75zM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V8.625zM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V4.125z',
   mySales:     'M8.25 6.75h12M8.25 12h12m-12 5.25h12M3.75 6.75h.007v.008H3.75V6.75zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zM3.75 12h.007v.008H3.75V12zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zm-.375 5.25h.007v.008H3.75v-.008zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0z',
   myAtt:       'M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 012.25-2.25h13.5A2.25 2.25 0 0121 7.5v11.25m-18 0A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75m-18 0v-7.5A2.25 2.25 0 015.25 9h13.5A2.25 2.25 0 0121 11.25v7.5',
@@ -65,7 +66,8 @@ function navFor(user: NonNullable<ReturnType<typeof useAuth>['user']>): NavItem[
       it('dashboard', 'Sales Dashboard', `${b}/dashboard`),
       it('team', 'My Team', `${b}/users`),
       it('clients', 'Clients', `${b}/clients`),
-      it('approvals', 'Approvals', `${b}/approvals`),
+      it('approvals', 'Sales Approval', `${b}/approvals`),
+      it('genApprovals', 'General Approval', `${b}/approvals/general`),   // payroll now, more later (user, 2026-12-17)
       it('reports', 'Sales Report', `${b}/reports`),
       it('workingDays', 'Manage Working Days', `${b}/attendance/working-days`),
       it('attReport', 'Attendance Report', `${b}/attendance/report`),
@@ -85,7 +87,8 @@ function navFor(user: NonNullable<ReturnType<typeof useAuth>['user']>): NavItem[
       it('dashboard', 'Sales Dashboard', `${b}/dashboard`),
       it('team', 'My Team', `${b}/users`),
       it('clients', 'Clients', `${b}/clients`),
-      it('approvals', 'Approvals', `${b}/approvals`),
+      it('approvals', 'Sales Approval', `${b}/approvals`),
+      it('genApprovals', 'General Approval', `${b}/approvals/general`),   // payroll now, more later (user, 2026-12-17)
       it('reports', 'Sales Report', `${b}/reports`),
       it('attReport', 'Attendance Report', `${b}/attendance/report`),
       it('attApproval', 'Attendance Approval', `${b}/attendance/approval`),
@@ -157,6 +160,7 @@ const ATTENDANCE_KEYS = ['attApproval', 'myAtt', 'myLeaves', 'attReport', 'daily
 // Items that sit under one heading on the sidebar and open in a flyout, in the order listed
 // (Invoicing & Payments: Clients Ledgers on top, user 2026-11-16). The heading shows the badge named.
 const GROUPS = [
+  { id: 'approvals', label: 'Approvals', icon: 'approvals', keys: ['approvals', 'genApprovals'], badge: 'approvalsAll' },
   { id: 'attendance', label: 'Attendance', icon: 'myAtt', keys: ATTENDANCE_KEYS, badge: 'attApproval' },
   { id: 'invoicing', label: 'Invoicing', icon: 'invoicing', keys: ['ledgers', 'invoicesDue', 'invDetails'], badge: 'invoicesDue' },
 ]
@@ -269,7 +273,7 @@ export default function Sidebar({ collapsed, onToggle, compact = false }: Sideba
   }
 
   // ── Badges ──
-  const [counts, setCounts] = useState({ attApproval: 0, messages: 0, approvals: 0, invoicesDue: 0, waInbox: 0, payroll: 0 })
+  const [counts, setCounts] = useState({ attApproval: 0, messages: 0, approvals: 0, invoicesDue: 0, waInbox: 0, general: 0 })
   const fetchCounts = useCallback(() => {
     if (!user) return
     // Approvals badge: the queue this user acts on (Manager Approval for QA/Floor managers,
@@ -288,11 +292,11 @@ export default function Sidebar({ collapsed, onToggle, compact = false }: Sideba
         setCounts(c => ({ ...c, invoicesDue: Array.isArray(d) ? d.length : 0 }))
       }).catch(() => {})
     }
-    // Payroll badge: months waiting for the director's approval (user, 2026-12-17)
+    // General Approval badge: payroll months waiting for the director (user, 2026-12-17)
     if (isFinalApprover(user)) {
       api.get('/payroll/history').then(r => {
         const d = r.data?.data ?? r.data
-        setCounts(c => ({ ...c, payroll: Array.isArray(d) ? d.filter((x: any) => x.status === 'submitted').length : 0 }))
+        setCounts(c => ({ ...c, general: Array.isArray(d) ? d.filter((x: any) => x.status === 'submitted').length : 0 }))
       }).catch(() => {})
     }
     // WhatsApp Inbox badge: receipts and instructions waiting for review
@@ -328,7 +332,8 @@ export default function Sidebar({ collapsed, onToggle, compact = false }: Sideba
   const placed = new Set<string>()
   for (const item of navItems) {
     const g = groupOf(item.key)
-    if (g) {
+    // A manager has Sales Approval alone: it stays a plain Approvals link
+    if (g && (g.id !== 'approvals' || groupItems(g.id).length > 1)) {
       if (!placed.has(g.id)) { entries.push({ group: g.id }); placed.add(g.id) }
       continue
     }
@@ -340,8 +345,8 @@ export default function Sidebar({ collapsed, onToggle, compact = false }: Sideba
 
   const isActive = (href: string) => pathname === href || pathname.startsWith(href + '/')
   const exactActive = (item: NavItem) =>
-    item.key === 'myAtt' ? pathname === item.href : isActive(item.href)
-  const itemBadge = (key: string) => key === 'attApproval' ? counts.attApproval : key === 'messages' ? counts.messages : key === 'approvals' ? counts.approvals : key === 'invoicesDue' ? counts.invoicesDue : key === 'waInbox' || key === 'accounting' ? counts.waInbox : key === 'payroll' ? counts.payroll : 0
+    item.key === 'myAtt' || item.key === 'approvals' ? pathname === item.href : isActive(item.href)
+  const itemBadge = (key: string) => key === 'attApproval' ? counts.attApproval : key === 'messages' ? counts.messages : key === 'approvals' ? counts.approvals : key === 'invoicesDue' ? counts.invoicesDue : key === 'waInbox' || key === 'accounting' ? counts.waInbox : key === 'genApprovals' ? counts.general : key === 'approvalsAll' ? counts.approvals + counts.general : 0
 
   useLayoutEffect(() => {
     if (!openGroup) return
