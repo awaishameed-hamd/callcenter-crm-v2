@@ -300,6 +300,8 @@ export function Slip({ sheet, l }) {
           <span aria-hidden style={{ position: 'absolute', right: -40, top: -50, width: 170, height: 170, borderRadius: '50%', background: '#E0F2F4', opacity: 0.9 }} />
           <span aria-hidden style={{ position: 'absolute', right: 150, bottom: -46, width: 90, height: 90, borderRadius: '50%', background: '#E0F2F4', opacity: 0.55 }} />
           <span aria-hidden style={{ position: 'absolute', left: 0, top: 16, bottom: 16, width: 5, borderRadius: '0 5px 5px 0', background: TEAL }} />
+          {/* Paid stamp on the net payable, 10% larger than before (user, 2026-12-17) */}
+          {paidFull && <div aria-hidden style={{ position: 'absolute', right: 215, top: '50%', transform: 'translateY(-50%) rotate(-12deg)', border: '2.75px solid #15803D', color: '#15803D', borderRadius: 9, padding: '2px 15px', fontFamily: RAJ, fontSize: 28.6, fontWeight: 700, letterSpacing: '0.2em', opacity: 0.45, pointerEvents: 'none' }}>PAID</div>}
           <span style={{ position: 'relative', width: 54, height: 54, borderRadius: 16, background: `linear-gradient(135deg, ${TEAL}, #0E5F6E)`, color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, boxShadow: '0 8px 18px rgba(30,132,150,0.35)' }}><Icon d={ICON.cash} size={26} /></span>
           <div style={{ position: 'relative', flex: 1, minWidth: 220 }}>
             <div style={{ fontSize: 10.5, fontWeight: 700, color: '#8A97AB', letterSpacing: '0.1em' }}>NET PAYABLE</div>
@@ -319,7 +321,7 @@ export function Slip({ sheet, l }) {
           {mine.length === 0 && <div style={{ fontSize: 12, color: SOFT }}>Not paid yet.</div>}
           {mine.map(p => (
             <div key={p.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 12, fontSize: 12, padding: '2px 0' }}>
-              <span>{shortDate(p.date)}, {p.methodLabel}{p.account ? ` from ${p.account}` : ''}{p.reference ? `, ref ${p.reference}` : ''}</span>
+              <span>{shortDate(p.date)}, {p.methodLabel}{p.reference ? `, ref ${p.reference}` : ''}</span>{/* no paying account on the slip (user, 2026-12-17) */}
               <b style={{ whiteSpace: 'nowrap' }}>PKR {amount(p.mine)}</b>
             </div>
           ))}
@@ -329,7 +331,6 @@ export function Slip({ sheet, l }) {
         <div style={{ marginTop: 18, textAlign: 'center', fontSize: 10.5, color: '#9CA3AF' }}>This is a system generated payslip.</div>
       </div>
 
-      {paidFull && <div aria-hidden style={{ position: 'absolute', right: 40, top: 118, transform: 'rotate(-12deg)', border: '2.5px solid #15803D', color: '#15803D', borderRadius: 8, padding: '2px 14px', fontFamily: RAJ, fontSize: 26, fontWeight: 700, letterSpacing: '0.2em', opacity: 0.45 }}>PAID</div>}
     </div>
   )
 }
