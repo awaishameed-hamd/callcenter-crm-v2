@@ -43,7 +43,8 @@ const prisma = applyEncryption(new PrismaClient())   // the same field encryptio
 // The same code the CRM uses to add a Draft, for rules set to add by themselves
 const acc = new AccountingService(prisma as any)
 // Payroll only answers which ledgers are linked to it here, so it sends no notifications
-const inbox = new InboxService(prisma as any, acc, new ArApService(prisma as any, acc), new PayrollService(prisma as any, acc, { create: async () => null } as any))
+const payroll = new PayrollService(prisma as any, acc, { create: async () => null } as any)
+const inbox = new InboxService(prisma as any, acc, new ArApService(prisma as any, acc), payroll)
 const get = async (key: string) => (await prisma.appSetting.findUnique({ where: { key } }))?.value ?? null
 const set = (key: string, value: string) => prisma.appSetting.upsert({ where: { key }, update: { value }, create: { key, value } })
 
@@ -341,7 +342,7 @@ async function readNext() {
       let res: { text: string; pdf?: { data: Buffer; fileName: string } } = { text: 'Questions are not switched on for this chat.' }
       if (chat?.answers) {
         const fixed = ai.question?.type && ai.question.type !== 'other' ? await answer(prisma, ai.question) : null
-        res = fixed && fixed.text !== HELP && !fixed.text.startsWith('I could not find') ? fixed : { text: await askCrm(keys, prisma as any, item.text ?? '') }
+        res = fixed && fixed.text !== HELP && !fixed.text.startsWith('I could not find') ? fixed : { text: await askCrm(keys, prisma as any, item.text ?? '', m => payroll.sheet(m)) }
       }
       await prisma.inboxItem.update({ where: { id: item.id }, data: { status: 'answered', ai: ai as object, error: null } })
       await reply(item, res.text, true)

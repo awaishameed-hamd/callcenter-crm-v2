@@ -79,10 +79,11 @@ export async function readOnly(db: PrismaClient, sql: string): Promise<any[]> {
 
 const todayPk = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' })
 
-function sqlPrompt(staff: { userCode: string; displayName: string; role: string; isActive: boolean }[], question: string) {
+function sqlPrompt(staff: { userCode: string; displayName: string; role: string; isActive: boolean }[], question: string, payroll: boolean) {
   return [
     'You answer questions about MetaVoice, a call center in Pakistan, from its CRM database (PostgreSQL).',
     'Reply with JSON only: {"sql":"..."} to read the data the answer needs, or {"reply":"..."} in English when no data is needed or these tables cannot answer it (say so plainly).',
+    payroll ? '- A person\'s salary for a payroll month (net pay, paid, balance left to pay, gross, deductions, days, advances and other items) is worked out live, as on the payroll screen, even for a month not submitted yet: for that reply {"payroll":{"month":"YYYY-MM","codes":["userCode"]}} instead of sql (codes [] = everyone). The month is the payroll month meant; salary paid now is usually for last month.' : '',
     'Rules for sql:',
     '- One PostgreSQL SELECT (WITH is allowed). Only the tables below. A table is named by its @@map name; its columns are the field names exactly, in double quotes ("createdAt", "companyId"). A field whose type is another model is a relation, not a column: join on its ...Id column.',
     '- Timestamps are stored in UTC; the business runs on Pakistan time. Today is (now() AT TIME ZONE \'Asia/Karachi\')::date; a timestamp\'s Pakistan day is ("createdAt" AT TIME ZONE \'UTC\' AT TIME ZONE \'Asia/Karachi\')::date. @db.Date fields are plain dates.',
@@ -99,7 +100,7 @@ function sqlPrompt(staff: { userCode: string; displayName: string; role: string;
     `Question: ${JSON.stringify(question)}`,
     'Tables:',
     schema(),
-  ].join('\n')
+  ].filter(Boolean).join('\n')
 }
 
 function replyPrompt(question: string, sql: string, rows: any[]) {
@@ -115,13 +116,31 @@ function replyPrompt(question: string, sql: string, rows: any[]) {
   ].join('\n')
 }
 
-/** Answers any question from the CRM: the AI writes the query (one more try if it fails), then words the answer. */
-export async function askCrm(keys: AiKeys, db: PrismaClient, question: string): Promise<string> {
+type Sheet = { label: string; lines: Record<string, any>[] }
+
+/** A payroll month as the payroll screen works it out: one row per person, bank details left out. */
+async function payrollRows(sheet: (month: string) => Promise<Sheet>, ask: any) {
+  const prev = new Date(); prev.setDate(1); prev.setMonth(prev.getMonth() - 1)
+  const month = /^\d{4}-\d{2}$/.test(String(ask?.month)) ? String(ask.month) : prev.toISOString().slice(0, 7)
+  const codes = (Array.isArray(ask?.codes) ? ask.codes : []).map((c: unknown) => String(c).toUpperCase())
+  const s = await sheet(month)
+  const rows = s.lines.filter(l => !codes.length || codes.includes(String(l.userCode).toUpperCase())).slice(0, MAX_ROWS)
+    .map(({ userId, bank, accountTitle, accountNo, iban, vouchers, ...l }) => ({ month: s.label, ...l, vouchers: (vouchers ?? []).map((v: any) => v.voucherNumber) }))
+  return { rows, what: `Payroll sheet for ${s.label}${codes.length ? ` (${codes.join(', ')})` : ''}` }
+}
+
+/** Answers any question from the CRM: the AI writes the query (one more try if it fails), or asks for a payroll month, then words the answer. */
+export async function askCrm(keys: AiKeys, db: PrismaClient, question: string, sheet?: (month: string) => Promise<Sheet>): Promise<string> {
   const staff = await db.user.findMany({ select: { userCode: true, displayName: true, role: true, isActive: true }, orderBy: { userCode: 'asc' } })
-  const ask = sqlPrompt(staff, question)
+  const ask = sqlPrompt(staff, question, !!sheet)
   let note = '', sql = '', rows: any[] | null = null
   for (let attempt = 0; attempt < 2 && !rows; attempt++) {
     const out = await callAi(keys, ask + note)
+    if (sheet && out?.payroll) {
+      try { const p = await payrollRows(sheet, out.payroll); rows = p.rows; sql = p.what; break } catch (e: any) {
+        note = `\n\nThat payroll month could not be read: ${String(e?.message ?? e).slice(0, 200)}. Try again.`; continue
+      }
+    }
     sql = typeof out?.sql === 'string' ? out.sql.trim() : ''
     // A reply that sends the user off to use a userCode: once more, told to look the name up itself
     if (!sql && attempt === 0 && /encrypt|user ?code/i.test(String(out?.reply ?? ''))) {
