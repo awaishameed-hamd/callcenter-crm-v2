@@ -22,7 +22,8 @@ const TABLES: Record<string, string[]> = {
   ...Object.fromEntries(['attendances', 'attendance_openings', 'working_days', 'leave_applications', 'verticals', 'dids', 'companies', 'clients', 'invoices',
     'payment_allocations', 'invoice_items', 'accounts', 'coa_classes', 'exchange_rates', 'vouchers', 'voucher_applications', 'voucher_lines', 'accounting_budgets',
     'locations', 'cost_centres', 'projects', 'interviews', 'inbox_lines',
-    'payroll_items', 'payroll_entries'].map(t => [t, []])),   // advances, bonuses, fines per employee and payroll month (user, 2026-12-15)
+    'payroll_items', 'payroll_entries',   // advances, bonuses, fines per employee and payroll month (user, 2026-12-15)
+    'payroll_runs', 'payroll_lines', 'payroll_payments', 'payroll_payment_lines'].map(t => [t, []])),   // salary sheets and payments: any CRM question answered (user, 2026-12-17)
 }
 const MAX_ROWS = 50
 // Functions that read files, settings or other tables by name, out of the plan's sight
@@ -85,12 +86,13 @@ function sqlPrompt(staff: { userCode: string; displayName: string; role: string;
     'Rules for sql:',
     '- One PostgreSQL SELECT (WITH is allowed). Only the tables below. A table is named by its @@map name; its columns are the field names exactly, in double quotes ("createdAt", "companyId"). A field whose type is another model is a relation, not a column: join on its ...Id column.',
     '- Timestamps are stored in UTC; the business runs on Pakistan time. Today is (now() AT TIME ZONE \'Asia/Karachi\')::date; a timestamp\'s Pakistan day is ("createdAt" AT TIME ZONE \'UTC\' AT TIME ZONE \'Asia/Karachi\')::date. @db.Date fields are plain dates.',
-    '- Names in users are stored encrypted, so never filter or sort on them: use "userCode" from the staff list below (you may select "displayName" to show it). Customer names, phone numbers and addresses cannot be read.',
+    '- Names in users are stored encrypted, so a name never goes in WHERE or ORDER BY. When the question names a person, find them in the staff list below yourself (a first name alone, a short or misspelt name counts: "Jessica" is the Jessica in the list) and filter on their "userCode"; if several fit, query them all. Never ask the user for a userCode and never mention encryption (user, 2026-12-17). Select "displayName" to show names. Customer names, phone numbers and addresses cannot be read.',
     '- Apply every period the question names. Questions are often in Roman Urdu: aj or aaj = today, kal = yesterday (tomorrow when it asks about the future), parson = 2 days ago, is hafte = this week, is mahine = this month, pichle mahine = last month, abi tk = so far.',
     `- Select readable columns (names, numbers, dates), not ids. At most ${MAX_ROWS} rows; for "how many" or "total" questions use count() or sum().`,
     'Meaning:',
     '- A sale is a row in customers: "agentId" is the agent who made it, "createdAt" when it was submitted, "clientId" the client line; its status is in CustomerStatus (manager approves first, then the director gives the final approval).',
     '- A client is a row in companies (who pays); its lines are rows in clients (each with a DID and a rate). Billing (invoices, payments) is in USD: an invoice\'s open amount is "totalAmount" - "amountPaid" - "discountTotal"; DRAFT and CANCELLED invoices are not billed.',
+    '- Payroll (PKR): payroll_runs is one month ("month" YYYY-MM, status draft, submitted or approved); payroll_lines is a person\'s row of a submitted month ("userId", "net" = net pay, "data" JSON with basic, gross, deductions, days and items); payroll_payments is salary paid out ("date", "amount", "method") and payroll_payment_lines who it paid ("userId", "amount"); left to pay = net less what was paid for that month. payroll_entries are advances, bonuses and fines per person and month, payroll_items names their column (Advance, Bonus...).',
     '- The accounting books are in PKR: vouchers and their voucher_lines ("debitPkr", "creditPkr", "accountId", "partyId"); only vouchers with status \'posted\' or \'reversed\' count. accounts is the chart of accounts, accounting_parties the vendors and customers in the books.',
     `Today is ${todayPk()} (Pakistan).`,
     `Staff (userCode: name, role): ${staff.map(s => `${s.userCode}: ${s.displayName} (${s.role}${s.isActive ? '' : ', inactive'})`).join('; ')}`,
@@ -121,6 +123,11 @@ export async function askCrm(keys: AiKeys, db: PrismaClient, question: string): 
   for (let attempt = 0; attempt < 2 && !rows; attempt++) {
     const out = await callAi(keys, ask + note)
     sql = typeof out?.sql === 'string' ? out.sql.trim() : ''
+    // A reply that sends the user off to use a userCode: once more, told to look the name up itself
+    if (!sql && attempt === 0 && /encrypt|user ?code/i.test(String(out?.reply ?? ''))) {
+      note = '\n\nYou replied instead of querying. Look the person up in the staff list yourself and query by their userCode. Reply with {"sql":"..."}.'
+      continue
+    }
     if (!sql) return String(out?.reply ?? '').trim() || 'I could not answer that from the CRM.'
     try { rows = await readOnly(db, sql) } catch (e: any) {
       if (e instanceof RetryLater) throw e
