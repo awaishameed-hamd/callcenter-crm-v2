@@ -35,6 +35,7 @@ const CORE_MANAGEMENT = ['M001', 'M003', 'M004', 'M007']
 export default function PayrollPage() {
   const { user } = useAuth()
   const canApprove = user?.role === 'ADMIN' || user?.role === 'DIRECTOR'
+  const canSubmit = user?.role !== 'DIRECTOR'   // admin or accountant submits; a director only approves (user, 2026-12-17)
   const [month, setMonth] = useState(null)   // picked on open, below
   const [sheet, setSheet] = useState(null)
   const [error, setError] = useState('')
@@ -80,7 +81,7 @@ export default function PayrollPage() {
         {view.name === 'settings' && <SettingsView month={month} items={items} departments={departments} flash={flash} onBack={back} onChanged={() => { loadItems(); load() }} />}
 
         {view.name === 'sheet' && month && (
-          <SheetHome sheet={sheet} month={month} setMonth={setMonth} canApprove={canApprove} departments={departments} flash={flash}
+          <SheetHome sheet={sheet} month={month} setMonth={setMonth} canApprove={canApprove} canSubmit={canSubmit} departments={departments} flash={flash}
             onSheet={setSheet} go={(name, extra = {}) => setView({ name, ...extra })} />
         )}
       </div>
@@ -90,7 +91,7 @@ export default function PayrollPage() {
 
 // ── The month at a glance ────────────────────────────────────────────────────
 
-function SheetHome({ sheet, month, setMonth, canApprove, departments, flash, onSheet, go }) {
+function SheetHome({ sheet, month, setMonth, canApprove, canSubmit, departments, flash, onSheet, go }) {
   const [confirm, setConfirm] = useState(null)   // submit | approve | sendBack
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
@@ -123,7 +124,7 @@ function SheetHome({ sheet, month, setMonth, canApprove, departments, flash, onS
         </div>
         <h1 style={{ margin: '10px 0 18px', fontFamily: "'Faster One', cursive", fontSize: 29, fontWeight: 400, textTransform: 'uppercase', color: TEAL, lineHeight: 1.15 }}>Payroll</h1>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', maxWidth: 640 }}>
-          {draft && <Btn kind="teal" icon={ICON.send} onClick={() => setConfirm('submit')} disabled={!sheet.lines.length}>Submit for approval</Btn>}
+          {draft && canSubmit && <Btn kind="teal" icon={ICON.send} onClick={() => setConfirm('submit')} disabled={!sheet.lines.length}>Submit for approval</Btn>}
           {sheet?.status === 'submitted' && canApprove && <>
             <Btn kind="green" icon={ICON.check} onClick={() => setConfirm('approve')}>Approve and post</Btn>
             <Btn kind="red" icon={ICON.undo} onClick={() => setConfirm('sendBack')}>Send back</Btn>
@@ -172,6 +173,7 @@ function SheetHome({ sheet, month, setMonth, canApprove, departments, flash, onS
         </Strip>
       )}
       {sheet?.status === 'submitted' && <Strip tone="teal" icon={ICON.clock}><b>Waiting for the director.</b> Sent{sheet.meta.submittedBy ? ` by ${sheet.meta.submittedBy}` : ''}; the figures are frozen.</Strip>}
+      {sheet?.status === 'submitted' && <JournalPreview month={month} />}
 
       <Sheet sheet={sheet} month={month} setMonth={setMonth} departments={departments} onRow={l => go('staff', { id: l.userId })} />
     </div>
@@ -305,4 +307,44 @@ function exportSheet(sheet, cols, shown, filters) {
     moneyCols: cols.flatMap((c, i) => (c.money ? [i + 1] : [])),
     colWidths: [5, ...cols.map(c => (['name', 'title', 'acc'].includes(c.key) ? 26 : c.key === 'code' ? 9 : 14))],
   })
+}
+
+/** The salary journal approval will post (user, 2026-12-17), so the director sees the ledgers before approving. */
+function JournalPreview({ month }) {
+  const [j, setJ] = useState(null)
+  const [err, setErr] = useState('')
+  useEffect(() => { get(`/payroll/runs/${month}/journal`).then(setJ).catch(e => setErr(errText(e))) }, [month])
+  const fmt = v => Number(v || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  const th = { padding: '9px 14px', fontSize: 10.5, fontWeight: 800, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#64748B', background: '#F3F6F9', textAlign: 'center' }
+  const td = { padding: '9px 14px', fontSize: 13, color: NAVY, borderTop: '1px solid #EEF2F6' }
+  const num = { ...td, textAlign: 'right', fontVariantNumeric: 'tabular-nums', fontWeight: 600, whiteSpace: 'nowrap' }
+  if (err) return <Strip tone="amber" icon={ICON.alert}>{err}</Strip>
+  if (!j) return null
+  const total = side => j.lines.reduce((s, l) => s + Number(l[side] || 0), 0)
+  return (
+    <section style={{ ...card, padding: 0, overflow: 'hidden' }}>
+      <div style={{ padding: '12px 16px', display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap', borderBottom: '1px solid #EEF2F6' }}>
+        <b style={{ fontSize: 14, color: NAVY }}>Salary journal on approval</b>
+        <span style={{ fontSize: 12, color: '#64748B' }}>Posts to Accounting{j.date ? ` on ${shortDate(j.date)}` : ''}. Salaries Payable is credited with the net pay (the payments already made are set against it); advances are taken off Advances to Employees.</span>
+      </div>
+      <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+        <thead><tr><th style={{ ...th, width: 44 }}>#</th><th style={th}>Account</th><th style={th}>Description</th><th style={th}>Debit</th><th style={th}>Credit</th></tr></thead>
+        <tbody>
+          {j.lines.map((l, i) => (
+            <tr key={i}>
+              <td style={{ ...td, textAlign: 'center', color: '#94A3B8' }}>{i + 1}</td>
+              <td style={{ ...td, fontWeight: 700 }}>{l.account}</td>
+              <td style={{ ...td, color: '#475569' }}>{l.description}</td>
+              <td style={num}>{fmt(l.debit)}</td>
+              <td style={num}>{fmt(l.credit)}</td>
+            </tr>
+          ))}
+          <tr style={{ background: '#F8FAFC' }}>
+            <td style={td} /><td style={{ ...td, fontWeight: 800 }} colSpan={2}>Total</td>
+            <td style={{ ...num, fontWeight: 800 }}>{fmt(total('debit'))}</td><td style={{ ...num, fontWeight: 800 }}>{fmt(total('credit'))}</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+  )
 }

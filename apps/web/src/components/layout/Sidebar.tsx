@@ -269,7 +269,7 @@ export default function Sidebar({ collapsed, onToggle, compact = false }: Sideba
   }
 
   // ── Badges ──
-  const [counts, setCounts] = useState({ attApproval: 0, messages: 0, approvals: 0, invoicesDue: 0, waInbox: 0 })
+  const [counts, setCounts] = useState({ attApproval: 0, messages: 0, approvals: 0, invoicesDue: 0, waInbox: 0, payroll: 0 })
   const fetchCounts = useCallback(() => {
     if (!user) return
     // Approvals badge: the queue this user acts on (Manager Approval for QA/Floor managers,
@@ -286,6 +286,13 @@ export default function Sidebar({ collapsed, onToggle, compact = false }: Sideba
       api.get('/invoices/due').then(r => {
         const d = r.data?.data ?? r.data
         setCounts(c => ({ ...c, invoicesDue: Array.isArray(d) ? d.length : 0 }))
+      }).catch(() => {})
+    }
+    // Payroll badge: months waiting for the director's approval (user, 2026-12-17)
+    if (isFinalApprover(user)) {
+      api.get('/payroll/history').then(r => {
+        const d = r.data?.data ?? r.data
+        setCounts(c => ({ ...c, payroll: Array.isArray(d) ? d.filter((x: any) => x.status === 'submitted').length : 0 }))
       }).catch(() => {})
     }
     // WhatsApp Inbox badge: receipts and instructions waiting for review
@@ -334,7 +341,7 @@ export default function Sidebar({ collapsed, onToggle, compact = false }: Sideba
   const isActive = (href: string) => pathname === href || pathname.startsWith(href + '/')
   const exactActive = (item: NavItem) =>
     item.key === 'myAtt' ? pathname === item.href : isActive(item.href)
-  const itemBadge = (key: string) => key === 'attApproval' ? counts.attApproval : key === 'messages' ? counts.messages : key === 'approvals' ? counts.approvals : key === 'invoicesDue' ? counts.invoicesDue : key === 'waInbox' || key === 'accounting' ? counts.waInbox : 0
+  const itemBadge = (key: string) => key === 'attApproval' ? counts.attApproval : key === 'messages' ? counts.messages : key === 'approvals' ? counts.approvals : key === 'invoicesDue' ? counts.invoicesDue : key === 'waInbox' || key === 'accounting' ? counts.waInbox : key === 'payroll' ? counts.payroll : 0
 
   useLayoutEffect(() => {
     if (!openGroup) return

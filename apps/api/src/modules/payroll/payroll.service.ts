@@ -635,6 +635,8 @@ export class PayrollService {
 
   /** The accountant (or a director/admin) freezes the month and sends it to the director. */
   async submit(actor: Actor, m: string) {
+    // Admin or accountant submits; the director only approves or sends back (user, 2026-12-17)
+    if (actor.role === Role.DIRECTOR) throw new ForbiddenException('The accountant or admin submits payroll; a director approves it.')
     const month = this.month(m)
     const run = await this.prisma.payrollRun.findUnique({ where: { month } })
     if (run && run.status !== 'draft') fail(`${monthLabel(month)} payroll has already been sent.`)
@@ -656,6 +658,9 @@ export class PayrollService {
       await tx.payrollLine.deleteMany({ where: { runId: saved.id } })
       await tx.payrollLine.createMany({ data: sheet.lines.map(l => ({ runId: saved.id, userId: l.userId, data: keep(l) as any, net: l.net })) })
     })
+    const approvers = await this.prisma.user.findMany({ where: { isActive: true, role: { in: [Role.DIRECTOR, Role.ADMIN] }, id: { not: actor.id } }, select: { id: true } })
+    await this.tell(approvers.map(u => u.id), 'Payroll waiting for your approval',
+      `${monthLabel(month)} payroll: ${sheet.totals.employees} people, net PKR ${Math.round(sheet.totals.net).toLocaleString('en-US')}. Open Payroll to check the salary journal, then approve or send it back.`, month)
     return this.sheet(month)
   }
 
@@ -670,6 +675,7 @@ export class PayrollService {
       this.prisma.payrollLine.deleteMany({ where: { runId: run.id } }),
       this.prisma.payrollRun.update({ where: { id: run.id }, data: { status: 'draft', returnNote: reason, settings: Prisma.DbNull, columns: Prisma.DbNull, totals: Prisma.DbNull } }),
     ])
+    await this.tell([run.submittedById !== actor.id ? run.submittedById : null], 'Payroll sent back', `${monthLabel(month)} payroll was sent back: ${reason}`, month)
     return this.sheet(month)
   }
 
@@ -680,17 +686,12 @@ export class PayrollService {
     return a.id
   }
 
-  /**
-   * The director approves: the salary journal posts to Accounting. Expense (agent salaries or staff
-   * salaries) = net pay + deductions that go to their own account; Salaries Payable = net pay. Late
-   * docks, fines and other deductions with no account simply lower the expense.
-   */
+  /** The director (or admin) approves: the salary journal (salaryJournal, below) posts to Accounting. */
   async approve(actor: Actor, m: string) {
     if (!canApprove(actor)) throw new ForbiddenException('Only a director or admin can approve payroll.')
     const month = this.month(m)
     const run = await this.prisma.payrollRun.findUnique({ where: { month }, include: { lines: true } })
     if (run?.status !== 'submitted') fail('Only payroll waiting for approval can be approved.')
-    const columns = run.columns as unknown as Column[]
     const settings = run.settings as any
     // Salaries held this month are added to next month as arrears, so next month must still be open
     const next = addMonths(`${month}-01`, 1).slice(0, 7)
@@ -699,6 +700,46 @@ export class PayrollService {
       const nextRun = await this.prisma.payrollRun.findUnique({ where: { month: next }, select: { status: true } })
       if (nextRun && nextRun.status !== 'draft') fail(`${monthLabel(next)} payroll has already been sent, so the held salaries cannot be added to it as arrears.`)
     }
+    const { lines, label } = await this.salaryJournal(run)
+    const voucher = await this.acc.vouchersStore(actor.id, {
+      formType: 'journal', date: settings.period.to, currency: 'PKR', memo: `Payroll for ${label}`, referenceNumber: `PAYROLL-${month}`, lines,
+    })
+    await this.prisma.$transaction([
+      this.prisma.payrollEntry.createMany({ data: held.map(d => ({ month: next, userId: d.userId, itemId: ARREARS_ITEM, amount: d.net, note: `Salary of ${label} (held)`, createdById: actor.id })) }),
+      this.prisma.payrollRun.update({ where: { id: run.id }, data: { status: 'approved', approvedById: actor.id, approvedAt: new Date(), voucherId: voucher.id } }),
+    ])
+    await this.tell([run.submittedById !== actor.id ? run.submittedById : null], 'Payroll approved',
+      `${label} payroll is approved. Salary journal ${voucher.voucherNumber ?? ''} is posted: salaries to Salaries Payable, advances taken off.`, month)
+    return this.sheet(month)
+  }
+
+  /** The salary journal for the director to check before approving (user, 2026-12-17): the same lines approval posts. */
+  async journalPreview(m: string) {
+    const month = this.month(m)
+    const run = await this.prisma.payrollRun.findUnique({ where: { month }, include: { lines: true } })
+    if (run?.status !== 'submitted') fail('Only payroll waiting for approval has a journal to check.')
+    const { lines } = await this.salaryJournal(run)
+    const accounts = await this.prisma.account.findMany({ where: { id: { in: lines.map(l => l.accountId) } }, select: { id: true, accountCode: true, accountName: true } })
+    const named = lines.map(l => { const a = accounts.find(x => x.id === l.accountId); return { ...l, account: a ? `${a.accountCode} ${a.accountName}` : '' } })
+    return { date: (run.settings as any)?.period?.to ?? null, lines: named }
+  }
+
+  private async tell(userIds: (string | null | undefined)[], title: string, body: string, month: string) {
+    for (const id of new Set(userIds.filter((x): x is string => !!x))) {
+      await this.notifications.create({ userId: id, title, body, type: 'SYSTEM', data: { kind: 'payroll_run', month } }).catch(() => {})
+      pushToUser(id, 'notification', { title, body })
+    }
+  }
+
+  /**
+   * Expense (agent salaries or staff salaries) = net pay + deductions that go to their own account (an advance
+   * clears Advances to Employees); Salaries Payable = net pay, which the payments made so far are set against.
+   * Late docks, fines and other deductions with no account simply lower the expense.
+   */
+  private async salaryJournal(run: Prisma.PayrollRunGetPayload<{ include: { lines: true } }>) {
+    const columns = run.columns as unknown as Column[]
+    const settings = run.settings as any
+    const month = run.month
     const [agentExp, staffExp, payable] = await Promise.all([
       this.account(ACCOUNTS.agent), this.account(ACCOUNTS.staff), this.payableAccount().then(a => a.id),
     ])
@@ -740,15 +781,7 @@ export class PayrollService {
     const namesOn = (id: string) => [...columns.filter(c => c.accountId === id).map(c => c.name),
       ...Object.keys(BUILTIN_NAME).filter(k => ruleAcc(k) === id).map(k => settings.labels?.[k] ?? BUILTIN_NAME[k])]
     for (const [accountId, v] of toAccount) add(accountId, v, `${namesOn(accountId).join(', ')}, ${label}`, 'credit')
-
-    const voucher = await this.acc.vouchersStore(actor.id, {
-      formType: 'journal', date: settings.period.to, currency: 'PKR', memo: `Payroll for ${label}`, referenceNumber: `PAYROLL-${month}`, lines,
-    })
-    await this.prisma.$transaction([
-      this.prisma.payrollEntry.createMany({ data: held.map(d => ({ month: next, userId: d.userId, itemId: ARREARS_ITEM, amount: d.net, note: `Salary of ${label} (held)`, createdById: actor.id })) }),
-      this.prisma.payrollRun.update({ where: { id: run.id }, data: { status: 'approved', approvedById: actor.id, approvedAt: new Date(), voucherId: voucher.id } }),
-    ])
-    return this.sheet(month)
+    return { lines, label }
   }
 
   // ── Payments ───────────────────────────────────────────────────────────────
