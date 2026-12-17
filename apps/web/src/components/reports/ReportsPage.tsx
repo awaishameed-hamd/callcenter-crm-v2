@@ -5,6 +5,7 @@ import { CustomerStatus, Role, fullName } from '@crm/shared'
 import Toast from '@/components/ui/Toast'
 import PillSelect from '@/components/ui/PillSelect'
 import DataTable, { type Column } from '@/components/ui/DataTable'
+import { RowMenu, useRowMenu } from '@/components/ui/RowMenu'
 import { PageShell, PageHeader, FilterBar, FilterSep, FilterSearch, FilterDate, FilterButton, FilterCount, SecondaryButton, DownloadIcon, ColumnPicker, Pager } from '@/components/ui/PageChrome'
 import { P } from '@/lib/palette'
 import { useAuth } from '@/contexts/AuthContext'
@@ -105,20 +106,6 @@ function DR({ label, value, span }: { label: string; value: React.ReactNode; spa
         <div className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm" style={{ minHeight: 38, color: empty ? '#94A3B8' : '#1F2937', overflowWrap: 'anywhere', whiteSpace: 'pre-wrap' }}>{empty ? 'N/A' : value}</div>
       </Field>
     </div>
-  )
-}
-
-const ICON_EDIT  = 'M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L6.832 19.82a4.5 4.5 0 01-1.897 1.13l-2.685.8.8-2.685a4.5 4.5 0 011.13-1.897L16.863 4.487z'
-const ICON_TRASH = 'M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0'
-
-/** Small icon button in a table row; never opens the row's detail. */
-function RowBtn({ title, icon, danger, onClick }: { title: string; icon: string; danger?: boolean; onClick: () => void }) {
-  return (
-    <button type="button" title={title} aria-label={title} onClick={e => { e.stopPropagation(); onClick() }}
-      style={{ width: 28, height: 26, borderRadius: 6, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-        border: `1px solid ${danger ? '#FCA5A5' : P.border}`, background: '#fff', color: danger ? '#DC2626' : P.navy }}>
-      <svg width={14} height={14} fill="none" viewBox="0 0 24 24" strokeWidth={1.8} stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" d={icon} /></svg>
-    </button>
   )
 }
 
@@ -304,16 +291,9 @@ export default function ReportsPage() {
     ...allCols
       .filter(c => shown.includes(c.key))
       .map(c => ({ key: c.key, label: c.label, width: c.w, render: (row: Customer) => cell(c, row) })),
-    ...(canManage ? [{
-      key: 'actions', label: 'Actions', width: 84, resizable: false,
-      render: (row: Customer) => (
-        <div style={{ display: 'flex', gap: 5 }}>
-          <RowBtn title="Edit sale" icon={ICON_EDIT} onClick={() => setEditing(row)} />
-          <RowBtn title="Delete sale" icon={ICON_TRASH} danger onClick={() => setDeleting(row)} />
-        </div>
-      ),
-    }] : []),
   ]
+  // Edit and Delete on right-click (user, 2026-12-17); a click still opens the sale
+  const menu = useRowMenu<Customer>()
 
   return (
     <>
@@ -366,8 +346,14 @@ export default function ReportsPage() {
           rowKey={c => c.id}
           emptyText="No records found for the selected filters."
           onRowClick={c => setSelected(c)}
+          onRowContextMenu={canManage ? (e, c) => menu.open(e, c) : undefined}
           columns={columns}
         />
+        {menu.menu && <RowMenu at={menu.menu} onClose={menu.close} actions={[
+          { label: 'Open', onClick: () => setSelected(menu.menu!.row) },
+          { label: 'Edit sale', onClick: () => setEditing(menu.menu!.row) },
+          { label: 'Delete sale', tone: 'danger', onClick: () => setDeleting(menu.menu!.row) },
+        ]} />}
         {data && <Pager page={data.currentPage} lastPage={data.lastPage} perPage={data.perPage} total={data.total} shown={rows.length} noun="records" onPage={setPage} />}
       </PageShell>
 

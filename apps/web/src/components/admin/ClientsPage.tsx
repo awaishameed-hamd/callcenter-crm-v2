@@ -13,6 +13,7 @@ import VerticalsManager from './VerticalsManager'
 import { FormManagementTab } from '@/components/crm/FormManagementTab'
 import { useAuth } from '@/contexts/AuthContext'
 import { DeleteConfirm } from '@/components/ui/DeleteConfirm'
+import { RowMenu, useRowMenu, ROW_HINT, type RowAction } from '@/components/ui/RowMenu'
 
 /** What the red delete popup asks about; run does the delete. */
 type DeleteAsk = { title: string; name: string; label: string; text: React.ReactNode; run: () => Promise<void> }
@@ -266,6 +267,7 @@ function DidPoolModal({ onClose, setToast }: { onClose: () => void; setToast: (t
     setDel(null); setToast({ message: `${d.didCode} deleted.`, type: 'success' }); load()
   }
   const [editing, setEditing] = useState<{ id: string; code: string } | null>(null)
+  const menu = useRowMenu<(typeof rows)[number]>()
   const rename = async () => {
     if (!editing) return
     const row = rows.find(r => r.id === editing.id)
@@ -294,32 +296,30 @@ function DidPoolModal({ onClose, setToast }: { onClose: () => void; setToast: (t
       </form>
       <div className="rounded-lg border border-gray-200 overflow-hidden">
         <table className="w-full text-sm">
-          <thead><tr style={{ background: '#F2AC18' }}>{['DID', 'Campaign', 'Assigned To', 'Status', ''].map(h => <th key={h} className="px-3 py-2 text-xs font-bold uppercase text-gray-900">{h}</th>)}</tr></thead>
+          <thead><tr style={{ background: '#F2AC18' }}>{['DID', 'Campaign', 'Assigned To', 'Status'].map(h => <th key={h} className="px-3 py-2 text-xs font-bold uppercase text-gray-900 text-center">{h}</th>)}</tr></thead>
           <tbody className="divide-y divide-gray-100">
             {rows.map(d => (
-              <tr key={d.id} className={d.isActive ? '' : 'bg-gray-50 text-gray-400'}>
+              <tr key={d.id} className={d.isActive ? '' : 'bg-gray-50 text-gray-400'} title={ROW_HINT} onContextMenu={e => menu.open(e, d)} style={{ cursor: 'context-menu' }}>
                 <td className="px-3 py-2 font-semibold">{editing?.id === d.id
                   ? <input autoFocus value={editing.code} maxLength={10} onChange={e => setEditing({ id: d.id, code: e.target.value })}
-                      onKeyDown={e => { if (e.key === 'Enter') rename(); if (e.key === 'Escape') setEditing(null) }} className={`${inputCls} py-1`} style={{ width: 110 }} />
+                      onBlur={rename} onKeyDown={e => { if (e.key === 'Enter') rename(); if (e.key === 'Escape') setEditing(null) }} className={`${inputCls} py-1`} style={{ width: 110 }} />
                   : d.didCode}</td>
-                <td className="px-3 py-2 text-xs"><span style={verticalBadgeStyle(colorOf(verticals, d.campaign))}>{d.campaign}</span></td>
-                <td className="px-3 py-2 text-xs text-gray-600">{d.assignedTo ?? 'Available'}</td>
-                <td className="px-3 py-2 text-xs">{d.isActive ? 'Active' : 'Inactive'}</td>
-                <td className="px-3 py-2 text-right whitespace-nowrap">
-                  {editing?.id === d.id ? <>
-                    <button onClick={rename} className="text-xs font-semibold text-blue-600 hover:text-blue-800 mr-3">Save</button>
-                    <button onClick={() => setEditing(null)} className="text-xs font-semibold text-gray-500 hover:text-gray-700 mr-3">Cancel</button>
-                  </> : <button onClick={() => setEditing({ id: d.id, code: d.didCode })} className="text-xs font-semibold text-blue-600 hover:text-blue-800 mr-3">Edit</button>}
-                  <button onClick={() => toggle(d.id)} disabled={!!d.assignedTo && d.isActive} title={d.assignedTo && d.isActive ? 'Unassign it from the line first' : ''}
-                    className={`text-xs font-semibold ${d.isActive ? 'text-amber-600 hover:text-amber-800' : 'text-green-600 hover:text-green-800'} disabled:text-gray-300`}>{d.isActive ? 'Deactivate' : 'Activate'}</button>
-                  <button onClick={() => setDel(d)} disabled={d.linked} title={d.linked ? 'Linked to a line: take it off the line first' : 'Delete'}
-                    className="ml-3 text-xs font-semibold text-red-600 hover:text-red-800 disabled:text-gray-300">Delete</button>
-                </td>
+                <td className="px-3 py-2 text-xs text-center"><span style={verticalBadgeStyle(colorOf(verticals, d.campaign))}>{d.campaign}</span></td>
+                <td className="px-3 py-2 text-xs text-gray-600 text-center">{d.assignedTo ?? 'Available'}</td>
+                <td className="px-3 py-2 text-xs text-center">{d.isActive ? 'Active' : 'Inactive'}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
+      {menu.menu && (() => {
+        const d = menu.menu.row
+        return <RowMenu at={menu.menu} onClose={menu.close} actions={[
+          { label: 'Rename', onClick: () => setEditing({ id: d.id, code: d.didCode }) },
+          { label: d.isActive ? 'Deactivate' : 'Activate', tone: d.isActive ? 'warn' : 'ok', disabled: !!d.assignedTo && d.isActive, title: d.assignedTo && d.isActive ? 'Unassign it from the line first' : undefined, onClick: () => toggle(d.id) },
+          { label: 'Delete', tone: 'danger', disabled: !!d.linked, title: d.linked ? 'Linked to a line: take it off the line first' : undefined, onClick: () => setDel(d) },
+        ]} />
+      })()}
     </Modal>
   )
 }
@@ -360,7 +360,6 @@ function HeadButton({ from, to, onClick, children }: { from: string; to: string;
   )
 }
 const LIST_TH = 'px-3 py-2 text-xs font-bold uppercase text-gray-900 text-center'
-const linkBtn = (color: string) => `text-xs font-semibold ${color} disabled:text-gray-300 disabled:cursor-not-allowed`
 const shortDate = (ymd?: string | null) => (ymd ? new Date(`${ymd}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '')
 
 export default function ClientsPage() {
@@ -458,6 +457,18 @@ export default function ClientsPage() {
       fetchAll()
     } catch (e) { setToast({ message: errMsg(e, 'Failed to update client.'), type: 'error' }) }
   }
+  // Right-click actions (user, 2026-12-17): the same on the Clients and Lines lists and the main table
+  const clientMenu = useRowMenu<Company>(), lineMenu = useRowMenu<Client>()
+  const clientActions = (c: Company): RowAction[] => [
+    { label: 'Edit', onClick: () => { setCompanyModal({ company: c }); setFormErrors({}) } },
+    { label: c.isActive ? 'Deactivate' : 'Activate', tone: c.isActive ? 'warn' : 'ok', onClick: () => toggleCompany(c) },
+    { label: 'Delete', tone: 'danger', disabled: !!c.used, title: c.used ? 'Has sales, invoices or payments: deactivate it instead' : undefined, onClick: () => removeCompany(c) },
+  ]
+  const lineActions = (l: Client): RowAction[] => [
+    { label: 'Edit', onClick: () => { setLineModal({ line: l }); setFormErrors({}) } },
+    { label: l.isActive ? 'Deactivate' : 'Activate', tone: l.isActive ? 'warn' : 'ok', onClick: () => setConfirmToggle(l) },
+    { label: 'Delete', tone: 'danger', disabled: !!l.used, title: l.used ? 'Has sales, invoices or payments: deactivate it instead' : undefined, onClick: () => removeLine(l) },
+  ]
   const removeCompany = (c: Company) => setDel({
     title: 'Delete Client', name: c.name, label: 'Delete Client',
     text: <>Delete the client <strong style={{ color: P.navy }}>{c.name}</strong>{c.lines.length ? ` and its ${c.lines.length} line${c.lines.length > 1 ? 's' : ''}` : ''}? This cannot be undone.</>,
@@ -501,19 +512,14 @@ export default function ClientsPage() {
           </div>
           <div className="rounded-lg border border-gray-200 overflow-hidden">
             <table className="w-full text-sm">
-              <thead><tr style={{ background: '#F2AC18' }}>{['Client', 'Lines', 'Status', 'Actions'].map(h => <th key={h} className={LIST_TH}>{h}</th>)}</tr></thead>
+              <thead><tr style={{ background: '#F2AC18' }}>{['Client', 'Lines', 'Status'].map(h => <th key={h} className={LIST_TH}>{h}</th>)}</tr></thead>
               <tbody className="divide-y divide-gray-100">
-                {!listClients.length && <tr><td colSpan={4} className="px-3 py-6 text-center text-xs text-gray-400">{companies.length ? 'No client matches the search.' : 'No clients yet.'}</td></tr>}
+                {!listClients.length && <tr><td colSpan={3} className="px-3 py-6 text-center text-xs text-gray-400">{companies.length ? 'No client matches the search.' : 'No clients yet.'}</td></tr>}
                 {listClients.map(c => (
-                  <tr key={c.id} className={c.isActive ? '' : 'bg-gray-50 text-gray-400'}>
+                  <tr key={c.id} className={c.isActive ? '' : 'bg-gray-50 text-gray-400'} title={ROW_HINT} onContextMenu={e => clientMenu.open(e, c)} style={{ cursor: 'context-menu' }}>
                     <td className="px-3 py-2 font-semibold">{c.name}</td>
                     <td className="px-3 py-2 text-xs text-center">{c.lines.length}</td>
                     <td className="px-3 py-2 text-xs text-center">{c.isActive ? 'Active' : 'Inactive'}</td>
-                    <td className="px-3 py-2 text-right whitespace-nowrap space-x-3">
-                      <button onClick={() => { setCompanyModal({ company: c }); setFormErrors({}) }} className={linkBtn('text-blue-600 hover:text-blue-800')}>Edit</button>
-                      <button onClick={() => toggleCompany(c)} className={linkBtn(c.isActive ? 'text-amber-600 hover:text-amber-800' : 'text-green-600 hover:text-green-800')}>{c.isActive ? 'Deactivate' : 'Activate'}</button>
-                      <button onClick={() => removeCompany(c)} disabled={c.used} title={c.used ? 'Has sales, invoices or payments: deactivate it instead' : 'Delete'} className={linkBtn('text-red-600 hover:text-red-800')}>Delete</button>
-                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -530,20 +536,15 @@ export default function ClientsPage() {
           </div>
           <div className="rounded-lg border border-gray-200 overflow-hidden">
             <table className="w-full text-sm">
-              <thead><tr style={{ background: '#F2AC18' }}>{['Line', 'Campaign', 'DID', 'Status', 'Actions'].map(h => <th key={h} className={LIST_TH}>{h}</th>)}</tr></thead>
+              <thead><tr style={{ background: '#F2AC18' }}>{['Line', 'Campaign', 'DID', 'Status'].map(h => <th key={h} className={LIST_TH}>{h}</th>)}</tr></thead>
               <tbody className="divide-y divide-gray-100">
-                {!allLines.length && <tr><td colSpan={5} className="px-3 py-6 text-center text-xs text-gray-400">{lq ? 'No line matches the search.' : 'No lines yet.'}</td></tr>}
+                {!allLines.length && <tr><td colSpan={4} className="px-3 py-6 text-center text-xs text-gray-400">{lq ? 'No line matches the search.' : 'No lines yet.'}</td></tr>}
                 {allLines.map(l => (
-                  <tr key={l.id} className={l.isActive ? '' : 'bg-gray-50 text-gray-400'}>
+                  <tr key={l.id} className={l.isActive ? '' : 'bg-gray-50 text-gray-400'} title={ROW_HINT} onContextMenu={e => lineMenu.open(e, l)} style={{ cursor: 'context-menu' }}>
                     <td className="px-3 py-2 font-semibold">{l.companyName}</td>
                     <td className="px-3 py-2 text-xs text-center">{l.campaign ? <span style={verticalBadgeStyle(colorOf(verticals, l.campaign))}>{l.campaign}</span> : 'N/A'}</td>
                     <td className="px-3 py-2 text-xs text-center font-semibold">{l.didCode ?? 'N/A'}</td>
                     <td className="px-3 py-2 text-xs text-center">{l.isActive ? 'Active' : 'Inactive'}</td>
-                    <td className="px-3 py-2 text-right whitespace-nowrap space-x-3">
-                      <button onClick={() => { setLineModal({ line: l }); setFormErrors({}) }} className={linkBtn('text-blue-600 hover:text-blue-800')}>Edit</button>
-                      <button onClick={() => setConfirmToggle(l)} className={linkBtn(l.isActive ? 'text-amber-600 hover:text-amber-800' : 'text-green-600 hover:text-green-800')}>{l.isActive ? 'Deactivate' : 'Activate'}</button>
-                      <button onClick={() => removeLine(l)} disabled={l.used} title={l.used ? 'Has sales, invoices or payments: deactivate it instead' : 'Delete'} className={linkBtn('text-red-600 hover:text-red-800')}>Delete</button>
-                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -561,6 +562,8 @@ export default function ClientsPage() {
           <CompanyForm initial={companyModal.company} onSubmit={saveCompany} loading={busy} errors={formErrors} />
         </Modal>
       )}
+      {clientMenu.menu && <RowMenu at={clientMenu.menu} actions={clientActions(clientMenu.menu.row)} onClose={clientMenu.close} />}
+      {lineMenu.menu && <RowMenu at={lineMenu.menu} actions={lineActions(lineMenu.menu.row)} onClose={lineMenu.close} />}
       {showPool && <DidPoolModal onClose={() => setShowPool(false)} setToast={setToast} />}
       {showLineForm && (
         <Modal title="Line Form" xwide onClose={() => setShowLineForm(false)}>
@@ -631,7 +634,7 @@ export default function ClientsPage() {
               )}
               {!loading && groups.map(({ company: c, lines }) => (
                 <Fragment key={c.id}>
-                  <tr style={{ background: '#EAF4F6' }}>
+                  <tr style={{ background: '#EAF4F6', cursor: 'context-menu' }} title={ROW_HINT} onContextMenu={e => clientMenu.open(e, c)}>
                     <td colSpan={HEADS.length} style={{ ...TD, padding: '7px 12px', borderBottom: `1px solid ${P.teal}30` }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                         <span style={{ fontSize: 13.5, fontWeight: 800, color: P.navy, letterSpacing: '0.01em' }}>{c.name}</span>
@@ -646,7 +649,7 @@ export default function ClientsPage() {
                     <tr><td colSpan={HEADS.length} style={{ ...TD, color: P.textMuted, paddingLeft: 30 }}>No lines yet.</td></tr>
                   )}
                   {lines.map(l => (
-                    <tr key={l.id} style={l.isActive ? undefined : { opacity: 0.55 }}>
+                    <tr key={l.id} style={{ cursor: 'context-menu', ...(l.isActive ? {} : { opacity: 0.55 }) }} title={ROW_HINT} onContextMenu={e => lineMenu.open(e, l)}>
                       <td style={{ ...TD, paddingLeft: 30 }}>
                         <span style={{ color: '#CBD5E1', marginRight: 7 }}>└</span>
                         <span style={{ fontWeight: 600, color: P.textHeading }}>{l.lineName}</span>

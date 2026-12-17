@@ -9,6 +9,7 @@ import { apiPost, apiPut, apiDelete, errMsg } from '@/lib/api'
 import { useVerticals, type Vertical } from '@/lib/verticals'
 import { P } from '@/lib/palette'
 import { DeleteConfirm } from '@/components/ui/DeleteConfirm'
+import { RowMenu, useRowMenu, ROW_HINT } from '@/components/ui/RowMenu'
 
 const MAX_VERTICALS = 10
 const FONT = "'Aptos', sans-serif"
@@ -50,6 +51,8 @@ export default function VerticalsManager({ onChanged }: { onChanged?: () => void
   const [busy, setBusy]     = useState(false)
   const [toast, setToast]   = useState<{ message: string; type: 'success' | 'error' } | null>(null)
   const [deleting, setDeleting] = useState<Vertical | null>(null)
+  const [renaming, setRenaming] = useState<string | null>(null)
+  const menu = useRowMenu<Vertical>()
 
   useEffect(() => { setNames(Object.fromEntries(verticals.map(v => [v.id, v.name]))) }, [verticals])
 
@@ -92,12 +95,6 @@ export default function VerticalsManager({ onChanged }: { onChanged?: () => void
 
   const ordered = [...verticals.filter(v => !v.isOther), ...verticals.filter(v => v.isOther)]
   const full = verticals.length >= MAX_VERTICALS
-  const arrow = (d: string, disabled: boolean, onClick: () => void) => (
-    <button type="button" disabled={disabled || busy} onClick={onClick}
-      style={{ width: 22, height: 22, borderRadius: 6, border: `1px solid ${P.border}`, background: '#fff', color: disabled ? '#CBD5E1' : P.slate, cursor: disabled ? 'default' : 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-      <svg width={11} height={11} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d={d} /></svg>
-    </button>
-  )
 
   return (
     <div style={{ fontFamily: FONT }}>
@@ -119,64 +116,55 @@ export default function VerticalsManager({ onChanged }: { onChanged?: () => void
         A vertical with sales cannot be deleted; turn it off to hide it from new sales. Deleting one with no sales also deletes its DIDs and clients.
       </p>
 
-      <div style={{ background: '#fff', border: `1px solid ${P.border}`, borderRadius: 12, overflow: 'visible' }}>
-        <div style={{ display: 'grid', gridTemplateColumns: '56px 40px minmax(170px, 1fr) 76px 150px 120px', gap: 10, alignItems: 'center', padding: '8px 14px', background: P.gold, borderRadius: '11px 11px 0 0', fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.07em', color: '#1a1a1a' }}>
-          <span>Order</span><span>Colour</span><span>Name</span><span>Status</span><span>Used by</span><span style={{ textAlign: 'right' }}>Actions</span>
-        </div>
-        {ordered.map((v, i) => {
-          const used = v.usage?.sales ?? 0   // only sales stop a delete; its DIDs and clients go with it
-          return (
-            <div key={v.id} style={{ display: 'grid', gridTemplateColumns: '56px 40px minmax(170px, 1fr) 76px 150px 120px', gap: 10, alignItems: 'center', padding: '8px 14px', borderBottom: `1px solid ${P.border}60`, background: i % 2 ? '#FAFCFC' : '#fff', opacity: v.isActive ? 1 : 0.6 }}>
-              <div style={{ display: 'flex', gap: 4 }}>
-                {v.isOther ? <span style={{ fontSize: 11, color: P.textMuted }}>Last</span> : (
-                  <>
-                    {arrow('M5 15l7-7 7 7', i === 0, () => move(i, -1))}
-                    {arrow('M19 9l-7 7-7-7', i === ordered.length - 2, () => move(i, 1))}
-                  </>
-                )}
-              </div>
-              <ColorPicker value={v.color} onPick={c => run(() => apiPut(`/verticals/${v.id}`, { color: c }), 'Colour saved.')} />
-              {v.isOther ? (
-                <span style={{ fontSize: 13, fontWeight: 700, color: P.navy }}>{v.name} <span style={{ fontWeight: 400, color: P.textMuted, fontSize: 11.5 }}>(free text, no DIDs)</span></span>
-              ) : (
-                <label title="Click to rename" style={{ position: 'relative', display: 'block' }}>
-                  <input value={names[v.id] ?? v.name} maxLength={40} onChange={e => setNames(p => ({ ...p, [v.id]: e.target.value }))}
-                    onBlur={() => rename(v)} onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }}
-                    className="w-full rounded-lg border border-slate-200 bg-slate-50 pl-3 pr-8 py-1.5 text-sm font-semibold outline-none transition focus:bg-white focus:border-teal-500 focus:ring-2 focus:ring-teal-500/20"
-                    style={{ color: P.navy }} />
-                  {/* Pencil so it is clear the name can be edited in place */}
-                  <svg width={14} height={14} fill="none" viewBox="0 0 24 24" stroke={P.teal} strokeWidth={2} style={{ position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }}>
-                    <path strokeLinecap="round" strokeLinejoin="round" d="m16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L10.582 16.07a4.5 4.5 0 0 1-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 0 1 1.13-1.897l8.932-8.931zm0 0L19.5 7.125" />
-                  </svg>
-                </label>
-              )}
-              <button type="button" disabled={v.isOther || busy} onClick={() => run(() => apiPut(`/verticals/${v.id}`, { isActive: !v.isActive }), v.isActive ? `${v.name} turned off.` : `${v.name} turned on.`)}
-                style={{ padding: '3px 10px', borderRadius: 99, fontSize: 11.5, fontWeight: 700, border: 'none', cursor: v.isOther ? 'default' : 'pointer', width: 'fit-content',
-                  background: v.isActive ? '#DCFCE7' : '#F3F4F6', color: v.isActive ? '#15803D' : '#6B7280' }}>
-                {v.isActive ? 'Active' : 'Off'}
-              </button>
-              <span style={{ fontSize: 11.5, color: P.slate, lineHeight: 1.35 }}>
-                {v.usage ? `${v.usage.sales} sales, ${v.usage.clients} clients, ${v.usage.dids} DIDs` : ''}
-              </span>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 4 }}>
-                {!v.isOther && (
-                  <button type="button" disabled={busy}
-                    onClick={() => run(() => apiPut(`/verticals/${v.id}`, { isActive: !v.isActive }), v.isActive ? `${v.name} deactivated. It is hidden from new sales, clients and DIDs.` : `${v.name} activated.`)}
-                    style={{ padding: '3px 8px', borderRadius: 7, border: 0, background: 'transparent', color: v.isActive ? '#D97706' : '#16A34A', fontSize: 11.5, fontWeight: 700, cursor: 'pointer', fontFamily: FONT }}>
-                    {v.isActive ? 'Deactivate' : 'Activate'}
-                  </button>
-                )}
-                {!v.isOther && (
-                  <button type="button" disabled={used > 0 || busy} title={used > 0 ? 'Has sales: turn it off instead' : 'Delete'}
-                    onClick={() => setDeleting(v)}
-                    style={{ padding: 6, borderRadius: 8, border: 0, background: 'transparent', color: used > 0 ? '#CBD5E1' : '#DC2626', cursor: used > 0 ? 'not-allowed' : 'pointer' }}>
-                    <svg width={15} height={15} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
-                  </button>
-                )}
-              </div>
-            </div>
-          )
-        })}
+      {/* A real table that fits the popup (the six-column grid ran wider than it); actions on right-click (user, 2026-12-17) */}
+      <div style={{ background: '#fff', border: `1px solid ${P.border}`, borderRadius: 12 }}>
+        <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 0 }}>
+          <thead>
+            <tr>
+              {['#', 'Colour', 'Name', 'Status', 'Used by'].map((h, i, a) => (
+                <th key={h} style={{ padding: '9px 12px', background: P.gold, fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.07em', color: '#1a1a1a', textAlign: 'center',
+                  borderTopLeftRadius: i === 0 ? 11 : 0, borderTopRightRadius: i === a.length - 1 ? 11 : 0, width: [44, 70, undefined, 90, 190][i] }}>{h}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {ordered.map((v, i) => {
+              const td: React.CSSProperties = { padding: '8px 12px', borderTop: `1px solid ${P.border}60`, textAlign: 'center', background: i % 2 ? '#FAFCFC' : '#fff' }
+              return (
+                <tr key={v.id} title={v.isOther ? undefined : ROW_HINT} onContextMenu={e => menu.open(e, v)} style={{ opacity: v.isActive ? 1 : 0.6, cursor: v.isOther ? 'default' : 'context-menu' }}>
+                  <td style={{ ...td, fontSize: 12, color: P.textMuted, fontWeight: 700 }}>{v.isOther ? 'Last' : i + 1}</td>
+                  <td style={td}><div style={{ display: 'flex', justifyContent: 'center' }}><ColorPicker value={v.color} onPick={c => run(() => apiPut(`/verticals/${v.id}`, { color: c }), 'Colour saved.')} /></div></td>
+                  <td style={{ ...td, textAlign: 'left' }}>
+                    {renaming === v.id ? (
+                      <input autoFocus value={names[v.id] ?? v.name} maxLength={40} onChange={e => setNames(p => ({ ...p, [v.id]: e.target.value }))}
+                        onBlur={() => { setRenaming(null); rename(v) }}
+                        onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') { setNames(p => ({ ...p, [v.id]: v.name })); setRenaming(null) } }}
+                        className="w-full rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-semibold outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-500/20"
+                        style={{ color: P.navy }} />
+                    ) : (
+                      <span style={{ fontSize: 13, fontWeight: 700, color: P.navy }}>{v.name}{v.isOther && <span style={{ fontWeight: 400, color: P.textMuted, fontSize: 11.5 }}> (free text, no DIDs)</span>}</span>
+                    )}
+                  </td>
+                  <td style={td}>
+                    <span style={{ padding: '3px 10px', borderRadius: 99, fontSize: 11.5, fontWeight: 700, background: v.isActive ? '#DCFCE7' : '#F3F4F6', color: v.isActive ? '#15803D' : '#6B7280' }}>{v.isActive ? 'Active' : 'Off'}</span>
+                  </td>
+                  <td style={{ ...td, fontSize: 11.5, color: P.slate }}>{v.usage ? `${v.usage.sales} sales, ${v.usage.clients} clients, ${v.usage.dids} DIDs` : ''}</td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+        {menu.menu && (() => {
+          const v = menu.menu.row, i = ordered.indexOf(v), used = v.usage?.sales ?? 0   // only sales stop a delete; its DIDs and clients go with it
+          return <RowMenu at={menu.menu} onClose={menu.close} actions={v.isOther ? [] : [
+            { label: 'Rename', onClick: () => setRenaming(v.id) },
+            { label: 'Move up', disabled: i === 0 || busy, onClick: () => move(i, -1) },
+            { label: 'Move down', disabled: i === ordered.length - 2 || busy, onClick: () => move(i, 1) },
+            { label: v.isActive ? 'Deactivate' : 'Activate', tone: v.isActive ? 'warn' : 'ok', disabled: busy,
+              onClick: () => run(() => apiPut(`/verticals/${v.id}`, { isActive: !v.isActive }), v.isActive ? `${v.name} deactivated. It is hidden from new sales, clients and DIDs.` : `${v.name} activated.`) },
+            { label: 'Delete', tone: 'danger', disabled: used > 0 || busy, title: used > 0 ? 'Has sales: deactivate it instead' : undefined, onClick: () => setDeleting(v) },
+          ]} />
+        })()}
 
         <form onSubmit={add} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 14px', borderTop: `1px dashed ${P.border}` }}>
           <ColorPicker value={newColor} onPick={setNewColor} />

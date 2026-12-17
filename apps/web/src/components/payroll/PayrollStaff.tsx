@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Panel, get, put, errText } from '@/components/accounting/arShared'
 import { EntryDelete } from './PayrollTabs'
+import { RowMenu, useRowMenu, ROW_HINT } from '@/components/ui/RowMenu'
 import { F, NAVY, TEAL, P, shortDate, amount, whole, EARN, DEDUCT, ICON, Icon, Btn, Chip, MiniTable, td, card, Toggle, colName } from './payrollShared'
 
 const RAJ = "'Rajdhani', sans-serif"
@@ -56,6 +57,7 @@ export function StaffView({ sheet, month, line: l, flash, onBack, onChanged, onA
   const loadEntries = useCallback(() => get('/payroll/entries', { month }).then(all => setEntries(all.filter(e => e.userId === l?.userId))).catch(() => {}), [month, l?.userId])
   useEffect(() => { loadEntries() }, [loadEntries])
   const [deleting, setDeleting] = useState(null)   // the red popup, as every delete (user, 2026-12-14)
+  const menu = useRowMenu()   // Delete on right-click, no cross on the row (user, 2026-12-17)
   const slipRef = useRef(null)
   if (!l) return <Panel title="Not found" onClose={onBack} home={false}><p style={{ margin: 0, fontSize: 13 }}>This person is not on {sheet.label}.</p></Panel>
 
@@ -119,11 +121,11 @@ export function StaffView({ sheet, month, line: l, flash, onBack, onChanged, onA
             </div>
             {entries.length === 0 && <div style={{ fontSize: 12.5, color: '#94A3B8' }}>None this month.</div>}
             {entries.map(e => (
-              <div key={e.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '7px 0', fontSize: 12.5, borderTop: `1px solid ${P.border}80` }}>
+              <div key={e.id} onContextMenu={draft ? ev => menu.open(ev, e) : undefined} title={draft ? ROW_HINT : undefined}
+                style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '7px 0', fontSize: 12.5, borderTop: `1px solid ${P.border}80`, cursor: draft ? 'context-menu' : 'default' }}>
                 <Chip tone={e.item.kind === 'earning' ? EARN : DEDUCT}>{e.item.name}</Chip>
                 <span style={{ flex: 1, color: '#64748B', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={e.note ?? ''}>{e.note ?? ''}</span>
                 <span style={{ fontWeight: 800, color: NAVY }}>{amount(e.amount)}</span>
-                {draft && <button onClick={() => setDeleting(e)} title="Delete" style={{ background: 'none', border: 'none', color: '#B91C1C', cursor: 'pointer', padding: 2 }}><Icon d={ICON.close} size={14} stroke={2.2} /></button>}
               </div>
             ))}
           </div>
@@ -144,6 +146,7 @@ export function StaffView({ sheet, month, line: l, flash, onBack, onChanged, onA
           )}
         </div>
       </div>
+      {menu.menu && <RowMenu at={menu.menu} onClose={menu.close} actions={[{ label: 'Delete', tone: 'danger', onClick: () => setDeleting(menu.menu.row) }]} />}
       {deleting && <EntryDelete entry={deleting} onClose={() => setDeleting(null)} onDone={() => { setDeleting(null); loadEntries(); onChanged(); flash('Deleted.') }} />}
     </Panel>
   )

@@ -5,6 +5,7 @@ import { apiGet, apiPost, errMsg } from '@/lib/api'
 import { P } from '@/lib/palette'
 import Toast from '@/components/ui/Toast'
 import DataTable, { type Column } from '@/components/ui/DataTable'
+import { RowMenu, useRowMenu } from '@/components/ui/RowMenu'
 import { PageShell, FilterBar, FilterPills, FilterSearch, FilterCount, Pager } from '@/components/ui/PageChrome'
 import { Hero, WaGlyph } from '@/components/accounting/scenes'
 import { useAutoRefresh } from '@/hooks/useAutoRefresh'
@@ -145,7 +146,8 @@ export default function WhatsAppInboxPage({ embedded = false, initialTab = null 
         {r.error && r.status !== 'reading' && <span title={r.error} style={chip('#FEF3C7', '#92400E')}>Check</span>}
       </div>
     ) },
-    { key: 'actions', label: 'Actions', width: 260, align: 'center', resizable: false, render: r => (
+    // Posted: Undo, Exclude and Delete on right-click; For review and Excluded keep a narrow column (user, 2026-12-17)
+    ...(tab === 'posted' ? [] : [{ key: 'actions', label: 'Actions', width: 140, align: 'center' as const, resizable: false, render: (r: InboxItem) => (
       <div style={{ display: 'flex', gap: 5, justifyContent: 'center' }} onClick={e => e.stopPropagation()}>
         {r.status === 'review' && <><button onClick={() => one(r.id, 'post')} style={smallBtn(P.teal)}>Post</button><button onClick={() => one(r.id, 'exclude')} style={smallBtn('#fff', '#DC2626', `1px solid ${P.border}`)}>Exclude</button></>}
         {r.status === 'draft' && <><button onClick={() => one(r.id, 'post')} style={smallBtn(P.teal)}>Post</button><button onClick={() => one(r.id, 'delete-draft')} style={smallBtn('#fff', '#DC2626', `1px solid ${P.border}`)}>Delete</button></>}
@@ -153,8 +155,9 @@ export default function WhatsAppInboxPage({ embedded = false, initialTab = null 
         {r.status === 'posted' && <><button onClick={() => askFor(r, 'undo')} style={smallBtn('#fff', P.teal, `1px solid ${P.border}`)}>Undo</button><button onClick={() => askFor(r, 'exclude')} style={smallBtn('#fff', '#475569', `1px solid ${P.border}`)}>Exclude</button></>}
         {(r.status === 'posted' || r.status === 'excluded') && <button onClick={() => askFor(r, 'delete')} style={smallBtn('#fff', '#DC2626', `1px solid ${P.border}`)}>Delete</button>}
       </div>
-    ) },
+    ) }]),
   ]
+  const menu = useRowMenu<InboxItem>()
 
   const noKey = settings && !settings.geminiKey && !settings.groqKey
   const banner = !wa ? null
@@ -265,9 +268,17 @@ export default function WhatsAppInboxPage({ embedded = false, initialTab = null 
         <DataTable<InboxItem>
           id="whatsappInbox" rows={rows} loading={loading} rowKey={r => r.id} minWidth={1300}
           onRowClick={r => setOpen(r)}
+          onRowContextMenu={tab === 'posted' ? (e, r) => menu.open(e, r) : undefined}
+          rowStyle={tab === 'posted' ? () => ({ cursor: 'context-menu' }) : undefined}
           emptyText={tab === 'review' ? `Nothing waiting. Pictures, PDFs and messages starting with "${settings?.words?.entry ?? 'Meta'}" in linked WhatsApp chats show up here.` : 'Nothing here.'}
           columns={columns}
         />
+        {menu.menu && <RowMenu at={menu.menu} onClose={menu.close} actions={[
+          { label: 'Open', onClick: () => setOpen(menu.menu!.row) },
+          { label: 'Undo posting', onClick: () => askFor(menu.menu!.row, 'undo') },
+          { label: 'Exclude', tone: 'warn', onClick: () => askFor(menu.menu!.row, 'exclude') },
+          { label: 'Delete permanently', tone: 'danger', onClick: () => askFor(menu.menu!.row, 'delete') },
+        ]} />}
         {data && <Pager page={data.currentPage} lastPage={data.lastPage} perPage={data.perPage} total={data.total} shown={rows.length} noun="items" onPage={setPage} />}
         </>}
       </Wrap>
