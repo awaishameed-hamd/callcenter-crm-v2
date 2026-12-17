@@ -13,7 +13,7 @@ export type InboxItem = {
   error: string | null
   source: 'rule' | 'memory' | 'ai' | null
   confidence: number | null
-  direction: 'payment' | 'receipt' | 'journal' | null
+  direction: 'payment' | 'receipt' | 'journal' | 'transfer' | null
   date: string | null
   amount: number | null
   currency: string

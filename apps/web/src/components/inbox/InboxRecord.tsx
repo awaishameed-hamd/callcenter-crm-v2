@@ -29,7 +29,7 @@ export default function InboxRecord({ item, parties, onClose, onSaved, onReopene
       return
     }
     const out = item.direction === 'payment'
-    if (!item.partyId || item.direction === 'journal') { setView('record'); return }
+    if (!item.partyId || item.direction === 'journal' || item.direction === 'transfer') { setView('record'); return }
     Promise.all((out ? ['/accounting/open-documents/vendors'] : ['/accounting/undeposited', '/accounting/open-documents/customers']).map(u => get(u)))
       .then(lists => setView(lists.flat().some(d => d.party?.id === item.partyId) ? (out ? 'pay' : 'deposit') : 'record'))
       .catch(() => setView('record'))

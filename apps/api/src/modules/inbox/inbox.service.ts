@@ -88,7 +88,7 @@ export class InboxService {
   async update(id: string, b: Record<string, any>) {
     const item = await this.item(id)
     if (item.status !== 'review') fail('Only items waiting for review can be edited.')
-    const direction = V.oneOf(b.direction, 'Type', ['payment', 'receipt', 'journal'] as const) ?? item.direction ?? 'payment'
+    const direction = V.oneOf(b.direction, 'Type', ['payment', 'receipt', 'journal', 'transfer'] as const) ?? item.direction ?? 'payment'
     const payee = b.payee !== undefined ? V.str(b.payee, 'Payee', { max: 200 }) : item.payee
     const lines = Array.isArray(b.lines)
       ? (b.lines as any[]).map((l, i) => ({
@@ -167,9 +167,9 @@ export class InboxService {
       if (item.amount !== null && Math.abs(total - num(item.amount)) > 0.01) fail(`The lines add up to ${r2(total)}, not ${num(item.amount)}.`)
       const other = await this.prisma.account.findUnique({ where: { id: item.paymentAccountId! }, select: { level3: true } })
       if (!other) fail('The Debit or Credit account no longer exists.')
-      if (isCashOrBank(other!)) {
+      if (isCashOrBank(other!) || item.direction === 'transfer') {   // a transfer's ends are checked by vouchersStore
         body = {
-          ...common, formType: receipt ? 'sales_receipt' : 'expense', paymentAccountId: item.paymentAccountId,
+          ...common, formType: item.direction === 'transfer' ? 'transfer' : receipt ? 'sales_receipt' : 'expense', paymentAccountId: item.paymentAccountId,
           lines: item.lines.map(l => ({ accountId: l.accountId, amount: amt(num(l.amount)), description: l.description, partyId: item.partyId })),
         }
       } else {
@@ -222,7 +222,7 @@ export class InboxService {
     await this.acc.attachFiles(made.map(v => v.id), body.attachments, userId)
     const journal = body.formType === 'journal'
     const learned = kind !== 'voucher' ? {} : {
-      direction: journal ? 'journal' : body.formType === 'expense' ? 'payment' : 'receipt',
+      direction: journal ? 'journal' : body.formType === 'expense' ? 'payment' : body.formType === 'transfer' ? 'transfer' : 'receipt',
       paymentAccountId: journal ? null : body.paymentAccountId ?? null,
       lines: {
         deleteMany: {},

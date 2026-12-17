@@ -168,9 +168,9 @@ export function staffFromAi(item, people, total) {
 
 /** A WhatsApp Inbox item as this form: the voucher type it would make, its lines and payee (user, 2026-12-09). */
 function fromInbox(item) {
-  const TYPE = { CPV: 'cash_payment', BPV: 'bank_payment', CRV: 'cash_receipt', BRV: 'bank_receipt', JV: 'journal' }
+  const TYPE = { CPV: 'cash_payment', BPV: 'bank_payment', CRV: 'cash_receipt', BRV: 'bank_receipt', JV: 'journal', TRF: 'transfer' }
   const receipt = item.direction === 'receipt', journal = item.direction === 'journal'
-  const type = TYPE[item.voucherType] ?? (journal ? 'journal' : receipt ? 'bank_receipt' : 'bank_payment')
+  const type = TYPE[item.voucherType] ?? (journal ? 'journal' : item.direction === 'transfer' ? 'transfer' : receipt ? 'bank_receipt' : 'bank_payment')
   const party = item.partyId ?? ''
   const jv = item.lines.map(l => ({ ...JV(), account_id: l.accountId ?? '', debit: amt(l.debit), credit: amt(l.credit), description: l.description ?? '', party_id: party }))
   const lines = item.lines.map(l => ({ ...LINE(), account_id: l.accountId ?? '', amount: amt(l.amount), description: l.description ?? '', party_id: party }))

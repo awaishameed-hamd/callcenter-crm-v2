@@ -73,7 +73,7 @@ export type AiEntry = {
   action?: AiAction | null   // a command to the CRM ("approve today's attendance"), from the linked WhatsApp only
   question?: import('./inbox-ask').Question
   isTransaction?: boolean
-  direction?: 'payment' | 'receipt' | 'journal'
+  direction?: 'payment' | 'receipt' | 'journal' | 'transfer'
   date?: string | null
   amount?: number | null
   currency?: string
@@ -96,6 +96,7 @@ export const isCashOrBank = (a: { level3: string }) => /cash|bank/i.test(a.level
 /** The voucher a proposal becomes, by the Accounting module's own rule (cash account → C, bank → B). */
 export function voucherTypeOf(direction: string | null | undefined, payAcc: { level3: string } | null | undefined) {
   if (direction === 'journal') return 'JV'
+  if (direction === 'transfer') return 'TRF'
   if (!payAcc) return null
   if (!isCashOrBank(payAcc)) return 'JV'   // the other side is a person's or another account: a journal
   const cash = payAcc.level3.toLowerCase().includes('cash')
@@ -122,7 +123,7 @@ function prompt(accounts: Acc[], parties: string[], text: string | null, receive
   return [
     'You read payment receipts and accounting instructions for MetaVoice, a call center in Pakistan. Books are in PKR.',
     'Reply with JSON only, this shape:',
-    '{"kind":"transaction|question|action|other","isTransaction":true,"direction":"payment|receipt|journal","date":"YYYY-MM-DD","amount":0,"currency":"PKR|USD|GBP|EUR","payee":"","reference":"","description":"","paymentAccountCode":"","lines":[{"accountCode":"","amount":0,"debit":0,"credit":0,"description":""}],"confidence":0.0,"ruleId":null,"similarTo":null,"people":[],"question":null,"action":null,"heard":"","saidWord":""}',
+    '{"kind":"transaction|question|action|other","isTransaction":true,"direction":"payment|receipt|journal|transfer","date":"YYYY-MM-DD","amount":0,"currency":"PKR|USD|GBP|EUR","payee":"","reference":"","description":"","paymentAccountCode":"","lines":[{"accountCode":"","amount":0,"debit":0,"credit":0,"description":""}],"confidence":0.0,"ruleId":null,"similarTo":null,"people":[],"question":null,"action":null,"heard":"","saidWord":""}',
     'Meaning:',
     `- A voice note (audio) is a spoken instruction or question, read exactly like typed text: heard = everything said, word for word, in the language and script spoken (Roman Urdu stays Roman Urdu); saidWord = the word the speaker starts with when it is one of these, written exactly as here: "${words.entry}" (an entry to record), "${words.question}" (a question), "${words.action}" (a command); words that sound like them count ("Meta" may sound like "Metta" or "Mehta"); "" when it starts with none. The instruction, question or command is what was said after that word. With no voice note: heard "", saidWord "".`,
     '- kind: "transaction" for something to record (a receipt, bill, payment or an instruction like "record salary expense"); "question" when the text ASKS anything (about the books, sales, clients, invoices, staff, attendance or anything else in the CRM); "action" when it tells the CRM to DO something that is not recording a transaction (for example "approve today\'s attendance"); "other" otherwise. A picture or PDF is a transaction; a voice note is whatever was said.',
@@ -134,12 +135,12 @@ function prompt(accounts: Acc[], parties: string[], text: string | null, receive
     '  target is the EXACT account name from the accounts list, or the exact party name from the parties list, that the question means (for example "VoIP Expense" means the VoIP account in the list); creditors and vendors are parties. Leave unknown fields null. "January" = from its 1st to its last day, in the latest January not after today; "this month" = from the 1st of this month to today.',
     `- action (only when kind is action, else null): {"type":"","date":"YYYY-MM-DD","staff":[]} where type is one of: ${ACTIONS_HELP}; or "other" when none fits. date: the day meant ("today", "yesterday", "5 Dec"), null for today; staff: codes from the staff list, [] for everyone.`,
     '- isTransaction: false when it is not a payment, receipt or accounting instruction (also false for questions and actions).',
-    '- direction: payment = money left the business; receipt = money came in; journal = no cash or bank moved (accruals such as salary payable, adjustments).',
+    '- direction: payment = money left the business; receipt = money came in; journal = no cash or bank moved (accruals such as salary payable, adjustments); transfer = money moved between the business\'s own bank and cash accounts in the list (bank to bank, bank to cash, cash deposited in the bank, a JazzCash or Easypaisa top-up from the bank), nothing paid to or received from anyone.',
     '- date: the date written on the receipt or PDF, or stated in the message ("yesterday", "5 Nov" count from the day the message was sent). For a month ("April salary") use that month\'s last day, in the latest such month not after the message date. If no date is written or stated, return null: the day the message was sent is used. Never guess one.',
     '- amount: the total. 100k = 100000, 2 million = 2000000, 1.5 lakh = 150000, 1 crore = 10000000.',
     '- payee: who was paid (payment) or who paid (receipt). reference: transaction or receipt number.',
-    '- paymentAccountCode: for payment or receipt, the account (from the list) the money left (credit) or arrived in (debit). Usually cash or bank: bank transfers, JazzCash, Easypaisa, Payoneer, Wise and cheques are bank; cash slips and "from cash" are cash. When a person paid for the business from their own money (for example "Yasin paid Awais"), it is that person\'s account (payable or current account) from the list.',
-    '- lines: payment or receipt: the other side, amounts adding up to the total, debit and credit 0 (more than one line is a split). journal: balanced debit and credit lines, amount 0.',
+    '- paymentAccountCode: for transfer, the bank or cash account the money left. For payment or receipt, the account (from the list) the money left (credit) or arrived in (debit). Usually cash or bank: bank transfers, JazzCash, Easypaisa, Payoneer, Wise and cheques are bank; cash slips and "from cash" are cash. When a person paid for the business from their own money (for example "Yasin paid Awais"), it is that person\'s account (payable or current account) from the list.',
+    '- lines: transfer: the bank or cash account(s) the money went to, amounts adding up to the total, debit and credit 0. payment or receipt: the other side, amounts adding up to the total, debit and credit 0 (more than one line is a split). journal: balanced debit and credit lines, amount 0.',
     '- Use only account codes from the list. If unsure, pick the closest and lower confidence (0 to 1).',
     '- people: when the money is paid to or for staff members (salary, salaries payable, advance, loan, bonus, fine), each one it is for from the staff list: {"code":"","amount":0}, amounts adding up to the total (split as the message says, else equally). Names may be short or misspelt ("Zulqer" is Zulqarnain). [] when it is not for staff or the person is not in the list.',
     '- Choosing the accounts for a transaction, in this order (user, 2026-12-15):',
@@ -325,7 +326,7 @@ export async function applyProposal(db: Db, itemId: string, ai: AiEntry) {
   const item = await db.inboxItem.findUniqueOrThrow({ where: { id: itemId } })
   const accounts = await db.account.findMany({ where: { isPosting: true, isActive: true }, select: { id: true, accountCode: true, level3: true } })
   const byCode = new Map(accounts.map(a => [a.accountCode, a]))
-  const direction = ai.direction === 'receipt' || ai.direction === 'journal' ? ai.direction : 'payment'
+  let direction = ai.direction === 'receipt' || ai.direction === 'journal' || ai.direction === 'transfer' ? ai.direction : 'payment'
   const amount = r2(Math.abs(num(ai.amount)))
   const currency = ['PKR', 'USD', 'GBP', 'EUR'].includes(String(ai.currency)) ? String(ai.currency) : 'PKR'
   const date = /^\d{4}-\d{2}-\d{2}$/.test(String(ai.date ?? '')) ? String(ai.date) : ymdIn(item.receivedAt, 'Asia/Karachi')
@@ -344,17 +345,20 @@ export async function applyProposal(db: Db, itemId: string, ai: AiEntry) {
   // The other side: any account (cash, bank, or a person's account when someone paid for the business), never a line's own account
   let payAcc = ai.paymentAccountCode ? byCode.get(String(ai.paymentAccountCode)) ?? null : null
   if (payAcc && lines.some(l => l.accountId === payAcc!.id)) payAcc = null
+  // A payment from bank or cash whose every line is bank or cash too is a transfer (user, 2026-12-17)
+  const lineAcc = (id: string | null) => accounts.find(a => a.id === id)
+  if (direction === 'payment' && payAcc && isCashOrBank(payAcc) && lines.length && lines.every(l => lineAcc(l.accountId) && isCashOrBank(lineAcc(l.accountId)!))) direction = 'transfer'
   let source = 'ai'
 
   // The party: one whose name matches the payee
   let partyId: string | null = null
-  if (key) {
+  if (key && direction !== 'transfer') {   // a transfer has no payee
     const parties = (await db.accountingParty.findMany({ where: { isActive: true }, select: { id: true, name: true } })).map(p => ({ id: p.id, k: payeeKey(p.name) }))
     partyId = parties.find(p => p.k === key)?.id ?? parties.find(p => p.k && (p.k.includes(key) || key.includes(p.k)))?.id ?? null
   }
 
   // A rule: the first active one (by priority) that fits wins over memory and the AI
-  const rules = direction === 'journal' ? [] : await db.inboxRule.findMany({ where: { isActive: true }, orderBy: [{ priority: 'asc' }, { createdAt: 'asc' }] })
+  const rules = direction === 'journal' || direction === 'transfer' ? [] : await db.inboxRule.findMany({ where: { isActive: true }, orderBy: [{ priority: 'asc' }, { createdAt: 'asc' }] })
   const named = typeof ai.ruleId === 'string' ? rules.find(r => r.id === ai.ruleId && (!r.direction || r.direction === direction)) : undefined
   const rule = rules.find(r => ruleMatches(r, { direction, payee, text: `${item.text ?? ''} ${ai.description ?? ''}`, amount })) ?? named ?? null
   if (rule) {
