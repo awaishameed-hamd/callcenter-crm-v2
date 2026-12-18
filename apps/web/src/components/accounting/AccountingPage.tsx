@@ -20,17 +20,19 @@ import { HomeTab } from './HomeTab'
 import WhatsAppInboxPage from '@/components/inbox/WhatsAppInboxPage'
 
 export default function AccountingPage() {
-  const { tab, intent, n } = useAccountingNav()
+  const { tab, intent, n, from } = useAccountingNav()
   // navigate(tabKey) or navigate(tabKey, formType)
   const navigate = useCallback((newTab, formType) => goAccounting(newTab, formType ?? null), [])
+  // Back on a form a shortcut opened returns to that shortcut's page, not this section's list (user, 2026-12-18)
+  const back = () => goAccounting(from?.tab ?? 'home', from?.intent ?? null)
 
   return (
     <div className="min-h-screen" style={{ background: P.bg }}>
       <div className="px-6 pt-4 pb-6">
         {tab === 'home'            && <HomeTab onNavigate={navigate} />}
         {tab === 'whatsapp'        && <WhatsAppInboxPage key={`w${n}`} embedded initialTab={intent} />}
-        {tab === 'customers'       && <PartyCentre key={`c${n}`} side="customer" initialPanel={intent} />}
-        {tab === 'vendors'         && <PartyCentre key={`v${n}`} side="vendor" initialPanel={intent} />}
+        {tab === 'customers'       && <PartyCentre key={`c${n}`} side="customer" initialPanel={intent} onLeave={back} />}
+        {tab === 'vendors'         && <PartyCentre key={`v${n}`} side="vendor" initialPanel={intent} onLeave={back} />}
         {tab === 'coa'             && <CoaTab />}
         {tab === 'classifications' && <ClassificationsTab />}
         {tab === 'transactions'    && <TransactionsTab key={`t${n}`} initialFormType={intent ?? 'cash_payment'} onClose={() => navigate('home')} />}

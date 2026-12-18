@@ -566,7 +566,7 @@ function JournalGrid({ lines, setLines, parties = [], costCentres = [], projects
  * payroll Payments ({ month, label, glId, amount, count, people, memo, onDone }), or a Fines & Bonuses entry
  * ({ entry, itemName, glId, people, ... }); Save records it on payroll with the voucher.
  */
-export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inbox = null, voucher = null, onSaved = null, onPayBill = null, onDeposit = null, payroll = null }) {
+export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inbox = null, voucher = null, onSaved = null, onPayBill = null, onDeposit = null, payroll = null, home = !payroll }) {
   // ── Form type definitions ─────────────────────────────────────────────────
   const FORM_TYPES = [
     { key: 'bank_payment',  label: 'Bank Payment',  voucher: 'BPV', payAccFilter: 'bank', party: 'supplier', lines: 'expense'  },
@@ -869,7 +869,7 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
 
   return (
     // Same teal heading band as Receive Payment and Deposit, with Home in the corner
-    <Panel title={voucher ? `Edit ${def.label}` : def.label} chip={voucher && FORM_OF[voucher.voucherType] === formType ? voucher.voucherNumber : def.voucher} onClose={inbox || voucher || payroll ? onClose : null} home={!payroll}
+    <Panel title={voucher ? `Edit ${def.label}` : def.label} chip={voucher && FORM_OF[voucher.voucherType] === formType ? voucher.voucherNumber : def.voucher} onClose={inbox || voucher || payroll ? onClose : null} home={home}
       right={<>
         {payroll && !payroll.month && <span style={{ color: '#E2E8F0', fontSize: 12, fontWeight: 600 }}>{payroll.label}: PKR {Math.round(payroll.amount).toLocaleString('en-US')}</span>}
         {payroll?.month && <span style={{ color: '#E2E8F0', fontSize: 12, fontWeight: 600 }}>Salaries {payroll.label}: {payroll.count} {payroll.count === 1 ? 'person' : 'people'}{payroll.amount ? `, PKR ${Math.round(payroll.amount).toLocaleString('en-US')}` : ', part payment'}</span>}

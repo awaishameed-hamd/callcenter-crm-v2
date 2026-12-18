@@ -36,9 +36,15 @@ const bal = (v) => (Math.abs(v) < 0.005 ? '0.00' : `${fmt(Math.abs(v))} ${v > 0 
 const th = { padding: '9px 10px', fontSize: 10.5, fontWeight: 700, textTransform: 'uppercase', color: '#1a1a1a', fontFamily: "'Aptos', sans-serif", letterSpacing: '0.07em', whiteSpace: 'nowrap', textAlign: 'center' }
 const td = { padding: '4px 10px', fontSize: 11, fontFamily: "'Aptos', sans-serif", color: '#1a1a1a', borderBottom: `1px solid ${P.border}50`, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }
 
+/** A voucher to open: { edit } on Record Transaction, or { view } for one made on another screen. The payroll sheet opens them too. */
+export async function voucherEntry(id) {
+  const v = await get(`/accounting/vouchers/${id}`)
+  return FORM_OF[v.voucherType] && v.status === 'posted' && !v.reversalOfId && !v.linkedVoucherId ? { edit: v } : { view: v }
+}
+
 export function GLTab({ initial = null }) {
   const all = useAccounts()
-  // `initial`: a Trial Balance row opens its account's ledger for the same period (user, 2026-12-11); a payroll sheet voucher link opens that entry
+  // `initial`: a Trial Balance row opens its account's ledger for the same period (user, 2026-12-11)
   const start = (() => { try { return JSON.parse(initial ?? 'null') ?? {} } catch { return {} } })()
   const [accountId, setAccountId] = useState(start.accountId ?? '')
   const period = usePeriod(start.preset ?? 'last30', null, start.preset === 'custom' ? [start.from, start.to] : null)
@@ -60,13 +66,9 @@ export function GLTab({ initial = null }) {
     finally { setLoading(false) }
   }, [accountId, from, to, vType, seg])
   useEffect(() => { load() }, [load])
-  useEffect(() => { if (start.voucherId) open(start.voucherId) }, []) // eslint-disable-line   -- a voucher link from the payroll sheet
 
   async function open(voucherId) {
-    try {
-      const v = await get(`/accounting/vouchers/${voucherId}`)
-      setEntry(FORM_OF[v.voucherType] && v.status === 'posted' && !v.reversalOfId && !v.linkedVoucherId ? { edit: v } : { view: v })
-    } catch (e) { setError(errText(e, 'Could not open the entry.')) }
+    try { setEntry(await voucherEntry(voucherId)) } catch (e) { setError(errText(e, 'Could not open the entry.')) }
   }
 
   const q = search.trim().toLowerCase()
@@ -206,7 +208,7 @@ export function GLTab({ initial = null }) {
 }
 
 /** An entry made on Receive Payment, Pay Bills, Deposit, the bill form, or a reversal: shown as it is. */
-function VoucherView({ v, onClose }) {
+export function VoucherView({ v, onClose }) {
   const pkr = v.currency === 'PKR'
   const fields = [
     ['Date', String(v.date).slice(0, 10)], ['Party', v.party?.name], ['Paid from or into', v.paymentAccount?.accountName], ['Method', v.paymentMethod],

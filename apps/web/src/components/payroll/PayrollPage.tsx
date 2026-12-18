@@ -10,7 +10,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { goAccounting } from '@/lib/accountingNav'
 import { useAuth } from '@/contexts/AuthContext'
 import PillSelect from '@/components/ui/PillSelect'
 import DataTable from '@/components/ui/DataTable'
@@ -27,6 +26,8 @@ import {
   F, NAVY, TEAL, P, thisMonth, shortDate, amount, whole, STATUS, EARN, ICON, Icon, monthOptions, yearOptions,
   Card, Kpi, Btn, Chip, inputCss, card, colName, MONEY_INFO,
 } from './payrollShared'
+import { TransactionsTab } from '@/components/accounting/TransactionsTab'
+import { voucherEntry, VoucherView } from '@/components/accounting/GeneralLedgerTab'
 import { StaffView } from './PayrollStaff'
 import { EntriesView, PaymentsView } from './PayrollTabs'
 import { SettingsView } from './PayrollSetup'
@@ -45,6 +46,7 @@ export default function PayrollPage() {
   const [error, setError] = useState('')
   const [items, setItems] = useState([])
   const [view, setView] = useState({ name: 'sheet' })   // sheet | staff {id} | entries {preset} | payments {preset} | settings
+  const [voucher, setVoucher] = useState(null)   // a payment voucher opened from the sheet: { edit } or { view }
   const [toast, setToast] = useState(null)
   const flash = (message, ok = true) => setToast({ message, type: ok ? 'success' : 'error' })
 
@@ -70,6 +72,7 @@ export default function PayrollPage() {
   useEffect(() => { loadItems() }, [loadItems])
 
   const back = () => setView({ name: 'sheet' })
+  const openVoucher = (id) => voucherEntry(id).then(setVoucher).catch(e => flash(errText(e, 'Could not open the voucher.'), false))
   const departments = useMemo(() => [...new Set((sheet?.lines ?? []).map(l => l.department).filter(Boolean))].sort(), [sheet])
   const common = { sheet, month, flash, onBack: back, onChanged: load }
 
@@ -88,9 +91,15 @@ export default function PayrollPage() {
         {view.name === 'settings' && <SettingsView month={month} items={items} departments={departments} flash={flash} onBack={back} onChanged={() => { loadItems(); load() }} />}
 
         {view.name === 'sheet' && month && (
-          <SheetHome sheet={sheet} month={month} setMonth={setMonth} canApprove={canApprove} canSubmit={canSubmit} departments={departments} flash={flash}
-            onSheet={setSheet} go={(name, extra = {}) => setView({ name, ...extra })} />
+          // Opened here, with the sheet kept behind it, so Back returns to the same page and filters (user, 2026-12-18)
+          <div style={{ display: voucher?.edit ? 'none' : undefined }}>
+            <SheetHome sheet={sheet} month={month} setMonth={setMonth} canApprove={canApprove} canSubmit={canSubmit} departments={departments} flash={flash}
+              onSheet={setSheet} onVoucher={openVoucher} go={(name, extra = {}) => setView({ name, ...extra })} />
+          </div>
         )}
+        {voucher?.edit && <TransactionsTab voucher={voucher.edit} home={false} onClose={() => setVoucher(null)}
+          onSaved={() => { setVoucher(null); flash('Saved in Accounting and on payroll.'); load() }} />}
+        {voucher?.view && <VoucherView v={voucher.view} onClose={() => setVoucher(null)} />}
       </div>
     </div>
   )
@@ -98,7 +107,7 @@ export default function PayrollPage() {
 
 // ── The month at a glance ────────────────────────────────────────────────────
 
-function SheetHome({ sheet, month, setMonth, canApprove, canSubmit, departments, flash, onSheet, go }) {
+function SheetHome({ sheet, month, setMonth, canApprove, canSubmit, departments, flash, onSheet, onVoucher, go }) {
   const [confirm, setConfirm] = useState(null)   // submit
   const [showJournal, setShowJournal] = useState(false)   // the salary journal popup (user, 2026-12-18)
   const base = usePathname().split('/payroll')[0]   // /admin, /director or /manager
@@ -129,7 +138,6 @@ function SheetHome({ sheet, month, setMonth, canApprove, canSubmit, departments,
             {sheet ? `${sheet.label}, ${shortDate(sheet.period.from)} to ${shortDate(sheet.period.to)}` : 'Payroll'}
           </span>
           {sheet && <Chip tone={status.tone}>{status.label}</Chip>}
-          {sheet?.meta?.journal && <Chip tone={['#0E5F6E', '#E0F2F4']} title="Salary journal in Accounting">{sheet.meta.journal.voucherNumber}</Chip>}
         </div>
         <h1 style={{ margin: '10px 0 18px', fontFamily: "'Faster One', cursive", fontSize: 29, fontWeight: 400, textTransform: 'uppercase', color: TEAL, lineHeight: 1.15 }}>Payroll</h1>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', maxWidth: 640 }}>
@@ -192,7 +200,7 @@ function SheetHome({ sheet, month, setMonth, canApprove, canSubmit, departments,
         </DialogShell>
       )}
 
-      <Sheet sheet={sheet} month={month} setMonth={setMonth} departments={departments} onRow={l => go('staff', { id: l.userId })} />
+      <Sheet sheet={sheet} month={month} setMonth={setMonth} departments={departments} onVoucher={onVoucher} onRow={l => go('staff', { id: l.userId })} />
     </div>
   )
 }
@@ -237,13 +245,12 @@ function sheetColumns(sheet) {
   ]
 }
 
-function Sheet({ sheet, month, setMonth, departments, onRow }) {
+function Sheet({ sheet, month, setMonth, departments, onRow, onVoucher }) {
   const [q, setQ] = useState('')
   const [dept, setDept] = useState('')
   const [desig, setDesig] = useState('')
   const [pay, setPay] = useState('')   // paid = nothing left to pay, unpaid = a balance left (user, 2026-12-17)
   const [hidden, setHidden] = useState([])   // hidden rather than shown, so a new column appears by itself
-  const accounting = usePathname().replace(/\/payroll.*$/, '/accounting')   // same role area: /admin, /director, /manager
   useEffect(() => { try { setHidden(JSON.parse(localStorage.getItem(COLS_KEY) ?? '[]')) } catch { /* private mode */ } }, [])
   const all = useMemo(() => (sheet ? sheetColumns(sheet) : []), [sheet])
   const visible = useMemo(() => all.filter(c => !hidden.includes(c.key)), [all, hidden])
@@ -268,11 +275,11 @@ function Sheet({ sheet, month, setMonth, departments, onRow }) {
       ...visible.map(c => ({
         key: c.key, label: c.label, width: fit(c), align: c.money ? 'right' : c.days ? 'center' : 'left',
         cellStyle: { fontWeight: c.tone === 'bold' || c.tone === 'net' || c.key === 'name' ? 800 : c.money || c.days ? 600 : 500, color: tone[c.tone] ?? (c.key === 'name' ? NAVY : '#1a1a1a'), background: c.tone === 'net' ? '#F0FAFB' : undefined },
-        render: l => c.key === 'vouchers' ? <span title={c.get(l)}>{(l.vouchers ?? []).map((v, i) => <span key={v.id}>{i > 0 && ', '}<Link href={accounting} onClick={e => { e.stopPropagation(); goAccounting('gl', JSON.stringify({ voucherId: v.id })) }} style={{ color: '#0E5F6E', fontWeight: 700, textDecoration: 'underline' }}>{v.voucherNumber}</Link></span>)}</span>
+        render: l => c.key === 'vouchers' ? <span title={c.get(l)}>{(l.vouchers ?? []).map((v, i) => <span key={v.id}>{i > 0 && ', '}<button type="button" onClick={e => { e.stopPropagation(); onVoucher(v.id) }} style={{ border: 'none', background: 'none', padding: 0, font: 'inherit', cursor: 'pointer', color: '#0E5F6E', fontWeight: 700, textDecoration: 'underline' }}>{v.voucherNumber}</button></span>)}</span>
           : c.key === 'name' && l.excluded ? <span>{l.name} <Chip>{l.held ? 'Arrears next month' : 'Left out'}</Chip></span> : c.money ? amount(c.get(l)) : c.get(l),
       })),
     ]
-  }, [visible, rows, accounting])
+  }, [visible, rows])
 
   const counted = rows.filter(l => !l.excluded)
   const foot = { padding: '8px 12px', fontSize: 12, fontWeight: 800, color: '#0E5F6E', borderTop: `2px solid ${TEAL}`, background: '#E0F2F4', whiteSpace: 'nowrap', position: 'sticky', bottom: 0 }

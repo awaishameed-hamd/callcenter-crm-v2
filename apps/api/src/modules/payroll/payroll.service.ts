@@ -477,7 +477,6 @@ export class PayrollService {
   /** A submitted or approved month: the numbers as they were frozen, with today's names and bank details. */
   private async frozen(run: Prisma.PayrollRunGetPayload<{ include: { lines: true } }>, payments: Payment[]) {
     const settings = run.settings as any
-    const journal = run.voucherId ? await this.prisma.voucher.findUnique({ where: { id: run.voucherId }, select: { id: true, voucherNumber: true, status: true } }) : null
     const people = await this.people([...run.lines.map(l => l.userId), ...[run.submittedById, run.approvedById].filter((x): x is string => !!x)])
     return this.shape({
       month: run.month, status: run.status, returnNote: run.returnNote, period: settings.period,
@@ -486,7 +485,7 @@ export class PayrollService {
       lines: run.lines.map(l => l.data as any),
       payments,
       meta: {
-        submittedAt: run.submittedAt, approvedAt: run.approvedAt, journal,
+        submittedAt: run.submittedAt, approvedAt: run.approvedAt,
         submittedBy: people.get(run.submittedById ?? '')?.displayName ?? null, approvedBy: people.get(run.approvedById ?? '')?.displayName ?? null,
       },
       peopleCache: people,
@@ -510,14 +509,15 @@ export class PayrollService {
     const people = s.peopleCache ?? await this.people(s.lines.map(l => l.userId))
     const paidOf = new Map<string, number>()
     for (const p of s.payments) for (const x of p.people) paidOf.set(x.userId, (paidOf.get(x.userId) ?? 0) + x.amount)
-    // Each person's voucher trail (user, 2026-12-14): the salary journal, entries booked with a voucher (an advance), payments
+    // Each person's voucher trail (user, 2026-12-14): entries booked with a voucher (an advance) and payments, a JV settling
+    // the salary against a payable included. Never the salary journal approval posts: that is the expense, not a payment (user, 2026-12-18)
     const booked = await this.prisma.payrollEntry.findMany({ where: { month: s.month, voucherId: { not: null } }, select: { userId: true, voucherId: true } })
     const trail = await this.prisma.voucher.findMany({
-      where: { id: { in: [s.meta.journal?.id, ...booked.map(e => e.voucherId), ...s.payments.map(p => p.voucher?.id)].filter((x): x is string => !!x) }, status: 'posted' },
+      where: { id: { in: [...booked.map(e => e.voucherId), ...s.payments.map(p => p.voucher?.id)].filter((x): x is string => !!x) }, status: 'posted' },
       select: { id: true, voucherNumber: true }, orderBy: [{ date: 'asc' }, { voucherNumber: 'asc' }],
     })
-    const vouchersOf = (userId: string, excluded: boolean) => {
-      const ids = new Set([...(excluded ? [] : [s.meta.journal?.id]), ...booked.filter(e => e.userId === userId).map(e => e.voucherId),
+    const vouchersOf = (userId: string) => {
+      const ids = new Set([...booked.filter(e => e.userId === userId).map(e => e.voucherId),
         ...s.payments.filter(p => p.people.some(x => x.userId === userId)).map(p => p.voucher?.id)])
       return trail.filter(v => ids.has(v.id))
     }
@@ -530,7 +530,7 @@ export class PayrollService {
         ...l, info: (l as any).info as Record<string, number | string> | undefined, paid: r2(paidOf.get(l.userId) ?? 0), balance: l.excluded ? 0 : r2(l.net - (paidOf.get(l.userId) ?? 0)),
         name: (p && fullName(p)) || 'Unknown', userCode: p?.userCode ?? '',
         bank: p?.bank ?? null, accountTitle: p?.accountTitle ?? null, accountNo: p?.bankAccountNo ?? null, iban: p?.ibanNo ?? null,
-        vouchers: vouchersOf(l.userId, !!l.excluded),
+        vouchers: vouchersOf(l.userId),
       }
       // Information columns showing payments or bank details read them now, so a frozen month stays current too
       const fresh: Record<string, number | string> = { paid: out.paid, balance: out.balance, bank: out.bank ?? '', account_title: out.accountTitle ?? '', account_no: out.accountNo ?? '', iban: out.iban ?? '' }

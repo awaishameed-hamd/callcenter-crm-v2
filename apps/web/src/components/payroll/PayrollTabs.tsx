@@ -106,7 +106,7 @@ export function EntriesView({ sheet, month, items, preset, flash, onBack, onChan
   }
   const shown = list?.filter(e => tab.of(e.item)) ?? null
 
-  if (editVoucher) return <TransactionsTab voucher={editVoucher} onClose={() => setEditVoucher(null)}
+  if (editVoucher) return <TransactionsTab voucher={editVoucher} home={false} onClose={() => setEditVoucher(null)}
     onSaved={() => { setEditVoucher(null); flash('Saved in Accounting and on payroll.'); changed() }} />
 
   if (paying) return <TransactionsTab onClose={() => setPaying(null)} payroll={{ ...paying, onDone: () => {

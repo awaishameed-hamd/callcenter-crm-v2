@@ -99,7 +99,7 @@ function Kpi({ icon, label, value, note, tone, active, onClick }) {
   )
 }
 
-export function PartyCentre({ side, initialPanel }) {
+export function PartyCentre({ side, initialPanel, onLeave }) {
   const S = SIDE[side], isVendor = side === 'vendor'
   const phone = usePhone()
   const accounts = useAccounts()
@@ -110,7 +110,7 @@ export function PartyCentre({ side, initialPanel }) {
   const [openDocs, setOpenDocs] = useState(null)
   const [filter, setFilter] = useState('all')
   const [tab, setTab] = useState('transactions')
-  const [panel, setPanel] = useState(initialPanel ? { kind: initialPanel } : null)
+  const [panel, setPanel] = useState(initialPanel ? { kind: initialPanel, shortcut: true } : null)   // shortcut: opened from another page, Back goes there
   const [modal, setModal] = useState(null)
 
   const loadList = useCallback(() => get(`/accounting/centre/${S.path}`).then(setData).catch(() => {}), [S.path])
@@ -138,20 +138,21 @@ export function PartyCentre({ side, initialPanel }) {
 
   // ── A form or screen opened from here takes the whole page ──
   if (panel) {
+    const close = () => (panel.shortcut ? onLeave() : setPanel(null))
     let body
-    if (panel.kind === 'doc') body = <DocumentPanel side={side} parties={data.parties} partyId={selectedId} accounts={accounts} onClose={() => setPanel(null)} onSaved={refresh} />
-    else if (panel.kind === 'receive' && panel.party) body = <ReceivePaymentPanel party={panel.party} accounts={accounts} onClose={() => setPanel(null)} onSaved={refresh} />
+    if (panel.kind === 'doc') body = <DocumentPanel side={side} parties={data.parties} partyId={selectedId} accounts={accounts} onClose={close} onSaved={refresh} />
+    else if (panel.kind === 'receive' && panel.party) body = <ReceivePaymentPanel party={panel.party} accounts={accounts} onClose={close} onSaved={refresh} />
     else if (panel.kind === 'receive') body = (
-      <Panel title="Receive Payment" onClose={() => setPanel(null)}>
+      <Panel title="Receive Payment" onClose={close}>
         <Field label="Who paid?" required style={{ maxWidth: 420 }}>
-          <StyledSelect value="" onChange={id => setPanel({ kind: 'receive', party: data.parties.find(p => p.id === id) })} placeholder="Choose a customer"
+          <StyledSelect value="" onChange={id => setPanel({ ...panel, party: data.parties.find(p => p.id === id) })} placeholder="Choose a customer"
             options={data.parties.map(p => ({ value: p.id, label: `${p.name}  (${p.currency})${p.open > 0 ? `, ${money(p.open, p.currency)} open` : ''}` }))} />
         </Field>
       </Panel>
     )
-    else if (panel.kind === 'pay') body = <PayBillsPanel vendor={panel.vendor} accounts={accounts} onClose={() => setPanel(null)} onSaved={refresh} />
-    else if (panel.kind === 'deposit') body = <DepositPanel accounts={accounts} parties={data.parties} onClose={() => setPanel(null)} onSaved={refresh} />
-    else if (panel.kind === 'apply') body = <ApplyCreditPanel side={side} payment={panel.payment} onClose={() => setPanel(null)} onSaved={refresh} />
+    else if (panel.kind === 'pay') body = <PayBillsPanel vendor={panel.vendor} accounts={accounts} onClose={close} onSaved={refresh} />
+    else if (panel.kind === 'deposit') body = <DepositPanel accounts={accounts} parties={data.parties} onClose={close} onSaved={refresh} />
+    else if (panel.kind === 'apply') body = <ApplyCreditPanel side={side} payment={panel.payment} onClose={close} onSaved={refresh} />
     return <div style={{ fontFamily: F }}>{body}{modalEl()}</div>
   }
 
