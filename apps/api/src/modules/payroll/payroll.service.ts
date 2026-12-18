@@ -23,6 +23,11 @@ const ARREARS_ITEM = 'payroll_item_arrears'
 const ROLE_LABEL: Record<string, string> = { ADMIN: 'Admin', DIRECTOR: 'Director', MANAGER: 'Manager', AGENT: 'Agent', SUPPORT: 'Support Staff', IT: 'IT Manager' }
 // Default chart of accounts: agents are a direct cost, everyone else an admin expense
 const ACCOUNTS = { agent: 'Agent Salaries', staff: 'Staff Salaries', payable: 'Salaries Payable' }
+/** The salary journal's own lines (user, 2026-12-18): staff = Management on the profile, agent = everyone else. */
+const JOURNAL_LABEL = { staff: 'Management salaries', agent: 'Non management salaries', payable: 'Salaries payable' }
+const BUILTIN_NAME: Record<string, string> = { lateDock: 'Late coming', travelling: 'Travelling allowance', other: 'Other allowance' }
+const BUILTIN_KIND: Record<BuiltinSalary, 'earning' | 'deduction'> = { lateDock: 'deduction', travelling: 'earning', other: 'earning' }
+const usualSide = (kind: string) => (kind === 'deduction' ? 'credit' as const : 'debit' as const)
 const BANK_CASH = ['Cash in Hand', 'Cash and Cash Equivalents', 'Cash at Bank', 'Bank Accounts']
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
@@ -113,6 +118,7 @@ export class PayrollService {
       payableAccountId: current.payableAccountId ?? null,
       agentExpenseAccountId: current.agentExpenseAccountId ?? null,
       staffExpenseAccountId: current.staffExpenseAccountId ?? null,
+      journalSides: current.journalSides ?? {},
       notOnPayroll: Array.isArray(b.notOnPayroll) ? [...new Set(b.notOnPayroll.map(String))].slice(0, 5000) as string[] : current.notOnPayroll ?? [],
       columns: Object.fromEntries(BUILTIN_COLUMNS.map(k => [k, V.oneOf(b.columns?.[k] ?? current.columns[k], 'Column', ['on', 'off', 'removed'], { required: true })!])) as PayrollSettings['columns'],
       // A blank name goes back to the built-in one
@@ -612,8 +618,9 @@ export class PayrollService {
     if (!l || (l.excluded && !(l.paid > 0))) return null
     const { vouchers, ...line } = l as typeof l & { vouchers?: unknown }
     void vouchers
-    const { notOnPayroll, payableAccountId, rules, ...settings } = s.settings as PayrollSettings
-    void notOnPayroll; void payableAccountId; void rules
+    // The journal and its accounts are the books', never on a slip
+    const settings: any = { ...s.settings }
+    for (const k of ['notOnPayroll', 'payableAccountId', 'rules', 'agentExpenseAccountId', 'staffExpenseAccountId', 'journalSides', 'journalAccounts', 'journalLines', 'journalDescriptions']) delete settings[k]
     const payments = s.payments.filter(p => p.people.some(x => x.userId === userId))
       .map(p => ({ id: p.id, date: p.date, methodLabel: p.methodLabel, reference: p.reference, people: p.people.filter(x => x.userId === userId) }))
     return { sheet: { month: s.month, label: s.label, status: s.status, period: s.period, settings, columns: s.columns, payments }, line }
@@ -805,7 +812,7 @@ export class PayrollService {
   }
 
   /**
-   * Expense (agent salaries or staff salaries) = net pay + deductions that go to their own account (an advance
+   * Expense (management or non management salaries, by the profile's department) = net pay + deductions that go to their own account (an advance
    * clears Advances to Employees); Salaries Payable = net pay, which the payments made so far are set against.
    * Late docks, fines and other deductions with no account simply lower the expense.
    */
@@ -821,6 +828,8 @@ export class PayrollService {
     const toAccount = new Map<string, number>()
     const post = (id: string | null | undefined, v: number) => { if (id && v) toAccount.set(id, (toAccount.get(id) ?? 0) + v) }
     const ruleAcc = (k: string): string | null => settings.rules?.[k]?.accountId ?? null
+    // A deduction is credited and an earning debited, unless its side was changed in Payroll Settings (user, 2026-12-18)
+    const signOf = (k: string, kind: string) => ((settings.journalSides?.[k] ?? usualSide(kind)) === 'credit' ? 1 : -1)
     let agent = 0, staff = 0, net = 0
     for (const l of run.lines) {
       const d = l.data as any
@@ -829,14 +838,16 @@ export class PayrollService {
       for (const c of columns) {
         const v = Number(d.items?.[c.id] ?? 0)
         if (!c.accountId || !v || c.kind === 'info') continue
-        const signed = c.kind === 'deduction' ? v : -v
+        const signed = v * signOf(c.id, c.kind)
         own += signed; post(c.accountId, signed)
       }
-      for (const [k, signed] of [['lateDock', Number(d.lateDock ?? 0)], ['travelling', -Number(d.travelling ?? 0)], ['other', -Number(d.other ?? 0)]] as const) {
+      for (const k of BUILTIN_SALARY) {
+        const signed = Number(d[k] ?? 0) * signOf(k, BUILTIN_KIND[k])
         if (ruleAcc(k) && signed) { own += signed; post(ruleAcc(k), signed) }
       }
       const expense = d.net + own
-      if (d.role === Role.AGENT) agent += expense; else staff += expense
+      // Management is the profile's department; with none filled in, anyone but an agent (user, 2026-12-18)
+      if (d.department ? d.department === 'Management' : d.role !== Role.AGENT) staff += expense; else agent += expense
       net += d.net
     }
     // key: the ledger before any change for this month, so a change can be made again or put back
@@ -848,10 +859,9 @@ export class PayrollService {
       lines.push({ accountId: locked ? key : swap(key), debit: flip === 'debit' ? Math.abs(a) : 0, credit: flip === 'credit' ? Math.abs(a) : 0, description, key, locked })
     }
     const label = monthLabel(month)
-    add(agentExp, agent, `Agent salaries, ${label}`, 'debit', true)
-    add(staffExp, staff, `Staff salaries, ${label}`, 'debit', true)
+    add(staffExp, staff, `${JOURNAL_LABEL.staff}, ${label}`, 'debit', true)
+    add(agentExp, agent, `${JOURNAL_LABEL.agent}, ${label}`, 'debit', true)
     add(payable, net, `Salaries payable, ${label}`, 'credit')
-    const BUILTIN_NAME: Record<string, string> = { lateDock: 'Late coming', travelling: 'Travelling allowance', other: 'Other allowance' }
     const namesOn = (id: string) => [...columns.filter(c => c.accountId === id).map(c => c.name),
       ...Object.keys(BUILTIN_NAME).filter(k => ruleAcc(k) === id).map(k => settings.labels?.[k] ?? BUILTIN_NAME[k])]
     for (const [accountId, v] of toAccount) add(accountId, v, `${namesOn(accountId).join(', ')}, ${label}`, 'credit')
@@ -894,7 +904,52 @@ export class PayrollService {
     const [agent, staff, payable] = await Promise.all([
       pick(S.agentExpenseAccountId, ACCOUNTS.agent), pick(S.staffExpenseAccountId, ACCOUNTS.staff), pick(S.payableAccountId, ACCOUNTS.payable),
     ])
+    // Kept by id from then on, so renaming one in the chart of accounts does not break the link
+    if (!S.agentExpenseAccountId || !S.staffExpenseAccountId || !S.payableAccountId) {
+      await this.patchSettings({ agentExpenseAccountId: S.agentExpenseAccountId ?? agent, staffExpenseAccountId: S.staffExpenseAccountId ?? staff, payableAccountId: S.payableAccountId ?? payable })
+    }
     return { agent, staff, payable }
+  }
+
+  private async patchSettings(patch: Partial<PayrollSettings>) {
+    const value = JSON.stringify({ ...(await this.settings()), ...patch })
+    await this.prisma.appSetting.upsert({ where: { key: SETTINGS_KEY }, update: { value }, create: { key: SETTINGS_KEY, value } })
+  }
+
+  /**
+   * Every line of the salary journal for Payroll Settings (user, 2026-12-18): the salary lines, then each column
+   * that has its own account, so one linked later shows by itself. The salary lines keep their side: salaries are
+   * an expense owed to people, and the entry would not balance the other way.
+   */
+  async journalSetup() {
+    const [ids, S, items] = await Promise.all([this.journalAccounts(), this.settings(), this.items()])
+    const own = (['staff', 'agent', 'payable'] as const).map(k => ({ key: k as string, label: JOURNAL_LABEL[k], side: k === 'payable' ? 'credit' : 'debit', accountId: ids[k], type: k === 'payable' ? 'liability' : 'expense', fixedSide: true }))
+    const row = (key: string, label: string, kind: string, accountId: string) => ({ key, label, side: S.journalSides?.[key] ?? usualSide(kind), accountId, type: null, fixedSide: false })
+    return [...own,
+      ...items.filter(i => i.isActive && i.accountId && i.kind !== 'info').map(i => row(i.id, i.name, i.kind, i.accountId!)),
+      ...BUILTIN_SALARY.filter(k => S.rules?.[k]?.accountId && columnOn(S, k)).map(k => row(k, S.labels?.[k] ?? BUILTIN_NAME[k], BUILTIN_KIND[k], S.rules![k]!.accountId!)),
+    ]
+  }
+
+  /** Changes a line's account or side. The columns apply to months sent for approval afterwards, as their other settings do. */
+  async setJournalLine(b: Record<string, any>) {
+    const line = (await this.journalSetup()).find(l => l.key === b.key)
+    if (!line) fail('That line is not on the salary journal.')
+    if (b.side !== undefined) {
+      if (line.fixedSide) fail('The salary expense is always debit and salaries payable credit, or the entry would not balance.')
+      const side = V.oneOf(b.side, 'Side', ['debit', 'credit'], { required: true }) as 'debit' | 'credit'
+      await this.patchSettings({ journalSides: { ...(await this.settings()).journalSides, [line.key]: side } })
+    } else if (line.fixedSide) await this.setJournalAccount(b)
+    else {
+      const id = V.str(b.accountId, 'GL account', { required: true })!
+      const a = await this.prisma.account.findUnique({ where: { id }, select: { isPosting: true, isActive: true } })
+      if (!a?.isPosting || !a.isActive) fail('Pick an active account that takes entries.')
+      const rules = (await this.settings()).rules ?? {}
+      const k = line.key as BuiltinSalary
+      if (rules[k]) await this.patchSettings({ rules: { ...rules, [k]: { ...rules[k]!, accountId: id } } })
+      else await this.prisma.payrollItem.update({ where: { id: line.key }, data: { accountId: id } })
+    }
+    return this.journalSetup()
   }
 
   async setJournalAccount(b: Record<string, any>) {
@@ -905,8 +960,7 @@ export class PayrollService {
     if (key === 'payable' && a.accountType !== 'liability') fail('Pick a liability account, like Salaries Payable.')
     if (key !== 'payable' && a.accountType !== 'expense') fail('Pick an expense account, like Agent Salaries.')
     const field = { agent: 'agentExpenseAccountId', staff: 'staffExpenseAccountId', payable: 'payableAccountId' }[key]
-    const value = JSON.stringify({ ...(await this.settings()), [field]: id })
-    await this.prisma.appSetting.upsert({ where: { key: SETTINGS_KEY }, update: { value }, create: { key: SETTINGS_KEY, value } })
+    await this.patchSettings({ [field]: id })
     return this.journalAccounts()
   }
 

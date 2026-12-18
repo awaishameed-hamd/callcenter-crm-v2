@@ -83,7 +83,8 @@ export interface PayrollSettings {
   notOnPayroll: string[]          // people whose salary does not apply (e.g. owners): left off the sheet
   payableAccountId?: string | null // the GL payroll is linked to (Payments page, user 2026-12-14); none = "Salaries Payable"
   agentExpenseAccountId?: string | null // salary journal expense accounts, picked in Settings (user, 2026-12-18); none = by name
-  staffExpenseAccountId?: string | null
+  staffExpenseAccountId?: string | null   // agent = Non management salaries, staff = Management salaries (the profile's department)
+  journalSides?: Record<string, 'debit' | 'credit'>   // a column's side on the salary journal when not the usual one, by item id or built-in key
 }
 
 export const DEFAULT_SETTINGS: PayrollSettings = {

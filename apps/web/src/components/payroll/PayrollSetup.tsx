@@ -19,51 +19,52 @@ export function SettingsView({ month, items, departments, flash, onBack, onChang
   return (
     <Panel title="Payroll Settings" onClose={onBack} home={false}
       right={<div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-        <div style={{ display: 'flex', gap: 4, background: 'rgba(255,255,255,0.15)', borderRadius: 10, padding: 3 }}>
+        <div style={{ display: 'flex', gap: 2, background: 'rgba(255,255,255,0.15)', borderRadius: 8, padding: 3 }}>{/* sized as the dashboard's pills (user, 2026-12-18) */}
         {[['rules', 'Rules'], ['columns', 'Columns'], ['staff', 'Staff'], ['journal', 'Journal']].map(([k, l]) => (
-          <button key={k} onClick={() => setPart(k)} style={{ padding: '5px 16px', borderRadius: 8, border: 'none', cursor: 'pointer', fontSize: 12.5, fontWeight: 700, fontFamily: F, background: part === k ? '#fff' : 'transparent', color: part === k ? NAVY : '#E2E8F0' }}>{l}</button>
+          <button key={k} onClick={() => setPart(k)} style={{ padding: '5px 13px', borderRadius: 6, border: 'none', cursor: 'pointer', fontSize: 11, fontWeight: part === k ? 600 : 400, whiteSpace: 'nowrap', fontFamily: F, background: part === k ? '#fff' : 'transparent', color: part === k ? NAVY : '#E2E8F0' }}>{l}</button>
         ))}
         </div>
       </div>}>
       {part === 'rules' ? <Rules month={month} flash={flash} onSaved={onChanged} />
         : part === 'staff' ? <StaffApplies flash={flash} onChanged={onChanged} />
-        : part === 'journal' ? <JournalAccounts flash={flash} />
+        : part === 'journal' ? <JournalAccounts flash={flash} onChanged={onChanged} />
         : <Columns items={items} departments={departments} flash={flash} onChanged={onChanged} />}
     </Panel>
   )
 }
 
-/** The accounts the salary journal posts to on approval (user, 2026-12-18), changeable for months approved later. */
-function JournalAccounts({ flash }) {
+/** Every line of the salary journal approval posts (user, 2026-12-18): salaries, then each column with its own account. */
+function JournalAccounts({ flash, onChanged }) {
   const { all } = useAccounts()
-  const [ids, setIds] = useState(null)
-  useEffect(() => { get('/payroll/journal-accounts').then(setIds).catch(e => flash(errText(e), false)) }, []) // eslint-disable-line
-  if (!ids) return <p style={{ margin: 0, fontSize: 13, color: '#94A3B8' }}>Loading the accounts…</p>
-  async function pick(key, accountId) {
-    if (!accountId || accountId === ids[key]) return
-    try { setIds(await put('/payroll/journal-accounts', { key, accountId })); flash('Saved. Payroll approved from now on posts to it.') }
-    catch (e) { flash(errText(e), false) }
+  const [rows, setRows] = useState(null)
+  useEffect(() => { get('/payroll/journal-accounts').then(setRows).catch(e => flash(errText(e), false)) }, []) // eslint-disable-line
+  if (!rows) return <p style={{ margin: 0, fontSize: 13, color: '#94A3B8' }}>Loading the accounts…</p>
+  async function save(row, change) {
+    try {
+      setRows(await put('/payroll/journal-accounts', { key: row.key, ...change })); onChanged()
+      flash(row.fixedSide ? 'Saved. Payroll approved from now on posts to it.' : 'Saved. Payroll sent for approval from now on uses it.')
+    } catch (e) { flash(errText(e), false) }
   }
-  const rows = [['agent', 'Agent salaries', 'Debit', 'expense'], ['staff', 'Staff salaries', 'Debit', 'expense'], ['payable', 'Salaries payable', 'Credit', 'liability']]
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-      <H sub="Approved months keep the journal they posted. Salaries payable is also the account salaries are paid from. Fines, bonuses and advances post to the account set on each column.">Salary journal accounts</H>
+      <H sub="Management or non management comes from the department on each profile. A salary column given its own account, such as an advance, is listed here by itself. Approved months keep the journal they posted.">Salary journal accounts</H>
       <MiniTable heads={['#', 'Journal line', 'Side', 'Code', 'Account']}>
-        {rows.map(([key, label, side, type], n) => {
-          const a = all.find(x => x.id === ids[key])
-          return (
-            <tr key={key} style={{ background: n % 2 ? '#FAFCFC' : '#fff' }}>
-              <td style={td({ textAlign: 'center', color: '#94A3B8', width: 44 })}>{n + 1}</td>
-              <td style={td({ fontWeight: 700, color: NAVY, width: 180 })}>{label}</td>
-              <td style={td({ textAlign: 'center', width: 80 })}>{side}</td>
-              <td style={td({ textAlign: 'center', width: 120 })}>{a?.accountCode ?? ''}</td>
-              <td style={td({ minWidth: 280 })}>
-                <StyledSelect slim value={ids[key]} onChange={v => pick(key, v)} placeholder="Type to search an account"
-                  options={all.filter(x => x.accountType === type).map(x => ({ value: x.id, label: x.accountName }))} />
-              </td>
-            </tr>
-          )
-        })}
+        {rows.map((r, n) => (
+          <tr key={r.key} style={{ background: n % 2 ? '#FAFCFC' : '#fff' }}>
+            <td style={td({ textAlign: 'center', color: '#94A3B8', width: 44 })}>{n + 1}</td>
+            <td style={td({ fontWeight: 700, color: NAVY, width: 210 })}>{r.label}</td>
+            <td style={td({ textAlign: 'center', width: 130 })}>
+              {r.fixedSide
+                ? <span title="Salaries are always debit and salaries payable credit, or the entry would not balance" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>{r.side === 'debit' ? 'Debit' : 'Credit'}<span style={{ color: '#94A3B8' }}><Icon d={ICON.lock} size={13} /></span></span>
+                : <StyledSelect slim value={r.side} onChange={side => side && side !== r.side && save(r, { side })} options={[{ value: 'debit', label: 'Debit' }, { value: 'credit', label: 'Credit' }]} />}
+            </td>
+            <td style={td({ textAlign: 'center', width: 120 })}>{all.find(x => x.id === r.accountId)?.accountCode ?? ''}</td>
+            <td style={td({ minWidth: 280 })}>
+              <StyledSelect slim value={r.accountId} onChange={accountId => accountId && accountId !== r.accountId && save(r, { accountId })} placeholder="Type to search an account"
+                options={all.filter(x => !r.type || x.accountType === r.type).map(x => ({ value: x.id, label: x.accountName }))} />
+            </td>
+          </tr>
+        ))}
       </MiniTable>
     </div>
   )

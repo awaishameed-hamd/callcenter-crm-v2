@@ -205,8 +205,8 @@ export class AccountingService {
     const S = raw ? JSON.parse(raw.value) : {}
     const named = (n: string) => acc.accountName.trim().toLowerCase() === n.toLowerCase()
     const slots: [string | null | undefined, string, string][] = [
-      [S.agentExpenseAccountId, 'Agent Salaries', 'agent salaries in the salary journal'],
-      [S.staffExpenseAccountId, 'Staff Salaries', 'staff salaries in the salary journal'],
+      [S.agentExpenseAccountId, 'Agent Salaries', 'non management salaries in the salary journal'],
+      [S.staffExpenseAccountId, 'Staff Salaries', 'management salaries in the salary journal'],
       [S.payableAccountId, 'Salaries Payable', 'salaries payable, where salaries are paid from'],
     ]
     const reasons = slots.filter(([id, name]) => (id ? id === acc.id : named(name))).map(([, , why]) => why)
