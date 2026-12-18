@@ -119,8 +119,7 @@ export class UsersService {
         total > 0 ? total : '',
       ]))
     }
-    const stamp = new Date().toISOString().replace(/[-:]/g, '').replace('T', '_').slice(0, 15)
-    return { csv: lines.join('\n'), filename: `users_${stamp}.csv` }
+    return { csv: lines.join('\n'), filename: `Users ${new Date().toISOString().slice(0, 10)}.csv` }
   }
 
   /** Department is Management or an active vertical (not "Other"); a person keeps the one they have even if

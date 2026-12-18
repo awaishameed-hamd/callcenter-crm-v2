@@ -198,7 +198,7 @@ export async function downloadTemplate() {
   const url = URL.createObjectURL(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }))
   const a = document.createElement('a')
   a.href = url
-  a.download = 'meta-voice-batch-approval-template.xlsx'
+  a.download = 'Meta Voice Batch Approval Template.xlsx'
   document.body.appendChild(a); a.click(); a.remove()
   URL.revokeObjectURL(url)
 }

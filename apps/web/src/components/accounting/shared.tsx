@@ -74,6 +74,12 @@ export async function makePDF({ title, subtitle, cols, body, footerRow = null, o
   const W = orientation === 'landscape' ? 297 : 210
   const H = orientation === 'landscape' ? 210 : 297
   const M = 10
+  // Auto fit (user, 2026-12-18): column widths are scaled to the page so the table always fills it and nothing
+  // runs off the edge; a squeezed table also gets a slightly smaller font. Long text wraps inside its cell.
+  const avail = W - M * 2
+  const fixed = cols.reduce((s, c) => s + (c.width || 0), 0)
+  const k = !fixed ? 1 : cols.every(c => c.width) ? avail / fixed : Math.min(1, (avail * 0.8) / fixed)
+  fontSize = fontSize * Math.min(1, Math.max(0.75, k))
 
   // ── Header banner: teal, a yellow rule under it ──
   doc.setFillColor(...PDF_TEAL)
@@ -135,7 +141,7 @@ export async function makePDF({ title, subtitle, cols, body, footerRow = null, o
       acc[i] = {
         halign: c.right ? 'right' : 'left',
         fontStyle: c.bold ? 'bold' : 'normal',
-        ...(c.width ? { cellWidth: c.width } : {}),
+        ...(c.width ? { cellWidth: c.width * k } : {}),
       }
       return acc
     }, {}),
@@ -150,7 +156,7 @@ export async function makePDF({ title, subtitle, cols, body, footerRow = null, o
     },
   })
 
-  doc.save(`${title.replace(/\s+/g, '_')}.pdf`)
+  doc.save(`${title}.pdf`.replace(/[\\/:*?"<>|]/g, ' '))   // the title as it reads, no underscores (user, 2026-12-18)
 }
 
 /** Excel accounting format, whole numbers (user, 2026-12-12): negatives in brackets, zero shown as 0 (no dashes). */
@@ -268,7 +274,7 @@ export async function makeXLSX({ filename, sheetName = 'Report', title, subtitle
   const buf = await wb.xlsx.writeBuffer()
   const url = URL.createObjectURL(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }))
   const a = document.createElement('a')
-  a.href = url; a.download = filename
+  a.href = url; a.download = filename.replace(/_/g, ' ')   // proper names, no underscores (user, 2026-12-18)
   document.body.appendChild(a); a.click(); a.remove()
   URL.revokeObjectURL(url)
 }

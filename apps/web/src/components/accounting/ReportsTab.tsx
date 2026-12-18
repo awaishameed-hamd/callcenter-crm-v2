@@ -129,7 +129,7 @@ function PnLReport() {
     rows.push(['', '', ...(hasCmp ? [''] : [])])
     rows.push(['NET PROFIT / (LOSS)', cur.net_profit, ...(hasCmp ? [cmp.net_profit] : [])])
     makeXLSX({
-      filename: `PnL_${from}_to_${to}.xlsx`,
+      filename: `Profit and Loss ${from} to ${to}.xlsx`,
       sheetName: 'P&L',
       title: 'Profit & Loss Statement',
       subtitle: `Period: ${from} → ${to}`,
@@ -591,7 +591,7 @@ function SegmentReport({ by, label }) {
     makePDF({ title, subtitle: sub, orientation: view === 'summary' ? 'portrait' : 'landscape', body: view === 'summary' ? summaryRows() : accountRows(), rowKinds: view === 'summary' ? null : accountKinds(),
       cols: h.map((l, i) => (i === 0 ? { label: l, width: view === 'summary' ? 90 : 70 } : { label: l, width: view === 'summary' ? 32 : rest, right: true })), footerRow: netRow() })
   }
-  const doXLSX = () => makeXLSX({ filename: `PnL_by_${by}_${from}_to_${to}.xlsx`, sheetName: `By ${label}`.slice(0, 31).replace('/', ' '), title, subtitle: sub,
+  const doXLSX = () => makeXLSX({ filename: `Profit and Loss by ${by} ${from} to ${to}.xlsx`, sheetName: `By ${label}`.slice(0, 31).replace('/', ' '), title, subtitle: sub,
     headers: headers(), rows: view === 'summary' ? summaryRows() : accountRows(), rowKinds: view === 'summary' ? null : accountKinds(), footerRow: netRow(), colWidths: headers().map((_, i) => (i ? 18 : 36)) })
 
   const empty = !loading && !error && !rows.length

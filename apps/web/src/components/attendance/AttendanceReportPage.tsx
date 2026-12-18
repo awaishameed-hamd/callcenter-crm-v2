@@ -700,7 +700,7 @@ async function exportExcel(summaries: EmpSummary[], periodLabel: string, fileTag
   const url  = URL.createObjectURL(blob)
   const a    = document.createElement('a')
   a.href     = url
-  a.download = `attendance-report-${fileTag}.xlsx`
+  a.download = `Attendance Report ${fileTag}.xlsx`
   a.click()
   URL.revokeObjectURL(url)
 }
@@ -795,7 +795,7 @@ export default function AttendanceReportPage() {
           Attendance Report
         </h1>
         <button onClick={() => (viewMode === 'custom'
-          ? exportExcel(summaries, rangeLabel, `${range.dateFrom}-to-${range.dateTo}`)
+          ? exportExcel(summaries, rangeLabel, `${range.dateFrom} to ${range.dateTo}`)
           : exportExcel(summaries, `${MONTH_NAMES[month - 1]} ${year}`, `${year}-${String(month).padStart(2, '0')}`))} disabled={loading || summaries.length === 0}
           className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold text-white shadow-sm transition-colors disabled:opacity-60"
           style={{ background: '#16a34a' }}
