@@ -12,6 +12,7 @@ import { P, today, fmt, Btn, Select, Badge, TableSelect, MoneyInput } from './sh
 import { Panel, Field, Actions, PartyModal, inputStyle, labelStyle, post, errText } from './arShared'
 import { useAuth } from '@/contexts/AuthContext'
 import { RecordScreen } from './arPanels'
+import { ColumnGrip } from '@/components/ui/useColumnWidths'
 import ReceiptThumb, { receiptFrom, RECEIPT_PREFIX } from '@/components/inbox/ReceiptThumb'
 import AttachBox, { attachments } from './AttachBox'
 // ══════════════════════════════════════════════════════════════════════════════
@@ -343,6 +344,51 @@ export function useLineCols() {
   return [Object.fromEntries(LINE_COLS.map(([k]) => [k, !hidden.includes(k)])), toggle]
 }
 
+const LINE_WIDTHS = { n: 28, code: 100, account: 169, service: 130, debit: 130, credit: 130, costCentre: 120, project: 120, location: 120, payee: 120, amount: 130, billable: 56, x: 24 }
+/**
+ * The line grids' headings, dragged wider or narrower at their edges (user, 2026-12-19). Widths are kept by column name,
+ * so hiding one never moves another's, per person like the hidden columns, and are the same on every entry screen.
+ * Description always takes the room that is left: a heading before it trades with it, one after it trades with its neighbour.
+ */
+function useLineHead(list) {
+  const { user } = useAuth(), store = `acc-line-widths:${user?.id}`
+  const [saved, setSaved] = useState(() => { try { return JSON.parse(localStorage.getItem(store)) ?? {} } catch { return {} } })
+  const shown = list.filter(Boolean), keys = shown.map(([k]) => k), fill = keys.indexOf('description')
+  const w = (k) => saved[k] ?? LINE_WIDTHS[k]
+  const start = (i, e) => {
+    e.preventDefault()
+    const left = i === fill ? null : keys[i], right = i < fill ? null : keys[i + 1], x0 = e.clientX, l0 = w(left), r0 = w(right)
+    let next = saved
+    const move = (ev) => {
+      let d = ev.clientX - x0
+      if (left) d = Math.max(d, 50 - l0)
+      if (right) d = Math.min(d, r0 - 50)
+      next = { ...saved, ...(left && { [left]: l0 + d }), ...(right && { [right]: r0 - d }) }
+      setSaved(next)
+    }
+    const up = () => {
+      window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up)
+      try { localStorage.setItem(store, JSON.stringify(next)) } catch { /* storage blocked: not kept */ }
+    }
+    window.addEventListener('mousemove', move); window.addEventListener('mouseup', up)
+  }
+  return {
+    minWidth: keys.reduce((s, k) => s + (w(k) ?? 120), 0),   // 120: the least Description gets
+    head: <>
+      <colgroup>{keys.map(k => <col key={k} style={{ width: w(k) }} />)}</colgroup>
+      <thead>
+        <tr style={{ background: '#F2AC18' }}>
+          {shown.map(([k, label], i) => (
+            <th key={k} className="px-2 py-2 text-center font-bold text-gray-900" style={{ position: 'relative', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', userSelect: 'none' }}>
+              {label}{i > 0 && i < keys.length - 2 && <ColumnGrip onMouseDown={e => start(i, e)} />}
+            </th>
+          ))}
+        </tr>
+      </thead>
+    </>,
+  }
+}
+
 /** The Columns button over a line grid. */
 export function ColumnsButton({ cols, toggle }) {
   const [open, setOpen] = useState(false)
@@ -426,42 +472,14 @@ export function LineItemsTable({ lines, setLines, accounts, parties = [], costCe
 
   const pickById = (i, id) => setLine(i, 'account_id', id)
   const addNew = useAddNew(setLine, payeeSide)
+  const { head, minWidth } = useLineHead([['n', '#'], ['code', 'Acc Code'], ['account', 'Account Name'], showService && ['service', 'Service'], ['description', 'Description'], showCostCentre && ['costCentre', 'Cost Centre'], showProject && ['project', 'Project'], showLocation && ['location', 'Location'], showPayee && ['payee', 'Payee'], ['amount', amountLabel], showBillable && ['billable', 'Billable'], ['x', '']])
 
   return (
     <div>
       {addNew.popup}
       <div className="overflow-x-auto rounded-lg border" style={{ borderColor: P.border }}>
-        <table className="w-full text-xs" style={{ tableLayout: 'fixed', minWidth: 1100 }}>
-          <colgroup>
-            <col style={{ width: 28 }} />
-            <col style={{ width: 100 }} />
-            <col style={{ width: 169 }} />
-            {showService    && <col style={{ width: 130 }} />}
-            <col />
-            {showCostCentre && <col style={{ width: 120 }} />}
-            {showProject    && <col style={{ width: 120 }} />}
-            {showLocation   && <col style={{ width: 120 }} />}
-            {showPayee      && <col style={{ width: 120 }} />}
-            <col style={{ width: 130 }} />
-            {showBillable   && <col style={{ width: 56 }} />}
-            <col style={{ width: 24 }} />
-          </colgroup>
-          <thead>
-            <tr style={{ background: '#F2AC18' }}>
-              <th className="px-2 py-2 text-center font-bold text-gray-900">#</th>
-              <th className="px-2 py-2 text-center font-bold text-gray-900">Acc Code</th>
-              <th className="px-2 py-2 text-center font-bold text-gray-900">Account Name</th>
-              {showService    && <th className="px-2 py-2 text-center font-bold text-gray-900">Service</th>}
-              <th className="px-2 py-2 text-center font-bold text-gray-900">Description</th>
-              {showCostCentre && <th className="px-2 py-2 text-center font-bold text-gray-900">Cost Centre</th>}
-              {showProject    && <th className="px-2 py-2 text-center font-bold text-gray-900">Project</th>}
-              {showLocation   && <th className="px-2 py-2 text-center font-bold text-gray-900">Location</th>}
-              {showPayee      && <th className="px-2 py-2 text-center font-bold text-gray-900">Payee</th>}
-              <th className="px-2 py-2 text-center font-bold text-gray-900">{amountLabel}</th>
-              {showBillable && <th className="px-2 py-2 text-center font-bold text-gray-900">Billable</th>}
-              <th className="px-2 py-2"></th>
-            </tr>
-          </thead>
+        <table className="w-full text-xs" style={{ tableLayout: 'fixed', minWidth }}>
+          {head}
           <tbody>
             {lines.map((l, i) => (
               <tr key={i} className={i % 2 === 0 ? 'bg-white' : 'bg-gray-50/40'}>
@@ -586,40 +604,14 @@ function JournalGrid({ lines, setLines, parties = [], costCentres = [], projects
 
   const optionalCount = (showCostCentre ? 1 : 0) + (showProject ? 1 : 0) + (showLocation ? 1 : 0) + (showPayee ? 1 : 0)
   const addNew = useAddNew(setLine, 'vendor')
+  const { head, minWidth } = useLineHead([['n', '#'], ['code', 'Acc Code'], ['account', 'Account Name'], ['debit', 'Debit (PKR)'], ['credit', 'Credit (PKR)'], ['description', 'Description'], showCostCentre && ['costCentre', 'Cost Centre'], showProject && ['project', 'Project'], showLocation && ['location', 'Location'], showPayee && ['payee', 'Payee'], ['x', '']])
 
   return (
     <div>
       {addNew.popup}
       <div className="overflow-x-auto rounded-lg border" style={{ borderColor: P.border }}>
-        <table className="w-full text-xs" style={{ tableLayout: 'fixed', minWidth: 860 + optionalCount * 110 }}>
-          <colgroup>
-            <col style={{ width: 28 }} />
-            <col style={{ width: 100 }} />
-            <col style={{ width: 169 }} />
-            <col style={{ width: 130 }} />
-            <col style={{ width: 130 }} />
-            <col />
-            {showCostCentre && <col style={{ width: 110 }} />}
-            {showProject    && <col style={{ width: 110 }} />}
-            {showLocation   && <col style={{ width: 110 }} />}
-            {showPayee      && <col style={{ width: 110 }} />}
-            <col style={{ width: 24 }} />
-          </colgroup>
-          <thead>
-            <tr style={{ background: '#F2AC18' }}>
-              <th className="px-2 py-2 text-center text-gray-900 font-bold">#</th>
-              <th className="px-2 py-2 text-center text-gray-900 font-bold">Acc Code</th>
-              <th className="px-2 py-2 text-center text-gray-900 font-bold">Account Name</th>
-              <th className="px-2 py-2 text-right text-gray-900 font-bold">Debit (PKR)</th>
-              <th className="px-2 py-2 text-right text-gray-900 font-bold">Credit (PKR)</th>
-              <th className="px-2 py-2 text-left text-gray-900 font-bold">Description</th>
-              {showCostCentre && <th className="px-2 py-2 text-center text-gray-900 font-bold">Cost Centre</th>}
-              {showProject    && <th className="px-2 py-2 text-center text-gray-900 font-bold">Project</th>}
-              {showLocation   && <th className="px-2 py-2 text-center text-gray-900 font-bold">Location</th>}
-              {showPayee      && <th className="px-2 py-2 text-center text-gray-900 font-bold">Payee</th>}
-              <th className="px-2 py-2 w-6"></th>
-            </tr>
-          </thead>
+        <table className="w-full text-xs" style={{ tableLayout: 'fixed', minWidth }}>
+          {head}
           <tbody>
             {lines.map((l, i) => (
               <tr key={i} className={i % 2 === 0 ? 'bg-white' : 'bg-gray-50/40'}>
@@ -1161,13 +1153,8 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
       <AttachBox files={files} setFiles={setFiles} saved={savedFiles} disabled={locked} voucherId={voucher?.id} />
       </div>
 
-        <fieldset disabled={locked} className="space-y-3 mt-3" style={lockBox}>
-
-
-          {/* Line Items */}
-          <div>
-            {/* Header row: title + column toggles */}
-            <div className="flex items-center justify-between mb-2 flex-wrap gap-2">
+            {/* Header row: title + column toggles, outside the lock: hiding a column only changes the view */}
+            <div className="flex items-center justify-between mt-3 mb-2 flex-wrap gap-2">
               <p className="text-xs font-black" style={{ color: P.navyGr, fontFamily: "'Aptos', sans-serif", letterSpacing: '0.04em' }}>
                 {formType === 'journal' ? 'JOURNAL ENTRY LINES' : formType === 'transfer' ? 'TRANSFER TO' : 'LINE ITEMS'}
               </p>
@@ -1175,6 +1162,9 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
               {formType !== 'transfer' && <ColumnsButton cols={cols} toggle={toggleCol} />}
             </div>
 
+        <fieldset disabled={locked} className="space-y-3" style={lockBox}>
+          {/* Line Items */}
+          <div>
             {formType === 'journal'
               ? <JournalGrid lines={jvLines} setLines={setJvLines}
                   parties={parties} costCentres={costCentres} projects={projects} locations={locations}
