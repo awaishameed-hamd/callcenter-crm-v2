@@ -51,6 +51,7 @@ export class CustomersService {
       // Names and phones are encrypted: whole name words or the full phone number (keyed search tokens)
       where.searchIdx = searchFilter(q.search) ?? { has: 'none' }
     }
+    if (q.did) where.client = { didCode: q.did }
     const { skip, take, page } = pageArgs(q.page, 20)
     const [rows, total] = await Promise.all([
       this.prisma.customer.findMany({ where, include: this.include(actor.role), orderBy: { createdAt: 'desc' }, skip, take }),

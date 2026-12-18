@@ -1,6 +1,6 @@
 'use client'
 
-// Look shared by the agent's New Sale page and the Approvals detail panel: sky-headed cards,
+// Look shared by the agent's New Sale page and the Approvals detail panel: lavender-headed cards,
 // Rajdhani field labels, the summary bar blocks and the CPA/CPL badge.
 
 import { P } from '@/lib/palette'
@@ -51,18 +51,19 @@ export function Field({ label, required, error, fill, children }: { label: strin
   )
 }
 
-/** Card with a sky blue heading (user, 2026-12-19: the gold one was too heavy), with a required-field counter. */
+const HEAD = '#CDC3F8', HEAD_INK = '#3B2A7E'
+/** Card with a lavender heading (user, 2026-12-19: not gold, not sky blue; no status uses lavender), with a required-field counter. */
 export function SectionCard({ title, icon, done, total, complete, style, children }: {
   title: string; icon: string; done: number; total: number; complete: boolean
   style?: React.CSSProperties; children: React.ReactNode
 }) {
   return (
     <div style={{ background: '#fff', borderRadius: 12, border: `1px solid ${P.border}`, display: 'flex', flexDirection: 'column', minWidth: 0, ...style }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 14px', background: '#9BDCF6', borderRadius: '11px 11px 0 0', color: P.navy, flexShrink: 0 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 14px', background: HEAD, borderRadius: '11px 11px 0 0', color: HEAD_INK, flexShrink: 0 }}>
         <Svg d={icon} size={14} />
         <span style={{ fontFamily: FONT, fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.07em' }}>{title}</span>
         {total > 0 && (
-          <span style={{ marginLeft: 'auto', fontFamily: FONT, fontSize: 11, fontWeight: 700, padding: '1px 8px', borderRadius: 99, background: complete ? P.navy : 'rgba(19,46,87,0.12)', color: complete ? '#fff' : P.navy, transition: 'all .2s' }}>
+          <span style={{ marginLeft: 'auto', fontFamily: FONT, fontSize: 11, fontWeight: 700, padding: '1px 8px', borderRadius: 99, background: complete ? HEAD_INK : withAlpha(HEAD_INK, 0.12), color: complete ? '#fff' : HEAD_INK, transition: 'all .2s' }}>
             {complete ? '✓ Done' : `${done}/${total}`}
           </span>
         )}

@@ -114,6 +114,8 @@ export default function ApprovalsPage() {
   const [page, setPage]                 = useState(1)
   const [statusFilter, setStatusFilter] = useState<string>(isFinalApprover ? CustomerStatus.APPROVED : CustomerStatus.PENDING)
   const [search, setSearch]             = useState('')
+  const [did, setDid]                   = useState('')
+  const [dids, setDids]                 = useState<DidOption[]>([])
   const [loading, setLoading]           = useState(false)
   const [selected, setSelected]         = useState<Customer | null>(null)
   const [editing, setEditing]           = useState(false)
@@ -142,6 +144,7 @@ export default function ApprovalsPage() {
   const loadCounts = useCallback(() =>
     apiGet<Record<string, number>>('/customers/counts').then(setCounts).catch(() => {}), [])
   useEffect(() => { loadCounts() }, [loadCounts])
+  useEffect(() => { apiGet<DidOption[]>('/clients/dropdown').then(setDids).catch(() => {}) }, [])
 
   // Same queues for managers and directors. Decided records (approved or rejected) are
   // reviewed in the Sales Report, so only the open queues show here.
@@ -155,7 +158,7 @@ export default function ApprovalsPage() {
   const load = useCallback(async (silent = false) => {
     if (!silent) setLoading(true)
     try {
-      const res = await apiGet<Page<Customer>>('/customers', { page, status: statusFilter, search })
+      const res = await apiGet<Page<Customer>>('/customers', { page, status: statusFilter, search, did })
       setCustomers(res.data)
       setMeta(res)
     } catch {
@@ -163,7 +166,7 @@ export default function ApprovalsPage() {
     } finally {
       if (!silent) setLoading(false)
     }
-  }, [page, statusFilter, search])
+  }, [page, statusFilter, search, did])
 
   useEffect(() => { load() }, [load])
   useAutoRefresh(() => Promise.all([load(true), loadCounts()]), { sales: true })
@@ -347,17 +350,22 @@ export default function ApprovalsPage() {
                 <svg width={14} height={14} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" /></svg>
               </button>
             </div>
-            <div style={{ padding: '0 14px 10px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, background: '#fff', border: `1px solid ${P.border}`, borderRadius: 8, padding: '7px 10px' }}>
+            <div style={{ padding: '0 14px 10px', display: 'flex', gap: 6 }}>
+              <div style={{ flex: 1, minWidth: 0, height: 30, boxSizing: 'border-box', display: 'flex', alignItems: 'center', gap: 8, background: '#fff', border: `1px solid ${P.border}`, borderRadius: 8, padding: '0 10px' }}>
                 <svg width={14} height={14} fill="none" viewBox="0 0 24 24" stroke={P.iconMuted} strokeWidth={2} style={{ flexShrink: 0 }}>
                   <path strokeLinecap="round" strokeLinejoin="round" d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z" />
                 </svg>
-                <input value={searchInput} onChange={e => setSearchInput(e.target.value)} placeholder="Search name or phone, then Enter"
+                <input value={searchInput} onChange={e => setSearchInput(e.target.value)} placeholder="Name or phone, Enter" title="Search name or phone, then Enter"
                   onKeyDown={e => { if (e.key === 'Enter') { setSearch(searchInput.trim()); setPage(1); setSelected(null) } }}
-                  style={{ border: 'none', outline: 'none', flex: 1, fontSize: 12, fontFamily: FONT, background: 'transparent', color: P.navy }} />
+                  style={{ border: 'none', outline: 'none', flex: 1, minWidth: 0, fontSize: 12, fontFamily: FONT, background: 'transparent', color: P.navy }} />
                 {search && (
                   <button onClick={() => { setSearchInput(''); setSearch(''); setPage(1) }} title="Clear search" style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: P.iconMuted, fontSize: 14, lineHeight: 1, padding: 0 }}>×</button>
                 )}
+              </div>
+              {/* Every queue's sales of one DID (user, 2026-12-19) */}
+              <div style={{ width: 106, flexShrink: 0 }}>
+                <StyledSelect slim placeholder="DID" value={did} onChange={v => { setDid(v); setPage(1); setSelected(null) }}
+                  options={[{ value: '', label: 'All DIDs' }, ...dids.map(d => ({ value: d.didCode, label: d.didCode }))]} />
               </div>
             </div>
           </div>
