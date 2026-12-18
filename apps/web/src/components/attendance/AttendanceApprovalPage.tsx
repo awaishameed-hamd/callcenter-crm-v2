@@ -33,7 +33,7 @@ function StatCard({ label, value, border, fill, textColor }: { label: string; va
 }
 
 // ── Inline login-time edit ─────────────────────────────────────────────────────
-function EditTimeCell({ rec, onSaved }: { rec: any; onSaved: (id: string, time: string) => void }) {
+function EditTimeCell({ rec, onSaved }: { rec: any; onSaved: () => void }) {
   const [editing, setEditing] = useState(false)
   const [time,    setTime]    = useState(rec.loginTime ?? '')
   const [saving,  setSaving]  = useState(false)
@@ -42,7 +42,7 @@ function EditTimeCell({ rec, onSaved }: { rec: any; onSaved: (id: string, time: 
     setSaving(true)
     try {
       await api.patch(`/attendance/${rec.id}`, { loginTime: time })
-      onSaved(rec.id, time)
+      onSaved()
       setEditing(false)
     } catch { /* ignore */ } finally { setSaving(false) }
   }
@@ -126,9 +126,10 @@ export default function AttendanceApprovalPage() {
       const all: any[] = (data.data ?? []).map((r: any) => ({ ...r, status: r.markedStatus ?? r.status }))
       // Approval is only for people who actually logged in that day (PRESENT or
       // LATE). Absent rows are system-generated no-shows with nothing to approve,
-      // and they get locked at 6pm on their own, so they do not belong here.
+      // and they get locked at 6pm on their own, so they do not belong here. A rejected login is
+      // saved as Absent and stays listed, under Rejected.
       // Support staff are present by default and edited from the Attendance Report, not approved here (user, 2026-12-14)
-      setRecords(all.filter(r => r.userRole !== 'SUPPORT' && r.date >= range.dateFrom && r.date <= range.dateTo && (r.status === 'PRESENT' || r.status === 'LATE')))
+      setRecords(all.filter(r => r.userRole !== 'SUPPORT' && r.date >= range.dateFrom && r.date <= range.dateTo && (r.status === 'PRESENT' || r.status === 'LATE' || r.approvalStatus === 'rejected')))
     } catch { /* ignore */ } finally { if (!silent) setLoading(false) }
   }, [range, hrDesk])
 
@@ -172,7 +173,7 @@ export default function AttendanceApprovalPage() {
     try {
       await api.patch(`/attendance/${confirm.id}/reject`)
       setRecords(prev => prev.map(r => r.id === confirm.id
-        ? { ...r, approvalStatus: 'rejected', status: 'ABSENT', isLate: false, lateMinutes: null }
+        ? { ...r, approvalStatus: 'rejected', status: 'ABSENT', loginTime: null, isLate: false, lateMinutes: null }
         : r
       ))
       setConfirm(null)
@@ -185,10 +186,6 @@ export default function AttendanceApprovalPage() {
       await api.patch(`/attendance/${id}/approve`)
       setRecords(prev => prev.map(r => r.id === id ? { ...r, approvalStatus: 'approved' } : r))
     } catch { /* ignore */ }
-  }
-
-  function onTimeSaved(id: string, newTime: string) {
-    setRecords(prev => prev.map(r => r.id === id ? { ...r, loginTime: newTime } : r))
   }
 
   async function doLeaveAction() {
@@ -341,7 +338,7 @@ export default function AttendanceApprovalPage() {
               } },
               { key: 'date', label: 'Date', width: 104, cellStyle: { color: P.navy } },
               { key: 'loginTime', label: 'Login Time', width: 130, cellStyle: { overflow: 'visible' },
-                render: (rec: any) => <EditTimeCell rec={rec} onSaved={onTimeSaved} /> },
+                render: (rec: any) => <EditTimeCell rec={rec} onSaved={() => fetchData(true)} /> },
               { key: 'status', label: 'Status', width: 100, render: (rec: any) => {
                 const s = rec.status === 'PRESENT' ? { bg: '#E6F4F6', color: '#0E7490' }
                   : rec.status === 'LATE'   ? { bg: '#FEF3C7', color: '#B45309' }

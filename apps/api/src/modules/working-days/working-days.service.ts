@@ -43,7 +43,7 @@ export class WorkingDaysService {
         dayType,
         leave_reason:         ex?.leaveReason ?? null,
         holiday_for:          ex?.holidayFor ?? [],
-        login_time_formatted: ex?.reportingTimeOverride ?? settings.reporting_time,
+        login_time_formatted: ex?.reportingTimeOverride ?? settings.login_time,   // never reporting_time: saving the month keeps what is shown
         is_locked:            dateStr < this.yesterday(),
       })
     }

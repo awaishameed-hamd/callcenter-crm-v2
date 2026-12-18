@@ -7,7 +7,7 @@ import { NotificationsService } from '../notifications/notifications.service'
 import { pushToUser } from '../live/user-events'
 import { V, fail } from '../../common/utils/validate'
 import { Actor } from '../../common/utils/staff-policy'
-import { BUSINESS_TZ, PKT_TZ, addDays, addMonths, dateOnly, dayRangeUtc, fmtDateOnly, todayIn, zonedParts } from '../../common/utils/time'
+import { BUSINESS_TZ, PKT_TZ, addDays, addMonths, dateOnly, dayRangeUtc, fmtDateOnly, todayIn } from '../../common/utils/time'
 import { dayTypeFor, partialHoliday } from '../../common/day-type'
 import { BUILTIN_COLUMNS, BUILTIN_ENTRY_ITEMS, BUILTIN_METHODS, BUILTIN_SALARY, type BuiltinSalary, CORE_ITEMS, DEFAULT_SETTINGS, INFO_SOURCES, SHAPE_INFO, columnOn, SLAB_TYPES, computeLine, periodOf, type DayIn, type ItemIn, type Line, type PayrollSettings } from './payroll-calc'
 
@@ -373,28 +373,18 @@ export class PayrollService {
     })
     const ids = users.map(u => u.id)
 
-    // Minutes after the official login time, the way the attendance screens count them
-    const attSettings = await this.prisma.attendanceSetting.findMany({ where: { key: { in: ['login_time', 'grace_period_minutes'] } } })
-    const setting = (k: string, d: string) => attSettings.find(s => s.key === k)?.value ?? d
-    const loginAt = setting('login_time', '10:00'), grace = parseInt(setting('grace_period_minutes', '15'), 10) || 15
-    const toMin = (hhmm: string) => { const [h, mi] = hhmm.split(':').map(Number); return h * 60 + mi }
     const atts = await this.prisma.attendance.findMany({
-      // Only approved attendance counts (user, 2026-12-12): a day still pending or rejected is paid as absent
-      where: { userId: { in: ids }, date: { gte: dateOnly(from), lte: dateOnly(to) }, approvalStatus: 'approved' },
-      select: { userId: true, date: true, status: true, loginTime: true, lateMinutes: true, halfDay: true },
+      where: { userId: { in: ids }, date: { gte: dateOnly(from), lte: dateOnly(to) } },
+      select: { userId: true, date: true, status: true, isLate: true, lateMinutes: true, halfDay: true, approvalStatus: true },
     })
     const days = new Map<string, Map<string, DayIn>>()
     for (const a of atts) {
-      const d = fmtDateOnly(a.date)!
-      let minutes: number | null = null
-      if (a.loginTime) {
-        const p = zonedParts(a.loginTime, PKT_TZ)
-        let m = p.hour * 60 + p.minute - toMin(wdMap.get(d)?.reportingTimeOverride ?? loginAt)
-        if (m < -720) m += 1440   // a night shift logging in after midnight
-        minutes = Math.max(0, m)
-      } else if (a.lateMinutes != null) minutes = a.lateMinutes + grace   // edited by hand: the stored figure is after the grace
       if (!days.has(a.userId)) days.set(a.userId, new Map())
-      days.get(a.userId)!.set(d, { status: a.status, minutes, half: a.halfDay })
+      // Only approved attendance counts (user, 2026-12-12): a day still pending or rejected is paid as absent.
+      // Late is what attendance recorded for the day, after the grace: worked out again from today's login time,
+      // people on time in November counted as late every day
+      days.get(a.userId)!.set(fmtDateOnly(a.date)!, a.approvalStatus !== 'approved' ? { status: 'ABSENT', minutes: null }
+        : { status: a.status, minutes: a.isLate ? Math.max(a.lateMinutes ?? 0, 1) + S.late.spareMinutes : 0, half: a.halfDay })
     }
 
     const allItems = await this.items()
@@ -742,13 +732,24 @@ export class PayrollService {
     }
     const { lines: drafted, label } = await this.salaryJournal(run)
     const lines = drafted.map(({ accountId, debit, credit, description }) => ({ accountId, debit, credit, description }))
-    const voucher = await this.acc.vouchersStore(actor.id, {
-      formType: 'journal', date: settings.period.to, currency: 'PKR', memo: `Payroll for ${label}`, referenceNumber: `PAYROLL-${month}`, lines,
-    })
-    await this.prisma.$transaction([
-      this.prisma.payrollEntry.createMany({ data: held.map(d => ({ month: next, userId: d.userId, itemId: ARREARS_ITEM, amount: d.net, note: `Salary of ${label} (held)`, createdById: actor.id })) }),
-      this.prisma.payrollRun.update({ where: { id: run.id }, data: { status: 'approved', approvedById: actor.id, approvedAt: new Date(), voucherId: voucher.id } }),
-    ])
+    // Taken first, so two clicks or two directors at once cannot post the journal twice
+    const taken = await this.prisma.payrollRun.updateMany({ where: { id: run.id, status: 'submitted' }, data: { status: 'approved', approvedById: actor.id, approvedAt: new Date() } })
+    if (!taken.count) fail('Only payroll waiting for approval can be approved.')
+    let voucher: Awaited<ReturnType<AccountingService['vouchersStore']>> | undefined
+    try {
+      voucher = await this.acc.vouchersStore(actor.id, {
+        formType: 'journal', date: settings.period.to, currency: 'PKR', memo: `Payroll for ${label}`, referenceNumber: `PAYROLL-${month}`, lines,
+      })
+      await this.prisma.$transaction([
+        this.prisma.payrollEntry.createMany({ data: held.map(d => ({ month: next, userId: d.userId, itemId: ARREARS_ITEM, amount: d.net, note: `Salary of ${label} (held)`, createdById: actor.id })) }),
+        this.prisma.payrollRun.update({ where: { id: run.id }, data: { voucherId: voucher.id } }),
+      ])
+    } catch (e) {   // nothing half done: the journal goes and the month waits for approval again
+      const id = voucher?.id
+      if (id) await this.prisma.$transaction(tx => this.acc.vouchersDeleteIn(tx, [id])).catch(() => {})
+      await this.prisma.payrollRun.update({ where: { id: run.id }, data: { status: 'submitted', approvedById: null, approvedAt: null } })
+      throw e
+    }
     await this.tell([run.submittedById !== actor.id ? run.submittedById : null], 'Payroll approved',
       `${label} payroll is approved. Salary journal ${voucher.voucherNumber ?? ''} is posted: salaries to Salaries Payable, advances taken off.`, month)
     return this.sheet(month)
@@ -833,7 +834,10 @@ export class PayrollService {
     let agent = 0, staff = 0, net = 0
     for (const l of run.lines) {
       const d = l.data as any
-      if (d.excluded) continue
+      const held = d.held && d.net > 0
+      if (d.excluded && !held) continue
+      // Held: the net pay is next month's arrears, but what was taken off it (an advance) is cleared this month
+      const pay = held ? 0 : d.net
       let own = 0
       for (const c of columns) {
         const v = Number(d.items?.[c.id] ?? 0)
@@ -845,10 +849,10 @@ export class PayrollService {
         const signed = Number(d[k] ?? 0) * signOf(k, BUILTIN_KIND[k])
         if (ruleAcc(k) && signed) { own += signed; post(ruleAcc(k), signed) }
       }
-      const expense = d.net + own
+      const expense = pay + own
       // Management is the profile's department; with none filled in, anyone but an agent (user, 2026-12-18)
       if (d.department ? d.department === 'Management' : d.role !== Role.AGENT) staff += expense; else agent += expense
-      net += d.net
+      net += pay
     }
     // key: the ledger before any change for this month, so a change can be made again or put back
     const lines: { accountId: string; debit: number; credit: number; description: string; key: string; locked: boolean }[] = []

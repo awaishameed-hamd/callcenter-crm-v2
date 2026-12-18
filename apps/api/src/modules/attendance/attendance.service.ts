@@ -42,8 +42,9 @@ export function editDaysOf(raw: string | undefined, role: string, managerType?: 
 
 /** A logged-in day the HR desk has not approved yet: shown as Pending and counted nowhere (reports, daily, payroll)
  *  until it is approved (user, 2026-12-13). Auto-marked absents never go through approval, so they stay Absent. */
-const awaiting = (a?: { status: string; approvalStatus: string } | null) =>
-  !!a && a.approvalStatus === 'pending' && (a.status === AttendanceStatus.PRESENT || a.status === AttendanceStatus.LATE)
+const cameIn = (status: string) => status === AttendanceStatus.PRESENT || status === AttendanceStatus.LATE
+const clock = (t: Date | null) => t && t.toLocaleTimeString('en-GB', { timeZone: PKT_TZ, hour: '2-digit', minute: '2-digit' })
+const awaiting = (a?: { status: string; approvalStatus: string } | null) => !!a && a.approvalStatus === 'pending' && cameIn(a.status)
 
 /** A holiday for everyone or for the person's department shows as Holiday only: no present, late, leave or absent,
  *  whatever was marked (user, 2026-12-14). The mark stays saved, so a holiday taken back shows it again. */
@@ -346,7 +347,7 @@ export class AttendanceService {
     })
     if (existing) {
       const lt = existing.loginTime
-        ? `${String(existing.loginTime.getUTCHours()).padStart(2,'0')}:${String(existing.loginTime.getUTCMinutes()).padStart(2,'0')}`
+        ? existing.loginTime.toLocaleTimeString('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit' })
         : timeStr
       return {
         date:        dateStr,
@@ -403,7 +404,7 @@ export class AttendanceService {
     const startDate = new Date(`${year}-${String(month).padStart(2,'0')}-01T00:00:00Z`)
     const endDate   = new Date(year, month, 1)
     if (`${year}-${String(month).padStart(2,'0')}-31` < ATTENDANCE_START)
-      return { calendar: [], summary: { present: 0, absent: 0, late: 0, leave: 0, weekend: 0, working_days: 0, not_joined: 0, pending: 0 }, joining_date: null }
+      return { calendar: [], summary: { present: 0, absent: 0, late: 0, leave: 0, holiday: 0, weekend: 0, working_days: 0, not_joined: 0, pending: 0 }, joining_date: null }
 
     const records = await this.prisma.attendance.findMany({
       where: { userId, date: { gte: startDate, lt: endDate } },
@@ -419,7 +420,7 @@ export class AttendanceService {
     const attMap = new Map(records.map(r => [r.date.toISOString().split('T')[0], r]))
 
     const daysInMonth = new Date(year, month, 0).getDate()
-    const today       = new Date().toISOString().split('T')[0]
+    const today       = todayIn(PKT_TZ)
 
     const joinedUser  = await this.prisma.user.findUnique({ where: { id: userId }, select: { dateOfJoining: true, department: true } })
     const joinDateStr = joinedUser?.dateOfJoining
@@ -427,14 +428,14 @@ export class AttendanceService {
       : null
 
     const calendar = []
-    const summary  = { present: 0, absent: 0, late: 0, leave: 0, weekend: 0, working_days: 0, not_joined: 0, pending: 0 }
+    const summary  = { present: 0, absent: 0, late: 0, leave: 0, holiday: 0, weekend: 0, working_days: 0, not_joined: 0, pending: 0 }
 
     for (let d = 1; d <= daysInMonth; d++) {
       const dateStr   = `${year}-${String(month).padStart(2,'0')}-${String(d).padStart(2,'0')}`
       const dayOfWeek = new Date(dateStr).getUTCDay()
       const wd        = wdMap.get(dateStr)
       const att       = attMap.get(dateStr)
-      const isUpcoming  = dateStr > today
+      const isUpcoming  = dateStr > today || (dateStr === today && !att)   // today is not absent until it is marked
       const isNotJoined = joinDateStr !== null && dateStr < joinDateStr
 
       const myType    = dayTypeFor(wd, dayOfWeek, joinedUser?.department)
@@ -445,12 +446,12 @@ export class AttendanceService {
       if (isNotJoined) {
         status = 'not_joined'
       } else if (isHoliday) {
-        status = 'leave'
+        status = 'holiday'
       } else if (isWeekend) {
         status = 'weekend'
       } else if (isUpcoming) {
         status = 'upcoming'
-      } else if (!att) {
+      } else if (!att || att.status === AttendanceStatus.ABSENT) {
         status = 'absent'
       } else if (awaiting(att)) {
         status = 'pending'
@@ -466,6 +467,7 @@ export class AttendanceService {
       else if (status === 'absent')  summary.absent++
       else if (status === 'late')  { summary.late++; summary.present++ }
       else if (status === 'leave')   summary.leave++
+      else if (status === 'holiday') summary.holiday++
       else if (status === 'weekend') summary.weekend++
       else if (status === 'not_joined') summary.not_joined++
       else if (status === 'pending') summary.pending++
@@ -478,12 +480,13 @@ export class AttendanceService {
         date:            dateStr,
         day_name:        DAY_NAMES[dayOfWeek],
         status,
-        login_time:      att?.loginTime
+        login_time:      att?.loginTime && !isHoliday && cameIn(att.status)   // none on a rejected, absent or leave day (user, 2026-12-18)
           ? new Date(att.loginTime).toLocaleTimeString('en-PK', { timeZone: 'Asia/Karachi', hour: '2-digit', minute: '2-digit', hour12: false })
           : null,
-        is_late:         att?.isLate ?? false,
+        is_late:         status === 'late' || (status === 'pending' && !!att?.isLate),
         late_minutes:    att?.lateMinutes ?? null,
-        approval_status: att?.approvalStatus ?? null,
+        // An absent the system marked has nothing to approve; one set by the HR desk or rejected does
+        approval_status: !att || isHoliday || (att.approvalStatus === 'pending' && !cameIn(att.status)) ? null : att.approvalStatus,
         manually_edited: att?.editedById != null,
       })
     }
@@ -564,14 +567,13 @@ export class AttendanceService {
       isActive:    r.user.isActive,
       joinDate:    r.user.dateOfJoining ? r.user.dateOfJoining.toISOString().split('T')[0] : null,
       date:        r.date.toISOString().split('T')[0],
-      loginTime:   r.loginTime
-        ? new Date(r.loginTime).toLocaleTimeString('en-PK', { timeZone: 'Asia/Karachi', hour: '2-digit', minute: '2-digit', hour12: false })
-        : null,
+      loginTime:   cameIn(r.status) ? clock(r.loginTime) : null,   // none on a rejected, absent or leave day (user, 2026-12-18)
+      savedLogin:  cameIn(r.status) ? null : clock(r.loginTime),   // ...but its real time fills the edit popup when it is made present again
       status:      awaiting(r) ? 'PENDING' : r.status,
       markedStatus: r.status,   // what was marked, for the Approval page
-      isLate:      r.isLate,
+      isLate:      cameIn(r.status) && r.isLate,   // absent or leave is never late, whatever an older edit left on it
       halfDay:     r.halfDay,
-      lateMinutes: r.lateMinutes,
+      lateMinutes: cameIn(r.status) ? r.lateMinutes : null,
       approvalStatus: r.approvalStatus,
       notes:       r.notes,
     }))
@@ -656,11 +658,11 @@ export class AttendanceService {
           roleType:    u.managerType ?? u.agentType ?? null,
           status:      mine === DayType.HOLIDAY ? 'HOLIDAY' : awaiting(att) ? 'PENDING' : att?.status ?? (mine === DayType.WORKING_DAY ? 'ABSENT' : 'N/A'),
           markedStatus: mine === DayType.HOLIDAY ? null : att?.status ?? null,   // what was marked, for the Approval page
-          loginTime:   mine !== DayType.HOLIDAY && att?.loginTime
+          loginTime:   mine !== DayType.HOLIDAY && att?.loginTime && cameIn(att.status)
             ? new Date(att.loginTime).toLocaleTimeString('en-PK', { timeZone: 'Asia/Karachi', hour: '2-digit', minute: '2-digit', hour12: false })
             : null,
-          isLate:      mine !== DayType.HOLIDAY && (att?.isLate ?? false),
-          lateMinutes: mine === DayType.HOLIDAY ? null : att?.lateMinutes ?? null,
+          isLate:      mine !== DayType.HOLIDAY && !!att && cameIn(att.status) && !!att.isLate,
+          lateMinutes: mine !== DayType.HOLIDAY && att && cameIn(att.status) ? att.lateMinutes : null,
         }
       }),
     }
@@ -704,7 +706,6 @@ export class AttendanceService {
     if (dto.isLate !== undefined)      data.isLate      = dto.isLate
     if (dto.lateMinutes !== undefined) data.lateMinutes = dto.lateMinutes
     if (dto.notes !== undefined)       data.notes       = dto.notes
-    const cameIn = (s: AttendanceStatus) => s === AttendanceStatus.PRESENT || s === AttendanceStatus.LATE
     // Half day only on a day they came in (user, 2026-12-17): marked absent or leave, it goes
     data.halfDay = cameIn(dto.status ?? att.status) && (dto.halfDay ?? att.halfDay)
 
@@ -733,13 +734,13 @@ export class AttendanceService {
           data.isLate      = isLate
           data.lateMinutes = isLate ? diffFromLoginTime - graceMins : null
         }
-      } else {
-        data.loginTime = null
-        if (dto.status === undefined) data.status = AttendanceStatus.ABSENT
-      }
+      } else if (dto.status === undefined) data.status = AttendanceStatus.ABSENT
+      else if (cameIn(dto.status)) data.loginTime = null
+      // An absent or leave day keeps its real login time, unseen, for when it is made present again (user, 2026-12-18)
     }
 
     if (data.halfDay) Object.assign(data, { status: AttendanceStatus.PRESENT, isLate: false, lateMinutes: null })   // a half day is not also charged late
+    if (!cameIn(data.status ?? att.status)) Object.assign(data, { isLate: false, lateMinutes: null })   // nor is a day changed to absent or leave
 
     // An edit supersedes everything before it (user, 2026-12-16): the day is approved as edited, by the editor.
     // Payroll pays only approved days, so a rejected or pending day edited to present stayed absent there.

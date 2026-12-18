@@ -363,7 +363,7 @@ function DetailModal({ emp, month, year, onClose }: { emp: EmpSummary; month: nu
     setEditErr('')
     // Late is not picked: the server works it out from the login time, as payroll charges it
     const marked = shownStatus({ ...rec, status: rec.markedStatus ?? rec.status })
-    setEditForm({ status: marked === 'LATE' ? 'PRESENT' : marked, loginTime: rec.loginTime ?? '', notes: rec.notes ?? '' })
+    setEditForm({ status: marked === 'LATE' ? 'PRESENT' : marked, loginTime: rec.loginTime ?? rec.savedLogin ?? '', notes: rec.notes ?? '' })   // a rejected day's real login time comes back
   }
 
   function openCreate(dateStr: string) {

@@ -169,8 +169,8 @@ export function computeLine(a: {
   for (const d of a.workingDates) {
     if ((staff.joined && d < staff.joined) || (staff.left && d > staff.left)) { notEmployed++; continue }
     if (!staff.attendance) { present++; continue }
-    if (d > a.today) { upcoming++; continue }   // not happened yet: paid as if present
     const day = a.days.get(d)
+    if (d > a.today || (d === a.today && !day)) { upcoming++; continue }   // not happened yet, or today not marked yet: paid as if present
     if (!day || day.status === 'ABSENT') { absent++; continue }
     if (day.status === 'LEAVE') { leave++; continue }
     present++

@@ -28,6 +28,12 @@ const STATUS_BADGE: Record<string, { bg: string; color: string; label: string }>
   pending:    { bg: '#E0E7FF', color: '#3730A3',    label: 'Pending'    },
 }
 
+const APPROVAL: Record<string, { bg: string; color: string; label: string }> = {
+  approved: { bg: '#BBF0D6', color: '#15803D', label: 'Approved' },
+  pending:  { bg: '#E0E7FF', color: '#3730A3', label: 'Pending'  },
+  rejected: { bg: '#FECACA', color: '#B91C1C', label: 'Rejected' },
+}
+
 function StatusPill({ status }: { status: string }) {
   const s = STATUS_BADGE[status] ?? STATUS_BADGE.upcoming
   return (
@@ -63,7 +69,7 @@ const CAL_LABEL: Record<string, string> = {
 
 function CalendarView({ calendar, year, month, userName, userRole, summary }: {
   calendar: any[]; year: number; month: number; userName?: string; userRole?: string
-  summary: { present?: number; absent?: number; late?: number; leave?: number }
+  summary: { present?: number; absent?: number; late?: number; leave?: number; holiday?: number }
 }) {
   const daysInMonth = new Date(year, month, 0).getDate()
   const firstDay    = new Date(year, month - 1, 1).getDay()
@@ -95,6 +101,7 @@ function CalendarView({ calendar, year, month, userName, userRole, summary }: {
             { label: 'Absent',  val: summary.absent ?? 0,  color: '#fca5a5' },
             { label: 'Late',    val: summary.late ?? 0,    color: '#fde68a' },
             { label: 'Leave',   val: summary.leave ?? 0,   color: '#93c5fd' },
+            { label: 'Holiday', val: summary.holiday ?? 0, color: '#ddd6fe' },
           ].map(({ label, val, color }) => (
             <span key={label} style={{ display: 'flex', alignItems: 'center', gap: 4, color: '#F1F5F9', fontFamily: '"Aptos", sans-serif', fontWeight: 700 }}>
               <span style={{ color }}>{val}</span> {label}
@@ -193,7 +200,7 @@ function CalendarView({ calendar, year, month, userName, userRole, summary }: {
 
       {/* Legend */}
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 18px', marginTop: 20 }}>
-        {(['present','late','absent','leave','weekend','not_joined'] as const).map(k => (
+        {(['present','late','absent','leave','holiday','weekend','not_joined','pending'] as const).map(k => (
           <div key={k} style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
             <span style={{
               display: 'inline-block', padding: '2px 10px', borderRadius: 6,
@@ -266,6 +273,7 @@ export default function MyAttendancePage() {
     { label: 'Absent',       val: summary.absent,        border: '#DC2626', fill: '#FECACA' },
     { label: 'Late',         val: summary.late ?? 0,     border: '#64748B', fill: '#D4DAE3' },
     { label: 'Leave',        val: summary.leave,         border: '#1565C0', fill: '#BDDAF8' },
+    { label: 'Holidays',     val: summary.holiday ?? 0,  border: '#6A1B9A', fill: '#EBDDF1' },
     { label: 'Weekends',     val: summary.weekend,       border: '#64748B', fill: '#E2E8F0' },
     { label: 'Not Joined',   val: summary.not_joined ?? 0, border: '#B45309', fill: '#FEF3C7' },
   ]
@@ -383,10 +391,10 @@ export default function MyAttendancePage() {
                             )}
                           </td>
                           <td style={tdBase}>
-                            {isUpcoming || isWeekend || isNotJoined
+                            {isUpcoming || isWeekend || isNotJoined || !APPROVAL[row.approval_status]
                               ? <span style={{ color: '#94A3B8' }}>N/A</span>
-                              : <span style={{ display: 'inline-flex', alignItems: 'center', padding: '2px 10px', borderRadius: 99, fontSize: 11, fontWeight: 600, background: row.approval_status === 'approved' ? '#BBF0D6' : '#FECACA', color: row.approval_status === 'approved' ? '#15803D' : '#B91C1C' }}>
-                                  {row.approval_status === 'approved' ? 'Approved' : 'Pending'}
+                              : <span style={{ display: 'inline-flex', alignItems: 'center', padding: '2px 10px', borderRadius: 99, fontSize: 11, fontWeight: 600, background: APPROVAL[row.approval_status].bg, color: APPROVAL[row.approval_status].color }}>
+                                  {APPROVAL[row.approval_status].label}
                                 </span>
                             }
                           </td>
