@@ -13,7 +13,7 @@ import DateInput from '@/components/ui/DateInput'
 import { PrimaryButton, SecondaryButton } from '@/components/ui/PageChrome'
 import { Modal, inputCls, labelStyle } from '@/components/admin/userFormUi'
 import DataTable from '@/components/ui/DataTable'
-import Penguin, { MOOD } from './Penguin'
+import MoodCat from './MoodCat'
 
 export const F = "'Aptos', sans-serif"
 export type Status = 'EXCELLENT' | 'GOOD' | 'MODERATE' | 'POOR' | 'STARTED' | 'OFF' | 'NONE'
@@ -177,10 +177,7 @@ export default function PerformanceView({ agentId, start, onBack }: { agentId?: 
         <div className="grid grid-cols-1 lg:grid-cols-[1.7fr_1fr]" style={{ gap: 10, marginBottom: 10 }}>
           <div style={{ ...card, display: 'flex', alignItems: 'center', gap: 22, padding: '16px 20px', flexWrap: 'wrap' }}>
             {/* The mood follows the chosen pill: fine today can still be poor for the month */}
-            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, alignSelf: 'stretch', justifyContent: 'center', padding: '10px 18px', borderRadius: 8, background: STATUS[m.status].fill }}>
-              <Penguin status={m.status} size={118} />
-              <span style={{ fontSize: 14, fontWeight: 700, color: STATUS[m.status].ink, whiteSpace: 'nowrap' }}>{MOOD[m.status]}</span>
-            </div>
+            <MoodCat p={m} />
             <Ring p={m} />
             <div style={{ flex: '1 1 220px', minWidth: 0 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}><StatusChip status={m.status} /><span style={{ fontSize: 12, color: P.textMuted }}>{PILLS[m.key]}, {span(m)}</span></div>
