@@ -4,11 +4,12 @@
 // Record Transaction: vouchers (cash/bank payments and receipts, journals) with their line-item grids.
 
 import { useState, useEffect, useCallback, useRef } from 'react'
+import { createPortal } from 'react-dom'
 import api from './accApi'
 import DateInput from '@/components/ui/DateInput'
 import StyledSelect from '@/components/ui/StyledSelect'
 import { P, today, fmt, Btn, Select, Badge, TableSelect, MoneyInput } from './shared'
-import { Panel, inputStyle, labelStyle } from './arShared'
+import { Panel, Field, Actions, PartyModal, inputStyle, labelStyle, post, errText } from './arShared'
 import { goAccounting } from '@/lib/accountingNav'
 import ReceiptThumb, { receiptFrom, RECEIPT_PREFIX } from '@/components/inbox/ReceiptThumb'
 import AttachBox, { attachments } from './AttachBox'
@@ -217,21 +218,28 @@ export function useAccounts() {
   return accounts
 }
 
+const LISTS_CHANGED = 'accounting-lists'   // sent after Add new, so every list on screen reads itself again
+function useListsChanged() {
+  const [n, setN] = useState(0)
+  useEffect(() => { const f = () => setN(x => x + 1); window.addEventListener(LISTS_CHANGED, f); return () => window.removeEventListener(LISTS_CHANGED, f) }, [])
+  return n
+}
+
 export function useParties(type = '') {
-  const [parties, setParties] = useState([])
+  const [parties, setParties] = useState([]), changed = useListsChanged()
   useEffect(() => {
     api.get('/accounting/parties', { params: { type, active: 1 } }).then(r => setParties(r.data.data))
-  }, [type])
+  }, [type, changed])
   return parties
 }
 
 export function useDimension(endpoint) {
-  const [items, setItems] = useState([])
+  const [items, setItems] = useState([]), changed = useListsChanged()
   useEffect(() => {
     api.get(endpoint)
       .then(r => setItems((r.data.data ?? r.data).filter(x => x.is_active !== false)))
       .catch(() => {})
-  }, [endpoint]) // eslint-disable-line
+  }, [endpoint, changed]) // eslint-disable-line
   return items
 }
 
@@ -272,17 +280,69 @@ function VoucherTypeBadge({ formType, paymentAccountId }) {
   return <Badge type={type} />
 }
 
+const NEW = {
+  costCentre: { field: 'cost_centre_id', path: 'cost-centres', title: 'Cost Centre', name: 'e.g. Marketing' },
+  project:    { field: 'project_id',     path: 'projects',     title: 'Project',     name: 'e.g. Website Redesign' },
+  location:   { field: 'location_id',    path: 'locations',    title: 'Location',    name: 'e.g. Lahore Branch' },
+  service:    { field: 'service_id',     path: 'services',     title: 'Service',     name: 'e.g. Medicare transfers' },
+  party:      { field: 'party_id' },
+}
+
+/** The short form behind Add new: a name, and a code made from it. The other details are on the list's own page. */
+function NewDimension({ kind, name: typed, onClose, onSaved }) {
+  const K = NEW[kind]
+  const [name, setName] = useState(typed), [code, setCode] = useState(null)   // code null: follows the name
+  const [saving, setSaving] = useState(false), [error, setError] = useState('')
+  const codeOf = code ?? name.replace(/[^a-z0-9]/gi, '').slice(0, 6).toUpperCase()
+  async function save() {
+    if (!name.trim() || !codeOf.trim()) { setError('Enter a name and a code.'); return }
+    setSaving(true); setError('')
+    try { onSaved(await post(`/accounting/dimensions/${K.path}`, { name: name.trim(), code: codeOf.trim(), ...(kind === 'project' ? { status: 'active' } : {}) })) }
+    catch (e) { setError(errText(e, 'Could not save.')); setSaving(false) }
+  }
+  const onKeyDown = (e) => { if (e.key === 'Enter' && !saving) { e.preventDefault(); save() } }
+  return (
+    <div style={{ position: 'fixed', inset: 0, zIndex: 60, background: 'rgba(0,0,0,0.45)', display: 'flex', alignItems: 'flex-start', justifyContent: 'center', paddingTop: 50, overflowY: 'auto' }}>
+      <div style={{ width: '100%', maxWidth: 460, margin: '0 16px 32px' }}>
+        <Panel title={`New ${K.title}`} onClose={onClose} home={false}>
+          <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 14 }}>
+            <Field label="Name" required><input value={name} onChange={e => setName(e.target.value)} onKeyDown={onKeyDown} placeholder={K.name} maxLength={255} style={inputStyle} autoFocus /></Field>
+            <Field label="Code" required><input value={codeOf} onChange={e => setCode(e.target.value)} onKeyDown={onKeyDown} maxLength={20} style={inputStyle} /></Field>
+          </div>
+          <Actions onClose={onClose} onSave={save} saving={saving} label={`Add ${K.title.toLowerCase()}`} error={error} />
+        </Panel>
+      </div>
+    </div>
+  )
+}
+
+/** Add new at the bottom of a line's list (user, 2026-12-18): saves it, refreshes the lists and picks it on that line. */
+function useAddNew(setLine, payeeSide) {
+  const [adding, setAdding] = useState(null)   // { i, kind, name }
+  const onClose = () => setAdding(null)
+  const onSaved = (row) => { window.dispatchEvent(new Event(LISTS_CHANGED)); setLine(adding.i, NEW[adding.kind].field, String(row.id)); onClose() }
+  return {
+    open: (i, kind, name) => setAdding({ i, kind, name }),
+    // Outside the voucher's own form, so its buttons never send that one
+    popup: adding && createPortal(adding.kind === 'party'
+      ? <PartyModal side={payeeSide} name={adding.name} onClose={onClose} onSaved={onSaved} />
+      : <NewDimension kind={adding.kind} name={adding.name} onClose={onClose} onSaved={onSaved} />, document.body),
+  }
+}
+
 /** The line grid of Record Transaction, the invoice and the bill. `showService`: the service sold, on money-in lines (user, 2026-12-17). */
-export function LineItemsTable({ lines, setLines, accounts, parties = [], costCentres = [], projects = [], locations = [], services = [], showCostCentre = true, showProject = true, showLocation = true, showPayee = true, showService = false, showBillable = true, amountLabel = 'Amount (PKR)' }) {
+export function LineItemsTable({ lines, setLines, accounts, parties = [], costCentres = [], projects = [], locations = [], services = [], showCostCentre = true, showProject = true, showLocation = true, showPayee = true, showService = false, showBillable = true, amountLabel = 'Amount (PKR)', payeeSide = 'vendor' }) {
   const addLine    = () => setLines(p => [...p, { account_id: '', description: '', cost_centre_id: '', project_id: '', location_id: '', party_id: '', amount: '', is_billable: false }])
   const removeLine = (i) => setLines(p => p.filter((_, x) => x !== i))
   const setLine    = (i, k, v) => setLines(p => p.map((l, x) => x === i ? { ...l, [k]: v } : l))
   const total = lines.reduce((s, l) => s + (parseFloat(l.amount) || 0), 0)
 
   const pickById = (i, id) => setLine(i, 'account_id', id)
+  const addNew = useAddNew(setLine, payeeSide)
 
   return (
     <div>
+      {addNew.popup}
       <div className="overflow-x-auto rounded-lg border" style={{ borderColor: P.border }}>
         <table className="w-full text-xs" style={{ tableLayout: 'fixed', minWidth: 1100 }}>
           <colgroup>
@@ -342,7 +402,7 @@ export function LineItemsTable({ lines, setLines, accounts, parties = [], costCe
 
                 {showService && (
                   <td className="px-2 py-[7px]">
-                    <TableSelect value={l.service_id ?? ''} onChange={v => setLine(i, 'service_id', v)}
+                    <TableSelect value={l.service_id ?? ''} onChange={v => setLine(i, 'service_id', v)} onAdd={name => addNew.open(i, 'service', name)}
                       placeholder="Select" options={services.map(s => ({ value: String(s.id), label: s.name }))} />
                   </td>
                 )}
@@ -357,7 +417,7 @@ export function LineItemsTable({ lines, setLines, accounts, parties = [], costCe
                 {/* Cost Centre */}
                 {showCostCentre && (
                   <td className="px-2 py-[7px]">
-                    <TableSelect value={l.cost_centre_id ?? ''} onChange={v => setLine(i, 'cost_centre_id', v)}
+                    <TableSelect value={l.cost_centre_id ?? ''} onChange={v => setLine(i, 'cost_centre_id', v)} onAdd={name => addNew.open(i, 'costCentre', name)}
                       placeholder="Select" options={costCentres.map(c => ({ value: String(c.id), label: c.name }))} />
                   </td>
                 )}
@@ -365,7 +425,7 @@ export function LineItemsTable({ lines, setLines, accounts, parties = [], costCe
                 {/* Project */}
                 {showProject && (
                   <td className="px-2 py-[7px]">
-                    <TableSelect value={l.project_id ?? ''} onChange={v => setLine(i, 'project_id', v)}
+                    <TableSelect value={l.project_id ?? ''} onChange={v => setLine(i, 'project_id', v)} onAdd={name => addNew.open(i, 'project', name)}
                       placeholder="Select" options={projects.map(p => ({ value: String(p.id), label: p.name }))} />
                   </td>
                 )}
@@ -373,7 +433,7 @@ export function LineItemsTable({ lines, setLines, accounts, parties = [], costCe
                 {/* Location */}
                 {showLocation && (
                   <td className="px-2 py-[7px]">
-                    <TableSelect value={l.location_id ?? ''} onChange={v => setLine(i, 'location_id', v)}
+                    <TableSelect value={l.location_id ?? ''} onChange={v => setLine(i, 'location_id', v)} onAdd={name => addNew.open(i, 'location', name)}
                       placeholder="Select" options={locations.map(x => ({ value: String(x.id), label: x.name }))} />
                   </td>
                 )}
@@ -381,7 +441,7 @@ export function LineItemsTable({ lines, setLines, accounts, parties = [], costCe
                 {/* Payee */}
                 {showPayee && (
                   <td className="px-2 py-[7px]">
-                    <TableSelect value={l.party_id ?? ''} onChange={v => setLine(i, 'party_id', v)}
+                    <TableSelect value={l.party_id ?? ''} onChange={v => setLine(i, 'party_id', v)} onAdd={name => addNew.open(i, 'party', name)}
                       placeholder="Select" options={parties.map(p => ({ value: String(p.id), label: p.name }))} />
                   </td>
                 )}
@@ -438,9 +498,11 @@ function JournalGrid({ lines, setLines, parties = [], costCentres = [], projects
   const balanced    = Math.abs(totalDebit - totalCredit) < 0.01
 
   const optionalCount = (showCostCentre ? 1 : 0) + (showProject ? 1 : 0) + (showLocation ? 1 : 0) + (showPayee ? 1 : 0)
+  const addNew = useAddNew(setLine, 'vendor')
 
   return (
     <div>
+      {addNew.popup}
       <div className="overflow-x-auto rounded-lg border" style={{ borderColor: P.border }}>
         <table className="w-full text-xs" style={{ tableLayout: 'fixed', minWidth: 860 + optionalCount * 110 }}>
           <colgroup>
@@ -501,25 +563,25 @@ function JournalGrid({ lines, setLines, parties = [], costCentres = [], projects
                 </td>
                 {showCostCentre && (
                   <td className="px-2 py-[7px]">
-                    <TableSelect value={l.cost_centre_id ?? ''} onChange={v => setLine(i, 'cost_centre_id', v)}
+                    <TableSelect value={l.cost_centre_id ?? ''} onChange={v => setLine(i, 'cost_centre_id', v)} onAdd={name => addNew.open(i, 'costCentre', name)}
                       placeholder="Select" options={costCentres.map(c => ({ value: String(c.id), label: c.name }))} />
                   </td>
                 )}
                 {showProject && (
                   <td className="px-2 py-[7px]">
-                    <TableSelect value={l.project_id ?? ''} onChange={v => setLine(i, 'project_id', v)}
+                    <TableSelect value={l.project_id ?? ''} onChange={v => setLine(i, 'project_id', v)} onAdd={name => addNew.open(i, 'project', name)}
                       placeholder="Select" options={projects.map(p => ({ value: String(p.id), label: p.name }))} />
                   </td>
                 )}
                 {showLocation && (
                   <td className="px-2 py-[7px]">
-                    <TableSelect value={l.location_id ?? ''} onChange={v => setLine(i, 'location_id', v)}
+                    <TableSelect value={l.location_id ?? ''} onChange={v => setLine(i, 'location_id', v)} onAdd={name => addNew.open(i, 'location', name)}
                       placeholder="Select" options={locations.map(x => ({ value: String(x.id), label: x.name }))} />
                   </td>
                 )}
                 {showPayee && (
                   <td className="px-2 py-[7px]">
-                    <TableSelect value={l.party_id ?? ''} onChange={v => setLine(i, 'party_id', v)}
+                    <TableSelect value={l.party_id ?? ''} onChange={v => setLine(i, 'party_id', v)} onAdd={name => addNew.open(i, 'party', name)}
                       placeholder="Select" options={parties.map(p => ({ value: String(p.id), label: p.name }))} />
                   </td>
                 )}
@@ -1081,7 +1143,7 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
                   costCentres={costCentres} projects={projects} locations={locations} services={services}
                   showCostCentre={cols.costCentre} showProject={cols.project}
                   showLocation={cols.location}     showPayee={cols.payee}
-                  showService={MONEY_IN.includes(formType)}
+                  showService={MONEY_IN.includes(formType)} payeeSide={def.party === 'customer' ? 'customer' : 'vendor'}
                   showBillable={!['cash_payment', 'bank_payment'].includes(formType)} />
             }
           </div>

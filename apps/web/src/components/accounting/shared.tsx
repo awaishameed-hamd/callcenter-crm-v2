@@ -710,7 +710,8 @@ export function EmptyState({ msg = 'No data found.' }) {
 // ── TableSelect: a box you can type in, as QuickBooks (user, 2026-12-14) ───────
 // Typing filters the list below; click a line, or use the arrow keys and Enter (Tab takes the highlighted
 // line once something is typed). The list opens downward in a fixed layer so table overflow never clips it.
-export function TableSelect({ value, onChange, options, placeholder = 'Select' }) {
+// `onAdd`: an Add new line at the bottom, given what was typed (user, 2026-12-18).
+export function TableSelect({ value, onChange, options, placeholder = 'Select', onAdd = null }) {
   const [open, setOpen] = useState(false)
   const [q, setQ]       = useState('')
   const [hi, setHi]     = useState(0)
@@ -736,10 +737,11 @@ export function TableSelect({ value, onChange, options, placeholder = 'Select' }
     return () => window.removeEventListener('scroll', onScroll, true)
   }, [open])
   const pick = (val) => { onChange(val); close(); ref.current?.blur() }
+  const add = () => { const name = q.trim(); close(); ref.current?.blur(); onAdd(name) }
   const onKey = (e) => {
     if (e.key === 'ArrowDown') { e.preventDefault(); open ? setHi(h => Math.min(h + 1, list.length - 1)) : show() }
     else if (e.key === 'ArrowUp') { e.preventDefault(); setHi(h => Math.max(h - 1, 0)) }
-    else if (e.key === 'Enter') { e.preventDefault(); if (open && list[hi]) pick(list[hi].value); else show() }
+    else if (e.key === 'Enter') { e.preventDefault(); if (open && list[hi]) pick(list[hi].value); else if (open && q && onAdd) add(); else show() }
     else if (e.key === 'Escape') { close(); ref.current?.blur() }
     else if (e.key === 'Tab' && open && q && list[hi]) onChange(list[hi].value)
   }
@@ -777,6 +779,12 @@ export function TableSelect({ value, onChange, options, placeholder = 'Select' }
               {o.label}
             </div>
           ))}
+          {onAdd && (
+            <div onMouseDown={e => { e.preventDefault(); add() }}
+              className="sticky bottom-0 bg-white border-t px-3 py-2 text-xs font-bold cursor-pointer hover:bg-teal-50" style={{ borderColor: P.border, color: P.tealGr }}>
+              + Add new{q.trim() && !list.length ? ` "${q.trim()}"` : ''}
+            </div>
+          )}
         </div>
       )}
     </div>

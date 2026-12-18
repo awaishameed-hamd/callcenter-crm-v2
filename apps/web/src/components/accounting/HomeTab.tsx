@@ -69,6 +69,7 @@ const HOME_MODULES = [
       { label: 'New Invoice',     tab: 'customers', formType: 'doc' },
       { label: 'Receive Payment', tab: 'customers', formType: 'receive' },
       { label: 'Deposit',         tab: 'customers', formType: 'deposit' },
+      { label: 'Services',        tab: 'customers', formType: 'services' },
       { label: 'Vendors',         tab: 'vendors' },
       { label: 'Enter Bill',      tab: 'vendors', formType: 'doc' },
       { label: 'Pay Bills',       tab: 'vendors', formType: 'pay' },

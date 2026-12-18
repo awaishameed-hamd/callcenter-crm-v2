@@ -16,6 +16,7 @@ import { Hero } from './scenes'
 import { AccHeader } from './shared'
 import { NAVY, TEAL, F, fmtDate, get, post, del, errText, money, whole, termsLabel, TypeChip, TYPE_LABEL, StatusChip, Chip, Panel, Field, useAccounts, PartyModal } from './arShared'
 import { DocumentPanel, ReceivePaymentPanel, ApplyCreditPanel, PayBillsPanel, DepositPanel } from './arPanels'
+import { ServicesPanel } from './DimensionsTab'
 
 const SIDE = {
   customer: { path: 'customers', title: 'Customers', who: 'customer', doc: 'invoice', docs: 'invoices', eyebrow: 'Accounts receivable' },
@@ -152,6 +153,7 @@ export function PartyCentre({ side, initialPanel, onLeave }) {
     )
     else if (panel.kind === 'pay') body = <PayBillsPanel vendor={panel.vendor} accounts={accounts} onClose={close} onSaved={refresh} />
     else if (panel.kind === 'deposit') body = <DepositPanel accounts={accounts} parties={data.parties} onClose={close} onSaved={refresh} />
+    else if (panel.kind === 'services') body = <ServicesPanel onBack={close} />
     else if (panel.kind === 'apply') body = <ApplyCreditPanel side={side} payment={panel.payment} onClose={close} onSaved={refresh} />
     return <div style={{ fontFamily: F }}>{body}{modalEl()}</div>
   }
@@ -207,7 +209,7 @@ function Overview({ S, isVendor, phone, parties, summary, docs, filter, setFilte
       <Hero scene={S.path} height={phone ? 160 : 172} home>
         <span style={{ display: 'inline-block', fontSize: 10.5, fontWeight: 800, letterSpacing: '0.14em', textTransform: 'uppercase', padding: '4px 10px', borderRadius: 20, background: '#E0F2F4', color: '#0E5F6E' }}>{S.eyebrow}</span>
         <h1 style={{ margin: '10px 0 18px', fontFamily: "'Faster One', cursive", fontSize: 29, fontWeight: 400, textTransform: 'uppercase', color: TEAL, lineHeight: 1.15 }}>{S.title}</h1>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', maxWidth: 560 }}>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', maxWidth: 660 }}>
           {isVendor ? <>
             <button style={lightBtn(true)} onClick={() => onPanel({ kind: 'doc' })}><Ico d={I.doc} size={16} />Enter bill</button>
             <button style={lightBtn(false)} onClick={() => onPanel({ kind: 'pay', vendor: null })}><Ico d={I.cash} size={16} />Pay bills</button>
@@ -215,6 +217,7 @@ function Overview({ S, isVendor, phone, parties, summary, docs, filter, setFilte
             <button style={lightBtn(true)} onClick={() => onPanel({ kind: 'doc' })}><Ico d={I.doc} size={16} />New invoice</button>
             <button style={lightBtn(false)} onClick={() => onPanel({ kind: 'receive' })}><Ico d={I.cash} size={16} />Receive payment</button>
             <button style={lightBtn(false)} onClick={() => onPanel({ kind: 'deposit' })}><Ico d={I.bank} size={16} />Deposit</button>
+            <button style={lightBtn(false)} onClick={() => onPanel({ kind: 'services' })}><Ico d={I.stack} size={16} />Services</button>
           </>}
           <button style={lightBtn(false)} onClick={onNewParty}><Ico d={I.userPlus} size={16} />New {S.who}</button>
         </div>

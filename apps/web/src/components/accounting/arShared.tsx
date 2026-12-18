@@ -147,10 +147,10 @@ export function Actions({ onClose, onSave, saving, disabled, label, color = TEAL
 }
 
 /** Add or edit a customer or vendor. Currency is fixed once it has transactions (the API says so). */
-export function PartyModal({ side, party, onClose, onSaved }) {
+export function PartyModal({ side, party, name = '', onClose, onSaved }) {
   const isVendor = side === 'vendor'
   const [f, setF] = useState({
-    name: party?.name ?? '', type: party?.type ?? (isVendor ? 'supplier' : 'customer'), email: party?.email ?? '', phone: party?.phone ?? '',
+    name: party?.name ?? name, type: party?.type ?? (isVendor ? 'supplier' : 'customer'), email: party?.email ?? '', phone: party?.phone ?? '',
     currency: party?.currency ?? 'PKR', termsDays: String(party?.termsDays ?? 0), taxNumber: party?.taxNumber ?? '', address: party?.address ?? '',
   })
   const [saving, setSaving] = useState(false), [error, setError] = useState('')

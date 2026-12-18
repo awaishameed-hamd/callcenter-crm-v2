@@ -1,7 +1,8 @@
 // @ts-nocheck
 'use client'
 
-// Dimensions: Locations, Cost Centres, Projects and Services that transactions can be tagged with.
+// Dimensions: Locations, Cost Centres and Projects that transactions can be tagged with. Services share the panel but
+// sit under Customers: they are what is sold, not a dimension (user, 2026-12-18).
 
 import { useState, useEffect, useCallback } from 'react'
 import api from './accApi'
@@ -18,7 +19,6 @@ const DIM_TABS = [
   { key: 'locations',    label: 'Locations',    desc: 'Branches and offices: balance sheet and P&L by location' },
   { key: 'cost_centres', label: 'Cost Centres', desc: 'Departments and divisions: P&L by cost centre' },
   { key: 'projects',     label: 'Projects',     desc: 'Campaigns and client work: P&L per project' },
-  { key: 'services',     label: 'Services',     desc: 'What you sell: pick one on invoice and receipt lines, then see sales by service' },
 ]
 
 // Cost centres and services share one panel: code, name, description (user, 2026-12-17)
@@ -31,10 +31,9 @@ const SIMPLE = {
 function DimTop({ nav, addLabel, onAdd, search, setSearch, noun, count, children = null }) {
   return (
     <>
-      <AccHeader title="Dimensions" note={nav.desc} actions={<PrimaryButton onClick={onAdd}><PlusIcon /> {addLabel}</PrimaryButton>} />
+      <AccHeader title={nav.title ?? 'Dimensions'} note={nav.desc} onBack={nav.onBack} actions={<PrimaryButton onClick={onAdd}><PlusIcon /> {addLabel}</PrimaryButton>} />
       <FilterBar>
-        {nav.pills}
-        <FilterSep />
+        {nav.pills && <>{nav.pills}<FilterSep /></>}
         <FilterSearch value={search} onChange={setSearch} placeholder={`Search ${noun}s`} width={200} />
         {children}
         <FilterCount>{count} {noun}{count !== 1 ? 's' : ''}</FilterCount>
@@ -235,7 +234,7 @@ function SimplePanel({ nav, kind }) {
       <DimTop nav={nav} addLabel={`Add ${S.Noun}`} onAdd={openAdd} search={search} setSearch={setSearch} noun={S.noun} count={rows.length} />
       <DimTable id={`acc-dim-${S.path}`} cols={cols} rows={rows} loading={loading} onEdit={openEdit} onToggle={toggle} onDelete={setRemoving} emptyMsg={`No ${S.noun}s yet. Click Add ${S.Noun} to create one.`} />
       {removing && (
-        <DeleteConfirm eyebrow="DIMENSIONS" title={`Delete ${S.Noun}`} name={removing.name} confirmLabel="Delete" onClose={() => setRemoving(null)} onConfirm={del}>
+        <DeleteConfirm eyebrow={(nav.title ?? 'Dimensions').toUpperCase()} title={`Delete ${S.Noun}`} name={removing.name} confirmLabel="Delete" onClose={() => setRemoving(null)} onConfirm={del}>
           Delete <strong style={{ color: P.navyGr }}>{removing.name}</strong>? This cannot be undone. One already used on an entry cannot be deleted; disable it instead.
         </DeleteConfirm>
       )}
@@ -367,6 +366,11 @@ function ProjectsPanel({ nav }) {
     </div>
   )
 }
+
+/** Services, opened from Customers. */
+export const ServicesPanel = ({ onBack }) => (
+  <SimplePanel kind="services" nav={{ title: 'Services', desc: 'What you sell: pick one on invoice and receipt lines, then see sales by service', onBack }} />
+)
 
 // ── DimensionsTab wrapper ─────────────────────────────────────────────────────
 export function DimensionsTab() {

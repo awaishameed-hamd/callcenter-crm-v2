@@ -162,7 +162,7 @@ export function DocumentPanel({ side, parties, partyId: initialParty, accounts, 
       </HeadFields>
       <LineItemsTable lines={lines} setLines={setLines} accounts={accounts.lineAccounts} parties={payees}
         costCentres={costCentres} projects={projects} locations={locations} services={services}
-        showService={!isBill} showBillable={false} amountLabel={`Amount (${currency})`} />
+        showService={!isBill} showBillable={false} payeeSide={isBill ? 'vendor' : 'customer'} amountLabel={`Amount (${currency})`} />
 
       <Footer memo={memo} setMemo={setMemo}>
         <Totals rows={[
