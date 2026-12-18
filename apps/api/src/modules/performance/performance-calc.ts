@@ -21,6 +21,9 @@ export const daysNeeded = (today: string, range?: { from: string; to: string }) 
   return range ?? { from: mon < first ? mon : first, to: sun > last ? sun : last }
 }
 
+/** Day i of n working days: a whole number, and the days add up to the month's target exactly (user, 2026-12-19: 6.1 a day is not practical). */
+const dayTarget = (target: number, i: number, n: number) => Math.round(target * (i + 1) / n) - Math.round(target * i / n)
+
 export function performance(o: {
   today: string
   share: number                 // how much of today's shift is over, 0 to 1
@@ -35,7 +38,7 @@ export function performance(o: {
     const { target, rate, dates } = o.plan(d.slice(0, 7)), c = o.sales.get(d) ?? noSales()
     const working = dates.includes(d) && (!o.joined || d >= o.joined) && (!o.left || d < o.left)
     all.push({
-      ...c, date: d, working, aimed: !!target, achieved: c.cpl + c.cpa * rate, target: working && target ? target / dates.length : 0,
+      ...c, date: d, working, aimed: !!target, achieved: c.cpl + c.cpa * rate, target: working && target ? dayTarget(target, dates.indexOf(d), dates.length) : 0,
       done: !working || d > o.today ? 0 : d < o.today ? 1 : o.share,
     })
   }
@@ -49,11 +52,11 @@ export function performance(o: {
       if (!target) return mine.length ? 'NONE' : 'OFF'
       if (achieved >= target) return 'EXCELLENT'
       if (sum(d => d.done) < 1) return 'STARTED'   // not judged before one full shift is over
-      const pace = achieved / expected
+      const pace = expected ? achieved / expected : 1   // a small target can leave the first days with none
       return pace >= 1.1 ? 'EXCELLENT' : pace >= 0.9 ? 'GOOD' : pace >= 0.7 ? 'MODERATE' : 'POOR'
     }
     return {
-      key, from, to, achieved, target, expected, status: status(),
+      key, from, to, achieved, target, expected: Math.round(expected), status: status(),
       submitted: sum(d => d.submitted), approved: sum(d => d.approved), pending: sum(d => d.pending), rejected: sum(d => d.rejected), cpl: sum(d => d.cpl), cpa: sum(d => d.cpa),
       workingDays: mine.length, daysLeft: mine.filter(d => d.date >= o.today && d.done < 1).length,
     }
