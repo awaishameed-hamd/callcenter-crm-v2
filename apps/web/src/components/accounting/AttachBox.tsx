@@ -16,7 +16,7 @@ import { F, labelStyle } from './arShared'
  * being edited shows its files only. `voucherId`: while editing, a saved file can be removed (red popup).
  * Every file opens in a new tab, new ones too, to check it before saving (user, 2026-12-15).
  */
-export default function AttachBox({ files, setFiles, saved = [], style = null, disabled = false, voucherId = null }) {
+export default function AttachBox({ files, setFiles, saved = [], disabled = false, voucherId = null }) {
   const input = useRef(null)
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [over, setOver] = useState(false)
   const [gone, setGone] = useState([]), [removing, setRemoving] = useState(null)
@@ -48,7 +48,7 @@ export default function AttachBox({ files, setFiles, saved = [], style = null, d
   }
   if (disabled && !kept.length) return null
   return (
-    <div style={{ width: 260, flexShrink: 0, ...style }}>
+    <div style={{ width: 260, flexShrink: 0 }}>
       <label style={labelStyle}>Attachments</label>
       <div {...drop} style={{ border: `1.5px dashed ${over ? P.teal : P.border}`, background: over ? `${P.teal}12` : '#F8FAFC', borderRadius: 10, padding: 10, display: 'flex', flexDirection: 'column', gap: 6 }}>
         {kept.map(a => (

@@ -11,26 +11,35 @@ import ReceiptThumb from '@/components/inbox/ReceiptThumb'
 import AttachBox, { attachments } from './AttachBox'
 import {
   NAVY, TEAL, F, fmtDate, inputStyle, get, post, saveVia, errText, money, r2, todayPk, plusDays, savedRate,
-  METHODS, StatusChip, Panel, Field, Totals, Actions, cell, headCell, numIn, termsLabel, btn,
+  METHODS, StatusChip, Panel, Field, Totals, Actions, cell, headCell, numIn, termsLabel, useAccounts,
 } from './arShared'
 import { MoneyInput } from './shared'
-import { LineItemsTable, useDimension, useParties } from './TransactionsTab'
+import { LineItemsTable, ColumnsButton, useLineCols, useDimension, useParties } from './TransactionsTab'
 
-/** From the WhatsApp Inbox: the receipt, and a way back to Record Transaction when the suggestion was wrong. */
-const RecordBtn = ({ onRecord }) => onRecord
-  ? <button onClick={onRecord} style={{ ...btn('#fff', NAVY), border: `1px solid ${P.border}` }}>Record Transaction</button>
-  : null
+/** Deposit, Pay Bill and Bill as Record Transaction's own screens, under its pills (user, 2026-12-19). `inbox`: recorded from WhatsApp. */
+export function RecordScreen({ kind, parties, inbox, ...rest }) {
+  const accounts = useAccounts()
+  const [vendors, setVendors] = useState([])
+  useEffect(() => { if (kind === 'bill') get('/accounting/centre/vendors').then(d => setVendors(d.parties)).catch(() => {}) }, [kind])
+  if (kind === 'bill') return <DocumentPanel side="vendor" parties={vendors} accounts={accounts} inbox={inbox} {...rest} />
+  if (kind === 'deposit') return <DepositPanel accounts={accounts} parties={parties} inbox={inbox} {...rest} />
+  const id = inbox?.partyId
+  return <PayBillsPanel vendor={id ? { id, name: parties.find(p => p.id === id)?.name ?? inbox.payee, currency: inbox.currency } : null} accounts={accounts} inbox={inbox} {...rest} />
+}
+
 /**
  * The top of every panel here (user, 2026-12-09; invoice, bill and Receive Payment 2026-12-11): the fields two to a row in Record Transaction's
  * order (account and date, currency and method, balance and reference), the receipt right beside them.
- * `below`: the first list's heading, under the fields on the receipt's bottom line.
+ * `below`: the first list's heading, under the fields on the receipt's bottom line. `pills`: Record Transaction's, over
+ * the fields, in the place and width they have there.
  */
-function HeadFields({ inbox, below, attach, children }) {
+function HeadFields({ inbox, below, attach, pills, children }) {
   return (
     <>
       <div style={{ display: 'flex', gap: 20, alignItems: 'stretch' }}>
-        <div style={{ flex: '0 1 40%', minWidth: 480, display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>{children}</div>
+        <div style={{ flex: pills ? '0 1 auto' : '0 1 40%', minWidth: 480, display: 'flex', flexDirection: 'column', gap: 14 }}>
+          {pills}
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14, maxWidth: pills ? 592 : undefined }}>{children}</div>
           <div style={{ marginTop: 'auto' }}>{below}</div>
         </div>
         {inbox && <ReceiptThumb item={inbox} height={250} />}
@@ -101,17 +110,20 @@ function RateField({ currency, rate, setRate }) {
 }
 
 // ── Invoice (customer) or bill (vendor) ───────────────────────────────────────
-export function DocumentPanel({ side, parties, partyId: initialParty, accounts, onClose, onSaved }) {
+/** `inbox`: a WhatsApp item: its vendor, date, reference, memo and lines. */
+export function DocumentPanel({ side, parties, partyId: initialParty, accounts, onClose, onSaved, inbox = null, pills = null }) {
   const isBill = side === 'vendor'
-  const [partyId, setPartyId] = useState(initialParty ?? '')
+  const [partyId, setPartyId] = useState(initialParty ?? inbox?.partyId ?? '')
   const party = parties.find(p => p.id === partyId)
   const currency = party?.currency ?? 'PKR'
-  const [date, setDate] = useState(todayPk())
+  const [date, setDate] = useState(inbox?.date ?? todayPk())
   const [due, setDue] = useState(''), [dueTouched, setDueTouched] = useState(false)
   const [rate, setRate] = useState('')
-  const [reference, setReference] = useState(''), [memo, setMemo] = useState('')
+  const [reference, setReference] = useState(inbox?.reference ?? ''), [memo, setMemo] = useState(inbox?.memo ?? '')
   const blank = () => ({ account_id: '', description: '', cost_centre_id: '', project_id: '', location_id: '', party_id: '', service_id: '', amount: '' })
-  const [lines, setLines] = useState([blank(), blank()])
+  const read = (inbox?.lines ?? []).filter(l => Number(l.amount) > 0).map(l => ({ ...blank(), account_id: l.accountId ?? '', amount: String(l.amount), description: l.description ?? '' }))
+  const [lines, setLines] = useState(read.length ? read : [blank(), blank()])
+  const [cols, toggleCol] = useLineCols()
   // Record Transaction's line grid (user, 2026-12-17): cost centre, project, location and payee, and on an invoice the service sold
   const payees = useParties()
   const costCentres = useDimension('/accounting/dimensions/cost-centres'), projects = useDimension('/accounting/dimensions/projects')
@@ -130,7 +142,7 @@ export function DocumentPanel({ side, parties, partyId: initialParty, accounts, 
     if (currency !== 'PKR' && !(Number(rate) > 0)) { setError('Enter the exchange rate.'); return }
     setSaving(true); setError('')
     try {
-      onSaved(await post('/accounting/vouchers', {
+      onSaved(await saveVia(inbox, 'voucher', '/accounting/vouchers', {
         formType: isBill ? 'bill' : 'invoice', partyId, date, dueDate: due || undefined, currency,
         exchangeRate: currency === 'PKR' ? undefined : Number(rate),
         referenceNumber: reference || undefined, memo: memo || undefined,
@@ -147,8 +159,7 @@ export function DocumentPanel({ side, parties, partyId: initialParty, accounts, 
     <Panel title={isBill ? 'New Bill' : 'New Invoice'} chip={party ? `${party.name} · ${currency}` : null} onClose={onClose}
       right={<span style={{ fontWeight: 900, color: '#F1F5F9', fontSize: 15 }}>{money(total, currency)}</span>}>
       {/* Laid out as Pay Bills and Deposit (user, 2026-12-11): fields two to a row, attachments beside, memo at the bottom */}
-      <HeadFields attach={<AttachBox files={files} setFiles={setFiles} />}
-        below={<div style={{ ...sectionTitle, margin: '4px 0 0' }}>{isBill ? 'WHAT THE BILL IS FOR' : 'WHAT YOU SOLD'}</div>}>
+      <HeadFields inbox={inbox} pills={pills} attach={<AttachBox files={files} setFiles={setFiles} />}>
         <Field label={isBill ? 'Vendor' : 'Customer'} required>
           <StyledSelect value={partyId} onChange={setPartyId} placeholder={`Choose a ${isBill ? 'vendor' : 'customer'}`}
             options={parties.filter(p => p.isActive !== false).map(p => ({ value: p.id, label: `${p.name}  (${p.currency})` }))} />
@@ -160,7 +171,12 @@ export function DocumentPanel({ side, parties, partyId: initialParty, accounts, 
         <Field label={isBill ? 'Bill number' : 'Reference'}><input value={reference} onChange={e => setReference(e.target.value)} placeholder={isBill ? "Vendor's bill number" : 'PO or reference'} style={inputStyle} /></Field>
         <RateField currency={currency} rate={rate} setRate={setRate} />
       </HeadFields>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+        <span style={{ ...sectionTitle, margin: 0 }}>{isBill ? 'WHAT THE BILL IS FOR' : 'WHAT YOU SOLD'}</span>
+        <ColumnsButton cols={cols} toggle={toggleCol} />
+      </div>
       <LineItemsTable lines={lines} setLines={setLines} accounts={accounts.lineAccounts} parties={payees}
+        showCostCentre={cols.costCentre} showProject={cols.project} showLocation={cols.location} showPayee={cols.payee}
         costCentres={costCentres} projects={projects} locations={locations} services={services}
         showService={!isBill} showBillable={false} payeeSide={isBill ? 'vendor' : 'customer'} amountLabel={`Amount (${currency})`} />
 
@@ -320,7 +336,7 @@ export function ApplyCreditPanel({ side, payment, onClose, onSaved }) {
 
 // ── Pay Bills ─────────────────────────────────────────────────────────────────
 /** `inbox`: a WhatsApp item paying this vendor: its date, account and memo, and the bills its amount pays, ticked. */
-export function PayBillsPanel({ vendor, accounts, onClose, onSaved, inbox = null, onRecord = null }) {
+export function PayBillsPanel({ vendor, accounts, onClose, onSaved, inbox = null, pills = null }) {
   const [bills, setBills] = useState(null), [allVendors, setAllVendors] = useState(!vendor)
   const [picked, setPicked] = useState({}), [amounts, setAmounts] = useState({})
   const [account, setAccount] = useState(''), [date, setDate] = useState(inbox?.date ?? todayPk()), [method, setMethod] = useState('Bank transfer')
@@ -363,7 +379,7 @@ export function PayBillsPanel({ vendor, accounts, onClose, onSaved, inbox = null
   return (
     <Panel title="Pay Bills" chip={vendor && !allVendors ? vendor.name : 'All vendors'} onClose={onClose}
       right={<span style={{ fontWeight: 900, color: '#F1F5F9', fontSize: 15 }}>{money(total, currency)}</span>}>
-      <HeadFields inbox={inbox} attach={<AttachBox files={files} setFiles={setFiles} />} below={
+      <HeadFields inbox={inbox} pills={pills} attach={<AttachBox files={files} setFiles={setFiles} />} below={
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 4 }}>
           <span style={{ ...sectionTitle, margin: 0 }}>OPEN BILLS, OLDEST DUE FIRST</span>
           {vendor && <label style={{ fontSize: 12, color: NAVY, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
@@ -412,7 +428,7 @@ export function PayBillsPanel({ vendor, accounts, onClose, onSaved, inbox = null
           ['Total payment', money(total, currency), NAVY, true],
           diffRow(inbox, total, currency),
         ]} />
-        <Actions onClose={onClose} onSave={save} saving={saving} disabled={total <= 0} label={`Pay ${money(total, currency)}`} color="#16a34a" error={error} extra={<RecordBtn onRecord={onRecord} />} />
+        <Actions onClose={onClose} onSave={save} saving={saving} disabled={total <= 0} label={`Pay ${money(total, currency)}`} color="#16a34a" error={error} />
       </Footer>
     </Panel>
   )
@@ -420,7 +436,7 @@ export function PayBillsPanel({ vendor, accounts, onClose, onSaved, inbox = null
 
 // ── Deposit ───────────────────────────────────────────────────────────────────
 /** `inbox`: a WhatsApp item: its date, account and memo; its customer's waiting payment of that amount ticked, else the invoices it pays. */
-export function DepositPanel({ accounts, parties, onClose, onSaved, inbox = null, onRecord = null }) {
+export function DepositPanel({ accounts, parties, onClose, onSaved, inbox = null, pills = null }) {
   const [payments, setPayments] = useState(null), [invoices, setInvoices] = useState(null)
   const [picked, setPicked] = useState({}), [invAmounts, setInvAmounts] = useState({})
   const [lines, setLines] = useState([])
@@ -474,7 +490,7 @@ export function DepositPanel({ accounts, parties, onClose, onSaved, inbox = null
 
   return (
     <Panel title="Deposit" onClose={onClose} right={<span style={{ fontWeight: 900, color: '#F1F5F9', fontSize: 15 }}>{money(total, currency)}</span>}>
-      <HeadFields inbox={inbox} attach={<AttachBox files={files} setFiles={setFiles} />} below={<div style={{ ...sectionTitle, margin: '4px 0 0' }}>1. PAYMENTS WAITING IN UNDEPOSITED FUNDS</div>}>
+      <HeadFields inbox={inbox} pills={pills} attach={<AttachBox files={files} setFiles={setFiles} />} below={<div style={{ ...sectionTitle, margin: '4px 0 0' }}>1. PAYMENTS WAITING IN UNDEPOSITED FUNDS</div>}>
         <Field label="Deposit to" required><StyledSelect value={bank} onChange={setBank} options={accounts.bankNames} placeholder="Bank account" /></Field>
         <Field label="Deposit date" required><input type="date" value={date} onChange={e => setDate(e.target.value)} style={inputStyle} /></Field>
         <CurrencyBox currency={currency} />
@@ -556,7 +572,7 @@ export function DepositPanel({ accounts, parties, onClose, onSaved, inbox = null
           ['Deposit total', money(total, currency), NAVY, true],
           diffRow(inbox, total, currency),
         ]} />
-        <Actions onClose={onClose} onSave={save} saving={saving} disabled={total <= 0} label={`Deposit ${money(total, currency)}`} error={error} extra={<RecordBtn onRecord={onRecord} />} />
+        <Actions onClose={onClose} onSave={save} saving={saving} disabled={total <= 0} label={`Deposit ${money(total, currency)}`} error={error} />
       </Footer>
     </Panel>
   )

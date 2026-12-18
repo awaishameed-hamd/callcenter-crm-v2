@@ -10,7 +10,8 @@ import DateInput from '@/components/ui/DateInput'
 import StyledSelect from '@/components/ui/StyledSelect'
 import { P, today, fmt, Btn, Select, Badge, TableSelect, MoneyInput } from './shared'
 import { Panel, Field, Actions, PartyModal, inputStyle, labelStyle, post, errText } from './arShared'
-import { goAccounting } from '@/lib/accountingNav'
+import { useAuth } from '@/contexts/AuthContext'
+import { RecordScreen } from './arPanels'
 import ReceiptThumb, { receiptFrom, RECEIPT_PREFIX } from '@/components/inbox/ReceiptThumb'
 import AttachBox, { attachments } from './AttachBox'
 // ══════════════════════════════════════════════════════════════════════════════
@@ -288,16 +289,15 @@ const NEW = {
   party:      { field: 'party_id' },
 }
 
-/** The short form behind Add new: a name, and a code made from it. The other details are on the list's own page. */
+/** The short form behind Add new: the name alone, the code is made on saving. The other details are on the list's own page. */
 function NewDimension({ kind, name: typed, onClose, onSaved }) {
   const K = NEW[kind]
-  const [name, setName] = useState(typed), [code, setCode] = useState(null)   // code null: follows the name
+  const [name, setName] = useState(typed)
   const [saving, setSaving] = useState(false), [error, setError] = useState('')
-  const codeOf = code ?? name.replace(/[^a-z0-9]/gi, '').slice(0, 6).toUpperCase()
   async function save() {
-    if (!name.trim() || !codeOf.trim()) { setError('Enter a name and a code.'); return }
+    if (!name.trim()) { setError('Enter a name.'); return }
     setSaving(true); setError('')
-    try { onSaved(await post(`/accounting/dimensions/${K.path}`, { name: name.trim(), code: codeOf.trim(), ...(kind === 'project' ? { status: 'active' } : {}) })) }
+    try { onSaved(await post(`/accounting/dimensions/${K.path}`, { name: name.trim(), ...(kind === 'project' ? { status: 'active' } : {}) })) }
     catch (e) { setError(errText(e, 'Could not save.')); setSaving(false) }
   }
   const onKeyDown = (e) => { if (e.key === 'Enter' && !saving) { e.preventDefault(); save() } }
@@ -305,10 +305,7 @@ function NewDimension({ kind, name: typed, onClose, onSaved }) {
     <div style={{ position: 'fixed', inset: 0, zIndex: 60, background: 'rgba(0,0,0,0.45)', display: 'flex', alignItems: 'flex-start', justifyContent: 'center', paddingTop: 50, overflowY: 'auto' }}>
       <div style={{ width: '100%', maxWidth: 460, margin: '0 16px 32px' }}>
         <Panel title={`New ${K.title}`} onClose={onClose} home={false}>
-          <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 14 }}>
-            <Field label="Name" required><input value={name} onChange={e => setName(e.target.value)} onKeyDown={onKeyDown} placeholder={K.name} maxLength={255} style={inputStyle} autoFocus /></Field>
-            <Field label="Code" required><input value={codeOf} onChange={e => setCode(e.target.value)} onKeyDown={onKeyDown} maxLength={20} style={inputStyle} /></Field>
-          </div>
+          <Field label="Name" required><input value={name} onChange={e => setName(e.target.value)} onKeyDown={onKeyDown} placeholder={K.name} maxLength={255} style={inputStyle} autoFocus /></Field>
           <Actions onClose={onClose} onSave={save} saving={saving} label={`Add ${K.title.toLowerCase()}`} error={error} />
         </Panel>
       </div>
@@ -328,6 +325,96 @@ function useAddNew(setLine, payeeSide) {
       ? <PartyModal side={payeeSide} name={adding.name} onClose={onClose} onSaved={onSaved} />
       : <NewDimension kind={adding.kind} name={adding.name} onClose={onClose} onSaved={onSaved} />, document.body),
   }
+}
+
+const LINE_COLS = [['costCentre', 'Cost Centre'], ['project', 'Project'], ['location', 'Location'], ['payee', 'Payee']]
+/**
+ * Which optional columns the line grids show, the same on every entry screen. One hidden stays hidden until it is
+ * shown again, after signing out and in too (user, 2026-12-19); each person has their own choice, kept in the browser.
+ */
+export function useLineCols() {
+  const { user } = useAuth()
+  const key = `acc-line-cols:${user?.id}`
+  const [hidden, setHidden] = useState(() => { try { return JSON.parse(localStorage.getItem(key)) ?? [] } catch { return [] } })
+  const toggle = (k) => {
+    const h = hidden.includes(k) ? hidden.filter(x => x !== k) : [...hidden, k]
+    setHidden(h); try { localStorage.setItem(key, JSON.stringify(h)) } catch { /* storage blocked: not kept */ }
+  }
+  return [Object.fromEntries(LINE_COLS.map(([k]) => [k, !hidden.includes(k)])), toggle]
+}
+
+/** The Columns button over a line grid. */
+export function ColumnsButton({ cols, toggle }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <div className="relative">
+      <button type="button" onClick={() => setOpen(o => !o)}
+        className="flex items-center gap-1.5 px-3 py-1 rounded-lg border text-xs font-semibold transition-all"
+        style={{ borderColor: P.border, background: P.white, color: P.text }}>
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.5} style={{ width: 12, height: 12 }}>
+          <rect x="1" y="1" width="4" height="14" rx="1"/><rect x="6" y="1" width="4" height="14" rx="1"/><rect x="11" y="1" width="4" height="14" rx="1"/>
+        </svg>
+        Columns
+        <svg viewBox="0 0 10 6" fill="none" stroke="currentColor" strokeWidth={2} style={{ width: 8, height: 8 }}>
+          <path strokeLinecap="round" strokeLinejoin="round" d={open ? 'M1 5l4-4 4 4' : 'M1 1l4 4 4-4'} />
+        </svg>
+      </button>
+      {open && (
+        <>
+          <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
+          <div className="absolute right-0 top-full mt-1 z-50 bg-white rounded-xl border shadow-2xl py-2 min-w-[160px]"
+            style={{ borderColor: P.border }}>
+            <p className="px-3 py-1 text-xs font-black uppercase tracking-wider mb-1"
+              style={{ color: P.muted, fontFamily: "'Aptos', sans-serif" }}>Toggle Columns</p>
+            {LINE_COLS.map(([k, label]) => (
+              <label key={k} className="flex items-center gap-2.5 px-3 py-1.5 cursor-pointer hover:bg-teal-50 transition-colors">
+                <input type="checkbox" checked={cols[k]} onChange={() => toggle(k)} className="rounded"
+                  style={{ accentColor: P.tealGr, width: 14, height: 14 }} />
+                <span className="text-xs font-medium" style={{ color: P.text }}>{label}</span>
+              </label>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
+
+/** The voucher pills on one line; arrows at the end move it left and right when they do not all fit (user, 2026-12-19). */
+function PillRow({ items, value, onPick }) {
+  const row = useRef(null)
+  const [more, setMore] = useState({ left: false, right: false })
+  const look = () => { const e = row.current; if (e) setMore({ left: e.scrollLeft > 1, right: e.scrollLeft + e.clientWidth < e.scrollWidth - 1 }) }
+  const centre = () => {   // the picked pill is always in sight, also when a receipt loading beside it narrows the row
+    const e = row.current, b = e?.querySelector('[data-on="1"]')
+    if (b) e.scrollTo({ left: b.offsetLeft - (e.clientWidth - b.offsetWidth) / 2 })
+    look()
+  }
+  useEffect(() => { const o = new ResizeObserver(centre); o.observe(row.current); return () => o.disconnect() }, [])
+  useEffect(centre, [value])
+  const arrow = (side, d) => (
+    <button type="button" disabled={!more[side]} aria-label={`More types on the ${side}`} onClick={() => row.current.scrollBy({ left: side === 'left' ? -260 : 260, behavior: 'smooth' })}
+      style={{ width: 28, height: 28, flexShrink: 0, borderRadius: 30, background: '#fff', color: P.navyGr, border: '1px solid #DCE2EA', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: more[side] ? 'pointer' : 'default', opacity: more[side] ? 1 : 0.35 }}>
+      <svg viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth={1.8} style={{ width: 11, height: 11 }}><path strokeLinecap="round" strokeLinejoin="round" d={d} /></svg>
+    </button>
+  )
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+      {(more.left || more.right) && arrow('left', 'M6.5 1.5L3 5l3.5 3.5')}
+      <div ref={row} onScroll={look} style={{ position: 'relative', display: 'flex', gap: 8, flex: '1 1 auto', minWidth: 0, overflowX: 'auto', scrollbarWidth: 'none' }}>
+        {items.map(f => (
+          <button key={f.key} type="button" data-on={f.key === value ? 1 : 0} onClick={() => f.key !== value && onPick(f.key)}
+            className="px-3.5 py-1.5 text-xs font-bold transition-all"
+            style={{ borderRadius: 30, flexShrink: 0, whiteSpace: 'nowrap', ...(f.key === value
+              ? { background: P.navyGr, color: '#fff', border: '1px solid ' + P.navyGr }
+              : { background: '#fff', color: P.navyGr, border: '1px solid #DCE2EA' }) }}>
+            {f.label}
+          </button>
+        ))}
+      </div>
+      {(more.left || more.right) && arrow('right', 'M3.5 1.5L7 5l-3.5 3.5')}
+    </div>
+  )
 }
 
 /** The line grid of Record Transaction, the invoice and the bill. `showService`: the service sold, on money-in lines (user, 2026-12-17). */
@@ -622,27 +709,31 @@ function JournalGrid({ lines, setLines, parties = [], costCentres = [], projects
 
 /**
  * `inbox`: a WhatsApp Inbox item to record, prefilled from its suggestion; Save posts it through the
- * inbox (receipt attached, item linked) and calls `onSaved`. `onPayBill` / `onDeposit` replace the
- * Pay Bill and Deposit buttons' default (the Vendors and Customers screens). `voucher`: a posted WhatsApp
+ * inbox (receipt attached, item linked) and calls `onSaved`. `screen`: opens on Deposit (deposit), Pay Bill (pay) or
+ * Bill (bill), screens of their own under the same pills; what is filled in here stays meanwhile. `voucher`: a posted WhatsApp
  * entry's voucher (with `inbox`), opened here to be edited; Save changes it in place. `payroll`: salaries being paid from
  * payroll Payments ({ month, label, glId, amount, count, people, memo, onDone }), or a Fines & Bonuses entry
  * ({ entry, itemName, glId, people, ... }); Save records it on payroll with the voucher.
  */
-export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inbox = null, voucher = null, onSaved = null, onPayBill = null, onDeposit = null, payroll = null, home = !payroll }) {
-  // ── Form type definitions ─────────────────────────────────────────────────
+export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inbox = null, voucher = null, onSaved = null, screen: firstScreen = null, payroll = null, home = !payroll }) {
+  // ── Form type definitions, in the pills' order (user, 2026-12-19) ─────────
   const FORM_TYPES = [
     { key: 'bank_payment',  label: 'Bank Payment',  voucher: 'BPV', payAccFilter: 'bank', party: 'supplier', lines: 'expense'  },
     { key: 'cash_payment',  label: 'Cash Payment',  voucher: 'CPV', payAccFilter: 'cash', party: 'supplier', lines: 'expense'  },
-    { key: 'bank_receipt',  label: 'Bank Receipt',  voucher: 'BRV', payAccFilter: 'bank', party: 'customer', lines: 'revenue'  },
-    { key: 'cash_receipt',  label: 'Cash Receipt',  voucher: 'CRV', payAccFilter: 'cash', party: 'customer', lines: 'revenue'  },
-    { key: 'invoice',       label: 'Sales Invoice', voucher: 'INV', payAccFilter: null,   party: 'customer', lines: 'revenue'  },
-    { key: 'journal',       label: 'Journal Entry', voucher: 'JV',  payAccFilter: null,   party: null,       lines: 'all'      },
     // Money from one bank or cash account to others, as QuickBooks' Transfer: no cost centre, project, location or payee
     { key: 'transfer',      label: 'Transfer',      voucher: 'TRF', payAccFilter: 'money', party: null,      lines: 'money'    },
+    { key: 'bank_receipt',  label: 'Bank Receipt',  voucher: 'BRV', payAccFilter: 'bank', party: 'customer', lines: 'revenue'  },
+    { key: 'cash_receipt',  label: 'Cash Receipt',  voucher: 'CRV', payAccFilter: 'cash', party: 'customer', lines: 'revenue'  },
+    { key: 'journal',       label: 'Journal Entry', voucher: 'JV',  payAccFilter: null,   party: null,       lines: 'all'      },
+    { key: 'deposit',       label: 'Deposit',       screen: true },
+    { key: 'pay',           label: 'Pay Bill',      screen: true },
+    { key: 'invoice',       label: 'Sales Invoice', voucher: 'INV', payAccFilter: null,   party: 'customer', lines: 'revenue'  },
+    { key: 'bill',          label: 'Bill',          screen: true },
   ]
 
-  // From payroll only the three ways salaries are paid (user, 2026-12-14)
-  const TYPES = payroll ? ['bank_payment', 'cash_payment', 'journal'].map(k => FORM_TYPES.find(f => f.key === k)) : FORM_TYPES
+  // From payroll only the three ways salaries are paid (user, 2026-12-14); a voucher being edited stays a voucher
+  const TYPES = payroll ? ['bank_payment', 'cash_payment', 'journal'].map(k => FORM_TYPES.find(f => f.key === k)) : voucher ? FORM_TYPES.filter(f => !f.screen) : FORM_TYPES
+  const [screen, setScreen] = useState(firstScreen)
 
   // ── Backend form_type mapping (unchanged API) ─────────────────────────────
   const BACKEND_TYPE = {
@@ -760,9 +851,7 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
   }, [owed, onGl]) // eslint-disable-line
 
   // ── Optional column visibility ────────────────────────────────────────────
-  const [cols, setCols]         = useState({ costCentre: true, project: true, location: true, payee: true })
-  const [colsOpen, setColsOpen] = useState(false)
-  const toggleCol = (key) => setCols(p => ({ ...p, [key]: !p[key] }))
+  const [cols, toggleCol] = useLineCols()
   // ── Derived account lists ─────────────────────────────────────────────────
   // Cash accounts: match any common naming for physical cash
   const cashAccounts = all.filter(a =>
@@ -929,6 +1018,12 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
     } finally { setSaving(false) }
   }
 
+  const pills = <PillRow items={TYPES} value={screen ?? formType} onPick={k => {
+    if (FORM_TYPES.find(f => f.key === k).screen) { setScreen(k); return }
+    setScreen(null); if (k !== formType) switchType(k)
+  }} />
+  if (screen) return <RecordScreen kind={screen} pills={pills} parties={parties} inbox={inbox} onClose={inbox ? onClose : () => setScreen(null)} onSaved={onSaved ?? onClose} />
+
   return (
     // Same teal heading band as Receive Payment and Deposit, with Home in the corner
     <Panel title={voucher ? `Edit ${def.label}` : def.label} chip={voucher && FORM_OF[voucher.voucherType] === formType ? voucher.voucherNumber : def.voucher} onClose={inbox || voucher || payroll ? onClose : null} home={home}
@@ -949,17 +1044,7 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
       <div className="flex gap-5 items-start">
       <fieldset disabled={locked} className="min-w-0" style={lockBox}>
       {/* ── Which voucher: one pill per type ── */}
-      <div className="flex flex-wrap gap-2 mb-4">
-        {TYPES.map(f => (
-          <button key={f.key} type="button" onClick={() => f.key !== formType && switchType(f.key)}
-            className="px-3.5 py-1.5 text-xs font-bold transition-all"
-            style={formType === f.key
-              ? { borderRadius: 30, background: P.navyGr, color: '#fff', border: '1px solid ' + P.navyGr }
-              : { borderRadius: 30, background: '#fff', color: P.navyGr, border: '1px solid #DCE2EA' }}>
-            {f.label}
-          </button>
-        ))}
-      </div>
+      <div className="mb-4">{pills}</div>
 
       {successMsg && (
         <div className="mb-3 px-4 py-2.5 rounded-lg text-xs font-bold flex items-center justify-between"
@@ -1073,8 +1158,7 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
         </div>
       </fieldset>
       {receipt && <ReceiptThumb item={receipt} height={250} />}
-      {/* Narrower beside a WhatsApp receipt, so the voucher pills stay on one row (user, 2026-12-17) */}
-      <AttachBox files={files} setFiles={setFiles} saved={savedFiles} disabled={locked} voucherId={voucher?.id} style={receipt ? { width: 190 } : undefined} />
+      <AttachBox files={files} setFiles={setFiles} saved={savedFiles} disabled={locked} voucherId={voucher?.id} />
       </div>
 
         <fieldset disabled={locked} className="space-y-3 mt-3" style={lockBox}>
@@ -1088,47 +1172,7 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
                 {formType === 'journal' ? 'JOURNAL ENTRY LINES' : formType === 'transfer' ? 'TRANSFER TO' : 'LINE ITEMS'}
               </p>
 
-              {formType !== 'transfer' && <div className="relative">
-                  {/* Columns button */}
-                  <button type="button" onClick={() => setColsOpen(o => !o)}
-                    className="flex items-center gap-1.5 px-3 py-1 rounded-lg border text-xs font-semibold transition-all"
-                    style={{ borderColor: P.border, background: P.white, color: P.text }}>
-                    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.5} style={{ width: 12, height: 12 }}>
-                      <rect x="1" y="1" width="4" height="14" rx="1"/><rect x="6" y="1" width="4" height="14" rx="1"/><rect x="11" y="1" width="4" height="14" rx="1"/>
-                    </svg>
-                    Columns
-                    <svg viewBox="0 0 10 6" fill="none" stroke="currentColor" strokeWidth={2} style={{ width: 8, height: 8 }}>
-                      <path strokeLinecap="round" strokeLinejoin="round" d={colsOpen ? 'M1 5l4-4 4 4' : 'M1 1l4 4 4-4'} />
-                    </svg>
-                  </button>
-
-                  {/* Dropdown panel */}
-                  {colsOpen && (
-                    <>
-                      <div className="fixed inset-0 z-40" onClick={() => setColsOpen(false)} />
-                      <div className="absolute right-0 top-full mt-1 z-50 bg-white rounded-xl border shadow-2xl py-2 min-w-[160px]"
-                        style={{ borderColor: P.border }}>
-                        <p className="px-3 py-1 text-xs font-black uppercase tracking-wider mb-1"
-                          style={{ color: P.muted, fontFamily: "'Aptos', sans-serif" }}>Toggle Columns</p>
-                        {[
-                          { key: 'costCentre', label: 'Cost Centre' },
-                          { key: 'project',    label: 'Project'     },
-                          { key: 'location',   label: 'Location'    },
-                          { key: 'payee',      label: 'Payee'       },
-                        ].map(c => (
-                          <label key={c.key}
-                            className="flex items-center gap-2.5 px-3 py-1.5 cursor-pointer hover:bg-teal-50 transition-colors">
-                            <input type="checkbox" checked={cols[c.key]}
-                              onChange={() => toggleCol(c.key)}
-                              className="rounded"
-                              style={{ accentColor: P.tealGr, width: 14, height: 14 }} />
-                            <span className="text-xs font-medium" style={{ color: P.text }}>{c.label}</span>
-                          </label>
-                        ))}
-                      </div>
-                    </>
-                  )}
-                </div>}
+              {formType !== 'transfer' && <ColumnsButton cols={cols} toggle={toggleCol} />}
             </div>
 
             {formType === 'journal'
@@ -1156,10 +1200,7 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
                 className="w-full px-3 py-2 text-xs rounded-lg border outline-none resize-none"
                 style={{ borderColor: P.border, color: P.text }} />
             </div>
-          {/* Actions: Pay Bill and Deposit open those screens (from WhatsApp, with the item); an edited voucher stays a voucher */}
           <div className="flex justify-end gap-2 ml-auto self-end">
-            {!voucher && !payroll && <Btn variant="ghost" type="button" onClick={onPayBill ?? (() => goAccounting('vendors', 'pay'))}>Pay Bill</Btn>}
-            {!voucher && !payroll && <Btn variant="ghost" type="button" onClick={onDeposit ?? (() => goAccounting('customers', 'deposit'))}>Deposit</Btn>}
             {!voucher && !payroll && <Btn variant="ghost" type="button" onClick={() => reset()}>Clear</Btn>}
             {payroll && <Btn variant="ghost" type="button" disabled={saving} onClick={onClose}>Cancel</Btn>}
             {!inbox && !voucher && !payroll && (

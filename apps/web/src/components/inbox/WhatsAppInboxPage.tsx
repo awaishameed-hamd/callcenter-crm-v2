@@ -196,7 +196,7 @@ export default function WhatsAppInboxPage({ embedded = false, initialTab = null 
       {/* 16px/24px padding outside Accounting too, so the banner photo reaches the page corner the same way */}
       <Wrap {...(embedded ? {} : { style: { padding: '16px 24px 20px' } })}>
         {recording ? (
-          <InboxRecord key={`${open.id}-${open.status}`} item={open} parties={opts.parties} onClose={() => setOpen(null)}
+          <InboxRecord key={`${open.id}-${open.status}`} item={open} onClose={() => setOpen(null)}
             onReopened={(r: InboxItem) => { setOpen(r); fetchAll(true) }}
             onSaved={() => { notify(open.status === 'posted' ? 'Changes saved.' : 'Posted to the books.'); setOpen(null); fetchAll(true) }} />
         ) : <>

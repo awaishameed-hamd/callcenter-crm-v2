@@ -3,20 +3,18 @@
 
 import { useEffect, useState } from 'react'
 import { TransactionsTab, FORM_OF } from '@/components/accounting/TransactionsTab'
-import { PayBillsPanel, DepositPanel } from '@/components/accounting/arPanels'
-import { useAccounts, get, post, errText } from '@/components/accounting/arShared'
+import { get, post, errText } from '@/components/accounting/arShared'
 import { P } from '@/lib/palette'
 import ConfirmPermanent from './ConfirmPermanent'
 
 // A WhatsApp item recorded on the Accounting screens themselves (user, 2026-12-09), not a separate form:
-// Record Transaction prefilled from the suggestion, or straight to Pay Bills or Deposit when the payee
-// has open bills (money out) or open invoices or payments waiting (money in). Each screen can switch to
-// the others; saving posts it and links the item. Every status opens here (user, 2026-12-11): an excluded
+// Record Transaction prefilled from the suggestion, or straight to its Pay Bill or Deposit when the payee
+// has open bills (money out) or open invoices or payments waiting (money in). Its pills switch to any
+// other; saving posts it and links the item. Every status opens here (user, 2026-12-11): an excluded
 // item is recorded the same way, and a posted one opens on Record Transaction with its voucher to edit.
-// Pay Bills and Deposit entries are not edited in place: they are reopened (voucher out, back to review).
+// Pay Bills, Deposit and Bill entries are not edited in place: they are reopened (voucher out, back to review).
 
-export default function InboxRecord({ item, parties, onClose, onSaved, onReopened }) {
-  const accounts = useAccounts()
+export default function InboxRecord({ item, onClose, onSaved, onReopened }) {
   const [view, setView] = useState(null)
   const [voucher, setVoucher] = useState(null)
   // The floating Refresh button hides while this is open (globals.css)
@@ -38,7 +36,7 @@ export default function InboxRecord({ item, parties, onClose, onSaved, onReopene
   if (!view) return <div style={{ padding: 40, textAlign: 'center', color: P.textMuted, fontSize: 13 }}>Opening…</div>
   if (view.error) return <div style={{ padding: 40, textAlign: 'center', color: '#B91C1C', fontSize: 13 }}>{view.error}</div>
   if (view === 'reopen') {
-    const screen = voucher.voucherType === 'DEP' ? 'Deposit' : 'Pay Bills'
+    const screen = { DEP: 'Deposit', BILL: 'Bill' }[voucher.voucherType] ?? 'Pay Bills'
     return (
       <ConfirmPermanent title={`Edit ${screen} Entry`} label="Yes, Edit" name={`${voucher.voucherNumber}, recorded on ${screen}`} onClose={onClose}
         onConfirm={async () => onReopened(await post(`/inbox/${item.id}/reopen`))}>
@@ -46,11 +44,5 @@ export default function InboxRecord({ item, parties, onClose, onSaved, onReopene
       </ConfirmPermanent>
     )
   }
-  const common = { inbox: item, onClose, onSaved, onRecord: () => setView('record') }
-  if (view === 'pay') {
-    const vendor = item.partyId ? { id: item.partyId, name: parties.find(p => p.id === item.partyId)?.name ?? item.payee, currency: item.currency } : null
-    return <PayBillsPanel vendor={vendor} accounts={accounts} {...common} />
-  }
-  if (view === 'deposit') return <DepositPanel accounts={accounts} parties={parties} {...common} />
-  return <TransactionsTab inbox={item} voucher={voucher} onClose={onClose} onSaved={onSaved} onPayBill={() => setView('pay')} onDeposit={() => setView('deposit')} />
+  return <TransactionsTab inbox={item} voucher={voucher} screen={view === 'record' ? null : view} onClose={onClose} onSaved={onSaved} />
 }

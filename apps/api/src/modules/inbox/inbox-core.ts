@@ -49,6 +49,10 @@ export function payeeKey(name: string | null | undefined) {
   return words.join(' ') || null
 }
 
+const MONTHS = /\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b/gi
+/** What a caption says the money is for, comparable over time: "Internet bill Nov 2026, 5,000" and "internet bill December" are the same. */
+export const purposeKey = (text: string | null | undefined) => payeeKey((text ?? '').replace(MONTHS, ' ').replace(/\d[\d,.]*k?/gi, ' '))
+
 export class RetryLater extends Error {}
 
 /**
@@ -146,7 +150,7 @@ function prompt(accounts: Acc[], parties: string[], text: string | null, receive
     '- people: when the money is paid to or for staff members (salary, salaries payable, advance, loan, bonus, fine), each one it is for from the staff list: {"code":"","amount":0}, amounts adding up to the total (split as the message says, else equally). Names may be short or misspelt ("Zulqer" is Zulqarnain). [] when it is not for staff or the person is not in the list.',
     '- Choosing the accounts for a transaction, in this order (user, 2026-12-15):',
     '  1. Rules: if a rule below fits what you read (its conditions match, even when worded a little differently), set ruleId to its id and use its accounts.',
-    '  2. Else past entries: if a past entry below is the same kind of entry (same payee, or the same purpose), set similarTo to its id and use its accounts and its split.',
+    '  2. Else past entries: if a past entry below was for the same purpose, set similarTo to its id and use its accounts and its split. The caption or instruction decides the purpose: the same payee paid for something else is NOT alike (food money sent to someone who usually gets a salary is food, not salary). Only when there is no caption is the same payee enough.',
     '  3. Else choose the accounts yourself, as the best accountant would. ruleId and similarTo stay null when not used.',
     ...hints,
     intent ? `The sender marked this message as ${said}.` : '',
@@ -210,7 +214,7 @@ export async function entryHints(db: Db, accounts: { id: string; accountCode: st
     seen.add(key)
     const split = lines.map(l => i.direction === 'journal' ? `${code.get(l.accountId!)} ${Number(l.debit) ? `Dr ${Number(l.debit)}` : `Cr ${Number(l.credit)}`}` : `${code.get(l.accountId!)} ${Number(l.amount)}`).join('; ')
     const from = i.paymentAccountId && code.get(i.paymentAccountId) ? ` | paid from or into ${code.get(i.paymentAccountId)}` : ''
-    past.push(`${i.id} | ${i.direction} | ${JSON.stringify(i.payee ?? '')} | ${JSON.stringify((i.memo ?? i.text ?? '').slice(0, 80))} | ${Number(i.amount ?? 0)} | ${split}${from}`)
+    past.push(`${i.id} | ${i.direction} | ${JSON.stringify(i.payee ?? '')} | ${JSON.stringify([i.text, i.memo].filter(Boolean).join(' / ').slice(0, 120))} | ${Number(i.amount ?? 0)} | ${split}${from}`)
   }
   if (past.length) out.push('Past entries (id | type | payee | words | amount | accounts | paid from or into):', ...past)
   return out
@@ -320,8 +324,8 @@ const num = (v: unknown) => (typeof v === 'number' && isFinite(v) ? v : typeof v
 
 /**
  * Turns the AI's reading into the proposal for an inbox item: maps account codes to accounts, then
- * a matching rule chooses the accounts, else memory (what this payee went to last time), else the
- * AI's guess stays. Finds the party, the exchange rate and possible duplicates; moves it to review.
+ * a matching rule chooses the accounts, else memory (what the same words, or with no words this payee,
+ * went to last time), else the AI's guess stays. Finds the party, the exchange rate and possible duplicates; moves it to review.
  */
 export async function applyProposal(db: Db, itemId: string, ai: AiEntry) {
   const item = await db.inboxItem.findUniqueOrThrow({ where: { id: itemId } })
@@ -369,15 +373,21 @@ export async function applyProposal(db: Db, itemId: string, ai: AiEntry) {
     source = 'rule'
   }
 
-  // Memory (2nd, after rules, before the AI's own choice): the entry this payee went to last time, else the
-  // past entry the AI found alike. Its accounts and split are copied, scaled to this amount; the cash or bank
+  // Memory (2nd, after rules, before the AI's own choice): what the message says the money is for decides (user,
+  // 2026-12-19: "food" sent to someone usually paid salaries went to Salaries Payable). So with words: the last entry
+  // with the same words, this payee's first, else the past entry the AI found alike. Without words: the entry this
+  // payee went to last time, else the one the AI found alike. Its accounts and split are copied, scaled to this amount; the cash or bank
   // account read from the receipt stays, the past one fills it only when none was read.
   if (!rule) {
     const past = { status: { in: ['draft', 'posted'] }, direction, id: { not: itemId } }
     const withLines = { lines: { orderBy: { sort: 'asc' as const } } }
-    const last = (key ? await db.inboxItem.findFirst({ where: { ...past, payeeKey: key }, orderBy: { updatedAt: 'desc' }, include: withLines }) : null)
-      ?? (typeof ai.similarTo === 'string' ? await db.inboxItem.findFirst({ where: { ...past, id: { equals: ai.similarTo, not: itemId } }, include: withLines }) : null)
-    const copy = last?.lines.filter(l => l.accountId) ?? []
+    const last = key ? await db.inboxItem.findFirst({ where: { ...past, payeeKey: key }, orderBy: { updatedAt: 'desc' }, include: withLines }) : null
+    const alike = typeof ai.similarTo === 'string' ? await db.inboxItem.findFirst({ where: { ...past, id: { equals: ai.similarTo, not: itemId } }, include: withLines }) : null
+    const words = purposeKey(item.text)
+    // The text is encrypted, so it is compared here, not in the query
+    const same = words ? (await db.inboxItem.findMany({ where: { ...past, text: { not: null } }, orderBy: { updatedAt: 'desc' }, take: 300, include: withLines })).filter(i => purposeKey(i.text) === words) : []
+    const from = words ? same.find(i => i.payeeKey === key) ?? same[0] ?? alike : last ?? alike
+    const copy = from?.lines.filter(l => l.accountId) ?? []
     // The accounts come from the past entry, the words from this message: a past line's text names its own people and month (user, 2026-12-17)
     if (copy.length) {
       if (direction === 'journal') {
@@ -390,8 +400,9 @@ export async function applyProposal(db: Db, itemId: string, ai: AiEntry) {
       }
       source = 'memory'
     }
-    if (!payAcc && last?.paymentAccountId) payAcc = accounts.find(a => a.id === last.paymentAccountId) ?? null
-    if (!partyId && last?.partyId) partyId = last.partyId
+    const usual = last ?? from   // the payee's usual bank and party, whatever the money was for
+    if (!payAcc && usual?.paymentAccountId) payAcc = accounts.find(a => a.id === usual.paymentAccountId) ?? null
+    if (!partyId && usual?.partyId) partyId = usual.partyId
   }
 
   const rate = currency === 'PKR' ? 1 : Number((await db.exchangeRate.findFirst({ where: { currency, rateDate: { lte: new Date(`${date}T00:00:00Z`) } }, orderBy: { rateDate: 'desc' } }))?.rate ?? 1)

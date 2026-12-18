@@ -221,7 +221,8 @@ export class InboxService {
     if (!editing) await this.attach(item, made.map(v => v.id), userId)   // an edited voucher has the receipt already
     await this.acc.attachFiles(made.map(v => v.id), body.attachments, userId)
     const journal = body.formType === 'journal'
-    const learned = kind !== 'voucher' ? {} : {
+    // A bill teaches nothing: the same vendor's next receipt is usually the payment of it
+    const learned = kind !== 'voucher' || body.formType === 'bill' ? {} : {
       direction: journal ? 'journal' : body.formType === 'expense' ? 'payment' : body.formType === 'transfer' ? 'transfer' : 'receipt',
       paymentAccountId: journal ? null : body.paymentAccountId ?? null,
       lines: {

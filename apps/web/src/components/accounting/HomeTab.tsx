@@ -265,8 +265,8 @@ function Bars({ rows, color, empty }) {
   const max = Math.max(1, ...rows.map(r => r.amount))
   if (!rows.length) return <div style={{ fontSize: 12, color: '#94A3B8', padding: '14px 0' }}>{empty}</div>
   return rows.map(r => (
-    <div key={r.name} style={{ marginBottom: 10 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, marginBottom: 4 }}>
+    <div key={r.name} style={{ marginBottom: 7 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, marginBottom: 2 }}>
         <span style={{ color: NAVY, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.name}</span>
         <span style={{ color: NAVY, fontWeight: 800, flexShrink: 0, marginLeft: 8 }}>{whole(r.amount)}</span>
       </div>
@@ -275,6 +275,8 @@ function Bars({ rows, color, empty }) {
   ))
 }
 
+// Rows on the Home cards are one short line; long text is cut and shows whole on hover (user, 2026-12-19)
+const oneLine = { flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }
 const AGE_COLORS = [TEAL, '#D7A520', '#E0892B', '#C25A1F', '#8E1B1B']
 
 // ── Home ──────────────────────────────────────────────────────────────────────
@@ -434,13 +436,12 @@ export function HomeTab({ onNavigate }) {
             <Card title="Bank and cash accounts" sub="Balances in the books" action={<LinkBtn onClick={() => go('customers', 'deposit')}>Make a deposit</LinkBtn>}>
               {!d.banks.length && <div style={{ fontSize: 12, color: '#94A3B8' }}>No bank or cash accounts yet. Add them in the chart of accounts.</div>}
               {d.banks.map(b => (
-                <div key={b.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '7px 0', borderBottom: `1px solid ${P.border}60` }}>
-                  <span style={{ width: 30, height: 30, borderRadius: 9, background: b.undeposited ? '#EDE9FE' : '#E8EEF7', color: b.undeposited ? '#5B21B6' : NAVY, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}><Icon d={b.undeposited ? ICON.receive : ICON.bank} size={16} /></span>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: 12.5, fontWeight: 700, color: NAVY, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{b.name}</div>
-                    <div style={{ fontSize: 10.5, color: '#94A3B8' }}>{b.code}{b.undeposited ? ', waiting for a deposit' : ''}</div>
+                <div key={b.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '3px 0', borderBottom: `1px solid ${P.border}60` }}>
+                  <span style={{ width: 22, height: 22, borderRadius: 7, background: b.undeposited ? '#EDE9FE' : '#E8EEF7', color: b.undeposited ? '#5B21B6' : NAVY, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}><Icon d={b.undeposited ? ICON.receive : ICON.bank} size={13} /></span>
+                  <div title={`${b.code} ${b.name}`} style={{ ...oneLine, fontSize: 12.5, fontWeight: 700, color: NAVY }}>
+                    {b.name}{b.undeposited && <span style={{ fontSize: 10.5, fontWeight: 400, color: '#94A3B8' }}> waiting for a deposit</span>}
                   </div>
-                  <span style={{ fontSize: 13, fontWeight: 800, color: b.balance < 0 ? '#DC2626' : NAVY }}>{whole(b.balance)}</span>
+                  <span style={{ fontSize: 12.5, whiteSpace: 'nowrap', fontWeight: 800, color: b.balance < 0 ? '#DC2626' : NAVY }}>{whole(b.balance)}</span>
                 </div>
               ))}
             </Card>
@@ -456,15 +457,12 @@ export function HomeTab({ onNavigate }) {
             </Card>
             <Card title="Recent activity" sub="The latest entries in the books" action={<LinkBtn onClick={() => go('gl')}>General ledger</LinkBtn>}>
               {!d.recent.length && <div style={{ fontSize: 12, color: '#94A3B8' }}>Nothing recorded yet. Start with an invoice or a bill.</div>}
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr' }}>
+              <div>
                 {d.recent.map(v => (
-                  <div key={v.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 0', borderBottom: `1px solid ${P.border}60`, opacity: v.status === 'reversed' ? 0.55 : 1 }}>
-                    <TypeChip type={v.type} />
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontSize: 12.5, fontWeight: 700, color: NAVY, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                        {v.number}{v.party ? <span style={{ fontWeight: 500, color: '#475569' }}>, {v.party}</span> : null}
-                      </div>
-                      <div style={{ fontSize: 10.5, color: '#94A3B8' }}>{fmtDate(v.date)}{v.memo ? `, ${v.memo}` : ''}</div>
+                  <div key={v.id} title={[v.number, v.party, fmtDate(v.date), v.memo].filter(Boolean).join(', ')} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '3px 0', borderBottom: `1px solid ${P.border}60`, opacity: v.status === 'reversed' ? 0.55 : 1 }}>
+                    <span style={{ width: 88, flexShrink: 0, display: 'flex' }}><TypeChip type={v.type} /></span>
+                    <div style={{ ...oneLine, fontSize: 12, fontWeight: 700, color: NAVY }}>
+                      {v.number}<span style={{ fontSize: 11, fontWeight: 400, color: '#64748B' }}>{v.party ? `  ${v.party},` : ' '} {fmtDate(v.date).replace(/ \d{4}$/, '')}{v.memo ? `, ${v.memo}` : ''}</span>
                     </div>
                     {v.status === 'reversed' && <Chip>Voided</Chip>}
                     <span style={{ fontSize: 12.5, fontWeight: 800, color: NAVY, whiteSpace: 'nowrap' }}>{money(v.total || 0, v.currency)}</span>

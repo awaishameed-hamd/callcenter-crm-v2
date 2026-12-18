@@ -482,7 +482,7 @@ export class ArApService {
       this.acc.lineTotals({ accountId: { in: accounts.map(a => a.id) } }),
       this.acc.pnlData(monthStart(today), today),
       this.acc.pnlData(lastFrom, lastTo),
-      this.prisma.voucher.findMany({ where: { status: { in: ['posted', 'reversed'] } }, include: { party: { select: { name: true } } }, orderBy: { createdAt: 'desc' }, take: 8 }),
+      this.prisma.voucher.findMany({ where: { status: { in: ['posted', 'reversed'] } }, include: { party: { select: { name: true } }, lines: { select: { debitPkr: true, foreignDebit: true } } }, orderBy: { createdAt: 'desc' }, take: 8 }),
       this.prisma.$queryRaw<{ month: string; income: number; expenses: number }[]>`
         SELECT to_char(v.date, 'YYYY-MM') AS month,
                COALESCE(SUM(CASE WHEN a."accountType" = 'revenue' THEN l."creditPkr" - l."debitPkr" END), 0)::float8 AS income,
@@ -520,7 +520,8 @@ export class ArApService {
       }),
       pnl: { from: pnl.from, to: pnl.to, income: pnl.totalRevenue, expenses: pnl.totalExpense, net: pnl.netProfit },
       topExpenses: pnl.expenses.map(e => ({ name: e.accountName, amount: r2(e.totalDebit - e.totalCredit) })).filter(e => e.amount > 0).sort((a, b) => b.amount - a.amount).slice(0, 5),
-      recent: recent.map(v => ({ id: v.id, number: v.voucherNumber, type: v.voucherType, date: fmtDateOnly(v.date), party: v.party?.name ?? null, total: n(v.total), currency: v.currency, status: v.status, memo: v.memo })),
+      recent: recent.map(v => ({ id: v.id, number: v.voucherNumber, type: v.voucherType, date: fmtDateOnly(v.date), party: v.party?.name ?? null, currency: v.currency, status: v.status, memo: v.memo,
+        total: n(v.total) || v.lines.reduce((s, l) => s + n(v.currency === 'PKR' ? l.debitPkr : l.foreignDebit), 0) })),   // a journal keeps no total: its debits
     }
   }
 

@@ -23,8 +23,8 @@ const DIM_TABS = [
 
 // Cost centres and services share one panel: code, name, description (user, 2026-12-17)
 const SIMPLE = {
-  cost_centres: { path: 'cost-centres', noun: 'cost centre', Noun: 'Cost Centre', code: 'e.g. MKT, SALES, OPS', name: 'e.g. Marketing', desc: 'What does this cost centre cover?' },
-  services:     { path: 'services',     noun: 'service',     Noun: 'Service',     code: 'e.g. MED, ACA, FE',   name: 'e.g. Medicare transfers', desc: 'What is this service?' },
+  cost_centres: { path: 'cost-centres', noun: 'cost centre', Noun: 'Cost Centre', name: 'e.g. Marketing', desc: 'What does this cost centre cover?' },
+  services:     { path: 'services',     noun: 'service',     Noun: 'Service',     name: 'e.g. Medicare transfers', desc: 'What is this service?' },
 }
 
 /** Heading and teal filter bar shared by the three panels: the Faster One title, Add, then section pills, search and count. */
@@ -144,8 +144,8 @@ function LocationsPanel({ nav }) {
       <Modal open={modal} onClose={() => setModal(false)} title={editing ? 'Edit Location' : 'Add Location'}
         width="max-w-lg" headerStyle={{ background: `linear-gradient(135deg, ${P.tealDk} 0%, ${P.tealGr} 100%)` }}>
         <form onSubmit={save} className="space-y-3 p-1">
-          <div className="grid grid-cols-2 gap-3">
-            <Input label="Location Code *" value={form.code} onChange={v => setF('code', v)} required placeholder="e.g. LAH-01, KHI-02" />
+          <div className={editing ? 'grid grid-cols-2 gap-3' : ''}>
+            {editing && <Input label="Location Code *" value={form.code} onChange={v => setF('code', v)} required />}
             <Input label="Location Name *" value={form.name} onChange={v => setF('name', v)} required placeholder="e.g. Lahore Branch" />
           </div>
           <Input label="Address" value={form.address} onChange={v => setF('address', v)} placeholder="Street address…" />
@@ -242,8 +242,8 @@ function SimplePanel({ nav, kind }) {
       <Modal open={modal} onClose={() => setModal(false)} title={`${editing ? 'Edit' : 'Add'} ${S.Noun}`}
         width="max-w-md" headerStyle={{ background: `linear-gradient(135deg, ${P.tealDk} 0%, ${P.tealGr} 100%)` }}>
         <form onSubmit={save} className="space-y-3 p-1">
-          <div className="grid grid-cols-2 gap-3">
-            <Input label="Code *" value={form.code} onChange={v => setF('code', v)} required placeholder={S.code} />
+          <div className={editing ? 'grid grid-cols-2 gap-3' : ''}>
+            {editing && <Input label="Code *" value={form.code} onChange={v => setF('code', v)} required />}
             <Input label="Name *" value={form.name} onChange={v => setF('name', v)} required placeholder={S.name} />
           </div>
           <Input label="Description" value={form.description} onChange={v => setF('description', v)} placeholder={S.desc} />
@@ -342,8 +342,8 @@ function ProjectsPanel({ nav }) {
       <Modal open={modal} onClose={() => setModal(false)} title={editing ? 'Edit Project' : 'Add Project'}
         width="max-w-xl" headerStyle={{ background: `linear-gradient(135deg, ${P.tealDk} 0%, ${P.tealGr} 100%)` }}>
         <form onSubmit={save} className="space-y-3 p-1">
-          <div className="grid grid-cols-2 gap-3">
-            <Input label="Project Code *" value={form.code} onChange={v => setF('code', v)} required placeholder="e.g. PRJ-001" />
+          <div className={editing ? 'grid grid-cols-2 gap-3' : ''}>
+            {editing && <Input label="Project Code *" value={form.code} onChange={v => setF('code', v)} required />}
             <Input label="Project Name *" value={form.name} onChange={v => setF('name', v)} required placeholder="e.g. Website Redesign" />
           </div>
           <div className="grid grid-cols-2 gap-3">

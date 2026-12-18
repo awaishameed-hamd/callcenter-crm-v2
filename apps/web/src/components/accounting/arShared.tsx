@@ -132,13 +132,11 @@ export function Totals({ rows }) {
   )
 }
 
-/** `extra`: more buttons, on the left. */
-export function Actions({ onClose, onSave, saving, disabled, label, color = TEAL, error, extra = null }) {
+export function Actions({ onClose, onSave, saving, disabled, label, color = TEAL, error }) {
   return (
     <>
       {error && <p style={{ fontSize: 12, color: '#ef4444', margin: '12px 0 0' }}>{error}</p>}
       <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 18 }}>
-        {extra}
         <button onClick={onClose} disabled={saving} style={{ ...btn('#fff', '#475569'), border: `1px solid ${P.border}` }}>Cancel</button>
         <button onClick={onSave} disabled={saving || disabled} style={{ ...btn(color), opacity: saving || disabled ? 0.6 : 1 }}>{saving ? 'Saving…' : label}</button>
       </div>

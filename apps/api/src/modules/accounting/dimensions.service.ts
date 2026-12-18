@@ -5,6 +5,7 @@ import { dateOnly } from '../../common/utils/time'
 
 const PROJECT_STATUSES = ['active', 'completed', 'on_hold', 'cancelled']
 type Kind = 'location' | 'costCentre' | 'project' | 'service'
+const PREFIX: Record<Kind, string> = { location: 'LOC', costCentre: 'CC', project: 'PRJ', service: 'SRV' }
 
 @Injectable()
 export class DimensionsService {
@@ -17,6 +18,13 @@ export class DimensionsService {
   private async assertCodeFree(kind: Kind, code: string, ignoreId?: string) {
     const hit = await this.delegate(kind).findUnique({ where: { code }, select: { id: true } })
     if (hit && hit.id !== ignoreId) fail('The code has already been taken.')
+  }
+
+  /** Codes are made here (user, 2026-12-19): LOC-001, CC-001, PRJ-001, SRV-001, one after the highest so far. */
+  private async nextCode(kind: Kind) {
+    const rows: { code: string }[] = await this.delegate(kind).findMany({ where: { code: { startsWith: `${PREFIX[kind]}-` } }, select: { code: true } })
+    const last = Math.max(0, ...rows.map(r => Number(/^[A-Z]+-(\d+)$/.exec(r.code)?.[1] ?? 0)))
+    return `${PREFIX[kind]}-${String(last + 1).padStart(3, '0')}`
   }
 
   private async find(kind: Kind, id: string) {
@@ -67,7 +75,7 @@ export class DimensionsService {
   }
 
   async create(kind: Kind, b: Record<string, any>) {
-    const data = this.read(kind, b)
+    const data = this.read(kind, { ...b, code: b.code || await this.nextCode(kind) })
     await this.assertCodeFree(kind, data.code)
     return this.delegate(kind).create({ data: { ...data, isActive: true } })
   }
