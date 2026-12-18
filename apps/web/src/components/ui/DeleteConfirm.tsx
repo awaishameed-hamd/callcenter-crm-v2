@@ -13,6 +13,7 @@ export const dialogBtn = (bg: string, color = '#fff', border?: string): React.CS
   fontFamily: RAJDHANI, fontSize: 12.5, fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase',
 })
 const RED_BTN = 'linear-gradient(135deg, #DC2626 0%, #B91C1C 100%)'
+const GREEN_BTN = 'linear-gradient(135deg, #16A34A 0%, #15803D 100%)'
 
 /** Slim header whose colour fades out to the right, as the Approvals dialogs. */
 export function DialogHead({ color, eyebrow, title, sub, onClose, right }: { color: string; eyebrow: string; title: string; sub: string; onClose: () => void; right?: React.ReactNode }) {
@@ -42,9 +43,9 @@ export function DialogShell({ width, children }: { width: number; children: Reac
   )
 }
 
-/** Red delete confirmation. onConfirm does the delete and closes it; its error shows in the popup. */
-export function DeleteConfirm({ eyebrow, title, name, confirmLabel, onConfirm, onClose, children }: {
-  eyebrow: string; title: string; name: string; confirmLabel: string
+/** Red delete confirmation. onConfirm does the delete and closes it; its error shows in the popup. `green` is the same popup for an approval. */
+export function DeleteConfirm({ eyebrow, title, name, confirmLabel, onConfirm, onClose, children, green = false, busyLabel = 'Deleting', disabled = false }: {
+  eyebrow: string; title: string; name: string; confirmLabel: string; green?: boolean; busyLabel?: string; disabled?: boolean
   onConfirm: () => Promise<void>; onClose: () => void; children: React.ReactNode
 }) {
   const [busy, setBusy] = useState(false)
@@ -52,18 +53,18 @@ export function DeleteConfirm({ eyebrow, title, name, confirmLabel, onConfirm, o
   async function go() {
     setBusy(true); setError('')
     try { await onConfirm() }
-    catch (e) { setError(errMsg(e, 'Could not delete it.')) }
+    catch (e) { setError(errMsg(e, 'It did not go through. Try again.')) }
     finally { setBusy(false) }
   }
   return (
     <DialogShell width={440}>
-      <DialogHead color="#DC2626" eyebrow={eyebrow} title={title} sub={name} onClose={onClose} />
+      <DialogHead color={green ? '#15803D' : '#DC2626'} eyebrow={eyebrow} title={title} sub={name} onClose={onClose} />
       <div style={{ padding: '16px 20px', display: 'flex', flexDirection: 'column', gap: 12 }}>
         {error && <div style={{ padding: '9px 12px', borderRadius: 8, background: '#FEF2F2', border: '1px solid #FECACA', color: '#B91C1C', fontSize: 12.5, fontWeight: 600 }}>{error}</div>}
-        <p style={{ margin: 0, fontSize: 13, color: P.slate, lineHeight: 1.55 }}>{children}</p>
+        <div style={{ fontSize: 13, color: P.slate, lineHeight: 1.55 }}>{children}</div>
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, paddingTop: 4 }}>
           <button type="button" onClick={onClose} style={dialogBtn('#fff', P.navy, P.border)}>Cancel</button>
-          <button type="button" onClick={go} disabled={busy} style={{ ...dialogBtn(RED_BTN), opacity: busy ? 0.6 : 1 }}>{busy ? 'Deleting' : confirmLabel}</button>
+          <button type="button" onClick={go} disabled={busy || disabled} style={{ ...dialogBtn(green ? GREEN_BTN : RED_BTN), opacity: busy || disabled ? 0.6 : 1 }}>{busy ? busyLabel : confirmLabel}</button>
         </div>
       </div>
     </DialogShell>

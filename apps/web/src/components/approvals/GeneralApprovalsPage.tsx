@@ -109,20 +109,17 @@ function ReviewWindow({ r, payrollHref, flash, onClose, onDone }) {
   const t = r.totals ?? {}
   const [mode, setMode] = useState(null)   // approve | sendBack | undo
   const [note, setNote] = useState('')
-  const [busy, setBusy] = useState(false)
   const [journalDirty, setJournalDirty] = useState(false)   // unsaved journal changes hold Approve back
 
-  async function act(path, body, msg) {
-    setBusy(true)
-    try { await post(`/payroll/runs/${r.month}/${path}`, body); flash(msg); onDone() }
-    catch (e) { flash(errText(e), false) } finally { setBusy(false) }
-  }
+  // Each action asks in its own popup, which also shows the error (user, 2026-12-18)
+  const close = () => { setMode(null); setNote('') }
+  const act = (path, body, msg) => async () => { await post(`/payroll/runs/${r.month}/${path}`, body); flash(msg); onDone() }
 
   return (
     <>
       <DialogShell width={1000}>
         {/* Soft teal header, flat (no gradient, not heavy), Rajdhani title (user, 2026-12-18) */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '13px 20px', background: '#E4F3F6', borderBottom: '1px solid #C9E5EA', borderTop: `4px solid ${TEAL}`, color: NAVY, flexShrink: 0 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '13px 20px', background: '#E4F3F6', borderBottom: '1px solid #C9E5EA', color: NAVY, flexShrink: 0 }}>
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: '0.16em', textTransform: 'uppercase', color: TEAL }}>Payroll approval</div>
             <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, marginTop: 1, minWidth: 0 }}>
@@ -143,7 +140,7 @@ function ReviewWindow({ r, payrollHref, flash, onClose, onDone }) {
           {waiting
             ? <JournalPreview month={r.month} onDirty={setJournalDirty} />
             : (
-              <div style={{ ...card, padding: '14px 18px', display: 'flex', gap: 12, alignItems: 'flex-start', borderLeft: `4px solid ${GREEN[0]}` }}>
+              <div style={{ ...card, padding: '14px 18px', display: 'flex', gap: 12, alignItems: 'flex-start' }}>
                 <span style={{ color: GREEN[0], marginTop: 1 }}><Icon d={ICON.check} size={20} /></span>
                 <div style={{ fontSize: 13, color: '#475569', lineHeight: 1.5 }}>
                   <b style={{ color: NAVY }}>Locked.</b> {r.journal ? `Salary journal ${r.journal} is posted in Accounting. ` : ''}
@@ -151,42 +148,40 @@ function ReviewWindow({ r, payrollHref, flash, onClose, onDone }) {
                 </div>
               </div>
             )}
-          {mode === 'sendBack' && (
-            <div style={{ ...card, padding: '14px 18px', borderLeft: '4px solid #DC2626' }}>
-              <div style={{ fontWeight: 800, color: NAVY, fontSize: 14, marginBottom: 6 }}>What needs fixing?</div>
-              <input value={note} onChange={e => setNote(e.target.value)} autoFocus maxLength={500} style={inputCss}
-                placeholder="For example: check the bonus for the Auto team" />
-            </div>
-          )}
-          {mode === 'approve' && (
-            <div style={{ ...card, padding: '14px 18px', borderLeft: `4px solid ${GREEN[0]}`, fontSize: 13, color: '#475569' }}>
-              <b style={{ color: NAVY }}>Approve {r.label}?</b> The salary journal posts to Accounting: {whole(t.net)} to Salaries Payable, advances taken off. The month is then locked.
-            </div>
-          )}
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '12px 22px', borderTop: '1px solid #E6EAF0', background: '#fff', flexWrap: 'wrap' }}>
           <Link href={`${payrollHref}?month=${r.month}`} style={{ fontSize: 13, fontWeight: 700, color: TEAL, textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
             <Icon d={ICON.people} size={16} /> Open the full sheet
           </Link>
           <span style={{ flex: 1 }} />
-          {waiting && !mode && <>
+          {waiting && <>
             <Btn kind="red" icon={ICON.undo} onClick={() => setMode('sendBack')}>Send back</Btn>
             <Btn kind="green" icon={ICON.check} disabled={journalDirty} title={journalDirty ? 'Save the journal first' : undefined} onClick={() => setMode('approve')}>Approve and post</Btn>
-          </>}
-          {waiting && mode && <>
-            <Btn onClick={() => { setMode(null); setNote('') }} disabled={busy}>Cancel</Btn>
-            {mode === 'sendBack'
-              ? <Btn kind="red" disabled={busy || !note.trim()} onClick={() => act('send-back', { note: note.trim() }, 'Sent back to the accountant.')}>{busy ? 'Working…' : 'Send back'}</Btn>
-              : <Btn kind="green" disabled={busy} onClick={() => act('approve', undefined, 'Approved. The salary journal is posted in Accounting.')}>{busy ? 'Working…' : 'Yes, approve'}</Btn>}
           </>}
           {!waiting && <Btn kind="red" icon={ICON.undo} onClick={() => setMode('undo')}>Undo approval</Btn>}
         </div>
       </DialogShell>
 
+      {mode === 'approve' && (
+        <DeleteConfirm green eyebrow="PAYROLL APPROVAL" title="Approve Payroll" name={r.label} confirmLabel="Yes, Approve" busyLabel="Approving"
+          onClose={close} onConfirm={act('approve', undefined, 'Approved. The salary journal is posted in Accounting.')}>
+          The salary journal will be posted to Accounting and {r.label} payroll will be <span className="font-semibold text-green-700">locked</span>. Net payable is <b>{whole(t.net)}</b>. Are you sure?
+        </DeleteConfirm>
+      )}
+
+      {mode === 'sendBack' && (
+        <DeleteConfirm eyebrow="PAYROLL APPROVAL" title="Send Back" name={r.label} confirmLabel="Send Back" busyLabel="Sending" disabled={!note.trim()}
+          onClose={close} onConfirm={act('send-back', { note: note.trim() }, 'Sent back to the accountant.')}>
+          <label style={{ display: 'block' }}>What needs fixing?
+            <input value={note} onChange={e => setNote(e.target.value)} autoFocus maxLength={500} style={{ ...inputCss, marginTop: 6 }}
+              placeholder="For example: check the bonus for the Auto team" />
+          </label>
+        </DeleteConfirm>
+      )}
+
       {mode === 'undo' && (
-        <DeleteConfirm eyebrow="PAYROLL APPROVAL" title="Undo Approval" name={r.label} confirmLabel="Yes, Undo"
-          onClose={() => setMode(null)}
-          onConfirm={async () => { await post(`/payroll/runs/${r.month}/undo-approval`); flash('Approval undone. The month is a draft again.'); onDone() }}>
+        <DeleteConfirm eyebrow="PAYROLL APPROVAL" title="Undo Approval" name={r.label} confirmLabel="Yes, Undo" busyLabel="Undoing"
+          onClose={close} onConfirm={act('undo-approval', undefined, 'Approval undone. The month is a draft again.')}>
           {r.journal ? <>Salary journal <b>{r.journal}</b> will be <span className="font-semibold text-red-600">permanently deleted</span> from Accounting. </> : null}
           {r.label} payroll goes back to draft, so it can be changed, sent and approved again. Are you sure?
         </DeleteConfirm>
