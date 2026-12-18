@@ -46,11 +46,15 @@ export function Field({ label, required, error, children }: { label: string; req
   )
 }
 
-export function SectionCard({ title, children }: { title: string; children: React.ReactNode }) {
+// A different soft colour per section heading, flat fill (user, 2026-12-18)
+const SECTION_TONES = [['#E3F3F5', '#0F6B7A'], ['#E6EEFB', '#1E4E9A'], ['#FDF1DE', '#9A5B0C'], ['#EFE9FB', '#5B3FA0'], ['#E3F5EA', '#17733F'], ['#FCE8EC', '#A3324B']]
+
+export function SectionCard({ title, children, tone = 0 }: { title: string; children: React.ReactNode; tone?: number }) {
+  const [fill, ink] = SECTION_TONES[tone % SECTION_TONES.length]
   return (
     <div className="bg-white rounded-xl border border-gray-200 shadow-sm" style={{ overflow: 'visible' }}>
-      <div className="px-5 py-2.5 border-b border-gray-200" style={{ background: 'linear-gradient(90deg, #E4E9F0, #EDF0F5)', borderRadius: '12px 12px 0 0' }}>
-        <h3 className="text-xs font-bold uppercase tracking-widest" style={{ color: P.textMuted }}>{title}</h3>
+      <div className="px-5 py-2.5 border-b border-gray-200" style={{ background: fill, borderRadius: '12px 12px 0 0' }}>
+        <h3 className="text-xs font-bold uppercase tracking-widest" style={{ color: ink }}>{title}</h3>
       </div>
       <div className="px-5 py-3">{children}</div>
     </div>
@@ -167,8 +171,9 @@ export function DynamicField({ field, value, onChange, error, plain, locked }: {
   } else if (field.fieldType === 'amount_pkr' || field.fieldType === 'amount_usd') {
     input = (
       <div className="relative">
-        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm font-semibold select-none">{field.fieldType === 'amount_pkr' ? '₨' : '$'}</span>
-        <MoneyInput value={value} onChange={v => onChange(key, v)} placeholder={field.placeholder ?? '0.00'} className={`${inputCls} pl-7 ${err}`} />
+        {/* No Rs sign on rupee amounts (user, 2026-12-18) */}
+        {field.fieldType === 'amount_usd' && <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm font-semibold select-none">$</span>}
+        <MoneyInput value={value} onChange={v => onChange(key, v)} placeholder={field.placeholder ?? '0.00'} className={`${inputCls} ${field.fieldType === 'amount_usd' ? 'pl-7' : ''} ${err}`} />
       </div>
     )
   } else if (field.fieldType === 'number') {

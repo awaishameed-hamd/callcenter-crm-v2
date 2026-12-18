@@ -527,10 +527,10 @@ export default function ProfilePage() {
           </div>
         </SectionCard>
 
-        {editSections.map(s => {
+        {editSections.map((s, i) => {
           const isSalary = SALARY_KEYS.some(k => s.list.some(f => f.fieldKey === k))
           return (
-            <SectionCard key={s.name} title={s.name}>
+            <SectionCard key={s.name} title={s.name} tone={i + 1}>
               <div className="grid gap-4" style={{ gridTemplateColumns: 'repeat(6, 1fr)' }}>
                 {s.list.flatMap(f => {
                   const el = <DynamicField key={f.fieldKey} field={f} value={fieldValue(f.fieldKey)} onChange={onField} error={err(f.fieldKey)} locked={READONLY_KEYS.has(f.fieldKey)} />

@@ -216,11 +216,11 @@ function UserForm({ initial, allowedRoles, onSubmit, onCancel, loading, errors }
           </div>
         </SectionCard>
 
-        {order.map(section => {
+        {order.map((section, i) => {
           const list = grouped[section] ?? []
           const salary = SALARY_KEYS.some(k => list.some(f => f.fieldKey === k))
           return (
-            <SectionCard key={section} title={section}>
+            <SectionCard key={section} title={section} tone={i + 1}>
               <div className="grid gap-4" style={{ gridTemplateColumns: 'repeat(6, 1fr)' }}>
                 {list.flatMap(f => {
                   const el = <DynamicField key={f.fieldKey} field={f} value={(CORE_KEYS.has(f.fieldKey) ? form[f.fieldKey] : extra[f.fieldKey]) ?? ''} onChange={handleField} error={err(f.fieldKey)} />
