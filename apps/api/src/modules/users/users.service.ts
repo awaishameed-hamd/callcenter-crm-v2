@@ -2,11 +2,10 @@ import { randomBytes } from 'crypto'
 import { Injectable, NotFoundException, ForbiddenException } from '@nestjs/common'
 import { Prisma, Role } from '@prisma/client'
 import { hashSecret } from '../../common/crypto/password'
-import { ManagerType, MANAGER_TYPES, AGENT_TYPES, SUPPORT_TYPES, IT_TYPES, DIRECTOR_TYPES, findBank, bankCodeOf, byStaffOrder } from '@crm/shared'
+import { ManagerType, MANAGER_TYPES, AGENT_TYPES, SUPPORT_TYPES, IT_TYPES, DIRECTOR_TYPES, findBank, bankCodeOf, byStaffOrder, targetFor, withTarget } from '@crm/shared'
 import { PrismaService } from '../prisma/prisma.service'
 import { V, fail, defined, pageArgs, toPage, csvRow } from '../../common/utils/validate'
 import { BUSINESS_TZ, dateOnly, fmtDateOnly, todayIn } from '../../common/utils/time'
-import { asOf } from '../performance/performance-calc'
 import { readPersonFields, assertEmailReceivesMail } from '../../common/utils/profile-rules'
 
 // Support staff are last: whoever can add agents can add them (the controller keeps agents out)
@@ -155,12 +154,13 @@ export class UsersService {
     })
   }
 
-  /** The monthly CPL target, from this month on; earlier months keep the target they had (user, 2026-12-18). */
+  /** The monthly CPL target, from the month chosen on; earlier months keep the target they had (user, 2026-12-18). */
   private readTarget(b: Record<string, any>, current?: Prisma.JsonValue): { cplTargets?: Prisma.InputJsonValue } {
     const n = V.int(b.cplTarget, 'Monthly target', { min: 1, max: 100000 })
-    const month = todayIn(BUSINESS_TZ).slice(0, 7)
-    if (n === undefined || n === asOf(current, month)) return {}
-    return { cplTargets: { ...(current as Record<string, number | null> | null), [month]: n } }
+    const now = todayIn(BUSINESS_TZ).slice(0, 7), from = V.str(b.cplTargetFrom, 'Applies from') ?? now
+    if (n === undefined || n === targetFor(current, from)) return {}
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(from) || from < now) fail('The target can start from this month or a later one. Past months keep their target.')
+    return { cplTargets: withTarget(current, from, n, now) }
   }
 
   private toDate(s: string | null | undefined) {

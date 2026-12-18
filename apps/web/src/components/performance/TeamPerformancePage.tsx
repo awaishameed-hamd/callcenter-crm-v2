@@ -1,6 +1,6 @@
 'use client'
 
-// Employee Performance (user, 2026-12-18): every agent's target, sales and status for the day, week, month,
+// Performance for management (user, 2026-12-18): every agent's target, sales and status for the day, week, month,
 // 15 days or a custom range. A row opens that agent's own Performance screen. The CPA to CPL number is set here, from the current month on.
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
@@ -81,7 +81,7 @@ export default function TeamPerformancePage() {
         </Modal>
       )}
 
-      <PageHeader title="Employee Performance" actions={<>
+      <PageHeader title="Performance" actions={<>
         {d && (isFinalApprover(user) && view.key !== 'custom'
           ? (
             <button type="button" title="Change how many CPL one CPA counts as" onClick={() => setRate(String(d.cpaToCpl))}

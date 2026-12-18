@@ -1,10 +1,10 @@
 // The performance mascot (user's own cat pictures, 2026-12-18): one look at the cat says how the chosen period is going.
-// Five moods are the user's pictures; smashed, shift, nosales, asleep and notarget were made from the same cat.
+// The user's own five carry the everyday moods; smashed, nosales, shift, asleep and notarget, made from the same cat, are for special cases.
 
 import type { Period } from './PerformanceView'
 
 const MOOD = {
-  smashed:   { text: 'Target smashed',       ink: '#9A4A1E', fill: '#FFF1CC', happy: true },
+  smashed:   { text: 'Champion',             ink: '#9A4A1E', fill: '#FFF1CC', happy: true },
   crushing:  { text: 'Crushing it',          ink: '#9A4A1E', fill: '#FCEECF', happy: true },
   ontrack:   { text: 'On track',             ink: '#1B5E45', fill: '#E3F4EC', happy: true },
   attention: { text: 'Needs attention',      ink: '#5B2A86', fill: '#E7E3F8', happy: false },
@@ -21,7 +21,7 @@ function moodOf(p: Period): keyof typeof MOOD {
     case 'NONE':      return 'notarget'
     case 'OFF':       return 'asleep'
     case 'STARTED':   return 'shift'
-    case 'EXCELLENT': return p.achieved >= p.target ? 'smashed' : 'crushing'
+    case 'EXCELLENT': return p.achieved >= p.target * 1.5 ? 'smashed' : 'crushing'
     case 'GOOD':      return 'ontrack'
     case 'MODERATE':  return 'attention'
     case 'POOR':      return !p.achieved ? 'nosales' : p.achieved >= p.expected / 2 ? 'risk' : 'behind'
@@ -39,7 +39,7 @@ export default function MoodCat({ p }: { p: Period }) {
         @media (prefers-reduced-motion: reduce) { .mv-cat, .mv-cat.happy { animation: none } }
       `}</style>
       <img key={key} src={`/performance/${key}.webp`} alt="" width={140} height={157} className={`mv-cat${m.happy ? ' happy' : ''}`} style={{ display: 'block' }} />
-      <span style={{ fontSize: 14, fontWeight: 700, color: m.ink, whiteSpace: 'nowrap' }}>{m.text}</span>
+      <span style={{ fontSize: 14, fontWeight: 700, color: m.ink, whiteSpace: 'nowrap' }}>{key === 'crushing' && p.achieved >= p.target ? 'Target smashed' : m.text}</span>
     </div>
   )
 }

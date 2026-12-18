@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common'
 import { Prisma } from '@prisma/client'
-import { Role, byStaffOrder } from '@crm/shared'
+import { Role, byStaffOrder, targetFor } from '@crm/shared'
 import { PrismaService } from '../prisma/prisma.service'
 import { dayTypeFor } from '../../common/day-type'
 import { V, fail } from '../../common/utils/validate'
@@ -8,7 +8,7 @@ import { BUSINESS_TZ, PKT_TZ, addDays, dateOnly, dayRangeUtc, diffDays, fmtDateO
 import { asOf, daysNeeded, noSales, performance, type ByMonth, type Counts } from './performance-calc'
 
 const RATE_KEY = 'performance.cpaToCpl'
-const DEFAULT_RATE = 10   // one CPA sale counts as 10 CPL until changed on Employee Performance
+const DEFAULT_RATE = 10   // one CPA sale counts as 10 CPL until changed on the Performance page
 const SHIFT_HOURS = 9     // 7 PM to 4 AM PKT, as on the dashboard
 
 const AGENT = {
@@ -91,7 +91,7 @@ export class PerformanceService {
       agent: { id: a.id, userCode: a.userCode, name: [a.firstName, a.midName, a.lastName].filter(Boolean).join(' ') || a.displayName, department: a.department, agentType: a.agentType },
       ...performance({
         today, share, range, sales: byAgent.get(a.id) ?? new Map(),
-        plan: month => ({ target: asOf(a.cplTargets, month), rate: rateOf(month), dates: datesFor(month, a.department) }),
+        plan: month => ({ target: targetFor(a.cplTargets, month), rate: rateOf(month), dates: datesFor(month, a.department) }),
         joined: fmtDateOnly(a.dateOfJoining), left: a.isActive ? null : fmtDateOnly(a.inactiveSince),
       }),
     }))

@@ -1,7 +1,7 @@
 'use client'
 
 // One agent's performance for a month (user, 2026-12-18): approved CPL against the target on their profile, for the
-// day, week, month, 15 days or a custom range. The agent sees it as Performance; management opens it from Employee Performance.
+// day, week, month, 15 days or a custom range. The agent sees it as Performance; management opens it from the team list.
 
 import { useCallback, useEffect, useState } from 'react'
 import { XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, ComposedChart, Area, Bar, Cell, Line } from 'recharts'

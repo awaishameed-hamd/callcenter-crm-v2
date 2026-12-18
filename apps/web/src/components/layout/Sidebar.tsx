@@ -70,7 +70,7 @@ function navFor(user: NonNullable<ReturnType<typeof useAuth>['user']>): NavItem[
       it('approvals', 'Sales Approval', `${b}/approvals`),
       it('genApprovals', 'General Approval', `${b}/approvals/general`),   // payroll now, more later (user, 2026-12-17)
       it('reports', 'Sales Report', `${b}/reports`),
-      it('empPerf', 'Employee Performance', `${b}/performance`, 'performance'),
+      it('empPerf', 'Performance', `${b}/performance`, 'performance'),
       it('workingDays', 'Manage Working Days', `${b}/attendance/working-days`),
       it('attReport', 'Attendance Report', `${b}/attendance/report`),
       it('attApproval', 'Attendance Approval', `${b}/attendance/approval`),
@@ -92,7 +92,7 @@ function navFor(user: NonNullable<ReturnType<typeof useAuth>['user']>): NavItem[
       it('approvals', 'Sales Approval', `${b}/approvals`),
       it('genApprovals', 'General Approval', `${b}/approvals/general`),   // payroll now, more later (user, 2026-12-17)
       it('reports', 'Sales Report', `${b}/reports`),
-      it('empPerf', 'Employee Performance', `${b}/performance`, 'performance'),
+      it('empPerf', 'Performance', `${b}/performance`, 'performance'),
       it('attReport', 'Attendance Report', `${b}/attendance/report`),
       it('attApproval', 'Attendance Approval', `${b}/attendance/approval`),
       it('dailyAtt', 'Daily Attendance', `${b}/attendance/daily`),
@@ -109,7 +109,7 @@ function navFor(user: NonNullable<ReturnType<typeof useAuth>['user']>): NavItem[
     case Role.MANAGER:
       if (isHrManager(user)) return [
         it('team', 'My Team', `${b}/team`),
-        it('empPerf', 'Employee Performance', `${b}/performance`, 'performance'),
+        it('empPerf', 'Performance', `${b}/performance`, 'performance'),
         it('interviews', 'Interviews', `${b}/interviews`),
         it('workingDays', 'Manage Working Days', `${b}/attendance/working-days`),
         it('myAtt', 'My Attendance', `${b}/attendance`),
@@ -124,7 +124,7 @@ function navFor(user: NonNullable<ReturnType<typeof useAuth>['user']>): NavItem[
         it('dashboard', 'Sales Dashboard', `${b}/dashboard`),
         it('team', 'My Team', `${b}/team`),
         it('reports', 'Sales Report', `${b}/reports`),
-        it('empPerf', 'Employee Performance', `${b}/performance`, 'performance'),
+        it('empPerf', 'Performance', `${b}/performance`, 'performance'),
         it('accounting', 'Accounting', `${b}/accounting`),
         it('payroll', 'Payroll', `${b}/payroll`),
         it('messages', 'Chats', `${b}/messages`),
@@ -135,7 +135,7 @@ function navFor(user: NonNullable<ReturnType<typeof useAuth>['user']>): NavItem[
         it('team', 'My Team', `${b}/team`),
         it('approvals', 'Approvals', `${b}/approvals`),
         it('reports', 'Sales Report', `${b}/reports`),
-        it('empPerf', 'Employee Performance', `${b}/performance`, 'performance'),
+        it('empPerf', 'Performance', `${b}/performance`, 'performance'),
         it('myAtt', 'My Attendance', `${b}/attendance`),
         it('myLeaves', 'Leave', `${b}/leaves`),
         // Attendance reports and approval are HR-only in the call center; Floor/QA managers approve agents' leaves.

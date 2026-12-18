@@ -1,4 +1,4 @@
-import { CustomerStatus } from '@crm/shared'
+import { CustomerStatus, targetFor } from '@crm/shared'
 
 export const PKT_TZ = 'Asia/Karachi'
 // Sales reporting runs on the US Eastern date so a full PKT night shift stays on one day.
@@ -61,9 +61,8 @@ export function fmtDay(iso: string | null | undefined, tz?: string): string {
 
 export const money = (v: unknown, prefix = '$') =>
   `${prefix}${Number(v ?? 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-/** An agent's monthly CPL target in force now (the latest one set). */
-export const cplTarget = (u: { cplTargets?: Record<string, number | null> | null }) =>
-  Object.entries(u.cplTargets ?? {}).sort(([a], [b]) => a.localeCompare(b)).pop()?.[1] ?? null
+/** An agent's CPL target for this month. */
+export const cplTarget = (u: { cplTargets?: Record<string, number | null> | null }) => targetFor(u.cplTargets, businessToday().slice(0, 7))
 
 export const usd = (v: unknown) => money(v, '$')
 export const pkr = (v: unknown) => `PKR ${Number(v ?? 0).toLocaleString('en-PK', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`

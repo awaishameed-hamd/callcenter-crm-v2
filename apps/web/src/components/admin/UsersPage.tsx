@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useEffect, useCallback, useMemo } from 'react'
-import { Role, AGENT_TYPES, MANAGER_TYPES, DEPARTMENTS, STANDARD_FIELD_KEYS, snakeToCamel, fullName, SUPPORT_TYPES, IT_TYPES, DIRECTOR_TYPES } from '@crm/shared'
+import { Role, AGENT_TYPES, MANAGER_TYPES, DEPARTMENTS, STANDARD_FIELD_KEYS, snakeToCamel, fullName, SUPPORT_TYPES, IT_TYPES, DIRECTOR_TYPES, targetFor, withTarget, type Targets } from '@crm/shared'
 import Toast from '@/components/ui/Toast'
 import DateInput from '@/components/ui/DateInput'
 import StyledSelect from '@/components/ui/StyledSelect'
@@ -12,7 +12,7 @@ import { PageShell, PageHeader, FilterBar, FilterSep, FilterPills, FilterSearch,
 import { P } from '@/lib/palette'
 import { useAuth } from '@/contexts/AuthContext'
 import { apiGet, apiPost, apiPut, apiDelete, errMsg, errFields } from '@/lib/api'
-import { cplTarget, fmtDay, pktToday } from '@/lib/format'
+import { businessToday, cplTarget, fmtDay, pktToday } from '@/lib/format'
 import type { FormField, Page, User } from '@/types'
 import { useAutoRefresh } from '@/hooks/useAutoRefresh'
 import { exportTeamExcel } from './exportTeamExcel'
@@ -52,8 +52,19 @@ const fmtPKR = (v?: string | null) => `PKR ${Number(v || 0).toLocaleString('en-P
 
 type Form = Record<string, string>
 
+const addMonth = (month: string, n: number) => { const [y, m] = month.split('-').map(Number); return new Date(Date.UTC(y, m - 1 + n)).toISOString().slice(0, 7) }
+const monthName = (month: string) => new Date(`${month}-01T00:00:00Z`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+/** The targets in words, month by month, so it is plain which one a month is judged on. */
+const targetLines = (t: Targets) => Object.keys(t).sort().map((from, i, all) => {
+  const to = all[i + 1] && addMonth(all[i + 1], -1)
+  return {
+    when: !to ? (i ? `${monthName(from)} onward` : 'All months') : i ? (to === from ? monthName(from) : `${monthName(from)} to ${monthName(to)}`) : `Up to ${monthName(to)}`,
+    value: t[from],
+  }
+})
+
 function toForm(u?: User): { form: Form; extra: Form } {
-  const form: Form = { userCode: '', password: u ? '' : DEFAULT_PASSWORD, role: '', displayName: '', agentType: '', managerType: '', cplTarget: '' }
+  const form: Form = { userCode: '', password: u ? '' : DEFAULT_PASSWORD, role: '', displayName: '', agentType: '', managerType: '', cplTarget: '', cplTargetFrom: businessToday().slice(0, 7) }
   const extra: Form = {}
   if (!u) return { form, extra }
   form.userCode = u.userCode; form.role = u.role; form.displayName = u.displayName
@@ -117,8 +128,13 @@ function UserForm({ initial, allowedRoles, onSubmit, onCancel, loading, errors }
       if (isEdit && value === initial!.role) { setForm(p => ({ ...p, role: value, userCode: init.form.userCode, agentType: init.form.agentType, managerType: init.form.managerType })); return }
       fetchNextCode(value)
       setForm(p => ({ ...p, role: value, agentType: '', managerType: '' }))
+    } else if (name === 'cplTargetFrom') {
+      // The box follows the month, unless a new target is already typed in it
+      const of = (month: string) => String(targetFor(initial?.cplTargets, month) ?? '')
+      setForm(p => ({ ...p, cplTargetFrom: value, cplTarget: p.cplTarget === of(p.cplTargetFrom) ? of(value) : p.cplTarget }))
     } else setForm(p => ({ ...p, [name]: value }))
   }
+  const thisMonth = businessToday().slice(0, 7), firstTarget = !Object.keys(initial?.cplTargets ?? {}).length
   const handleField = (key: string, val: string) => (CORE_KEYS.has(key) ? setForm(p => ({ ...p, [key]: val })) : setExtra(p => ({ ...p, [key]: val })))
   const total = SALARY_KEYS.reduce((s, k) => s + (parseFloat(form[k]) || 0), 0)
 
@@ -130,7 +146,7 @@ function UserForm({ initial, allowedRoles, onSubmit, onCancel, loading, errors }
       managerType: form.role === Role.MANAGER ? form.managerType || null : null,
     }
     if (form.password && form.role !== Role.SUPPORT) payload.password = form.password
-    if (form.role === Role.AGENT) payload.cplTarget = form.cplTarget || null
+    if (form.role === Role.AGENT) { payload.cplTarget = form.cplTarget || null; payload.cplTargetFrom = form.cplTargetFrom }
     for (const key of STANDARD_FIELD_KEYS.user) {
       if (!(key in form)) continue
       const v = form[key] === '' ? null : form[key]
@@ -225,8 +241,20 @@ function UserForm({ initial, allowedRoles, onSubmit, onCancel, loading, errors }
                 <input id="cpl-target" type="number" min={1} max={100000} step={1} style={iStyle} value={form.cplTarget} onChange={e => setAccount('cplTarget', e.target.value)} placeholder="For example 60" />
                 {fieldError('cplTarget')}
               </div>
-              <p style={{ gridColumn: 'span 2', alignSelf: 'end', margin: 0, padding: '9px 0', fontSize: 12, color: P.textMuted, lineHeight: 1.5 }}>
-                Daily, weekly and 15 day targets come from it by the month&apos;s working days. A change counts from this month on.
+              <div>
+                <label style={labelStyle}>Applies From</label>
+                <StyledSelect value={form.cplTargetFrom} onChange={v => setAccount('cplTargetFrom', v)} disabled={firstTarget}
+                  options={firstTarget ? [{ value: form.cplTargetFrom, label: 'All months (first target)' }] : Array.from({ length: 12 }, (_, i) => addMonth(thisMonth, i)).map(m => ({ value: m, label: `${monthName(m)} onward` }))} />
+              </div>
+              <div style={{ fontSize: 12.5, color: P.slate, lineHeight: 1.7 }}>
+                <span style={labelStyle}>Target by Month</span>
+                {targetLines(withTarget(initial?.cplTargets, form.cplTargetFrom, Number(form.cplTarget) || null, thisMonth)).slice(-4).map(l => (
+                  <div key={l.when}>{l.when}: <b style={{ color: P.navy }}>{l.value ? `${l.value} CPL` : 'No target'}</b></div>
+                ))}
+                {!form.cplTarget && firstTarget && <div style={{ color: P.textMuted }}>No target yet</div>}
+              </div>
+              <p style={{ gridColumn: 'span 3', margin: 0, fontSize: 12, color: P.textMuted, lineHeight: 1.5 }}>
+                {firstTarget ? 'The first target also counts for all earlier months. ' : 'Closed months keep the target they had. '}Daily, weekly and 15 day targets come from it by the month&apos;s working days.
               </p>
             </div>
           </SectionCard>
