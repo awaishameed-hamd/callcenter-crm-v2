@@ -41,15 +41,14 @@ export default function GeneralApprovalsPage() {
         {/* Plain header: no photo, chip or blurb (user, 2026-12-17) */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
           <h1 style={{ margin: 0, fontFamily: "'Faster One', cursive", fontSize: 29, fontWeight: 400, textTransform: 'uppercase', color: TEAL, lineHeight: 1.15 }}>General Approval</h1>
-          <div style={{ display: 'inline-flex', gap: 4, padding: 4, borderRadius: 12, background: '#fff', border: '1px solid #E6EAF0', boxShadow: '0 2px 8px rgba(19,46,87,0.06)' }}>
-            {[['waiting', 'Waiting', waiting.length, AMBER], ['approved', 'Approved', approved.length, GREEN]].map(([k, label, n, tone]) => {
+          {/* The Sales Dashboard's period pills (user, 2026-12-18) */}
+          <div style={{ display: 'flex', gap: 2, background: '#fff', border: `1px solid ${P.border}`, borderRadius: 8, padding: 3 }}>
+            {[['waiting', 'Waiting'], ['approved', 'Approved']].map(([k, label]) => {
               const on = tab === k
               return (
                 <button key={k} type="button" onClick={() => setTab(k)}
-                  style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '7px 14px', borderRadius: 9, border: 0, cursor: 'pointer', fontFamily: F, fontSize: 13, fontWeight: 700,
-                    background: on ? NAVY : 'transparent', color: on ? '#fff' : '#475569' }}>
+                  style={{ background: on ? P.navy : 'transparent', color: on ? '#fff' : P.slate, border: 'none', padding: '5px 13px', borderRadius: 6, fontSize: 11, fontWeight: on ? 600 : 400, cursor: 'pointer', whiteSpace: 'nowrap', transition: 'all 0.15s', fontFamily: F }}>
                   {label}
-                  <span style={{ minWidth: 20, padding: '1px 7px', borderRadius: 99, fontSize: 11, fontWeight: 800, background: on ? 'rgba(255,255,255,0.18)' : tone[1], color: on ? '#fff' : tone[0] }}>{n}</span>
                 </button>
               )
             })}
@@ -65,7 +64,7 @@ export default function GeneralApprovalsPage() {
         )}
 
         <div style={{ display: 'grid', gap: 8 }}>
-          {list.map(r => <RequestCard key={r.month} r={r} onOpen={() => setOpen(r)} />)}
+          {list.map((r, i) => <RequestCard key={r.month} n={i + 1} r={r} onOpen={() => setOpen(r)} />)}
         </div>
       </div>
 
@@ -75,7 +74,7 @@ export default function GeneralApprovalsPage() {
 }
 
 // A slim, plain row per request (user, 2026-12-18): no coloured edge
-function RequestCard({ r, onOpen }) {
+function RequestCard({ n, r, onOpen }) {
   const waiting = r.status === 'submitted'
   const t = r.totals ?? {}
   const fig = (label, value, color = NAVY) => (
@@ -85,8 +84,9 @@ function RequestCard({ r, onOpen }) {
     </div>
   )
   return (
-    <div onClick={onOpen} style={{ background: '#fff', border: '1px solid #E6EAF0', borderRadius: 10, padding: '9px 14px', display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap', cursor: 'pointer' }}
-      onMouseEnter={e => { e.currentTarget.style.background = '#F8FAFC' }} onMouseLeave={e => { e.currentTarget.style.background = '#fff' }}>
+    <div onClick={onOpen} style={{ background: '#F4FAFB', border: '1px solid #DCEDF0', borderRadius: 10, padding: '9px 14px', display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap', cursor: 'pointer' }}
+      onMouseEnter={e => { e.currentTarget.style.background = '#EAF5F7' }} onMouseLeave={e => { e.currentTarget.style.background = '#F4FAFB' }}>
+      <span style={{ width: 26, height: 26, borderRadius: 8, display: 'grid', placeItems: 'center', background: '#fff', border: '1px solid #DCEDF0', fontSize: 12, fontWeight: 700, color: '#64748B', flexShrink: 0 }}>{n}</span>
       <div style={{ flex: '1 1 220px', minWidth: 0, display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' }}>
         <span style={{ fontSize: 14.5, fontWeight: 800, color: NAVY }}>Payroll, {r.label}</span>
         <span style={{ fontSize: 12, color: '#64748B' }}>
