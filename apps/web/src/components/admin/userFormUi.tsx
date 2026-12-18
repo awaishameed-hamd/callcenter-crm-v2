@@ -46,8 +46,8 @@ export function Field({ label, required, error, children }: { label: string; req
   )
 }
 
-// A different soft colour per section heading, flat fill (user, 2026-12-18)
-const SECTION_TONES = [['#E3F3F5', '#0F6B7A'], ['#E6EEFB', '#1E4E9A'], ['#FDF1DE', '#9A5B0C'], ['#EFE9FB', '#5B3FA0'], ['#E3F5EA', '#17733F'], ['#FCE8EC', '#A3324B']]
+// A different colour per section heading, flat fill (user, 2026-12-18; made stronger 2026-12-19)
+const SECTION_TONES = [['#A3DCE4', '#0B4A56'], ['#B3CDF7', '#173D7C'], ['#FBD38D', '#6B3A04'], ['#D2C2F7', '#43308A'], ['#A6E3BC', '#0D5230'], ['#F9BAC8', '#85203C']]
 
 export function SectionCard({ title, children, tone = 0 }: { title: string; children: React.ReactNode; tone?: number }) {
   const [fill, ink] = SECTION_TONES[tone % SECTION_TONES.length]

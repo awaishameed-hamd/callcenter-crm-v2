@@ -1,6 +1,6 @@
 'use client'
 
-// Look shared by the agent's New Sale page and the Approvals detail panel: gold-headed cards,
+// Look shared by the agent's New Sale page and the Approvals detail panel: sky-headed cards,
 // Rajdhani field labels, the summary bar blocks and the CPA/CPL badge.
 
 import { P } from '@/lib/palette'
@@ -51,18 +51,18 @@ export function Field({ label, required, error, fill, children }: { label: strin
   )
 }
 
-/** Card whose heading matches the CRM's table headers (gold, dark uppercase), with a required-field counter. */
+/** Card with a sky blue heading (user, 2026-12-19: the gold one was too heavy), with a required-field counter. */
 export function SectionCard({ title, icon, done, total, complete, style, children }: {
   title: string; icon: string; done: number; total: number; complete: boolean
   style?: React.CSSProperties; children: React.ReactNode
 }) {
   return (
     <div style={{ background: '#fff', borderRadius: 12, border: `1px solid ${P.border}`, display: 'flex', flexDirection: 'column', minWidth: 0, ...style }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 14px', background: P.gold, borderRadius: '11px 11px 0 0', color: '#1a1a1a', flexShrink: 0 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 14px', background: '#9BDCF6', borderRadius: '11px 11px 0 0', color: P.navy, flexShrink: 0 }}>
         <Svg d={icon} size={14} />
         <span style={{ fontFamily: FONT, fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.07em' }}>{title}</span>
         {total > 0 && (
-          <span style={{ marginLeft: 'auto', fontFamily: FONT, fontSize: 11, fontWeight: 700, padding: '1px 8px', borderRadius: 99, background: complete ? '#1a1a1a' : 'rgba(0,0,0,0.12)', color: complete ? P.gold : '#1a1a1a', transition: 'all .2s' }}>
+          <span style={{ marginLeft: 'auto', fontFamily: FONT, fontSize: 11, fontWeight: 700, padding: '1px 8px', borderRadius: 99, background: complete ? P.navy : 'rgba(19,46,87,0.12)', color: complete ? '#fff' : P.navy, transition: 'all .2s' }}>
             {complete ? '✓ Done' : `${done}/${total}`}
           </span>
         )}
