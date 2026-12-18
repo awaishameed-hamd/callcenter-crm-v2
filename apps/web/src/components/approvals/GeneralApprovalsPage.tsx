@@ -9,7 +9,7 @@ import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useAuth } from '@/contexts/AuthContext'
 import Toast from '@/components/ui/Toast'
-import { DialogShell, DialogHead, DeleteConfirm } from '@/components/ui/DeleteConfirm'
+import { DialogShell, DeleteConfirm } from '@/components/ui/DeleteConfirm'
 import { get, post, errText } from '@/components/accounting/arShared'
 import { F, NAVY, TEAL, P, whole, ICON, Icon, Kpi, Btn, Chip, inputCss, card } from '@/components/payroll/payrollShared'
 import { JournalPreview } from '@/components/payroll/PayrollPage'
@@ -110,6 +110,7 @@ function ReviewWindow({ r, payrollHref, flash, onClose, onDone }) {
   const [mode, setMode] = useState(null)   // approve | sendBack | undo
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
+  const [journalDirty, setJournalDirty] = useState(false)   // unsaved journal changes hold Approve back
 
   async function act(path, body, msg) {
     setBusy(true)
@@ -120,10 +121,18 @@ function ReviewWindow({ r, payrollHref, flash, onClose, onDone }) {
   return (
     <>
       <DialogShell width={1000}>
-        {/* Navy header with the status on the right (user, 2026-12-18) */}
-        <DialogHead color={NAVY} eyebrow="PAYROLL APPROVAL" title={r.label}
-          right={<Chip tone={waiting ? AMBER : GREEN}>{waiting ? 'Waiting for approval' : 'Approved'}</Chip>}
-          sub={waiting ? `Sent${r.submittedBy ? ` by ${r.submittedBy}` : ''} on ${when(r.submittedAt)}` : `Approved${r.approvedBy ? ` by ${r.approvedBy}` : ''} on ${when(r.approvedAt)}`} onClose={onClose} />
+        {/* Soft teal header, flat (no gradient, not heavy), Rajdhani title (user, 2026-12-18) */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '13px 20px', background: '#E4F3F6', borderBottom: '1px solid #C9E5EA', borderTop: `4px solid ${TEAL}`, color: NAVY, flexShrink: 0 }}>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: '0.16em', textTransform: 'uppercase', color: TEAL }}>Payroll approval</div>
+            <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, marginTop: 1, minWidth: 0 }}>
+              <span style={{ fontFamily: "'Rajdhani', sans-serif", fontSize: 25, fontWeight: 700, letterSpacing: '0.02em', lineHeight: 1.1, color: '#135E6B' }}>{r.label}</span>
+              <span style={{ fontSize: 12.5, color: '#4B6470', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{waiting ? `Sent${r.submittedBy ? ` by ${r.submittedBy}` : ''} on ${when(r.submittedAt)}` : `Approved${r.approvedBy ? ` by ${r.approvedBy}` : ''} on ${when(r.approvedAt)}`}</span>
+            </div>
+          </div>
+          <Chip tone={waiting ? AMBER : GREEN}>{waiting ? 'Waiting for approval' : 'Approved'}</Chip>
+          <button type="button" onClick={onClose} aria-label="Close" style={{ width: 30, height: 30, borderRadius: 8, border: '1px solid #C9E5EA', background: '#fff', color: TEAL, cursor: 'pointer', fontSize: 18, lineHeight: 1 }}>×</button>
+        </div>
         <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '18px 22px', background: P.bgMain, display: 'flex', flexDirection: 'column', gap: 14, fontFamily: F }}>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 12 }}>
             <Kpi icon={ICON.people} label="Employees" value={t.employees ?? 0} tone={[NAVY, '#E8EEF7']} />
@@ -132,7 +141,7 @@ function ReviewWindow({ r, payrollHref, flash, onClose, onDone }) {
             <Kpi icon={ICON.check} label="Net payable" value={whole(t.net)} tone={['#15803D', '#DCF5E5']} />
           </div>
           {waiting
-            ? <JournalPreview month={r.month} />
+            ? <JournalPreview month={r.month} onDirty={setJournalDirty} />
             : (
               <div style={{ ...card, padding: '14px 18px', display: 'flex', gap: 12, alignItems: 'flex-start', borderLeft: `4px solid ${GREEN[0]}` }}>
                 <span style={{ color: GREEN[0], marginTop: 1 }}><Icon d={ICON.check} size={20} /></span>
@@ -162,7 +171,7 @@ function ReviewWindow({ r, payrollHref, flash, onClose, onDone }) {
           <span style={{ flex: 1 }} />
           {waiting && !mode && <>
             <Btn kind="red" icon={ICON.undo} onClick={() => setMode('sendBack')}>Send back</Btn>
-            <Btn kind="green" icon={ICON.check} onClick={() => setMode('approve')}>Approve and post</Btn>
+            <Btn kind="green" icon={ICON.check} disabled={journalDirty} title={journalDirty ? 'Save the journal first' : undefined} onClick={() => setMode('approve')}>Approve and post</Btn>
           </>}
           {waiting && mode && <>
             <Btn onClick={() => { setMode(null); setNote('') }} disabled={busy}>Cancel</Btn>

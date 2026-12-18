@@ -214,7 +214,8 @@ export class AccountingService {
     if (items.length) reasons.push(`the ${items.map(i => i.name).join(', ')} column`)
     if (Object.values(S.rules ?? {}).some((r: any) => r?.accountId === acc.id)) reasons.push('a payroll rule')
     const waiting = await this.prisma.payrollRun.findMany({ where: { status: 'submitted' }, select: { settings: true } })
-    if (waiting.some(r => Object.values((r.settings as any)?.journalAccounts ?? {}).includes(acc.id))) reasons.push('a payroll month waiting for approval')
+    const onWaiting = (s: any) => Object.values(s?.journalAccounts ?? {}).includes(acc.id) || (s?.journalLines ?? []).some((l: any) => l.accountId === acc.id)
+    if (waiting.some(r => onWaiting(r.settings))) reasons.push('a payroll month waiting for approval')
     if (reasons.length) fail(`"${acc.accountName}" is linked to Payroll (${reasons.join('; ')}). Pick another account there first, then deactivate or delete it.`)
   }
 

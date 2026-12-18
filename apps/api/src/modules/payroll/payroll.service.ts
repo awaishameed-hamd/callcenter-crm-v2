@@ -752,29 +752,48 @@ export class PayrollService {
     const month = this.month(m)
     const run = await this.prisma.payrollRun.findUnique({ where: { month }, include: { lines: true } })
     if (run?.status !== 'submitted') fail('Only payroll waiting for approval has a journal to check.')
-    const { lines } = await this.salaryJournal(run)
+    const { lines, edited } = await this.salaryJournal(run)
     const accounts = await this.prisma.account.findMany({ where: { id: { in: lines.map(l => l.accountId) } }, select: { id: true, accountCode: true, accountName: true } })
     // Code and name in their own cells (user, 2026-12-18)
     const named = lines.map(l => { const a = accounts.find(x => x.id === l.accountId); return { ...l, accountCode: a?.accountCode ?? '', accountName: a?.accountName ?? '' } })
-    return { date: (run.settings as any)?.period?.to ?? null, lines: named }
+    return { date: (run.settings as any)?.period?.to ?? null, lines: named, edited }
   }
 
-  /** Changes a ledger on the journal of a month waiting for approval; the salary expense lines stay as they are. */
-  async setJournalLine(m: string, b: Record<string, any>) {
+  /**
+   * Saves the journal of a month waiting for approval (user, 2026-12-18): ledgers, amounts, descriptions and
+   * extra lines, except the salary expense lines, whose account and amount come from the sheet. It must balance.
+   * { reset: true } goes back to the journal worked out from the sheet.
+   */
+  async setJournal(m: string, b: Record<string, any>) {
     const month = this.month(m)
-    const from = V.str(b.from, 'Line', { required: true })!
-    const to = V.str(b.to, 'Account', { required: true })!
     const run = await this.prisma.payrollRun.findUnique({ where: { month }, include: { lines: true } })
     if (run?.status !== 'submitted') fail('Only payroll waiting for approval has a journal to change.')
-    const line = (await this.salaryJournal(run)).lines.find(l => l.key === from)
-    if (!line) fail('That line is not on the journal.')
-    if (line.locked) fail('The salary expense cannot be changed here. Change it in Payroll Settings.')
-    const a = await this.prisma.account.findFirst({ where: { id: to, isPosting: true, isActive: true }, select: { id: true } })
-    if (!a) fail('Pick an active account that takes entries.')
-    const settings = run.settings as any
-    const changed = { ...(settings.journalAccounts ?? {}) }
-    if (to === from) delete changed[from]; else changed[from] = to
-    await this.prisma.payrollRun.update({ where: { id: run.id }, data: { settings: { ...settings, journalAccounts: changed } } })
+    const settings = { ...(run.settings as any) }
+    delete settings.journalLines; delete settings.journalDescriptions
+    if (b.reset) delete settings.journalAccounts
+    else {
+      if (!Array.isArray(b.lines) || b.lines.length > 200) fail('Send the journal lines.')
+      const base = (await this.salaryJournal({ ...run, settings })).lines.filter(l => l.locked)
+      const lockedKeys = new Set(base.map(l => l.key))
+      const descriptions: Record<string, string> = {}
+      const lines: { accountId: string; description: string; debit: number; credit: number }[] = []
+      for (const [i, raw] of (b.lines as Record<string, any>[]).entries()) {
+        const description = V.str(raw.description, `Line ${i + 1} description`, { max: 200 })?.trim() ?? ''
+        if (raw.key && lockedKeys.has(raw.key)) { descriptions[raw.key] = description; continue }
+        const debit = r2(Number(raw.debit) || 0), credit = r2(Number(raw.credit) || 0)
+        if (!debit && !credit) continue   // a blank row
+        if (debit < 0 || credit < 0) fail(`Line ${i + 1}: amounts cannot be below zero.`)
+        if (debit && credit) fail(`Line ${i + 1}: put the amount on the debit or the credit side, not both.`)
+        lines.push({ accountId: V.str(raw.accountId, `Line ${i + 1} account`, { required: true })!, description, debit, credit })
+      }
+      const ids = [...new Set(lines.map(l => l.accountId))]
+      if ((await this.prisma.account.count({ where: { id: { in: ids }, isPosting: true, isActive: true } })) !== ids.length) fail('Pick an active account that takes entries on every line.')
+      const total = (side: 'debit' | 'credit') => r2([...base, ...lines].reduce((s, l) => s + l[side], 0))
+      if (total('debit') !== total('credit')) fail(`The journal does not balance: debit ${total('debit').toLocaleString('en-US', { minimumFractionDigits: 2 })}, credit ${total('credit').toLocaleString('en-US', { minimumFractionDigits: 2 })}.`)
+      settings.journalLines = lines; settings.journalDescriptions = descriptions
+      delete settings.journalAccounts   // the saved lines carry their ledgers
+    }
+    await this.prisma.payrollRun.update({ where: { id: run.id }, data: { settings } })
     return this.journalPreview(month)
   }
 
@@ -836,7 +855,13 @@ export class PayrollService {
     const namesOn = (id: string) => [...columns.filter(c => c.accountId === id).map(c => c.name),
       ...Object.keys(BUILTIN_NAME).filter(k => ruleAcc(k) === id).map(k => settings.labels?.[k] ?? BUILTIN_NAME[k])]
     for (const [accountId, v] of toAccount) add(accountId, v, `${namesOn(accountId).join(', ')}, ${label}`, 'credit')
-    return { lines, label }
+    // The journal as changed before approval (user, 2026-12-18): the salary expense lines stay worked out from the
+    // sheet (only their description can change); every other line is the one saved, amounts and rows included.
+    const edited = settings.journalLines as { accountId: string; description: string; debit: number; credit: number }[] | undefined
+    const desc: Record<string, string> = settings.journalDescriptions ?? {}
+    const locked = lines.filter(l => l.locked).map(l => ({ ...l, description: desc[l.key] ?? l.description }))
+    const rest = edited ? edited.map((l, i) => ({ ...l, key: `line-${i}`, locked: false })) : lines.filter(l => !l.locked)
+    return { lines: [...locked, ...rest], label, edited: !!edited }
   }
 
   // ── Payments ───────────────────────────────────────────────────────────────

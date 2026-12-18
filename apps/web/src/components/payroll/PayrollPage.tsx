@@ -20,6 +20,8 @@ import { Hero } from '@/components/accounting/scenes'
 import { makeXLSX } from '@/components/accounting/shared'
 import { get, post, put, errText } from '@/components/accounting/arShared'
 import StyledSelect from '@/components/ui/StyledSelect'
+import { MoneyInput } from '@/components/ui/MoneyInput'
+import { RowMenu, useRowMenu } from '@/components/ui/RowMenu'
 import { DialogShell, DialogHead } from '@/components/ui/DeleteConfirm'
 import {
   F, NAVY, TEAL, P, thisMonth, shortDate, amount, whole, STATUS, EARN, ICON, Icon, monthOptions, yearOptions,
@@ -326,58 +328,85 @@ function exportSheet(sheet, cols, shown, filters) {
 
 /** The salary journal approval will post (user, 2026-12-17), so the director sees the ledgers before approving. */
 /**
- * The salary journal approval posts (user, 2026-12-18): code and account name in their own cells. While the month
- * waits for approval, any ledger can be changed except the salary expense (that one is set in Payroll Settings).
+ * The salary journal approval posts (user, 2026-12-18), editable while the month waits for approval: ledgers,
+ * amounts, descriptions and extra lines (right-click a line to remove it). The salary expense lines keep the
+ * sheet's account and amount; only their description changes. Saved only when debit and credit balance.
  */
-export function JournalPreview({ month }) {
+export function JournalPreview({ month, onDirty = null }) {
   const [j, setJ] = useState(null)
+  const [rows, setRows] = useState([])
   const [err, setErr] = useState('')
+  const [saving, setSaving] = useState(false)
   const [accounts, setAccounts] = useState([])
-  useEffect(() => { get(`/payroll/runs/${month}/journal`).then(setJ).catch(e => setErr(errText(e))) }, [month])
+  const menu = useRowMenu()
+  const load = d => { setJ(d); setRows(d.lines.map(l => ({ ...l, debit: l.debit ? String(l.debit) : '', credit: l.credit ? String(l.credit) : '' }))) }
+  useEffect(() => { get(`/payroll/runs/${month}/journal`).then(load).catch(e => setErr(errText(e))) }, [month])
   useEffect(() => { get('/accounting/accounts', { postingOnly: 1, active: 1 }).then(l => setAccounts(l ?? [])).catch(() => {}) }, [])
-  async function change(l, to) {
-    if (!to || to === l.accountId) return
-    try { setJ(await put(`/payroll/runs/${month}/journal`, { from: l.key, to })); setErr('') } catch (e) { setErr(errText(e)) }
+  const pick = l => [l.accountId ?? '', (l.description ?? '').trim(), Number(l.debit) || 0, Number(l.credit) || 0]
+  const dirty = !!j && JSON.stringify(rows.map(pick)) !== JSON.stringify(j.lines.map(pick))
+  useEffect(() => { onDirty?.(dirty) }, [dirty]) // eslint-disable-line
+  const set = (i, patch) => setRows(rs => rs.map((r, k) => (k === i ? { ...r, ...patch } : r)))
+  const sum = side => rows.reduce((t, l) => t + (Number(l[side]) || 0), 0)
+  const diff = Math.round((sum('debit') - sum('credit')) * 100) / 100
+  async function save(body) {
+    setSaving(true)
+    try { load(await put(`/payroll/runs/${month}/journal`, body)); setErr('') } catch (e) { setErr(errText(e)) } finally { setSaving(false) }
   }
   const fmt = v => Number(v || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
   const th = { padding: '9px 12px', fontSize: 10.5, fontWeight: 800, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#64748B', background: '#F3F6F9', textAlign: 'center' }
-  const td = { padding: '8px 12px', fontSize: 13, color: NAVY, borderTop: '1px solid #EEF2F6' }
+  const td = { padding: '7px 10px', fontSize: 13, color: NAVY, borderTop: '1px solid #EEF2F6' }
   const num = { ...td, textAlign: 'right', fontVariantNumeric: 'tabular-nums', fontWeight: 600, whiteSpace: 'nowrap' }
+  const box = { ...inputCss, height: 34, fontSize: 13 }
   if (!j) return err ? <Strip tone="amber" icon={ICON.alert}>{err}</Strip> : null
-  const total = side => j.lines.reduce((s, l) => s + Number(l[side] || 0), 0)
   const options = accounts.map(a => ({ value: a.id, label: a.accountName }))
   return (
     <section style={{ ...card, padding: 0, overflow: 'hidden' }}>
       <div style={{ padding: '10px 16px', fontSize: 12, color: '#64748B', borderBottom: '1px solid #EEF2F6' }}>
-        Posts to Accounting{j.date ? ` on ${shortDate(j.date)}` : ''}. Pick another ledger on any line except the salary expense, which is set in Payroll Settings.
+        Posts to Accounting{j.date ? ` on ${shortDate(j.date)}` : ''}. Change any line except the salary expense amounts and accounts. Right-click a line to remove it.
       </div>
       {err && <div style={{ padding: '8px 16px', fontSize: 12.5, color: '#B91C1C', background: '#FEF2F2' }}>{err}</div>}
       <table style={{ width: '100%', borderCollapse: 'collapse' }}>
         <thead><tr>
-          <th style={{ ...th, width: 40 }}>#</th><th style={{ ...th, width: 110 }}>Code</th><th style={th}>Account</th><th style={th}>Description</th>
+          <th style={{ ...th, width: 40 }}>#</th><th style={{ ...th, width: 105 }}>Code</th><th style={{ ...th, width: 240 }}>Account</th><th style={th}>Description</th>
           <th style={{ ...th, width: 140 }}>Debit</th><th style={{ ...th, width: 140 }}>Credit</th>
         </tr></thead>
         <tbody>
-          {j.lines.map((l, i) => (
-            <tr key={l.key + i}>
+          {rows.map((l, i) => (
+            <tr key={l.key} onContextMenu={l.locked ? undefined : e => menu.open(e, i)} style={l.locked ? undefined : { cursor: 'context-menu' }}>
               <td style={{ ...td, textAlign: 'center', color: '#94A3B8' }}>{i + 1}</td>
-              <td style={{ ...td, textAlign: 'center', fontVariantNumeric: 'tabular-nums', color: '#475569' }}>{l.accountCode}</td>
-              <td style={{ ...td, fontWeight: 700, minWidth: 220 }}>
+              <td style={{ ...td, textAlign: 'center', fontVariantNumeric: 'tabular-nums', color: '#475569' }}>{accounts.find(a => a.id === l.accountId)?.accountCode ?? l.accountCode ?? ''}</td>
+              <td style={{ ...td, fontWeight: 700 }}>
                 {l.locked
                   ? <span title="Salary expense: change it in Payroll Settings" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>{l.accountName}<span style={{ color: '#94A3B8' }}><Icon d={ICON.lock} size={13} /></span></span>
-                  : <StyledSelect slim value={l.accountId} onChange={v => change(l, v)} options={options.length ? options : [{ value: l.accountId, label: l.accountName }]} placeholder="Type to search an account" />}
+                  : <StyledSelect slim value={l.accountId} onChange={v => set(i, { accountId: v })} options={options.length ? options : [{ value: l.accountId, label: l.accountName }]} placeholder="Type to search an account" />}
               </td>
-              <td style={{ ...td, color: '#475569' }}>{l.description}</td>
-              <td style={num}>{fmt(l.debit)}</td>
-              <td style={num}>{fmt(l.credit)}</td>
+              <td style={td}><input value={l.description ?? ''} maxLength={200} onChange={e => set(i, { description: e.target.value })} style={box} /></td>
+              {['debit', 'credit'].map(side => (
+                <td key={side} style={num}>
+                  {l.locked ? fmt(l[side])
+                    : <MoneyInput value={l[side]} placeholder="0.00" onChange={v => set(i, { [side]: v, ...(Number(v) ? { [side === 'debit' ? 'credit' : 'debit']: '' } : {}) })} style={{ ...box, textAlign: 'right', fontWeight: 600 }} />}
+                </td>
+              ))}
             </tr>
           ))}
           <tr style={{ background: '#F8FAFC' }}>
-            <td style={td} /><td style={{ ...td, fontWeight: 800 }} colSpan={3}>Total</td>
-            <td style={{ ...num, fontWeight: 800 }}>{fmt(total('debit'))}</td><td style={{ ...num, fontWeight: 800 }}>{fmt(total('credit'))}</td>
+            <td style={td} /><td style={{ ...td, fontWeight: 800 }} colSpan={3}>Total{diff ? <span style={{ marginLeft: 10, fontSize: 12, fontWeight: 700, color: '#B91C1C' }}>Out of balance by {fmt(Math.abs(diff))}</span> : null}</td>
+            <td style={{ ...num, fontWeight: 800 }}>{fmt(sum('debit'))}</td><td style={{ ...num, fontWeight: 800 }}>{fmt(sum('credit'))}</td>
           </tr>
         </tbody>
       </table>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 14px', borderTop: '1px solid #EEF2F6', flexWrap: 'wrap' }}>
+        <Btn icon={ICON.plus} style={{ padding: '6px 12px' }} onClick={() => setRows(rs => [...rs, { key: `new-${Date.now()}`, locked: false, accountId: '', accountName: '', description: '', debit: '', credit: '' }])}>Add line</Btn>
+        <span style={{ flex: 1 }} />
+        {dirty && <Btn style={{ padding: '6px 12px' }} disabled={saving} onClick={() => load(j)}>Discard changes</Btn>}
+        {!dirty && j.edited && <Btn style={{ padding: '6px 12px' }} disabled={saving} onClick={() => save({ reset: true })}>Back to the sheet's journal</Btn>}
+        <Btn kind="teal" icon={ICON.check} style={{ padding: '6px 12px' }} disabled={!dirty || !!diff || saving}
+          title={diff ? 'Debit and credit must be equal' : undefined}
+          onClick={() => save({ lines: rows.map(r => ({ key: r.key, accountId: r.accountId, description: r.description, debit: Number(r.debit) || 0, credit: Number(r.credit) || 0 })) })}>
+          {saving ? 'Saving…' : 'Save journal'}
+        </Btn>
+      </div>
+      {menu.menu && <RowMenu at={menu.menu} onClose={menu.close} actions={[{ label: 'Remove line', tone: 'danger', onClick: (at => () => setRows(rs => rs.filter((_, k) => k !== at)))(menu.menu.row) }]} />}
     </section>
   )
 }

@@ -48,7 +48,7 @@ export class PayrollController {
   @Get('runs/:month')                       sheet(@Param('month') month: string) { return this.payroll.sheet(month) }
   @Put('runs/:month/staff/:userId')         setOverride(@Param('month') month: string, @Param('userId') userId: string, @Body() b: Record<string, any>) { return this.payroll.setOverride(month, userId, b) }
   @Get('runs/:month/journal')               journal(@Param('month') month: string) { return this.payroll.journalPreview(month) }
-  @Put('runs/:month/journal')               setJournalLine(@Param('month') month: string, @Body() b: Record<string, any>) { return this.payroll.setJournalLine(month, b) }
+  @Put('runs/:month/journal')               setJournal(@Param('month') month: string, @Body() b: Record<string, any>) { return this.payroll.setJournal(month, b) }
   @Post('runs/:month/submit')               submit(@CurrentUser() u: any, @Param('month') month: string) { return this.payroll.submit(u, month) }
   @Post('runs/:month/send-back')            sendBack(@CurrentUser() u: any, @Param('month') month: string, @Body('note') note: unknown) { return this.payroll.sendBack(u, month, note) }
   @Post('runs/:month/undo-approval')        undoApproval(@CurrentUser() u: any, @Param('month') month: string) { return this.payroll.undoApproval(u, month) }
