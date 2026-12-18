@@ -24,6 +24,19 @@ export const daysNeeded = (today: string, range?: { from: string; to: string }) 
 /** Day i of n working days: a whole number, and the days add up to the month's target exactly (user, 2026-12-19: 6.1 a day is not practical). */
 const dayTarget = (target: number, i: number, n: number) => Math.round(target * (i + 1) / n) - Math.round(target * i / n)
 
+/** A chart's point, a day or an hour; `over`: it has begun, so its sales count. */
+export interface Point { at: string; achieved: number; target: number; working: boolean; over: boolean }
+
+export const SHIFT_HOURS = 9   // 7 PM to 4 AM PKT, as on the dashboard
+/** One day hour by hour: the shift, and any other hour with sales. Hours are counted from 7 PM; `now`: the hour running. */
+export function hourly(target: number, sales: Map<number, number>, now: number): Point[] {
+  const hours = [...new Set([...Array(SHIFT_HOURS).keys(), ...sales.keys()])].sort((a, b) => a - b)
+  return hours.map(h => {
+    const clock = (19 + h + 24) % 24
+    return { at: `${clock % 12 || 12} ${clock < 12 ? 'AM' : 'PM'}`, achieved: sales.get(h) ?? 0, target: h >= 0 && h < SHIFT_HOURS ? dayTarget(target, h, SHIFT_HOURS) : 0, working: true, over: h <= now }
+  })
+}
+
 export function performance(o: {
   today: string
   share: number                 // how much of today's shift is over, 0 to 1
@@ -73,13 +86,10 @@ export function performance(o: {
         o.today <= `${month}-15` ? span('half', first, `${month}-15`) : span('half', `${month}-16`, last),
       ]
 
-  // For the charts and the weekly table: the month, or the chosen range
+  // For the weekly table: the month, or the chosen range
   const weeks: ReturnType<typeof span>[] = []
   for (let d = first; d <= last;) { const sun = addDays(weekStart(d), 6), end = sun > last ? last : sun; weeks.push(span(d, d, end)); d = addDays(end, 1) }
-  let total = 0, goal = 0
-  const days = all.filter(d => d.date >= first && d.date <= last).map(d => {
-    total += d.achieved; goal += d.target
-    return { date: d.date, achieved: d.achieved, target: d.target || null, total: d.date <= o.today ? total : null, goal }
-  })
+  // For the charts: every day worked out, so this week's days in another month are there too
+  const days: Point[] = all.map(d => ({ at: d.date, achieved: d.achieved, target: d.target, working: d.working, over: d.date <= o.today }))
   return { periods, weeks, days }
 }

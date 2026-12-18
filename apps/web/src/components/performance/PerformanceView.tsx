@@ -4,7 +4,7 @@
 // day, week, month, 15 days or a custom range. The agent sees it as Performance; management opens it from the team list.
 
 import { useCallback, useEffect, useState } from 'react'
-import { XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, ComposedChart, Area, Bar, Cell, Line } from 'recharts'
+import { XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, ComposedChart, BarChart, Area, Bar, Line } from 'recharts'
 import { apiGet, errMsg } from '@/lib/api'
 import { P } from '@/lib/palette'
 import { businessToday } from '@/lib/format'
@@ -28,8 +28,10 @@ export interface AgentRow {
 }
 interface Detail extends AgentRow {
   cpaToCpl: number; weeks: Period[]
-  days: { date: string; achieved: number; target: number | null; total: number | null; goal: number }[]
+  days: Point[]; hours: Point[] | null   // hours: only when one day is on screen
 }
+/** A day or an hour on the charts; `over`: it has begun. */
+interface Point { at: string; achieved: number; target: number; working: boolean; over: boolean }
 
 export const STATUS: Record<Status, { label: string; ink: string; fill: string }> = {
   EXCELLENT: { label: 'Excellent',   ink: '#15803D', fill: '#DCFCE7' },
@@ -41,6 +43,8 @@ export const STATUS: Record<Status, { label: string; ink: string; fill: string }
   NONE:      { label: 'No target',   ink: '#64748B', fill: '#F1F5F9' },
 }
 export const num = (v: number) => (Math.round(v * 10) / 10).toLocaleString('en-US')
+/** 7.8 reads 7 to 8: nobody makes part of a sale (user, 2026-12-19). */
+const about = (v: number) => (v > 1 && !Number.isInteger(v) ? `${Math.floor(v)} to ${Math.ceil(v)}` : `${Math.ceil(v)}`)
 export const pctOf = (p: Period) => (p.target ? Math.round((p.achieved / p.target) * 100) : 0)
 const day = (s: string, o: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short' }) => new Date(`${s}T00:00:00Z`).toLocaleDateString('en-GB', { ...o, timeZone: 'UTC' })
 const span = (p: { from: string; to: string }) => (p.from === p.to ? day(p.from) : `${day(p.from)} to ${day(p.to)}`)
@@ -61,10 +65,23 @@ export function StatusChip({ status }: { status: Status }) {
   )
 }
 
+/**
+ * The fill's colour moves with the performance (user, 2026-12-19): red far behind, through coral and amber, to lime on
+ * pace and green when ahead. The stops are the statuses' own limits, so it always agrees with the chip.
+ */
+const TONES: [number, string][] = [[0, '#E5383B'], [0.4, '#FF6F61'], [0.7, '#FF9A3C'], [0.89, '#F7C325'], [0.9, '#8CC63F'], [1.1, '#12B39A']]
+export function tone(p: Period): string {
+  if (p.status === 'STARTED') return '#5B8DEF'   // not judged yet
+  const pace = p.status === 'EXCELLENT' ? 1.1 : p.expected ? Math.min(1.1, p.achieved / p.expected) : 1
+  const i = Math.max(1, TONES.findIndex(([at]) => at >= pace)), [a, from] = TONES[i - 1], [b, to] = TONES[i]
+  return `color-mix(in srgb, ${to} ${Math.round(((pace - a) / (b - a)) * 100)}%, ${from})`
+}
+const toneTrack = (p: Period) => (p.target ? `color-mix(in srgb, ${tone(p)} 16%, #fff)` : '#E9EDF2')
+
 export function Progress({ p, height = 7 }: { p: Period; height?: number }) {
   return (
-    <div style={{ height, borderRadius: 99, background: '#E9EDF2', overflow: 'hidden' }}>
-      <div style={{ width: `${Math.min(100, pctOf(p))}%`, height: '100%', borderRadius: 99, background: STATUS[p.status].ink, transition: 'width .4s' }} />
+    <div style={{ height, borderRadius: 99, background: toneTrack(p), overflow: 'hidden' }}>
+      <div style={{ width: `${Math.min(100, pctOf(p))}%`, height: '100%', borderRadius: 99, background: tone(p), transition: 'width .4s, background .4s' }} />
     </div>
   )
 }
@@ -106,23 +123,55 @@ export function PeriodPills({ view, onChange }: { view: View; onChange: (v: View
 
 const card: React.CSSProperties = { background: '#fff', border: `1px solid ${P.border}`, borderRadius: 8, padding: '12px 14px', minWidth: 0 }
 const cardTitle: React.CSSProperties = { color: P.navy, fontSize: 12, fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', fontFamily: F }
-const MET = '#2E9E6B', BELOW = P.gold   // a day's bar: target reached or not
 const axis = { tick: { fill: P.textLabel, fontSize: 9 }, axisLine: false, tickLine: false }
+const scale = { ...axis, allowDecimals: false, domain: [0, (max: number) => Math.max(4, Math.ceil(max / 4) * 4)] as [number, (max: number) => number] }
+const tipBox = { background: '#fff', border: `1px solid ${P.border}`, borderRadius: 6, fontSize: 11, color: P.navy }
+/** A point's name on hover: an hour as it is, a day as Mon, 14 Dec. */
+const fullDay = (at: string) => (at.includes('-') ? day(at, { weekday: 'short', day: 'numeric', month: 'short' }) : at)
 const tip = {
-  contentStyle: { background: '#fff', border: `1px solid ${P.border}`, borderRadius: 6, fontSize: 11, color: P.navy },
+  contentStyle: tipBox,
   labelStyle: { color: P.textLabel, fontWeight: 600 },
   itemStyle: { color: P.slate },
-  labelFormatter: (l: unknown) => day(String(l), { weekday: 'short', day: 'numeric', month: 'short' }),
+  labelFormatter: (l: unknown) => fullDay(String(l)),
   formatter: (v: unknown) => num(Number(v)),
 }
+
+// A day's bar fills a pale track as tall as its target (user, 2026-12-19); the marks match the statuses' 70%
+const BAR = { met: '#12B39A', close: '#FFB938', low: '#FF7A6B', today: '#5B8DEF', track: '#E6ECF3', ahead: '#F3F6F9' }
+type BarPoint = Point & { top: number; fill: string }
+function DayBar({ x = 0, y = 0, width = 0, height = 0, payload, numbers }: { x?: number; y?: number; width?: number; height?: number; payload?: BarPoint; numbers: boolean }) {
+  if (!payload || !payload.top) return null
+  const { achieved, target, top, fill, over } = payload, base = y + height, unit = height / top, r = Math.min(width / 2, 7)
+  const done = Math.max(achieved * unit, 4)   // a day without sales still shows a dot
+  return (
+    <g>
+      {target > 0 && <rect x={x} y={base - target * unit} width={width} height={target * unit} rx={r} fill={over ? BAR.track : BAR.ahead} />}
+      {over && <rect x={x} y={base - done} width={width} height={done} rx={r} fill={fill} />}
+      {over && target > 0 && achieved > target && <rect x={x} y={base - target * unit - 1} width={width} height={2} fill="#fff" />}
+      {over && numbers && <text x={x + width / 2} y={y - 5} textAnchor="middle" fontSize={10} fontWeight={700} fill={P.navy}>{num(achieved)}</text>}
+    </g>
+  )
+}
+function BarTip({ active, payload }: { active?: boolean; payload?: { payload: BarPoint }[] }) {
+  const b = active && payload?.[0]?.payload
+  if (!b) return null
+  return (
+    <div style={{ ...tipBox, padding: '7px 10px', lineHeight: 1.6 }}>
+      <div style={{ color: P.textLabel, fontWeight: 600 }}>{fullDay(b.at)}</div>
+      {b.over && <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}><Dot color={b.fill} />Approved CPL <b>{num(b.achieved)}</b></div>}
+      {b.target > 0 && <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}><Dot color={BAR.track} />Target <b>{num(b.target)}</b></div>}
+    </div>
+  )
+}
+const Dot = ({ color }: { color: string }) => <span style={{ width: 8, height: 8, borderRadius: 99, background: color, flexShrink: 0 }} />
 
 function Ring({ p }: { p: Period }) {
   const r = 52, len = 2 * Math.PI * r, pct = pctOf(p)
   return (
     <div style={{ position: 'relative', width: 132, height: 132, flexShrink: 0 }}>
       <svg viewBox="0 0 132 132" width={132} height={132} role="img" aria-label={`${pct}% of the target`}>
-        <circle cx={66} cy={66} r={r} fill="none" stroke="#E9EDF2" strokeWidth={12} />
-        {pct > 0 && <circle cx={66} cy={66} r={r} fill="none" stroke={STATUS[p.status].ink} strokeWidth={12} strokeLinecap="round" strokeDasharray={`${len * Math.min(1, pct / 100)} ${len}`} transform="rotate(-90 66 66)" style={{ transition: 'stroke-dasharray .6s' }} />}
+        <circle cx={66} cy={66} r={r} fill="none" strokeWidth={12} style={{ stroke: toneTrack(p) }} />
+        {pct > 0 && <circle cx={66} cy={66} r={r} fill="none" strokeWidth={12} strokeLinecap="round" strokeDasharray={`${len * Math.min(1, pct / 100)} ${len}`} transform="rotate(-90 66 66)" style={{ stroke: tone(p), transition: 'stroke-dasharray .6s' }} />}
       </svg>
       <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
         <span style={{ fontSize: 26, fontWeight: 700, color: P.navy, lineHeight: 1 }}>{pct}%</span>
@@ -151,23 +200,30 @@ export default function PerformanceView({ agentId, start, onBack }: { agentId?: 
 
   const m = d && periodOf(d.periods, view)
   const cards = d?.periods.filter(p => p.key !== 'custom') ?? []
-  const stretch = cards.length ? 'This Month' : m ? span(m) : ''   // what the charts and the weekly table cover
-  const wholeMonth = d?.periods.find(p => p.key === 'month') ?? m
   const gap = m ? m.achieved - m.expected : 0
   const left = m ? m.target - m.achieved : 0
-  const tick = (v: unknown) => (cards.length ? String(Number(String(v).slice(8))) : day(String(v)))
-  const aimed = !!wholeMonth && wholeMonth.target > 0
-  const line = { stroke: P.gold, strokeWidth: 2, strokeDasharray: '5 4' }
+
+  // The charts cover the chosen pill (user, 2026-12-19): its days, or the hours when it is one day
+  const byHour = !!m && m.from === m.to, aimed = !!m && m.target > 0, stretch = !m ? '' : m.key === 'custom' ? span(m) : PILLS[m.key]
+  const points = !d || !m ? [] : byHour ? d.hours ?? [] : d.days.filter(x => x.at >= m.from && x.at <= m.to)
+  let total = 0, goal = 0
+  const running = points.map(x => { total += x.achieved; goal += x.target; return { at: x.at, total: x.over ? total : null, goal } })
+  const colour = (x: Point) => (byHour || !aimed || x.achieved >= x.target ? BAR.met : x.at === businessToday() ? BAR.today : x.achieved >= x.target * 0.7 ? BAR.close : BAR.low)
+  const bars: BarPoint[] = points.filter(x => x.working || x.achieved > 0).map(x => ({ ...x, target: byHour ? 0 : x.target, top: Math.max(x.achieved, byHour ? 0 : x.target), fill: colour(x) }))
+  const targets = bars.map(x => x.target).filter(Boolean), low = Math.min(...targets), high = Math.max(...targets)
+  const tick = (v: unknown) => { const at = String(v); return byHour ? at : m?.key === 'week' ? day(at, { weekday: 'short', day: 'numeric' }) : m?.key === 'custom' ? day(at) : String(Number(at.slice(8))) }
 
   return (
     <div style={{ background: P.bgMain, minHeight: '100vh', padding: '0 18px 18px', boxSizing: 'border-box', fontFamily: F }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', minHeight: 52, marginBottom: 8, flexWrap: 'wrap', gap: 8 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-          {onBack && <button type="button" onClick={onBack} style={{ padding: '6px 14px', borderRadius: 8, border: `1px solid ${P.border}`, background: '#fff', color: P.navy, fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: F }}>Back</button>}
           <div style={{ fontSize: 29, color: P.teal, fontFamily: "'Faster One', cursive", textTransform: 'uppercase', letterSpacing: '0.01em', lineHeight: 1.15 }}>Performance</div>
-          {onBack && d && <span style={{ fontSize: 14, color: P.slate }}><b style={{ color: P.navy }}>{d.agent.name}</b>, {d.agent.userCode}{d.agent.department ? `, ${d.agent.department}` : ''}</span>}
+          {onBack && d && <span style={{ fontSize: 14, color: P.slate }}><b style={{ color: P.navy }}>{d.agent.name}</b>{d.agent.department ? `, ${d.agent.department}` : ''}</span>}
         </div>
-        <PeriodPills view={view} onChange={setView} />
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          {onBack && <button type="button" onClick={onBack} style={{ padding: '8px 14px', borderRadius: 8, border: `1px solid ${P.border}`, background: '#fff', color: P.navy, fontSize: 11, fontWeight: 700, cursor: 'pointer', fontFamily: F }}>Back</button>}
+          <PeriodPills view={view} onChange={setView} />
+        </div>
       </div>
 
       {error && <div style={{ background: '#FEE2E2', border: '1px solid #FCA5A5', borderRadius: 6, padding: '8px 12px', fontSize: 12, color: '#991B1B', marginBottom: 10 }}>{error}</div>}
@@ -187,10 +243,10 @@ export default function PerformanceView({ agentId, start, onBack }: { agentId?: 
               <div style={{ marginTop: 8, fontSize: 13, color: P.slate, lineHeight: 1.7 }}>
                 {m.status === 'NONE' ? (agentId ? 'No target for these days. Add it on their profile in My Team.' : 'Your target is not set for these days.')
                   : m.status === 'OFF' ? 'No working day here.'
-                  : left <= 0 ? `Target met${num(-left) !== '0' ? `, ${num(-left)} CPL over` : ''}.`
+                  : left <= 0 ? `Target met${left < 0 ? `, ${num(-left)} CPL over` : ''}.`
                   : m.daysLeft > 0 ? <>
-                      <div><b style={{ color: STATUS[gap < 0 ? 'POOR' : 'EXCELLENT'].ink }}>{num(Math.abs(gap))} CPL {gap < 0 ? 'behind' : 'ahead'}</b>, should be at {num(m.expected)} by now.</div>
-                      <div>Needs <b style={{ color: P.navy }}>{num(left / m.daysLeft)} CPL{m.daysLeft > 1 ? ' a day' : ''}</b> {m.daysLeft > 1 ? `for the ${m.daysLeft} working days left` : 'today'}.</div>
+                      <div><b style={{ color: STATUS[gap < 0 ? 'POOR' : 'EXCELLENT'].ink }}>{gap ? `${num(Math.abs(gap))} CPL ${gap < 0 ? 'behind' : 'ahead'}` : 'On pace'}</b>, should be at {num(m.expected)} by now.</div>
+                      <div>Needs <b style={{ color: P.navy }}>{about(left / m.daysLeft)} CPL{m.daysLeft > 1 ? ' a day' : ''}</b> {m.daysLeft > 1 ? `for the ${m.daysLeft} working days left` : 'today'}.</div>
                     </>
                   : <>Finished <b style={{ color: STATUS.POOR.ink }}>{num(left)} CPL short</b> of the target.</>}
               </div>
@@ -232,33 +288,34 @@ export default function PerformanceView({ agentId, start, onBack }: { agentId?: 
           <div style={card}>
             <div style={{ ...cardTitle, marginBottom: 8 }}>Expected and Actual CPL, {stretch}</div>
             <ResponsiveContainer width="100%" height={200}>
-              <ComposedChart data={d.days} margin={{ top: 6, right: 8, left: -22, bottom: 0 }}>
+              <ComposedChart data={running} margin={{ top: 6, right: 8, left: -22, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke={P.gridLine} vertical={false} />
-                <XAxis dataKey="date" tickFormatter={tick} {...axis} />
-                <YAxis {...axis} />
+                <XAxis dataKey="at" tickFormatter={tick} {...axis} />
+                <YAxis {...scale} />
                 <Tooltip {...tip} />
                 <Legend wrapperStyle={{ fontSize: 10, color: P.textLabel, paddingTop: 2 }} iconSize={8} />
-                <Area dataKey="total" name="Actual" stroke={P.teal} strokeWidth={3} fill={P.teal} fillOpacity={0.12} dot={false} activeDot={{ r: 4 }} />
-                {aimed && <Line dataKey="goal" name="Expected" {...line} strokeWidth={2.5} dot={false} activeDot={{ r: 4 }} />}
+                {/* No animation: while changing pills it kept showing the last period's shape */}
+                <Area isAnimationActive={false} dataKey="total" name="Actual" stroke={P.teal} strokeWidth={3} fill={P.teal} fillOpacity={0.12} dot={points.filter(x => x.over).length === 1} activeDot={{ r: 4 }} />
+                {aimed && <Line isAnimationActive={false} dataKey="goal" name="Expected" stroke={P.gold} strokeDasharray="5 4" strokeWidth={2.5} dot={false} activeDot={{ r: 4 }} />}
               </ComposedChart>
             </ResponsiveContainer>
           </div>
           <div style={card}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, marginBottom: 8 }}>
-              <span style={cardTitle}>Approved CPL by Day, {stretch}</span>
-              {aimed && <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10, fontSize: 11, color: P.textMuted, whiteSpace: 'nowrap' }}>{([['Met', MET], ['Below', BELOW]] as const).map(([label, color]) => <span key={label} style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}><span style={{ width: 8, height: 8, borderRadius: 2, background: color }} />{label}</span>)}<span>Daily target <b style={{ color: P.navy }}>{num(wholeMonth!.target / wholeMonth!.workingDays)}</b></span></span>}
+            <div style={{ display: 'flex', justifyContent: 'space-between', gap: '4px 10px', marginBottom: 8, flexWrap: 'wrap' }}>
+              <span style={cardTitle}>Approved CPL by {byHour ? 'Hour' : 'Day'}, {stretch}</span>
+              {targets.length > 0 && <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10, fontSize: 11, color: P.textMuted, whiteSpace: 'nowrap' }}>
+                {([['Met', BAR.met], ['Close', BAR.close], ['Low', BAR.low], ...(bars.some(b => b.fill === BAR.today) ? [['Today', BAR.today]] : [])]).map(([label, color]) => <span key={label} style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}><Dot color={color} />{label}</span>)}
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}><Dot color="#CBD5E1" />Daily target <b style={{ color: P.navy }}>{low === high ? low : `${low} to ${high}`}</b></span>
+              </span>}
             </div>
             <ResponsiveContainer width="100%" height={200}>
-              <ComposedChart data={d.days} margin={{ top: 6, right: 8, left: -22, bottom: 0 }}>
+              <BarChart data={bars} margin={{ top: 16, right: 8, left: -22, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke={P.gridLine} vertical={false} />
-                <XAxis dataKey="date" tickFormatter={tick} {...axis} />
-                <YAxis {...axis} />
-                <Tooltip {...tip} cursor={{ fill: '#F4F7FA' }} />
-                <Bar dataKey="achieved" name="Approved CPL" maxBarSize={16} radius={[3, 3, 0, 0]}>
-                  {d.days.map(x => <Cell key={x.date} fill={!aimed ? P.navy : x.achieved >= (x.target ?? 0) ? MET : BELOW} />)}
-                </Bar>
-                {aimed && <Line dataKey="target" name="Daily target" stroke={P.navy} strokeWidth={2} strokeDasharray="5 4" dot={false} activeDot={false} connectNulls />}
-              </ComposedChart>
+                <XAxis dataKey="at" tickFormatter={tick} {...axis} />
+                <YAxis {...scale} />
+                <Tooltip content={<BarTip />} cursor={{ fill: '#F4F7FA' }} />
+                <Bar dataKey="top" maxBarSize={byHour || m.key === 'week' ? 34 : 18} isAnimationActive={false} shape={<DayBar numbers={bars.length <= 24} />} />
+              </BarChart>
             </ResponsiveContainer>
           </div>
         </div>

@@ -5,11 +5,10 @@ import { PrismaService } from '../prisma/prisma.service'
 import { dayTypeFor } from '../../common/day-type'
 import { V, fail } from '../../common/utils/validate'
 import { BUSINESS_TZ, PKT_TZ, addDays, dateOnly, dayRangeUtc, diffDays, fmtDateOnly, monthEnd, parseYmd, todayIn, zonedToUtc } from '../../common/utils/time'
-import { asOf, daysNeeded, noSales, performance, type ByMonth, type Counts } from './performance-calc'
+import { SHIFT_HOURS, asOf, daysNeeded, hourly, noSales, performance, type ByMonth, type Counts } from './performance-calc'
 
 const RATE_KEY = 'performance.cpaToCpl'
 const DEFAULT_RATE = 10   // one CPA sale counts as 10 CPL until changed on the Performance page
-const SHIFT_HOURS = 9     // 7 PM to 4 AM PKT, as on the dashboard
 
 const AGENT = {
   id: true, userCode: true, role: true, displayName: true, firstName: true, midName: true, lastName: true,
@@ -118,7 +117,24 @@ export class PerformanceService {
   async one(id: string, from?: string, to?: string) {
     const agent = await this.prisma.user.findFirst({ where: { id, role: Role.AGENT }, select: AGENT })
     if (!agent) throw new NotFoundException('Agent not found.')
-    const { rows, cpaToCpl } = await this.work(this.range(from, to), [agent])
-    return { cpaToCpl, ...rows[0] }
+    const range = this.range(from, to), { rows, cpaToCpl } = await this.work(range, [agent])
+    // One day on screen (today, or a custom day): its charts go by the hour
+    const day = range ? (range.from === range.to ? range.from : null) : todayIn(BUSINESS_TZ)
+    const p = rows[0].periods[0]   // today, or the custom range
+    return { cpaToCpl, ...rows[0], hours: day && hourly(p.target, ...(await this.hours(id, day, cpaToCpl))) }
+  }
+
+  /** A day's approved CPL by the hour it was submitted, counted from 7 PM PKT, and the hour running now. */
+  private async hours(agentId: string, day: string, rate: number): Promise<[Map<number, number>, number]> {
+    const { y, m, d } = parseYmd(day), shift = zonedToUtc(y, m, d, 19, 0, 0, PKT_TZ).getTime(), { gte, lt } = dayRangeUtc(day, day, BUSINESS_TZ)
+    const rows = await this.prisma.$queryRaw<{ hr: number; cpa: boolean | null; cnt: number }[]>`
+      SELECT EXTRACT(HOUR FROM (c."createdAt" AT TIME ZONE 'UTC') AT TIME ZONE ${PKT_TZ})::int AS hr, (cl."saleType" = 'CPA') AS cpa, COUNT(*)::int AS cnt
+      FROM customers c LEFT JOIN clients cl ON cl.id = c."clientId"
+      WHERE c."createdAt" >= ${gte} AND c."createdAt" < ${lt} AND c."agentId" = ${agentId} AND c.status::text IN ('APPROVED', 'FINAL_APPROVED')
+      GROUP BY 1, 2`
+    const before = (shift - gte.getTime()) / 3_600_000   // hours of the business day before the shift
+    const out = new Map<number, number>()
+    for (const r of rows) { const h = (r.hr - 19 + 24) % 24, at = h >= 24 - before ? h - 24 : h; out.set(at, (out.get(at) ?? 0) + r.cnt * (r.cpa ? rate : 1)) }
+    return [out, Math.floor((Date.now() - shift) / 3_600_000)]
   }
 }
