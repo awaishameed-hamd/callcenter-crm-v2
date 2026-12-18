@@ -10,7 +10,7 @@ for (const target of [110, 140, 7]) for (const today of ['2026-12-01', '2026-12-
   const month = r.periods.find(p => p.key === 'month')
   assert.equal(month.target, target)
   assert.equal(r.weeks.reduce((t, w) => t + w.target, 0), target)
-  for (const p of [...r.periods, ...r.weeks]) for (const k of ['target', 'expected']) assert(Number.isInteger(p[k]), `${target} ${today} ${p.key} ${k} ${p[k]}`)
+  for (const p of [...r.periods, ...r.weeks]) for (const k of ['target', 'due', 'pct']) assert(Number.isInteger(p[k]), `${target} ${today} ${p.key} ${k} ${p[k]}`)
   assert(r.days.every(d => Number.isInteger(d.target)))
   // The charts add up the days of the chosen period: they must reach the figure on its card
   for (const p of r.periods) assert.equal(r.days.filter(d => d.at >= p.from && d.at <= p.to).reduce((t, d) => t + d.target, 0), p.target, `${today} ${p.key}`)
@@ -19,6 +19,16 @@ const r = performance({ today: '2026-12-18', share: 1, plan: plan(140), sales: n
 console.log('140:', r.periods.map(p => `${p.key} ${p.target}`).join(', '), '| days', [...new Set(r.days.map(d => d.target).filter(Boolean))].join(' or '), '| weeks', r.weeks.map(w => w.target).join(' '))
 const s = performance({ today: '2026-12-18', share: 1, plan: plan(110), sales: new Map() })
 console.log('110:', s.periods.map(p => `${p.key} ${p.target}`).join(', '), '| days', [...new Set(s.days.map(d => d.target).filter(Boolean))].join(' or '), '| weeks', s.weeks.map(w => w.target).join(' '))
+// Judged on what is due by now, and not before one full shift is over
+const sold = o => new Map(Object.entries(o).map(([d, cpl]) => [d, { submitted: cpl, approved: cpl, pending: 0, rejected: 0, cpl, cpa: 0 }]))
+const get = (today, share, o) => Object.fromEntries(performance({ today, share, plan: plan(140), sales: sold(o) }).periods.map(p => [p.key, p]))
+const fri = get('2026-12-18', 0.5, { '2026-12-16': 4 }).half
+assert.deepEqual([fri.target, fri.due, fri.pct, fri.status, fri.daysBegun, fri.workingDays], [73, 15, 27, 'POOR', 3, 12])
+const mon = get('2026-12-14', 0.5, {}).week
+assert.deepEqual([mon.target, mon.due, mon.pct, mon.status, mon.daysBegun], [30, 6, 0, 'STARTED', 1])
+assert.equal(get('2026-12-14', 0.5, { '2026-12-14': 6 }).week.status, 'EXCELLENT')   // Monday's target already met
+assert.deepEqual([get('2026-12-15', 0, { '2026-12-14': 6 }).week.pct, get('2026-12-15', 0, { '2026-12-14': 6 }).week.status], [100, 'GOOD'])
+assert.equal(get('2026-12-15', 0, { '2026-12-14': 5 }).week.status, 'MODERATE')
 const h = hourly(6, new Map([[0, 2], [-1, 1], [9, 10]]), 3)
 assert.deepEqual(h.map(x => x.at), ['6 PM', '7 PM', '8 PM', '9 PM', '10 PM', '11 PM', '12 AM', '1 AM', '2 AM', '3 AM', '4 AM'])
 assert.equal(h.reduce((t, x) => t + x.target, 0), 6)

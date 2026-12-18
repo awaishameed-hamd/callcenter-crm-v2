@@ -14,7 +14,7 @@ import PillSelect from '@/components/ui/PillSelect'
 import DataTable from '@/components/ui/DataTable'
 import { PageShell, PageHeader, FilterBar, FilterSep, FilterSearch, FilterCount, PrimaryButton, SecondaryButton } from '@/components/ui/PageChrome'
 import { Modal, iStyle, labelStyle } from '@/components/admin/userFormUi'
-import PerformanceView, { F, PeriodPills, Progress, STATUS, StatusChip, StatusNote, num, pctOf, periodOf, rangeOf, type AgentRow, type Period, type Status, type View } from './PerformanceView'
+import PerformanceView, { F, PeriodPills, Progress, STATUS, StatusChip, StatusNote, num, periodOf, rangeOf, type AgentRow, type Period, type Status, type View } from './PerformanceView'
 
 interface Team { cpaToCpl: number; rows: AgentRow[] }
 type Row = AgentRow & { p: Period }
@@ -44,9 +44,9 @@ export default function TeamPerformancePage() {
   const team = all.filter(r => (!campaign || r.agent.department === campaign) && `${r.agent.userCode} ${r.agent.name}`.toLowerCase().includes(search.trim().toLowerCase()))
   const rows = team.filter(r => !status || r.p.status === status)
   // Those without a target stay last either way
-  if (order !== 'staff') rows.sort((a, b) => Number(!a.p.target) - Number(!b.p.target) || (pctOf(b.p) - pctOf(a.p) || b.p.achieved - a.p.achieved) * (order === 'best' ? 1 : -1))
-  const sum = (k: 'target' | 'submitted' | 'approved' | 'pending' | 'rejected' | 'achieved', list = rows) => list.reduce((t, r) => t + r.p[k], 0)
-  const aimed = (list: Row[]) => list.filter(r => r.p.target > 0)   // the team's share of target leaves out those without one
+  if (order !== 'staff') rows.sort((a, b) => Number(!a.p.target) - Number(!b.p.target) || (b.p.pct - a.p.pct || b.p.achieved - a.p.achieved) * (order === 'best' ? 1 : -1))
+  const sum = (k: 'target' | 'due' | 'submitted' | 'approved' | 'pending' | 'rejected' | 'achieved', list = rows) => list.reduce((t, r) => t + r.p[k], 0)
+  const aimed = (list: Row[]) => list.filter(r => r.p.target > 0)   // the team's percent leaves out those without a target
 
   const saveRate = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -96,7 +96,7 @@ export default function TeamPerformancePage() {
       <div className="grid grid-cols-2 lg:grid-cols-5" style={{ gap: 10, marginBottom: 10 }}>
         <div style={{ background: P.fillNavy, border: `1px solid ${P.navy}26`, borderRadius: 8, padding: '11px 14px' }}>
           <div style={{ fontSize: 11.5, fontWeight: 600, color: P.slate }}>Team Against Target</div>
-          <div style={{ marginTop: 5, fontSize: 22, fontWeight: 700, color: P.navy, lineHeight: 1 }}>{num(sum('achieved', aimed(team)))}<span style={{ fontSize: 13, fontWeight: 500, color: P.textMuted }}> / {num(sum('target', team))}</span></div>
+          <div style={{ marginTop: 5, fontSize: 22, fontWeight: 700, color: P.navy, lineHeight: 1 }}>{num(sum('achieved', aimed(team)))}<span style={{ fontSize: 13, fontWeight: 500, color: P.textMuted }}> / {num(sum('due', team))} due by now</span></div>
         </div>
         {JUDGED.map(s => {
           const on = status === s
@@ -119,22 +119,23 @@ export default function TeamPerformancePage() {
         <FilterCount>{rows.length} employee{rows.length === 1 ? '' : 's'}</FilterCount>
       </FilterBar>
 
-      <DataTable<Row> id="team-performance" rows={rows} loading={!d} rowKey={r => r.agent.id} onRowClick={r => setOpen(r.agent.id)} emptyText="No employees match." minWidth={1040}
+      <DataTable<Row> id="team-performance" rows={rows} loading={!d} rowKey={r => r.agent.id} onRowClick={r => setOpen(r.agent.id)} emptyText="No employees match." minWidth={1130}
         columns={[
           { key: 'n', label: '#', width: 40, resizable: false, render: (_, i) => i + 1 },
           { key: 'code', label: 'ID', width: 60, align: 'center', render: r => <b style={{ color: P.teal }}>{r.agent.userCode}</b> },
           { key: 'name', label: 'Employee', width: 150, render: r => <span style={{ fontWeight: 600, color: P.navy }}>{r.agent.name}</span> },
           { key: 'campaign', label: 'Campaign', width: 140, align: 'center', render: r => [r.agent.department, r.agent.agentType].filter(Boolean).join(', ') },
           { key: 'target', label: 'Target CPL', width: 94, align: 'center', render: r => (r.p.status === 'NONE' ? '' : num(r.p.target)) },
+          { key: 'due', label: 'Due by Now', width: 94, align: 'center', render: r => (r.p.status === 'NONE' ? '' : num(r.p.due)) },
           { key: 'submitted', label: 'Submitted', width: 88, align: 'center', render: r => r.p.submitted },
           { key: 'approved', label: 'Approved', width: 84, align: 'center', render: r => r.p.approved },
           { key: 'pending', label: 'Pending', width: 76, align: 'center', render: r => r.p.pending },
           { key: 'rejected', label: 'Rejected', width: 80, align: 'center', render: r => r.p.rejected },
           { key: 'achieved', label: 'CPL Done', width: 84, align: 'center', render: r => <b>{num(r.p.achieved)}</b> },
-          { key: 'progress', label: 'Achieved', width: 116, align: 'center', render: r => r.p.target > 0 && (
+          { key: 'progress', label: 'Achieved', width: 116, align: 'center', render: r => r.p.due > 0 && (
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <div style={{ flex: 1 }}><Progress p={r.p} height={6} /></div>
-              <span style={{ width: 36, textAlign: 'right', fontWeight: 600 }}>{pctOf(r.p)}%</span>
+              <span style={{ width: 36, textAlign: 'right', fontWeight: 600 }}>{r.p.pct}%</span>
             </div>
           ) },
           { key: 'status', label: 'Status', width: 102, align: 'center', render: r => <StatusChip status={r.p.status} /> },
@@ -143,8 +144,8 @@ export default function TeamPerformancePage() {
           <tfoot>
             <tr>
               <td colSpan={4} style={{ ...totalTd, textAlign: 'left' }}>Total</td>
-              {[sum('target'), sum('submitted'), sum('approved'), sum('pending'), sum('rejected'), sum('achieved')].map((v, i) => <td key={i} style={totalTd}>{num(v)}</td>)}
-              <td style={totalTd}>{sum('target') ? `${Math.round((sum('achieved', aimed(rows)) / sum('target')) * 100)}%` : ''}</td>
+              {[sum('target'), sum('due'), sum('submitted'), sum('approved'), sum('pending'), sum('rejected'), sum('achieved')].map((v, i) => <td key={i} style={totalTd}>{num(v)}</td>)}
+              <td style={totalTd}>{sum('due') ? `${Math.round((sum('achieved', aimed(rows)) / sum('due')) * 100)}%` : ''}</td>
               <td style={totalTd} />
             </tr>
           </tfoot>

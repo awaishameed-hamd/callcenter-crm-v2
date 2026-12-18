@@ -20,7 +20,8 @@ export type Status = 'EXCELLENT' | 'GOOD' | 'MODERATE' | 'POOR' | 'STARTED' | 'O
 export interface Period {
   key: string; from: string; to: string; status: Status
   submitted: number; approved: number; pending: number; rejected: number; cpl: number; cpa: number
-  achieved: number; target: number; expected: number; workingDays: number; daysLeft: number
+  achieved: number; target: number; workingDays: number; daysBegun: number; daysLeft: number
+  due: number; pct: number   // what should be done by now, and how much of it is
 }
 export interface AgentRow {
   agent: { id: string; userCode: string; name: string; department: string | null; agentType: string | null }
@@ -45,7 +46,8 @@ export const STATUS: Record<Status, { label: string; ink: string; fill: string }
 export const num = (v: number) => (Math.round(v * 10) / 10).toLocaleString('en-US')
 /** 7.8 reads 7 to 8: nobody makes part of a sale (user, 2026-12-19). */
 const about = (v: number) => (v > 1 && !Number.isInteger(v) ? `${Math.floor(v)} to ${Math.ceil(v)}` : `${Math.ceil(v)}`)
-export const pctOf = (p: Period) => (p.target ? Math.round((p.achieved / p.target) * 100) : 0)
+/** The words after the figure that is due; none when it is the whole target (a day, or a period that is over). */
+const dueWord = (p: Period) => (!p.due || p.due === p.target ? '' : p.status === 'STARTED' ? ' due today' : ' due by now')
 const day = (s: string, o: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short' }) => new Date(`${s}T00:00:00Z`).toLocaleDateString('en-GB', { ...o, timeZone: 'UTC' })
 const span = (p: { from: string; to: string }) => (p.from === p.to ? day(p.from) : `${day(p.from)} to ${day(p.to)}`)
 
@@ -72,7 +74,7 @@ export function StatusChip({ status }: { status: Status }) {
 const TONES: [number, string][] = [[0, '#E5383B'], [0.4, '#FF6F61'], [0.7, '#FF9A3C'], [0.89, '#F7C325'], [0.9, '#8CC63F'], [1.1, '#12B39A']]
 export function tone(p: Period): string {
   if (p.status === 'STARTED') return '#5B8DEF'   // not judged yet
-  const pace = p.status === 'EXCELLENT' ? 1.1 : p.expected ? Math.min(1.1, p.achieved / p.expected) : 1
+  const pace = p.status === 'EXCELLENT' ? 1.1 : Math.min(1.1, p.pct / 100)
   const i = Math.max(1, TONES.findIndex(([at]) => at >= pace)), [a, from] = TONES[i - 1], [b, to] = TONES[i]
   return `color-mix(in srgb, ${to} ${Math.round(((pace - a) / (b - a)) * 100)}%, ${from})`
 }
@@ -81,7 +83,7 @@ const toneTrack = (p: Period) => (p.target ? `color-mix(in srgb, ${tone(p)} 16%,
 export function Progress({ p, height = 7 }: { p: Period; height?: number }) {
   return (
     <div style={{ height, borderRadius: 99, background: toneTrack(p), overflow: 'hidden' }}>
-      <div style={{ width: `${Math.min(100, pctOf(p))}%`, height: '100%', borderRadius: 99, background: tone(p), transition: 'width .4s, background .4s' }} />
+      <div style={{ width: `${Math.min(100, p.pct)}%`, height: '100%', borderRadius: 99, background: tone(p), transition: 'width .4s, background .4s' }} />
     </div>
   )
 }
@@ -166,16 +168,16 @@ function BarTip({ active, payload }: { active?: boolean; payload?: { payload: Ba
 const Dot = ({ color }: { color: string }) => <span style={{ width: 8, height: 8, borderRadius: 99, background: color, flexShrink: 0 }} />
 
 function Ring({ p }: { p: Period }) {
-  const r = 52, len = 2 * Math.PI * r, pct = pctOf(p)
+  const r = 52, len = 2 * Math.PI * r, pct = p.pct, word = p.target && dueWord(p) ? `of${dueWord(p)}` : 'of target'
   return (
     <div style={{ position: 'relative', width: 132, height: 132, flexShrink: 0 }}>
-      <svg viewBox="0 0 132 132" width={132} height={132} role="img" aria-label={`${pct}% of the target`}>
+      <svg viewBox="0 0 132 132" width={132} height={132} role="img" aria-label={`${pct}% ${word}`}>
         <circle cx={66} cy={66} r={r} fill="none" strokeWidth={12} style={{ stroke: toneTrack(p) }} />
         {pct > 0 && <circle cx={66} cy={66} r={r} fill="none" strokeWidth={12} strokeLinecap="round" strokeDasharray={`${len * Math.min(1, pct / 100)} ${len}`} transform="rotate(-90 66 66)" style={{ stroke: tone(p), transition: 'stroke-dasharray .6s' }} />}
       </svg>
       <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
         <span style={{ fontSize: 26, fontWeight: 700, color: P.navy, lineHeight: 1 }}>{pct}%</span>
-        <span style={{ fontSize: 10.5, color: P.textMuted, marginTop: 3 }}>of target</span>
+        <span style={{ fontSize: 10.5, color: P.textMuted, marginTop: 3 }}>{word}</span>
       </div>
     </div>
   )
@@ -183,7 +185,7 @@ function Ring({ p }: { p: Period }) {
 
 export const StatusNote = () => (
   <p style={{ margin: '10px 2px 0', fontSize: 11.5, color: P.textMuted, lineHeight: 1.6 }}>
-    Status compares approved CPL with what should be done by now. Excellent: target met, or 110% and over. Good: 90% and over. Moderate: 70% and over. Poor: under 70%.
+    The percent and the status compare approved CPL with what is due by now, not with the full target. Nothing is judged before one full shift is over. Excellent: target met, or 110% and over. Good: 90% and over. Moderate: 70% and over. Poor: under 70%.
   </p>
 )
 
@@ -200,7 +202,7 @@ export default function PerformanceView({ agentId, start, onBack }: { agentId?: 
 
   const m = d && periodOf(d.periods, view)
   const cards = d?.periods.filter(p => p.key !== 'custom') ?? []
-  const gap = m ? m.achieved - m.expected : 0
+  const gap = m ? m.achieved - m.due : 0
   const left = m ? m.target - m.achieved : 0
 
   // The charts cover the chosen pill (user, 2026-12-19): its days, or the hours when it is one day
@@ -238,20 +240,21 @@ export default function PerformanceView({ agentId, start, onBack }: { agentId?: 
             <div style={{ flex: '1 1 220px', minWidth: 0 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}><StatusChip status={m.status} /><span style={{ fontSize: 12, color: P.textMuted }}>{PILLS[m.key]}, {span(m)}</span></div>
               <div style={{ marginTop: 8, fontSize: 30, fontWeight: 700, color: P.navy, lineHeight: 1.1 }}>
-                {num(m.achieved)} <span style={{ fontSize: 15, fontWeight: 500, color: P.textMuted }}>{m.target ? `of ${num(m.target)} CPL` : 'CPL'}</span>
+                {num(m.achieved)} <span style={{ fontSize: 15, fontWeight: 500, color: P.textMuted }}>{m.due ? `of ${num(m.due)} CPL${dueWord(m)}` : 'CPL'}</span>
               </div>
               <div style={{ marginTop: 8, fontSize: 13, color: P.slate, lineHeight: 1.7 }}>
                 {m.status === 'NONE' ? (agentId ? 'No target for these days. Add it on their profile in My Team.' : 'Your target is not set for these days.')
                   : m.status === 'OFF' ? 'No working day here.'
                   : left <= 0 ? `Target met${left < 0 ? `, ${num(-left)} CPL over` : ''}.`
                   : m.daysLeft > 0 ? <>
-                      <div><b style={{ color: STATUS[gap < 0 ? 'POOR' : 'EXCELLENT'].ink }}>{gap ? `${num(Math.abs(gap))} CPL ${gap < 0 ? 'behind' : 'ahead'}` : 'On pace'}</b>, should be at {num(m.expected)} by now.</div>
-                      <div>Needs <b style={{ color: P.navy }}>{about(left / m.daysLeft)} CPL{m.daysLeft > 1 ? ' a day' : ''}</b> {m.daysLeft > 1 ? `for the ${m.daysLeft} working days left` : 'today'}.</div>
+                      <div>{m.status === 'STARTED' ? 'Just started. The status comes after the first full shift.'
+                        : <><b style={{ color: STATUS[gap < 0 ? 'POOR' : 'EXCELLENT'].ink }}>{gap ? `${num(Math.abs(gap))} CPL ${gap < 0 ? 'behind' : 'ahead'}` : 'On pace'}</b>{gap ? ' of the pace' : ''}.</>}</div>
+                      <div>Needs <b style={{ color: P.navy }}>{about(left / m.daysLeft)} CPL{m.daysLeft > 1 ? ' a day' : ''}</b> {m.daysLeft > 1 ? `for the ${m.daysLeft} working days left` : 'on the last day'} to reach {num(m.target)}.</div>
                     </>
                   : <>Finished <b style={{ color: STATUS.POOR.ink }}>{num(left)} CPL short</b> of the target.</>}
               </div>
               <div style={{ marginTop: 6, fontSize: 11.5, color: P.textMuted }}>
-                {m.workingDays} working day{m.workingDays === 1 ? '' : 's'}. 1 CPA counts as {num(d.cpaToCpl)} CPL{m.cpa ? `: ${m.cpl} CPL and ${m.cpa} CPA approved` : ''}.
+                {m.workingDays > 1 && `${m.daysBegun} of ${m.workingDays} working days so far. `}{m.target > 0 && `Full target ${num(m.target)} CPL. `}1 CPA counts as {num(d.cpaToCpl)} CPL{m.cpa ? `: ${m.cpl} CPL and ${m.cpa} CPA approved` : ''}.
               </div>
             </div>
           </div>
@@ -274,11 +277,14 @@ export default function PerformanceView({ agentId, start, onBack }: { agentId?: 
                 <span style={cardTitle}>{PILLS[p.key]}</span><StatusChip status={p.status} />
               </div>
               <div style={{ margin: '10px 0 8px', fontSize: 22, fontWeight: 700, color: P.navy, lineHeight: 1 }}>
-                {num(p.achieved)}{p.target > 0 && <span style={{ fontSize: 13, fontWeight: 500, color: P.textMuted }}> / {num(p.target)} CPL</span>}
+                {num(p.achieved)}{p.due > 0 && <span style={{ fontSize: 13, fontWeight: 500, color: P.textMuted }}> / {num(p.due)} CPL{dueWord(p)}</span>}
               </div>
               <Progress p={p} />
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, marginTop: 6, fontSize: 11, color: P.textMuted }}>
-                <span>{span(p)}</span><span>{p.target ? `${pctOf(p)}%` : ''}</span>
+                <span>{span(p)}</span><b style={{ color: P.navy }}>{p.due ? `${p.pct}%` : ''}</b>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, marginTop: 2, fontSize: 11, color: P.textMuted }}>
+                <span>{p.key === 'day' ? (p.workingDays ? "Today's shift" : 'Day off') : `${p.daysBegun} of ${p.workingDays} working days`}</span><span>{p.target ? `Full target ${num(p.target)}` : ''}</span>
               </div>
             </div>
           ))}
@@ -320,15 +326,16 @@ export default function PerformanceView({ agentId, start, onBack }: { agentId?: 
           </div>
         </div>
 
-        <DataTable<Period> id="performance-weeks" rows={d.weeks} rowKey={w => w.key} minWidth={900} columns={[
+        <DataTable<Period> id="performance-weeks" rows={d.weeks} rowKey={w => w.key} minWidth={980} columns={[
           { key: 'n', label: '#', width: 44, resizable: false, render: (_, i) => i + 1 },
           { key: 'label', label: 'Week', width: 170, render: (w, i) => <><b style={{ color: P.navy }}>Week {i + 1}</b><span style={{ color: P.textMuted }}>, {span(w)}</span></> },
           { key: 'workingDays', label: 'Working Days', width: 110, align: 'center' },
           { key: 'target', label: 'Target CPL', width: 100, align: 'center', render: w => num(w.target) },
+          { key: 'due', label: 'Due by Now', width: 100, align: 'center', render: w => num(w.due) },
           { key: 'submitted', label: 'Submitted', width: 95, align: 'center' },
           { key: 'approved', label: 'Approved', width: 95, align: 'center' },
           { key: 'achieved', label: 'Approved CPL', width: 110, align: 'center', render: w => <b>{num(w.achieved)}</b> },
-          { key: 'pct', label: 'Achieved', width: 90, align: 'center', render: w => (w.target ? `${pctOf(w)}%` : '') },
+          { key: 'pct', label: 'Achieved', width: 90, align: 'center', render: w => (w.due ? `${w.pct}%` : '') },
           { key: 'status', label: 'Status', width: 110, align: 'center', render: w => (w.from > businessToday() ? '' : <StatusChip status={w.status} />) },
         ]} />
         <StatusNote />

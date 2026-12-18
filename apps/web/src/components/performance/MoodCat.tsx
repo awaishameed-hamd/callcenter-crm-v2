@@ -24,7 +24,7 @@ function moodOf(p: Period): keyof typeof MOOD {
     case 'EXCELLENT': return p.achieved >= p.target * 1.5 ? 'smashed' : 'crushing'
     case 'GOOD':      return 'ontrack'
     case 'MODERATE':  return 'attention'
-    case 'POOR':      return !p.achieved ? 'nosales' : p.achieved >= p.expected / 2 ? 'risk' : 'behind'
+    case 'POOR':      return !p.achieved ? 'nosales' : p.pct >= 50 ? 'risk' : 'behind'
   }
 }
 
