@@ -96,6 +96,7 @@ model User {
   punctualityAllowance Decimal? @db.Decimal(12, 2)
   travellingAllowance  Decimal? @db.Decimal(12, 2)
   otherAllowance       Decimal? @db.Decimal(12, 2)
+  cplTargets           Json? // an agent's monthly CPL target by the month it starts from: {"2026-12": 60}
 
   profileLocked        Boolean   @default(false)
   isActive             Boolean   @default(true)

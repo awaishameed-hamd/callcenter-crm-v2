@@ -13,6 +13,7 @@ import { InterviewsModule }    from './modules/interviews/interviews.module'
 import { CustomersModule }     from './modules/customers/customers.module'
 import { DashboardModule }     from './modules/dashboard/dashboard.module'
 import { ReportsModule }       from './modules/reports/reports.module'
+import { PerformanceModule }   from './modules/performance/performance.module'
 import { CrmModule }           from './modules/crm/crm.module'
 import { InvoicingModule }     from './modules/invoicing/invoicing.module'
 import { InvoicesModule }      from './modules/invoices/invoices.module'
@@ -40,6 +41,7 @@ import { FilesModule }         from './modules/files/files.module'
     CustomersModule,
     DashboardModule,
     ReportsModule,
+    PerformanceModule,
     CrmModule,
     InvoicingModule,
     InvoicesModule,

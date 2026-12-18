@@ -17,7 +17,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import { useCompact } from '@/hooks/useMediaQuery'
 import { apiGet, apiPut, errMsg, errFields } from '@/lib/api'
 import { useAvatar } from '@/lib/avatar'
-import { fmtDay } from '@/lib/format'
+import { cplTarget, fmtDay } from '@/lib/format'
 import { roleLabel } from '@/lib/roles'
 import { P } from '@/lib/palette'
 import { inputCls, ICONS, Svg, Field } from '@/components/sales/saleUi'
@@ -343,6 +343,7 @@ export default function ProfilePage() {
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 14, marginTop: 14, position: 'relative' }}>
       {salary.length > 0 && <Kpi icon={ICONS.cash} label="Monthly salary" value={salaryTotal ? pkr(salaryTotal) : 'Not set'} note={salaryTotal ? 'Basic plus allowances' : 'HR adds it'} tone={[P.teal, '#E0F2F4']} />}
       <Kpi icon={BRIEFCASE} label={labelOf('department', 'Department')} value={val('department') || 'Not set'} note={roleType ?? roleLabel(profile)} tone={[P.navy, '#E3E9F3']} />
+      {profile.role === 'AGENT' && <Kpi icon={CHECK} label="Monthly target" value={cplTarget(profile) ? `${cplTarget(profile)} CPL` : 'Not set'} note="Open Performance" tone={['#15803D', '#DCF5E5']} onClick={() => router.push('/agent/performance')} />}
       <Kpi icon={CLOCK} label="With us" value={tenure(profile.dateOfJoining) ?? 'Not set'} note={joined ? `Joined ${joined}` : undefined} tone={['#B7791F', '#FBF0D6']} />
       {hasLeavePage && (
         <Kpi icon={ICONS.calendar} label={`Leave taken in ${year}`} value={leaves === null ? '...' : `${taken} day${taken === 1 ? '' : 's'}`}

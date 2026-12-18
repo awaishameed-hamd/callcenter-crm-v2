@@ -5,7 +5,8 @@ import { hashSecret } from '../../common/crypto/password'
 import { ManagerType, MANAGER_TYPES, AGENT_TYPES, SUPPORT_TYPES, IT_TYPES, DIRECTOR_TYPES, findBank, bankCodeOf, byStaffOrder } from '@crm/shared'
 import { PrismaService } from '../prisma/prisma.service'
 import { V, fail, defined, pageArgs, toPage, csvRow } from '../../common/utils/validate'
-import { dateOnly, fmtDateOnly } from '../../common/utils/time'
+import { BUSINESS_TZ, dateOnly, fmtDateOnly, todayIn } from '../../common/utils/time'
+import { asOf } from '../performance/performance-calc'
 import { readPersonFields, assertEmailReceivesMail } from '../../common/utils/profile-rules'
 
 // Support staff are last: whoever can add agents can add them (the controller keeps agents out)
@@ -19,7 +20,7 @@ export const USER_SELECT = {
   department: true, agentType: true, managerType: true, experience: true,
   cnic: true, permanentAddress: true, currentAddress: true, address: true,
   bank: true, accountTitle: true, bankAccountNo: true, ibanNo: true,
-  basicSalary: true, punctualityAllowance: true, travellingAllowance: true, otherAllowance: true,
+  basicSalary: true, punctualityAllowance: true, travellingAllowance: true, otherAllowance: true, cplTargets: true,
   isActive: true, inactiveSince: true, profileLocked: true, attendanceApplicable: true,
   avatar: true, createdAt: true, extraFields: true,
 } satisfies Prisma.UserSelect
@@ -154,6 +155,14 @@ export class UsersService {
     })
   }
 
+  /** The monthly CPL target, from this month on; earlier months keep the target they had (user, 2026-12-18). */
+  private readTarget(b: Record<string, any>, current?: Prisma.JsonValue): { cplTargets?: Prisma.InputJsonValue } {
+    const n = V.int(b.cplTarget, 'Monthly target', { min: 1, max: 100000 })
+    const month = todayIn(BUSINESS_TZ).slice(0, 7)
+    if (n === undefined || n === asOf(current, month)) return {}
+    return { cplTargets: { ...(current as Record<string, number | null> | null), [month]: n } }
+  }
+
   private toDate(s: string | null | undefined) {
     return s === undefined ? undefined : s === null ? null : dateOnly(s)
   }
@@ -185,6 +194,7 @@ export class UsersService {
     return this.prisma.user.create({
       data: {
         ...(data as Prisma.UserCreateInput),
+        ...(role === Role.AGENT ? this.readTarget(b) : {}),
         userCode,
         role,
         password: await hashSecret(password),
@@ -210,7 +220,7 @@ export class UsersService {
   }
 
   private async target(id: string) {
-    const u = await this.prisma.user.findUnique({ where: { id }, select: { id: true, role: true, managerType: true, profileLocked: true, bank: true, department: true } })
+    const u = await this.prisma.user.findUnique({ where: { id }, select: { id: true, role: true, managerType: true, profileLocked: true, bank: true, department: true, cplTargets: true } })
     if (!u) throw new NotFoundException('User not found.')
     return u
   }
@@ -239,6 +249,7 @@ export class UsersService {
       where: { id },
       data: {
         ...(data as Prisma.UserUpdateInput),
+        ...(nextRole === Role.AGENT ? this.readTarget(b, user.cplTargets) : {}),
         ...(userCode ? { userCode } : {}),
         ...(role ? { role } : {}),
         ...(password ? { password: await hashSecret(password) } : {}),

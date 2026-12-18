@@ -1,0 +1,155 @@
+'use client'
+
+// Employee Performance (user, 2026-12-18): every agent's target, sales and status for the day, week, month,
+// 15 days or a custom range. A row opens that agent's own Performance screen. The CPA to CPL number is set here, from the current month on.
+
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { apiGet, apiPut, errMsg } from '@/lib/api'
+import { P } from '@/lib/palette'
+import { isFinalApprover } from '@/lib/roles'
+import { useAuth } from '@/contexts/AuthContext'
+import { useAutoRefresh } from '@/hooks/useAutoRefresh'
+import Toast from '@/components/ui/Toast'
+import PillSelect from '@/components/ui/PillSelect'
+import DataTable from '@/components/ui/DataTable'
+import { PageShell, PageHeader, FilterBar, FilterSep, FilterSearch, FilterCount, PrimaryButton, SecondaryButton } from '@/components/ui/PageChrome'
+import { Modal, iStyle, labelStyle } from '@/components/admin/userFormUi'
+import PerformanceView, { F, PeriodPills, Progress, STATUS, StatusChip, StatusNote, num, pctOf, periodOf, rangeOf, type AgentRow, type Period, type Status, type View } from './PerformanceView'
+
+interface Team { cpaToCpl: number; rows: AgentRow[] }
+type Row = AgentRow & { p: Period }
+const JUDGED: Status[] = ['EXCELLENT', 'GOOD', 'MODERATE', 'POOR']
+
+export default function TeamPerformancePage() {
+  const { user } = useAuth()
+  const [view, setView]         = useState<View>({ key: 'month' })
+  const { from, to } = rangeOf(view)
+  const [campaign, setCampaign] = useState('')
+  const [status, setStatus]     = useState('')
+  const [order, setOrder]       = useState('staff')
+  const [search, setSearch]     = useState('')
+  const [d, setD]               = useState<Team | null>(null)
+  const [open, setOpen]         = useState<string | null>(null)
+  const [rate, setRate]         = useState<string | null>(null)   // the CPA to CPL popup, while it is open
+  const [saving, setSaving]     = useState(false)
+  const [toast, setToast]       = useState<{ message: string; type: 'success' | 'error' } | null>(null)
+
+  const load = useCallback(() => apiGet<Team>('/performance', { from, to }).then(setD)
+    .catch(e => setToast({ message: errMsg(e, 'Could not load the performance.'), type: 'error' })), [from, to])
+  useEffect(() => { load() }, [load])
+  useAutoRefresh(load, { sales: true })
+
+  const all: Row[] = useMemo(() => (d?.rows ?? []).map(r => ({ ...r, p: periodOf(r.periods, view) })), [d, view])
+  const campaigns = [...new Set(all.map(r => r.agent.department).filter((x): x is string => !!x))]
+  const team = all.filter(r => (!campaign || r.agent.department === campaign) && `${r.agent.userCode} ${r.agent.name}`.toLowerCase().includes(search.trim().toLowerCase()))
+  const rows = team.filter(r => !status || r.p.status === status)
+  // Those without a target stay last either way
+  if (order !== 'staff') rows.sort((a, b) => Number(!a.p.target) - Number(!b.p.target) || (pctOf(b.p) - pctOf(a.p) || b.p.achieved - a.p.achieved) * (order === 'best' ? 1 : -1))
+  const sum = (k: 'target' | 'submitted' | 'approved' | 'pending' | 'rejected' | 'achieved', list = rows) => list.reduce((t, r) => t + r.p[k], 0)
+  const aimed = (list: Row[]) => list.filter(r => r.p.target > 0)   // the team's share of target leaves out those without one
+
+  const saveRate = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setSaving(true)
+    try {
+      await apiPut('/performance/rate', { cpaToCpl: rate })
+      setRate(null)
+      setToast({ message: 'Saved. It counts from this month on.', type: 'success' })
+      load()
+    } catch (err) {
+      setToast({ message: errMsg(err, 'Could not save.'), type: 'error' })
+    } finally { setSaving(false) }
+  }
+
+  if (open) return <PerformanceView agentId={open} start={view} onBack={() => setOpen(null)} />
+
+  const totalTd: React.CSSProperties = { padding: '8px 12px', fontSize: 12, fontWeight: 700, color: P.navy, textAlign: 'center', background: '#F1F6F8', borderTop: `1px solid ${P.border}`, fontFamily: F }
+  return (
+    <PageShell>
+      {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
+      {rate !== null && (
+        <Modal title="CPA to CPL" width={420} onClose={() => setRate(null)}>
+          <form onSubmit={saveRate} style={{ padding: '20px 28px' }}>
+            <label style={labelStyle} htmlFor="cpa-rate">1 CPA counts as (CPL)</label>
+            <input id="cpa-rate" type="number" min={1} max={1000} step="any" required autoFocus value={rate} onChange={e => setRate(e.target.value)} style={iStyle} />
+            <p style={{ margin: '8px 0 18px', fontSize: 12, color: P.textMuted }}>Counts from this month on. Earlier months keep the number they had.</p>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              <SecondaryButton onClick={() => setRate(null)}>Cancel</SecondaryButton>
+              <PrimaryButton type="submit" disabled={saving}>{saving ? 'Saving' : 'Save'}</PrimaryButton>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      <PageHeader title="Employee Performance" actions={<>
+        {d && (isFinalApprover(user) && view.key !== 'custom'
+          ? (
+            <button type="button" title="Change how many CPL one CPA counts as" onClick={() => setRate(String(d.cpaToCpl))}
+              style={{ padding: '8px 13px', borderRadius: 8, border: `1px solid ${P.border}`, background: '#fff', color: P.navy, fontSize: 11, fontWeight: 600, cursor: 'pointer', fontFamily: F }}>
+              1 CPA = {num(d.cpaToCpl)} CPL <span style={{ color: P.teal, marginLeft: 6 }}>Change</span>
+            </button>
+          )
+          : <span style={{ fontSize: 11.5, color: P.textMuted }}>1 CPA = {num(d.cpaToCpl)} CPL</span>)}
+        <PeriodPills view={view} onChange={setView} />
+      </>} />
+
+      <div className="grid grid-cols-2 lg:grid-cols-5" style={{ gap: 10, marginBottom: 10 }}>
+        <div style={{ background: P.fillNavy, border: `1px solid ${P.navy}26`, borderRadius: 8, padding: '11px 14px' }}>
+          <div style={{ fontSize: 11.5, fontWeight: 600, color: P.slate }}>Team Against Target</div>
+          <div style={{ marginTop: 5, fontSize: 22, fontWeight: 700, color: P.navy, lineHeight: 1 }}>{num(sum('achieved', aimed(team)))}<span style={{ fontSize: 13, fontWeight: 500, color: P.textMuted }}> / {num(sum('target', team))}</span></div>
+        </div>
+        {JUDGED.map(s => {
+          const on = status === s
+          return (
+            <button key={s} type="button" aria-pressed={on} title={on ? 'Show everyone' : `Show only ${STATUS[s].label}`} onClick={() => setStatus(on ? '' : s)}
+              style={{ background: STATUS[s].fill, border: `1px solid ${on ? STATUS[s].ink : `${STATUS[s].ink}26`}`, borderRadius: 8, padding: '11px 14px', textAlign: 'left', cursor: 'pointer', fontFamily: F }}>
+              <div style={{ fontSize: 11.5, fontWeight: 600, color: P.slate }}>{STATUS[s].label}</div>
+              <div style={{ marginTop: 5, fontSize: 22, fontWeight: 700, color: STATUS[s].ink, lineHeight: 1 }}>{team.filter(r => r.p.status === s).length}</div>
+            </button>
+          )
+        })}
+      </div>
+
+      <FilterBar>
+        <PillSelect value={campaign} onChange={setCampaign} dimValue="" options={[{ value: '', label: 'All Campaigns' }, ...campaigns.map(c => ({ value: c, label: c }))]} />
+        <PillSelect value={status} onChange={setStatus} dimValue="" searchable={false} options={[{ value: '', label: 'All Statuses' }, ...Object.entries(STATUS).map(([value, s]) => ({ value, label: s.label }))]} />
+        <PillSelect value={order} onChange={setOrder} dimValue="staff" options={[{ value: 'staff', label: 'By Employee ID' }, { value: 'best', label: 'Best First' }, { value: 'low', label: 'Lowest First' }]} />
+        <FilterSep />
+        <FilterSearch value={search} onChange={setSearch} />
+        <FilterCount>{rows.length} employee{rows.length === 1 ? '' : 's'}</FilterCount>
+      </FilterBar>
+
+      <DataTable<Row> id="team-performance" rows={rows} loading={!d} rowKey={r => r.agent.id} onRowClick={r => setOpen(r.agent.id)} emptyText="No employees match." minWidth={1040}
+        columns={[
+          { key: 'n', label: '#', width: 40, resizable: false, render: (_, i) => i + 1 },
+          { key: 'code', label: 'ID', width: 60, align: 'center', render: r => <b style={{ color: P.teal }}>{r.agent.userCode}</b> },
+          { key: 'name', label: 'Employee', width: 150, render: r => <span style={{ fontWeight: 600, color: P.navy }}>{r.agent.name}</span> },
+          { key: 'campaign', label: 'Campaign', width: 140, align: 'center', render: r => [r.agent.department, r.agent.agentType].filter(Boolean).join(', ') },
+          { key: 'target', label: 'Target CPL', width: 94, align: 'center', render: r => (r.p.status === 'NONE' ? '' : num(r.p.target)) },
+          { key: 'submitted', label: 'Submitted', width: 88, align: 'center', render: r => r.p.submitted },
+          { key: 'approved', label: 'Approved', width: 84, align: 'center', render: r => r.p.approved },
+          { key: 'pending', label: 'Pending', width: 76, align: 'center', render: r => r.p.pending },
+          { key: 'rejected', label: 'Rejected', width: 80, align: 'center', render: r => r.p.rejected },
+          { key: 'achieved', label: 'CPL Done', width: 84, align: 'center', render: r => <b>{num(r.p.achieved)}</b> },
+          { key: 'progress', label: 'Achieved', width: 116, align: 'center', render: r => r.p.target > 0 && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <div style={{ flex: 1 }}><Progress p={r.p} height={6} /></div>
+              <span style={{ width: 36, textAlign: 'right', fontWeight: 600 }}>{pctOf(r.p)}%</span>
+            </div>
+          ) },
+          { key: 'status', label: 'Status', width: 102, align: 'center', render: r => <StatusChip status={r.p.status} /> },
+        ]}
+        footer={rows.length > 0 && (
+          <tfoot>
+            <tr>
+              <td colSpan={4} style={{ ...totalTd, textAlign: 'left' }}>Total</td>
+              {[sum('target'), sum('submitted'), sum('approved'), sum('pending'), sum('rejected'), sum('achieved')].map((v, i) => <td key={i} style={totalTd}>{num(v)}</td>)}
+              <td style={totalTd}>{sum('target') ? `${Math.round((sum('achieved', aimed(rows)) / sum('target')) * 100)}%` : ''}</td>
+              <td style={totalTd} />
+            </tr>
+          </tfoot>
+        )} />
+      <StatusNote />
+    </PageShell>
+  )
+}

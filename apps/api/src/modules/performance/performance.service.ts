@@ -1,0 +1,124 @@
+import { Injectable, NotFoundException } from '@nestjs/common'
+import { Prisma } from '@prisma/client'
+import { Role, byStaffOrder } from '@crm/shared'
+import { PrismaService } from '../prisma/prisma.service'
+import { dayTypeFor } from '../../common/day-type'
+import { V, fail } from '../../common/utils/validate'
+import { BUSINESS_TZ, PKT_TZ, addDays, dateOnly, dayRangeUtc, diffDays, fmtDateOnly, monthEnd, parseYmd, todayIn, zonedToUtc } from '../../common/utils/time'
+import { asOf, daysNeeded, noSales, performance, type ByMonth, type Counts } from './performance-calc'
+
+const RATE_KEY = 'performance.cpaToCpl'
+const DEFAULT_RATE = 10   // one CPA sale counts as 10 CPL until changed on Employee Performance
+const SHIFT_HOURS = 9     // 7 PM to 4 AM PKT, as on the dashboard
+
+const AGENT = {
+  id: true, userCode: true, role: true, displayName: true, firstName: true, midName: true, lastName: true,
+  department: true, agentType: true, dateOfJoining: true, inactiveSince: true, isActive: true, cplTargets: true,
+} satisfies Prisma.UserSelect
+type Agent = Prisma.UserGetPayload<{ select: typeof AGENT }>
+type Range = { from: string; to: string } | undefined
+
+@Injectable()
+export class PerformanceService {
+  constructor(private prisma: PrismaService) {}
+
+  /** Custom: the dates chosen, up to today. None: today, this week, this month and the 15 days. */
+  private range(from?: string, to?: string): Range {
+    if (!from && !to) return undefined
+    const a = V.date(from, 'From date', { required: true })!, b = V.date(to, 'To date', { required: true })!, today = todayIn(BUSINESS_TZ)
+    const end = b > today ? today : b
+    if (a > end) fail('The from date must be before the to date, and not after today.')
+    if (diffDays(a, end) > 366) fail('Choose one year or less.')
+    return { from: a, to: end }
+  }
+
+  private async rates(): Promise<ByMonth> {
+    const row = await this.prisma.appSetting.findUnique({ where: { key: RATE_KEY } })
+    return row ? JSON.parse(row.value) : {}
+  }
+
+  /** From this month on; earlier months keep the value they were counted with. */
+  async setRate(b: Record<string, unknown>) {
+    const n = V.num(b.cpaToCpl, 'CPL per CPA', { required: true, min: 1, max: 1000 })!
+    const value = JSON.stringify({ ...(await this.rates()), [todayIn(BUSINESS_TZ).slice(0, 7)]: n })
+    await this.prisma.appSetting.upsert({ where: { key: RATE_KEY }, update: { value }, create: { key: RATE_KEY, value } })
+    return { cpaToCpl: n }
+  }
+
+  /** Each agent's figures, worked out from their sales by the day they were submitted, as on the dashboard. */
+  private async work(range: Range, agents: Agent[]) {
+    const today = todayIn(BUSINESS_TZ), need = daysNeeded(today, range), sold = dayRangeUtc(need.from, need.to, BUSINESS_TZ)
+    // Whole months, as a month's target is spread over all its working days
+    const first = `${need.from.slice(0, 7)}-01`, last = monthEnd(need.to)
+    const [rates, wds, sales] = await Promise.all([
+      this.rates(),
+      this.prisma.workingDay.findMany({ where: { date: { gte: dateOnly(first), lte: dateOnly(last) } } }),
+      agents.length ? this.prisma.$queryRaw<{ agentId: string; day: string; status: string; cpa: boolean | null; cnt: number }[]>`
+        SELECT c."agentId", to_char((c."createdAt" AT TIME ZONE 'UTC') AT TIME ZONE ${BUSINESS_TZ}, 'YYYY-MM-DD') AS day,
+               c.status::text AS status, (cl."saleType" = 'CPA') AS cpa, COUNT(*)::int AS cnt
+        FROM customers c LEFT JOIN clients cl ON cl.id = c."clientId"
+        WHERE c."createdAt" >= ${sold.gte} AND c."createdAt" < ${sold.lt} AND c."agentId" IN (${Prisma.join(agents.map(a => a.id))})
+        GROUP BY 1, 2, 3, 4` : [],
+    ])
+
+    const byAgent = new Map<string, Map<string, Counts>>()
+    for (const r of sales) {
+      const days = byAgent.get(r.agentId) ?? new Map<string, Counts>()
+      const c = days.get(r.day) ?? noSales()
+      c.submitted += r.cnt
+      if (r.status === 'APPROVED' || r.status === 'FINAL_APPROVED') { c.approved += r.cnt; c[r.cpa ? 'cpa' : 'cpl'] += r.cnt }
+      else c[r.status === 'PENDING' ? 'pending' : 'rejected'] += r.cnt
+      days.set(r.day, c); byAgent.set(r.agentId, days)
+    }
+
+    const wdMap = new Map(wds.map(w => [fmtDateOnly(w.date)!, w]))
+    const cache = new Map<string, string[]>()
+    const datesFor = (month: string, dept: string | null) => {
+      const key = `${month} ${dept ?? ''}`
+      let list = cache.get(key)
+      if (!list) {
+        list = []
+        for (let d = `${month}-01`; d <= monthEnd(`${month}-01`); d = addDays(d, 1)) if (dayTypeFor(wdMap.get(d), new Date(`${d}T00:00:00Z`).getUTCDay(), dept) === 'WORKING_DAY') list.push(d)
+        cache.set(key, list)
+      }
+      return list
+    }
+
+    const { y, m, d } = parseYmd(today)
+    const share = Math.min(1, Math.max(0, (Date.now() - zonedToUtc(y, m, d, 19, 0, 0, PKT_TZ).getTime()) / (SHIFT_HOURS * 3_600_000)))
+    const rateOf = (month: string) => asOf(rates, month) ?? DEFAULT_RATE
+    const rows = agents.map(a => ({
+      agent: { id: a.id, userCode: a.userCode, name: [a.firstName, a.midName, a.lastName].filter(Boolean).join(' ') || a.displayName, department: a.department, agentType: a.agentType },
+      ...performance({
+        today, share, range, sales: byAgent.get(a.id) ?? new Map(),
+        plan: month => ({ target: asOf(a.cplTargets, month), rate: rateOf(month), dates: datesFor(month, a.department) }),
+        joined: fmtDateOnly(a.dateOfJoining), left: a.isActive ? null : fmtDateOnly(a.inactiveSince),
+      }),
+    }))
+    return { cpaToCpl: rateOf((range?.to ?? today).slice(0, 7)), rows }
+  }
+
+  /** Every agent who was here in the period. */
+  async team(from?: string, to?: string) {
+    const range = this.range(from, to), today = todayIn(BUSINESS_TZ)
+    const agents = await this.prisma.user.findMany({
+      where: {
+        role: Role.AGENT,
+        AND: [
+          { OR: [{ isActive: true }, { inactiveSince: { gt: dateOnly(range?.from ?? `${today.slice(0, 7)}-01`) } }] },
+          { OR: [{ dateOfJoining: null }, { dateOfJoining: { lte: dateOnly(range?.to ?? monthEnd(today)) } }] },
+        ],
+      },
+      select: AGENT,
+    })
+    const { rows, cpaToCpl } = await this.work(range, agents.sort(byStaffOrder))
+    return { cpaToCpl, rows: rows.map(({ agent, periods }) => ({ agent, periods })) }
+  }
+
+  async one(id: string, from?: string, to?: string) {
+    const agent = await this.prisma.user.findFirst({ where: { id, role: Role.AGENT }, select: AGENT })
+    if (!agent) throw new NotFoundException('Agent not found.')
+    const { rows, cpaToCpl } = await this.work(this.range(from, to), [agent])
+    return { cpaToCpl, ...rows[0] }
+  }
+}

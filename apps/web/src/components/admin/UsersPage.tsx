@@ -12,7 +12,7 @@ import { PageShell, PageHeader, FilterBar, FilterSep, FilterPills, FilterSearch,
 import { P } from '@/lib/palette'
 import { useAuth } from '@/contexts/AuthContext'
 import { apiGet, apiPost, apiPut, apiDelete, errMsg, errFields } from '@/lib/api'
-import { fmtDay, pktToday } from '@/lib/format'
+import { cplTarget, fmtDay, pktToday } from '@/lib/format'
 import type { FormField, Page, User } from '@/types'
 import { useAutoRefresh } from '@/hooks/useAutoRefresh'
 import { exportTeamExcel } from './exportTeamExcel'
@@ -53,11 +53,11 @@ const fmtPKR = (v?: string | null) => `PKR ${Number(v || 0).toLocaleString('en-P
 type Form = Record<string, string>
 
 function toForm(u?: User): { form: Form; extra: Form } {
-  const form: Form = { userCode: '', password: u ? '' : DEFAULT_PASSWORD, role: '', displayName: '', agentType: '', managerType: '' }
+  const form: Form = { userCode: '', password: u ? '' : DEFAULT_PASSWORD, role: '', displayName: '', agentType: '', managerType: '', cplTarget: '' }
   const extra: Form = {}
   if (!u) return { form, extra }
   form.userCode = u.userCode; form.role = u.role; form.displayName = u.displayName
-  form.agentType = u.agentType ?? ''; form.managerType = u.managerType ?? ''
+  form.agentType = u.agentType ?? ''; form.managerType = u.managerType ?? ''; form.cplTarget = String(cplTarget(u) ?? '')
   for (const key of STANDARD_FIELD_KEYS.user) {
     const v = (u as unknown as Record<string, unknown>)[snakeToCamel(key)]
     form[key] = v === null || v === undefined ? '' : String(v).slice(0, key.startsWith('date_') ? 10 : undefined)
@@ -130,6 +130,7 @@ function UserForm({ initial, allowedRoles, onSubmit, onCancel, loading, errors }
       managerType: form.role === Role.MANAGER ? form.managerType || null : null,
     }
     if (form.password && form.role !== Role.SUPPORT) payload.password = form.password
+    if (form.role === Role.AGENT) payload.cplTarget = form.cplTarget || null
     for (const key of STANDARD_FIELD_KEYS.user) {
       if (!(key in form)) continue
       const v = form[key] === '' ? null : form[key]
@@ -215,6 +216,21 @@ function UserForm({ initial, allowedRoles, onSubmit, onCancel, loading, errors }
             </>}
           </div>
         </SectionCard>
+
+        {form.role === Role.AGENT && (
+          <SectionCard title="Performance Target" tone={5}>
+            <div className="grid grid-cols-3 gap-4">
+              <div>
+                <label style={labelStyle} htmlFor="cpl-target">Monthly Target (CPL)</label>
+                <input id="cpl-target" type="number" min={1} max={100000} step={1} style={iStyle} value={form.cplTarget} onChange={e => setAccount('cplTarget', e.target.value)} placeholder="For example 60" />
+                {fieldError('cplTarget')}
+              </div>
+              <p style={{ gridColumn: 'span 2', alignSelf: 'end', margin: 0, padding: '9px 0', fontSize: 12, color: P.textMuted, lineHeight: 1.5 }}>
+                Daily, weekly and 15 day targets come from it by the month&apos;s working days. A change counts from this month on.
+              </p>
+            </div>
+          </SectionCard>
+        )}
 
         {order.map((section, i) => {
           const list = grouped[section] ?? []

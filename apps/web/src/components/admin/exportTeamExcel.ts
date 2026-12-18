@@ -6,6 +6,7 @@ import { XLSX_MONEY, fitXLSX } from '@/components/accounting/shared'
 import type ExcelJS from 'exceljs'
 import { bankCodeOf, fullName } from '@crm/shared'
 import type { User } from '@/types'
+import { cplTarget } from '@/lib/format'
 
 const NAVY = '132E57', GOLD = 'F2AC18', TEAL = '1E8496', LIGHT_GOLD = 'FEF3C7', LINE = 'E2E8F0'
 const argb = (hex: string) => ({ argb: 'FF' + hex })
@@ -34,6 +35,7 @@ const GROUPS: Group[] = [
     { header: 'Role', width: 11, value: u => roleName(u.role) },
     { header: 'Role Type', width: 22, value: u => u.agentType ?? u.managerType ?? '' },
     { header: 'Department', width: 16, value: u => u.department ?? '' },
+    { header: 'Monthly Target (CPL)', width: 14, kind: 'num', value: u => (u.role === 'AGENT' ? cplTarget(u) : null) },
     { header: 'Status', width: 11, kind: 'status', value: u => (u.isActive ? 'Active' : 'Inactive') },
     { header: 'Inactive Since', width: 14, kind: 'date', value: u => asDate(u.inactiveSince) },
   ] },

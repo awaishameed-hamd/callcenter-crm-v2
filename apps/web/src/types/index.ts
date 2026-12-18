@@ -29,6 +29,7 @@ export interface User {
   punctualityAllowance?: string | null
   travellingAllowance?:  string | null
   otherAllowance?:       string | null
+  cplTargets?:   Record<string, number | null> | null   // agents: monthly CPL target by the month it starts from
   isActive:      boolean
   inactiveSince?: string | null
   profileLocked: boolean
