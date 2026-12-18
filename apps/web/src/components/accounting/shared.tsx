@@ -37,17 +37,7 @@ export const fmt    = (v) => Number(v || 0).toLocaleString('en-PK', { minimumFra
  * An amount box in accounting format, as the totals (user, 2026-12-17): 1,000.00 once you leave it, plain digits
  * while typing. The value kept and sent stays plain ("1000.00"), never with commas.
  */
-export function MoneyInput({ value, onChange, ...rest }) {
-  const [typing, setTyping] = useState(false)
-  const v = parseFloat(value)
-  return (
-    <input type="text" inputMode="decimal" {...rest}
-      value={typing || isNaN(v) ? (value ?? '') : fmt(v)}
-      onFocus={() => setTyping(true)}
-      onBlur={() => { setTyping(false); const out = isNaN(v) ? '' : v.toFixed(2); if (out !== value) onChange(out) }}
-      onChange={e => onChange(e.target.value.replace(/,/g, ''))} />
-  )
-}
+export { MoneyInput } from '@/components/ui/MoneyInput'   // moved to ui so every module can use it
 
 // ── Export Helpers ────────────────────────────────────────────────────────────
 // Colourful, in the CRM's own colours (user, 2026-12-11): teal banner with a yellow rule, yellow column

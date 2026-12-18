@@ -27,7 +27,8 @@ export const errText = (e, fallback = 'Something went wrong.') => {
 }
 
 export const money = (v, cur = 'PKR') => `${cur} ${Number(v || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-export const whole = (v) => `PKR ${Math.round(Number(v || 0)).toLocaleString('en-US')}`
+// Accounting format everywhere, 1,000.00 (user, 2026-12-18); the name stays for its callers
+export const whole = (v) => `PKR ${Number(v || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 export const compact = (v) => Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(Number(v || 0))
 export const r2 = (v) => Math.round(Number(v || 0) * 100) / 100
 export const todayPk = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Karachi' }).format(new Date())

@@ -230,11 +230,12 @@ function VoucherView({ v, onClose }) {
             {receipt && <ReceiptThumb item={receipt} height={200} />}
           </div>
           <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 0, border: `1px solid ${P.border}`, borderRadius: 8 }}>
-            <thead><tr style={{ background: '#F2AC18' }}><th style={th}>Account</th><th style={th}>Party</th><th style={th}>Description</th><th style={th}>Debit</th><th style={th}>Credit</th></tr></thead>
+            <thead><tr style={{ background: '#F2AC18' }}><th style={th}>Code</th><th style={th}>Account</th><th style={th}>Party</th><th style={th}>Description</th><th style={th}>Debit</th><th style={th}>Credit</th></tr></thead>
             <tbody>
               {v.lines.map(l => (
                 <tr key={l.id}>
-                  <td style={tdv}>{l.account?.accountCode}  {l.account?.accountName}</td>
+                  <td style={{ ...tdv, textAlign: 'center' }}>{l.account?.accountCode}</td>
+                  <td style={tdv}>{l.account?.accountName}</td>
                   <td style={tdv}>{l.party?.name ?? ''}</td>
                   <td style={{ ...tdv, color: P.muted }}>{l.description ?? ''}</td>
                   <td style={{ ...tdv, textAlign: 'right' }}>{fmt(Number(l.debitPkr) || 0)}</td>

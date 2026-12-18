@@ -9,6 +9,7 @@ import { apiPost, apiPut, errMsg } from '@/lib/api'
 import { uploadFile, fileHref } from '@/lib/storage'
 import StyledSelect from '@/components/ui/StyledSelect'
 import DateInput from '@/components/ui/DateInput'
+import { MoneyInput } from '@/components/ui/MoneyInput'
 import { Field, Svg, withAlpha } from '@/components/sales/saleUi'
 import { Modal, ModalHead, ModalFoot, ErrorBox, Btn, Segmented, SectionTag, IC, todayPkt, pktParts, type Candidate, type InterviewFull, type Meta } from './shared'
 
@@ -150,8 +151,8 @@ export default function CandidateModal({ mode, meta, interview, onClose, onSaved
                 <Field label="Last company"><input className={cls} value={c.lastCompany} onChange={set('lastCompany')} /></Field>
                 <Field label="Last designation"><input className={cls} value={c.lastDesignation} onChange={set('lastDesignation')} /></Field>
                 <Field label="Preferred shift"><StyledSelect value={c.preferredShift} onChange={pick('preferredShift')} options={opts(SHIFTS, c.preferredShift)} placeholder="Select" /></Field>
-                <Field label="Current salary (Rs)"><input className={cls} type="number" min={0} value={c.currentSalary} onChange={set('currentSalary')} /></Field>
-                <Field label="Expected salary (Rs)"><input className={cls} type="number" min={0} value={c.expectedSalary} onChange={set('expectedSalary')} /></Field>
+                <Field label="Current salary (Rs)"><MoneyInput className={cls} value={c.currentSalary} onChange={v => setC(p => ({ ...p, currentSalary: v }))} /></Field>
+                <Field label="Expected salary (Rs)"><MoneyInput className={cls} value={c.expectedSalary} onChange={v => setC(p => ({ ...p, expectedSalary: v }))} /></Field>
                 <Field label="Can join from"><DateInput value={c.availableFrom} onChange={set('availableFrom')} className={cls} /></Field>
                 <Field label="How they found us"><StyledSelect value={c.source} onChange={pick('source')} options={opts(SOURCES, c.source)} placeholder="Select" /></Field>
                 <div style={span(2)}><Field label="Referred by"><input className={cls} value={c.referredBy} onChange={set('referredBy')} placeholder="Name of the employee, if referred" /></Field></div>

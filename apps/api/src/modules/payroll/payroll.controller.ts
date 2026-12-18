@@ -42,10 +42,13 @@ export class PayrollController {
   @Get('payable')          payable(@Query('month') month: string, @Query('mode') mode?: string, @Query('except') except?: string) { return this.payroll.payable(month, mode, except) }
   @Get('payable-account')  payableAccount() { return this.payroll.payableAccount() }
   @Put('payable-account')  setPayableAccount(@Body() b: Record<string, any>) { return this.payroll.setPayableAccount(b) }
+  @Get('journal-accounts') journalAccounts() { return this.payroll.journalAccounts() }
+  @Put('journal-accounts') setJournalAccount(@Body() b: Record<string, any>) { return this.payroll.setJournalAccount(b) }
 
   @Get('runs/:month')                       sheet(@Param('month') month: string) { return this.payroll.sheet(month) }
   @Put('runs/:month/staff/:userId')         setOverride(@Param('month') month: string, @Param('userId') userId: string, @Body() b: Record<string, any>) { return this.payroll.setOverride(month, userId, b) }
   @Get('runs/:month/journal')               journal(@Param('month') month: string) { return this.payroll.journalPreview(month) }
+  @Put('runs/:month/journal')               setJournalLine(@Param('month') month: string, @Body() b: Record<string, any>) { return this.payroll.setJournalLine(month, b) }
   @Post('runs/:month/submit')               submit(@CurrentUser() u: any, @Param('month') month: string) { return this.payroll.submit(u, month) }
   @Post('runs/:month/send-back')            sendBack(@CurrentUser() u: any, @Param('month') month: string, @Body('note') note: unknown) { return this.payroll.sendBack(u, month, note) }
   @Post('runs/:month/undo-approval')        undoApproval(@CurrentUser() u: any, @Param('month') month: string) { return this.payroll.undoApproval(u, month) }

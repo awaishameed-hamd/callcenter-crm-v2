@@ -63,7 +63,7 @@ function formatCNIC(raw: string) {
   if (d.length <= 12) return `${d.slice(0, 5)}-${d.slice(5)}`
   return `${d.slice(0, 5)}-${d.slice(5, 12)}-${d.slice(12)}`
 }
-const pkr = (v: number) => `PKR ${v.toLocaleString('en-PK')}`
+const pkr = (v: number) => `PKR ${v.toLocaleString('en-PK', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 const valueOf = (u: User, key: string) => {
   const v = (u as unknown as Record<string, unknown>)[snakeToCamel(key)]
   return v === null || v === undefined ? '' : String(v).slice(0, key.startsWith('date_') ? 10 : undefined)
@@ -442,7 +442,7 @@ export default function ProfilePage() {
           <div style={{ flexShrink: 0 }}>
             <div style={{ fontSize: 11, fontWeight: 600, color: '#8A97AB', letterSpacing: '0.04em', textTransform: 'uppercase' }}>Total per month</div>
             <div style={{ marginTop: 4, fontFamily: OUTFIT, fontSize: 30, fontWeight: 700, color: P.navy, letterSpacing: '-0.02em', lineHeight: 1 }}>
-              <span style={{ fontSize: 15, fontWeight: 600, color: GOLD, marginRight: 6 }}>PKR</span>{salaryTotal.toLocaleString('en-PK')}
+              <span style={{ fontSize: 15, fontWeight: 600, color: GOLD, marginRight: 6 }}>PKR</span>{salaryTotal.toLocaleString('en-PK', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </div>
           </div>
           <div style={{ flex: '1 1 320px', minWidth: 0 }}>

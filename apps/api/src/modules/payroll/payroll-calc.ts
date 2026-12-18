@@ -82,6 +82,8 @@ export interface PayrollSettings {
   rules?: Partial<Record<BuiltinSalary, BuiltinRule>>   // none = from the source, for everyone
   notOnPayroll: string[]          // people whose salary does not apply (e.g. owners): left off the sheet
   payableAccountId?: string | null // the GL payroll is linked to (Payments page, user 2026-12-14); none = "Salaries Payable"
+  agentExpenseAccountId?: string | null // salary journal expense accounts, picked in Settings (user, 2026-12-18); none = by name
+  staffExpenseAccountId?: string | null
 }
 
 export const DEFAULT_SETTINGS: PayrollSettings = {

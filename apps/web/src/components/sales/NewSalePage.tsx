@@ -16,6 +16,7 @@ import { useState, useEffect, useMemo, useRef } from 'react'
 import { STANDARD_FIELD_KEYS, snakeToCamel } from '@crm/shared'
 import Toast from '@/components/ui/Toast'
 import DateInput from '@/components/ui/DateInput'
+import { MoneyInput } from '@/components/ui/MoneyInput'
 import StyledSelect from '@/components/ui/StyledSelect'
 import { useCompact } from '@/hooks/useMediaQuery'
 import { useVerticals, FALLBACK_COLOR, type Vertical } from '@/lib/verticals'
@@ -63,7 +64,7 @@ function GenericField({ field, value, onChange, error, fill }: { field: FormFiel
           <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm font-semibold select-none" style={{ color: field.fieldType === 'amount_usd' ? '#065F46' : '#92400E' }}>
             {field.fieldType === 'amount_usd' ? '$' : '₨'}
           </span>
-          <input type="number" min="0" step="0.01" name={field.fieldKey} value={value} onChange={onChange} placeholder="0.00" required={field.isRequired} className={`${cls} pl-7`} />
+          <MoneyInput name={field.fieldKey} value={value} onChange={v => onChange({ target: { name: field.fieldKey, value: v } } as React.ChangeEvent<any>)} placeholder="0.00" required={field.isRequired} className={`${cls} pl-7`} />
         </div>
       )
     case 'select':

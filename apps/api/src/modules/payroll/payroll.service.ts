@@ -111,6 +111,8 @@ export class PayrollService {
         freeDays: int(l.freeDays ?? 0, 'Free late days', 0, 31),
       },
       payableAccountId: current.payableAccountId ?? null,
+      agentExpenseAccountId: current.agentExpenseAccountId ?? null,
+      staffExpenseAccountId: current.staffExpenseAccountId ?? null,
       notOnPayroll: Array.isArray(b.notOnPayroll) ? [...new Set(b.notOnPayroll.map(String))].slice(0, 5000) as string[] : current.notOnPayroll ?? [],
       columns: Object.fromEntries(BUILTIN_COLUMNS.map(k => [k, V.oneOf(b.columns?.[k] ?? current.columns[k], 'Column', ['on', 'off', 'removed'], { required: true })!])) as PayrollSettings['columns'],
       // A blank name goes back to the built-in one
@@ -731,7 +733,8 @@ export class PayrollService {
       const nextRun = await this.prisma.payrollRun.findUnique({ where: { month: next }, select: { status: true } })
       if (nextRun && nextRun.status !== 'draft') fail(`${monthLabel(next)} payroll has already been sent, so the held salaries cannot be added to it as arrears.`)
     }
-    const { lines, label } = await this.salaryJournal(run)
+    const { lines: drafted, label } = await this.salaryJournal(run)
+    const lines = drafted.map(({ accountId, debit, credit, description }) => ({ accountId, debit, credit, description }))
     const voucher = await this.acc.vouchersStore(actor.id, {
       formType: 'journal', date: settings.period.to, currency: 'PKR', memo: `Payroll for ${label}`, referenceNumber: `PAYROLL-${month}`, lines,
     })
@@ -751,8 +754,28 @@ export class PayrollService {
     if (run?.status !== 'submitted') fail('Only payroll waiting for approval has a journal to check.')
     const { lines } = await this.salaryJournal(run)
     const accounts = await this.prisma.account.findMany({ where: { id: { in: lines.map(l => l.accountId) } }, select: { id: true, accountCode: true, accountName: true } })
-    const named = lines.map(l => { const a = accounts.find(x => x.id === l.accountId); return { ...l, account: a ? `${a.accountCode} ${a.accountName}` : '' } })
+    // Code and name in their own cells (user, 2026-12-18)
+    const named = lines.map(l => { const a = accounts.find(x => x.id === l.accountId); return { ...l, accountCode: a?.accountCode ?? '', accountName: a?.accountName ?? '' } })
     return { date: (run.settings as any)?.period?.to ?? null, lines: named }
+  }
+
+  /** Changes a ledger on the journal of a month waiting for approval; the salary expense lines stay as they are. */
+  async setJournalLine(m: string, b: Record<string, any>) {
+    const month = this.month(m)
+    const from = V.str(b.from, 'Line', { required: true })!
+    const to = V.str(b.to, 'Account', { required: true })!
+    const run = await this.prisma.payrollRun.findUnique({ where: { month }, include: { lines: true } })
+    if (run?.status !== 'submitted') fail('Only payroll waiting for approval has a journal to change.')
+    const line = (await this.salaryJournal(run)).lines.find(l => l.key === from)
+    if (!line) fail('That line is not on the journal.')
+    if (line.locked) fail('The salary expense cannot be changed here. Change it in Payroll Settings.')
+    const a = await this.prisma.account.findFirst({ where: { id: to, isPosting: true, isActive: true }, select: { id: true } })
+    if (!a) fail('Pick an active account that takes entries.')
+    const settings = run.settings as any
+    const changed = { ...(settings.journalAccounts ?? {}) }
+    if (to === from) delete changed[from]; else changed[from] = to
+    await this.prisma.payrollRun.update({ where: { id: run.id }, data: { settings: { ...settings, journalAccounts: changed } } })
+    return this.journalPreview(month)
   }
 
   private async tell(userIds: (string | null | undefined)[], title: string, body: string, month: string) {
@@ -771,9 +794,9 @@ export class PayrollService {
     const columns = run.columns as unknown as Column[]
     const settings = run.settings as any
     const month = run.month
-    const [agentExp, staffExp, payable] = await Promise.all([
-      this.account(ACCOUNTS.agent), this.account(ACCOUNTS.staff), this.payableAccount().then(a => a.id),
-    ])
+    const { agent: agentExp, staff: staffExp, payable } = await this.journalAccounts()
+    // Ledgers changed for this month's journal before approval (user, 2026-12-18); the salary expense never changes here
+    const swap = (id: string): string => settings.journalAccounts?.[id] ?? id
     // Columns with their own account: a deduction is credited there, an earning debited there instead of
     // the salary expense. Kept signed: credit positive, debit negative.
     const toAccount = new Map<string, number>()
@@ -797,16 +820,17 @@ export class PayrollService {
       if (d.role === Role.AGENT) agent += expense; else staff += expense
       net += d.net
     }
-    const lines: { accountId: string; debit: number; credit: number; description: string }[] = []
-    const add = (accountId: string, amount: number, description: string, side: 'debit' | 'credit') => {
+    // key: the ledger before any change for this month, so a change can be made again or put back
+    const lines: { accountId: string; debit: number; credit: number; description: string; key: string; locked: boolean }[] = []
+    const add = (key: string, amount: number, description: string, side: 'debit' | 'credit', locked = false) => {
       const a = r2(amount)
       if (!a) return
       const flip = a < 0 ? (side === 'debit' ? 'credit' : 'debit') : side
-      lines.push({ accountId, debit: flip === 'debit' ? Math.abs(a) : 0, credit: flip === 'credit' ? Math.abs(a) : 0, description })
+      lines.push({ accountId: locked ? key : swap(key), debit: flip === 'debit' ? Math.abs(a) : 0, credit: flip === 'credit' ? Math.abs(a) : 0, description, key, locked })
     }
     const label = monthLabel(month)
-    add(agentExp, agent, `Agent salaries, ${label}`, 'debit')
-    add(staffExp, staff, `Staff salaries, ${label}`, 'debit')
+    add(agentExp, agent, `Agent salaries, ${label}`, 'debit', true)
+    add(staffExp, staff, `Staff salaries, ${label}`, 'debit', true)
     add(payable, net, `Salaries payable, ${label}`, 'credit')
     const BUILTIN_NAME: Record<string, string> = { lateDock: 'Late coming', travelling: 'Travelling allowance', other: 'Other allowance' }
     const namesOn = (id: string) => [...columns.filter(c => c.accountId === id).map(c => c.name),
@@ -833,14 +857,32 @@ export class PayrollService {
     return { id: picked?.id ?? await this.account(ACCOUNTS.payable) }
   }
 
-  async setPayableAccount(b: Record<string, any>) {
+  setPayableAccount(b: Record<string, any>) {
+    return this.setJournalAccount({ key: 'payable', accountId: b.accountId }).then(r => ({ id: r.payable }))
+  }
+
+  /** The salary journal's accounts (Payroll Settings, user 2026-12-18): picked ones, else found by name. */
+  async journalAccounts() {
+    const S = await this.settings()
+    const pick = async (id: string | null | undefined, name: string) =>
+      (id && (await this.prisma.account.findFirst({ where: { id, isPosting: true, isActive: true }, select: { id: true } }))?.id) || this.account(name)
+    const [agent, staff, payable] = await Promise.all([
+      pick(S.agentExpenseAccountId, ACCOUNTS.agent), pick(S.staffExpenseAccountId, ACCOUNTS.staff), pick(S.payableAccountId, ACCOUNTS.payable),
+    ])
+    return { agent, staff, payable }
+  }
+
+  async setJournalAccount(b: Record<string, any>) {
+    const key = V.oneOf(b.key, 'Journal line', ['agent', 'staff', 'payable'], { required: true }) as 'agent' | 'staff' | 'payable'
     const id = V.str(b.accountId, 'GL account', { required: true })!
     const a = await this.prisma.account.findUnique({ where: { id }, select: { isPosting: true, isActive: true, accountType: true } })
     if (!a?.isPosting || !a.isActive) fail('Pick an active account that takes entries.')
-    if (a.accountType !== 'liability') fail('Pick a liability account, like Salaries Payable.')
-    const value = JSON.stringify({ ...(await this.settings()), payableAccountId: id })
+    if (key === 'payable' && a.accountType !== 'liability') fail('Pick a liability account, like Salaries Payable.')
+    if (key !== 'payable' && a.accountType !== 'expense') fail('Pick an expense account, like Agent Salaries.')
+    const field = { agent: 'agentExpenseAccountId', staff: 'staffExpenseAccountId', payable: 'payableAccountId' }[key]
+    const value = JSON.stringify({ ...(await this.settings()), [field]: id })
     await this.prisma.appSetting.upsert({ where: { key: SETTINGS_KEY }, update: { value }, create: { key: SETTINGS_KEY, value } })
-    return { id }
+    return this.journalAccounts()
   }
 
   /**

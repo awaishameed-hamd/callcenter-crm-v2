@@ -144,6 +144,7 @@ export class AccountingService {
   async coaUpdate(id: string, b: Record<string, any>) {
     const acc = await this.account(id)
     const isActive = V.bool(b.isActive) ?? true
+    if (acc.isActive && !isActive) await this.assertNotPayrollLinked(acc)
     if (acc.parentId) {
       // A sub-account keeps its code and its parent's classification: only its name, currency and notes change
       const p = await this.account(acc.parentId)
@@ -167,6 +168,29 @@ export class AccountingService {
       ...kids.map(k => this.prisma.account.update({ where: { id: k.id }, data: { ...inherit(data), accountCode: `${data.accountCode}-${k.accountCode.split('-').pop()}` } })),
     ])
     return saved
+  }
+
+  /**
+   * An account Payroll posts to stays active even with no entries (user, 2026-12-18), or approving payroll
+   * would fail: the salary journal accounts, an item's account, a rule's account, a waiting month's changed ledger.
+   * Read straight from Payroll's tables, since Payroll depends on this service and not the other way round.
+   */
+  private async assertNotPayrollLinked(acc: { id: string; accountName: string }) {
+    const raw = await this.prisma.appSetting.findUnique({ where: { key: 'payroll_settings' } })
+    const S = raw ? JSON.parse(raw.value) : {}
+    const named = (n: string) => acc.accountName.trim().toLowerCase() === n.toLowerCase()
+    const slots: [string | null | undefined, string, string][] = [
+      [S.agentExpenseAccountId, 'Agent Salaries', 'agent salaries in the salary journal'],
+      [S.staffExpenseAccountId, 'Staff Salaries', 'staff salaries in the salary journal'],
+      [S.payableAccountId, 'Salaries Payable', 'salaries payable, where salaries are paid from'],
+    ]
+    const reasons = slots.filter(([id, name]) => (id ? id === acc.id : named(name))).map(([, , why]) => why)
+    const items = await this.prisma.payrollItem.findMany({ where: { accountId: acc.id }, select: { name: true } })
+    if (items.length) reasons.push(`the ${items.map(i => i.name).join(', ')} column`)
+    if (Object.values(S.rules ?? {}).some((r: any) => r?.accountId === acc.id)) reasons.push('a payroll rule')
+    const waiting = await this.prisma.payrollRun.findMany({ where: { status: 'submitted' }, select: { settings: true } })
+    if (waiting.some(r => Object.values((r.settings as any)?.journalAccounts ?? {}).includes(acc.id))) reasons.push('a payroll month waiting for approval')
+    if (reasons.length) fail(`"${acc.accountName}" is linked to Payroll (${reasons.join('; ')}). Pick another account there first, then deactivate it.`)
   }
 
   private async account(id: string) {

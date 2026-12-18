@@ -64,7 +64,7 @@ export default function GeneralApprovalsPage() {
           </div>
         )}
 
-        <div style={{ display: 'grid', gap: 12 }}>
+        <div style={{ display: 'grid', gap: 8 }}>
           {list.map(r => <RequestCard key={r.month} r={r} onOpen={() => setOpen(r)} />)}
         </div>
       </div>
@@ -74,39 +74,32 @@ export default function GeneralApprovalsPage() {
   )
 }
 
+// A slim, plain row per request (user, 2026-12-18): no coloured edge
 function RequestCard({ r, onOpen }) {
   const waiting = r.status === 'submitted'
-  const tone = waiting ? AMBER : GREEN
   const t = r.totals ?? {}
   const fig = (label, value, color = NAVY) => (
-    <div style={{ minWidth: 96 }}>
-      <div style={{ fontSize: 10.5, fontWeight: 800, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#94A3B8' }}>{label}</div>
-      <div style={{ fontSize: 16, fontWeight: 800, color, fontVariantNumeric: 'tabular-nums' }}>{value}</div>
+    <div style={{ minWidth: 120, textAlign: 'right' }}>
+      <div style={{ fontSize: 10, fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', color: '#94A3B8' }}>{label}</div>
+      <div style={{ fontSize: 13.5, fontWeight: 700, color, fontVariantNumeric: 'tabular-nums' }}>{value}</div>
     </div>
   )
   return (
-    <div onClick={onOpen} style={{ ...card, padding: '16px 20px', display: 'flex', alignItems: 'center', gap: 18, flexWrap: 'wrap', cursor: 'pointer', borderLeft: `5px solid ${tone[0]}`, transition: 'box-shadow .15s, transform .15s' }}
-      onMouseEnter={e => { e.currentTarget.style.boxShadow = '0 10px 26px rgba(19,46,87,0.12)'; e.currentTarget.style.transform = 'translateY(-1px)' }}
-      onMouseLeave={e => { e.currentTarget.style.boxShadow = card.boxShadow; e.currentTarget.style.transform = 'none' }}>
-      <div style={{ width: 46, height: 46, borderRadius: 14, display: 'grid', placeItems: 'center', background: '#E0F2F4', color: TEAL, flexShrink: 0 }}><Icon d={ICON.cash} size={24} /></div>
-      <div style={{ flex: '1 1 220px', minWidth: 0 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          <Chip tone={['#0E5F6E', '#E0F2F4']}>Payroll</Chip>
-          <Chip tone={tone}>{waiting ? 'Waiting for approval' : 'Approved'}</Chip>
-          {r.journal && <Chip tone={['#334155', '#F1F5F9']}>{r.journal}</Chip>}
-        </div>
-        <div style={{ fontSize: 17, fontWeight: 800, color: NAVY, marginTop: 6 }}>{r.label}</div>
-        <div style={{ fontSize: 12, color: '#64748B', marginTop: 2 }}>
-          {waiting ? `Sent${r.submittedBy ? ` by ${r.submittedBy}` : ''} on ${when(r.submittedAt)}` : `Approved${r.approvedBy ? ` by ${r.approvedBy}` : ''} on ${when(r.approvedAt)}`}
-        </div>
+    <div onClick={onOpen} style={{ background: '#fff', border: '1px solid #E6EAF0', borderRadius: 10, padding: '9px 14px', display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap', cursor: 'pointer' }}
+      onMouseEnter={e => { e.currentTarget.style.background = '#F8FAFC' }} onMouseLeave={e => { e.currentTarget.style.background = '#fff' }}>
+      <div style={{ flex: '1 1 220px', minWidth: 0, display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' }}>
+        <span style={{ fontSize: 14.5, fontWeight: 800, color: NAVY }}>Payroll, {r.label}</span>
+        <span style={{ fontSize: 12, color: '#64748B' }}>
+          {waiting ? `Sent${r.submittedBy ? ` by ${r.submittedBy}` : ''} on ${when(r.submittedAt)}` : `Approved${r.approvedBy ? ` by ${r.approvedBy}` : ''} on ${when(r.approvedAt)}${r.journal ? `, ${r.journal}` : ''}`}
+        </span>
       </div>
-      <div style={{ display: 'flex', gap: 22, flexWrap: 'wrap' }}>
+      <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap' }}>
         {fig('Employees', t.employees ?? 0)}
         {fig('Gross', whole(t.gross))}
-        {fig('Deductions', whole(t.deductions), '#B91C1C')}
-        {fig('Net payable', whole(t.net), '#15803D')}
+        {fig('Deductions', whole(t.deductions))}
+        {fig('Net payable', whole(t.net))}
       </div>
-      <Btn kind={waiting ? 'teal' : 'white'} icon={waiting ? ICON.check : ICON.clock} onClick={e => { e.stopPropagation(); onOpen() }}>{waiting ? 'Review' : 'View'}</Btn>
+      <Btn kind={waiting ? 'teal' : 'white'} style={{ padding: '5px 12px' }} onClick={e => { e.stopPropagation(); onOpen() }}>{waiting ? 'Review' : 'View'}</Btn>
     </div>
   )
 }
@@ -127,7 +120,9 @@ function ReviewWindow({ r, payrollHref, flash, onClose, onDone }) {
   return (
     <>
       <DialogShell width={1000}>
-        <DialogHead color={waiting ? '#B45309' : '#15803D'} eyebrow="PAYROLL APPROVAL" title={r.label}
+        {/* Navy header with the status on the right (user, 2026-12-18) */}
+        <DialogHead color={NAVY} eyebrow="PAYROLL APPROVAL" title={r.label}
+          right={<Chip tone={waiting ? AMBER : GREEN}>{waiting ? 'Waiting for approval' : 'Approved'}</Chip>}
           sub={waiting ? `Sent${r.submittedBy ? ` by ${r.submittedBy}` : ''} on ${when(r.submittedAt)}` : `Approved${r.approvedBy ? ` by ${r.approvedBy}` : ''} on ${when(r.approvedAt)}`} onClose={onClose} />
         <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '18px 22px', background: P.bgMain, display: 'flex', flexDirection: 'column', gap: 14, fontFamily: F }}>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 12 }}>

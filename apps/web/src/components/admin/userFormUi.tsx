@@ -10,6 +10,7 @@ import {
   isValidEmailFormat, PROFILE_RULE_MESSAGES as MSG,
 } from '@crm/shared'
 import DateInput from '@/components/ui/DateInput'
+import { MoneyInput } from '@/components/ui/MoneyInput'
 import StyledSelect from '@/components/ui/StyledSelect'
 import BankFields from '@/components/ui/BankFields'
 import { P } from '@/lib/palette'
@@ -167,7 +168,7 @@ export function DynamicField({ field, value, onChange, error, plain, locked }: {
     input = (
       <div className="relative">
         <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm font-semibold select-none">{field.fieldType === 'amount_pkr' ? '₨' : '$'}</span>
-        <input type="number" min={0} step="0.01" value={value} onChange={handle} placeholder={field.placeholder ?? '0.00'} className={`${inputCls} pl-7 ${err}`} />
+        <MoneyInput value={value} onChange={v => onChange(key, v)} placeholder={field.placeholder ?? '0.00'} className={`${inputCls} pl-7 ${err}`} />
       </div>
     )
   } else if (field.fieldType === 'number') {
@@ -188,7 +189,7 @@ export function DynamicField({ field, value, onChange, error, plain, locked }: {
 function lockedText(field: FormField, value: string) {
   if (!value) return ''
   if (field.fieldType === 'date') return fmtDay(value.slice(0, 10))
-  if (field.fieldType === 'amount_pkr') return Number(value) ? `PKR ${Number(value).toLocaleString('en-PK')}` : ''
+  if (field.fieldType === 'amount_pkr') return Number(value) ? `PKR ${Number(value).toLocaleString('en-PK', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : ''
   return value
 }
 

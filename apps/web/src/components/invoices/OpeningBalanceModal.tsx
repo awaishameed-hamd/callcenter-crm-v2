@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import api from '@/lib/api'
 import { P } from '@/lib/palette'
+import { MoneyInput } from '@/components/ui/MoneyInput'
 import StyledSelect from '@/components/ui/StyledSelect'
 import { NAVY, TEAL, F, inputStyle, labelStyle, btn } from './invoiceShared'
 
@@ -68,7 +69,7 @@ export default function OpeningBalanceModal({ client, mode, onClose, onSaved }: 
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
           <div>
             <label style={labelStyle}>Amount (USD)</label>
-            <input type="number" min={0} step="0.01" value={value} onChange={e => setValue(e.target.value)} placeholder="0.00" style={inputStyle} autoFocus />
+            <MoneyInput value={value} onChange={v => setValue(v)} placeholder="0.00" style={inputStyle} autoFocus />
           </div>
           <div>
             <label style={labelStyle}>As of</label>

@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, useMemo } from 'react'
 import api from '@/lib/api'
 import { uploadFile } from '@/lib/storage'
 import { P } from '@/lib/palette'
+import { MoneyInput } from '@/components/ui/MoneyInput'
 import StyledSelect from '@/components/ui/StyledSelect'
 import { NAVY, TEAL, F, PAYMENT_METHODS, blankAdj, adjNum, adjTotal, money, fmtDate, fmtPeriod, inputStyle, labelStyle, btn } from './invoiceShared'
 import type { Adj } from './invoiceShared'
@@ -180,7 +181,7 @@ export default function ReceivePaymentPanel({ client, payment, onClose, onSaved 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 14, marginBottom: 16 }}>
             <div>
               <label style={labelStyle}>Amount Received <span style={{ color: '#ef4444' }}>*</span></label>
-              <input type="number" min={0} value={received} onChange={e => autoApply(e.target.value)} placeholder="0" style={inputStyle} />
+              <MoneyInput value={received} onChange={v => autoApply(v)} placeholder="0.00" style={inputStyle} />
             </div>
             <div>
               <label style={labelStyle}>Method <span style={{ color: '#ef4444' }}>*</span></label>
@@ -268,10 +269,10 @@ export default function ReceivePaymentPanel({ client, payment, onClose, onSaved 
                           <div style={{ fontSize: 10.5, fontWeight: 400, color: '#94A3B8' }}>{fmtDate(inv.issueDate)}{inv.billingPeriodStart ? ` · ${fmtPeriod(inv)}` : ''}</div>
                         </td>
                         <td style={{ ...cell, textAlign: 'right', fontWeight: 700, color: on ? NAVY : '#94A3B8' }}>{money(inv.balance)}</td>
-                        <td style={cell}><input type="number" min={0} disabled={!on} value={row?.amount ?? ''} placeholder="0"
-                          onChange={e => setField(inv.id, 'amount', e.target.value)} style={numIn} /></td>
-                        <td style={cell}><input type="number" min={0} disabled={!on} value={row?.discount ?? ''} placeholder="0"
-                          onChange={e => setField(inv.id, 'discount', e.target.value)} style={numIn} /></td>
+                        <td style={cell}><MoneyInput disabled={!on} value={row?.amount ?? ''} placeholder="0.00"
+                          onChange={v => setField(inv.id, 'amount', v)} style={numIn} /></td>
+                        <td style={cell}><MoneyInput disabled={!on} value={row?.discount ?? ''} placeholder="0.00"
+                          onChange={v => setField(inv.id, 'discount', v)} style={numIn} /></td>
                         <td style={{ ...cell, textAlign: 'right', fontWeight: 800, color: !on ? '#94A3B8' : Math.abs(remaining) < 0.01 ? '#16a34a' : remaining < 0 ? '#D62828' : '#64748B' }}>
                           {money(remaining)}
                         </td>

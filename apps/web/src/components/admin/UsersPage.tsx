@@ -48,7 +48,7 @@ function lsGet<T>(key: string, fallback: T): T {
 }
 function lsSet(key: string, val: unknown) { try { localStorage.setItem(key, JSON.stringify(val)) } catch { /* ignore */ } }
 
-const fmtPKR = (v?: string | null) => (!v || Number(v) === 0 ? 'N/A' : `PKR ${Number(v).toLocaleString('en-PK')}`)
+const fmtPKR = (v?: string | null) => `PKR ${Number(v || 0).toLocaleString('en-PK', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 
 type Form = Record<string, string>
 
@@ -231,7 +231,7 @@ function UserForm({ initial, allowedRoles, onSubmit, onCancel, loading, errors }
               {salary && total > 0 && (
                 <div className="flex items-center justify-between pt-3 mt-3 border-t border-gray-200">
                   <span className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Total Package</span>
-                  <span className="text-sm font-bold" style={{ color: '#AA7F56' }}>PKR {total.toLocaleString('en-PK')}</span>
+                  <span className="text-sm font-bold" style={{ color: '#AA7F56' }}>PKR {total.toLocaleString('en-PK', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                 </div>
               )}
             </SectionCard>

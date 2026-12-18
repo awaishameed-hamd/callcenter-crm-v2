@@ -7,6 +7,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import StyledSelect from '@/components/ui/StyledSelect'
+import { MoneyInput } from '@/components/ui/MoneyInput'
 import AttachBox, { attachments } from '@/components/accounting/AttachBox'
 import { FilterBar, FilterSearch, FilterCount, FilterButton } from '@/components/ui/PageChrome'
 import { TransactionsTab } from '@/components/accounting/TransactionsTab'
@@ -135,7 +136,7 @@ export function EntriesView({ sheet, month, items, preset, flash, onBack, onChan
           )}
           <Field label="Employee"><StyledSelect value={form.userId} onChange={set('userId')} placeholder="Type a name or ID" options={people} /></Field>
           <Field label="Amount (PKR)">
-            <input type="number" min="0" step="1" value={form.amount} onChange={e => set('amount')(e.target.value)} placeholder="0"
+            <MoneyInput value={form.amount} onChange={v => set('amount')(v)} placeholder="0.00"
               style={{ ...inputCss, fontWeight: 800, fontSize: 15, color: kind === 'deduction' ? '#B91C1C' : kind === 'earning' ? '#15803D' : NAVY }} />
           </Field>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 100px', gap: 10 }}>

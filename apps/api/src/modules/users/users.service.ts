@@ -266,21 +266,37 @@ export class UsersService {
   async deletePermanently(actor: Actor, id: string) {
     if (id === actor.id) fail('You cannot delete your own account.')
     const user = await this.prisma.user.findUnique({
-      where: { id }, select: { id: true, role: true, displayName: true, _count: { select: { submittedSales: true } } },
+      where: { id }, select: { id: true, role: true, displayName: true, _count: { select: { submittedSales: true, approvedSales: true, finalActedSales: true, payrollEntries: true, attendances: true, leaveApplications: true, invoicesCreated: true, paymentsRecorded: true, vouchersCreated: true } } },
     })
     if (!user) throw new NotFoundException('User not found.')
     if (!this.canEdit(actor, user)) throw new ForbiddenException('You do not have permission to delete this user.')
-    const sales = user._count.submittedSales
-    if (sales > 0) fail(`${user.displayName} has ${sales} sale${sales === 1 ? '' : 's'} on record. Disable the account instead, so the Sales Report keeps them.`)
+    // Anything other records lean on keeps the profile (user, 2026-12-18): even one sale, approval, payroll row,
+    // attendance day, leave, invoice, payment or voucher. Payroll rows hold the user's id without a database link,
+    // so deleting would leave them pointing at nobody. Only a profile made by mistake, with nothing on it, goes.
+    const [payrollMonths, salaryPayments] = await Promise.all([
+      this.prisma.payrollLine.count({ where: { userId: id } }),
+      this.prisma.payrollPaymentLine.count({ where: { userId: id } }),
+    ])
+    const c = user._count, n = (v: number, one: string, many: string) => `${v} ${v === 1 ? one : many}`
+    const held = [
+      c.submittedSales && n(c.submittedSales, 'sale', 'sales'),
+      c.approvedSales + c.finalActedSales && n(c.approvedSales + c.finalActedSales, 'sale approval', 'sale approvals'),
+      payrollMonths && n(payrollMonths, 'payroll month', 'payroll months'),
+      salaryPayments && n(salaryPayments, 'salary payment', 'salary payments'),
+      c.payrollEntries && n(c.payrollEntries, 'fine, bonus or advance', 'fines, bonuses or advances'),
+      c.attendances && n(c.attendances, 'attendance day', 'attendance days'),
+      c.leaveApplications && n(c.leaveApplications, 'leave request', 'leave requests'),
+      c.invoicesCreated && n(c.invoicesCreated, 'invoice', 'invoices'),
+      c.paymentsRecorded && n(c.paymentsRecorded, 'client payment', 'client payments'),
+      c.vouchersCreated && n(c.vouchersCreated, 'accounting entry', 'accounting entries'),
+    ].filter(Boolean)
+    if (held.length) fail(`${user.displayName} has ${held.join(', ')} on record. Disable the account instead, so those records keep their person.`)
 
     await this.prisma.$transaction(async tx => {
       // Chat messages are tied to their sender and are not work, so they go
       await tx.message.deleteMany({ where: { senderId: id } })
-      // Their own leave requests go with them; invoices they created pass to whoever deletes them
-      await tx.leaveApplication.deleteMany({ where: { applicantId: id } })
-      await tx.invoice.updateMany({ where: { createdById: id }, data: { createdById: actor.id } })
-      // The rest releases itself: sale approvals, leave reviews, attendance edits and vouchers keep
-      // their record with the name cleared; attendance, notifications, sessions and chat memberships go
+      // Nothing of their own is left (checked above); leave reviews and attendance edits they made keep their
+      // record with the name cleared; notifications, sessions and chat memberships go
       await tx.user.delete({ where: { id } })
     })
     return { message: 'User deleted permanently.' }

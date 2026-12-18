@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import api from '@/lib/api'
 import { P } from '@/lib/palette'
+import { MoneyInput } from '@/components/ui/MoneyInput'
 import StyledSelect from '@/components/ui/StyledSelect'
 import { money, fmtDate, fmtPeriod, inputStyle, labelStyle, btn, NAVY, TEAL, F } from './invoiceShared'
 
@@ -253,7 +254,7 @@ export default function InvoiceFormPanel({ clientId: givenClient, lineId: givenL
                     {salesFixed ? <b>{money(r.rate)}</b> : (
                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
                         <span style={{ color: '#94A3B8' }}>$</span>
-                        <input type="number" min={0} step="0.01" value={r.rate} onChange={e => setRow(r.customerId, { rate: e.target.value, on: true })}
+                        <MoneyInput value={r.rate} onChange={v => setRow(r.customerId, { rate: v, on: true })}
                           style={{ ...inputStyle, width: 84, padding: '3px 6px', fontSize: 12, textAlign: 'right' }} />
                       </span>
                     )}
@@ -271,7 +272,7 @@ export default function InvoiceFormPanel({ clientId: givenClient, lineId: givenL
           </div>
           <div>
             <label style={labelStyle}>Adjustment (USD, + or −)</label>
-            <input type="number" step="0.01" value={adjustment} onChange={e => setAdjustment(e.target.value)} placeholder="0.00" style={inputStyle} />
+            <MoneyInput value={adjustment} onChange={v => setAdjustment(v)} placeholder="0.00" style={inputStyle} />
           </div>
           <div>
             <label style={labelStyle}>Invoice Date</label>

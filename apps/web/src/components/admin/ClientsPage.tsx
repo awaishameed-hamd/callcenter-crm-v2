@@ -4,6 +4,7 @@ import { useState, useEffect, useMemo, useCallback, Fragment } from 'react'
 import { STANDARD_FIELD_KEYS } from '@crm/shared'
 import Toast from '@/components/ui/Toast'
 import DateInput from '@/components/ui/DateInput'
+import { MoneyInput } from '@/components/ui/MoneyInput'
 import StyledSelect from '@/components/ui/StyledSelect'
 import { PageShell, PageHeader, FilterBar, FilterSep, FilterSearch, FilterCount, PlusIcon } from '@/components/ui/PageChrome'
 import PillSelect from '@/components/ui/PillSelect'
@@ -80,7 +81,7 @@ function ExtraField({ field, value, onChange }: { field: FormField; value: strin
       input = (
         <div className="relative">
           <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm font-semibold select-none">{field.fieldType === 'amount_usd' ? '$' : '₨'}</span>
-          <input type="number" value={value} onChange={handle} placeholder={field.placeholder ?? '0.00'} className={`${inputCls} pl-7`} />
+          <MoneyInput value={value} onChange={v => onChange(field.fieldKey, v)} placeholder={field.placeholder ?? '0.00'} className={`${inputCls} pl-7`} />
         </div>
       )
       break
