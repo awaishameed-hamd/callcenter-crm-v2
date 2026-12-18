@@ -607,20 +607,6 @@ export class AttendanceService {
     return inOrder(rows)
   }
 
-  async getOpeningBalances() {
-    return this.prisma.attendanceOpening.findMany({
-      select: { userId: true, presents: true, late: true, absents: true, leaves: true, workingDays: true },
-    })
-  }
-
-  async upsertOpeningBalance(userId: string, dto: { presents: number; late: number; absents: number; leaves: number; workingDays: number }) {
-    return this.prisma.attendanceOpening.upsert({
-      where:  { userId },
-      create: { userId, ...dto },
-      update: { ...dto },
-    })
-  }
-
   async getDailyAttendance(date: string, actor: Actor) {
     const day       = new Date(date + 'T00:00:00Z')
     const nextDay   = new Date(day.getTime() + 24 * 60 * 60 * 1000)

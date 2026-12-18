@@ -1,5 +1,5 @@
 import {
-  Controller, Get, Post, Patch, Put, Body, Param, Query,
+  Controller, Get, Post, Patch, Body, Param, Query,
   UseGuards, ParseIntPipe, DefaultValuePipe, ForbiddenException,
 } from '@nestjs/common'
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard'
@@ -65,24 +65,6 @@ export class AttendanceController {
     const d = date ?? todayIn(PKT_TZ)
     assertHrDesk(user)
     return this.svc.getDailyAttendance(d, user)
-  }
-
-  @Get('opening')
-  @Roles(Role.ADMIN, Role.DIRECTOR, Role.MANAGER)
-  getOpeningBalances(@CurrentUser() user: any) {
-    assertHrDesk(user)
-    return this.svc.getOpeningBalances()
-  }
-
-  @Put('opening/:userId')
-  @Roles(Role.ADMIN, Role.DIRECTOR, Role.MANAGER)
-  upsertOpeningBalance(
-    @CurrentUser() user: any,
-    @Param('userId') userId: string,
-    @Body() body: { presents: number; late: number; absents: number; leaves: number; workingDays: number },
-  ) {
-    assertHrDesk(user)
-    return this.svc.upsertOpeningBalance(userId, body)
   }
 
   @Get('applicability')

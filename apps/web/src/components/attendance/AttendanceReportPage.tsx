@@ -12,7 +12,7 @@ import { useAutoRefresh } from '@/hooks/useAutoRefresh'
 import { formatTime12h } from '@/lib/utils'
 import { fullName } from '@crm/shared'
 import { pktToday, addDaysStr, periodDates } from '@/lib/format'
-import { staffRole, rolePill, hasHrDesk, isHrManager, canManageAttendance } from '@/lib/roles'
+import { staffRole, rolePill, isHrManager, canManageAttendance } from '@/lib/roles'
 import { FilterDate } from '@/components/ui/PageChrome'
 import { errText } from '@/components/accounting/arShared'
 
@@ -77,122 +77,6 @@ function buildSummaries(records: any[]): EmpSummary[] {
     if (r.status === 'HOLIDAY')  s.holiday++
   }
   return Array.from(map.values())   // already in the staff order: records come by date, then directors, managers, support, agents by ID
-}
-
-// ── Opening Balance Modal ─────────────────────────────────────────────────────
-interface OpeningRow { userId: string; userName: string; userRole: string; userType?: string | null; presents: number; late: number; absents: number; leaves: number; workingDays: number }
-
-function OpeningBalanceModal({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
-  const [rows,    setRows]    = useState<OpeningRow[]>([])
-  const [loading, setLoading] = useState(true)
-  const [saving,  setSaving]  = useState(false)
-  const [toast,   setToast]   = useState('')
-
-  useEffect(() => {
-    Promise.all([
-      api.get('/users', { params: { status: 'active', perPage: 'all' } }),
-      api.get('/attendance/opening'),
-    ]).then(([usersRes, openingsRes]) => {
-      const users    = (usersRes.data?.data ?? usersRes.data ?? []).filter((u: any) => u.attendanceApplicable)
-      const openings: Record<string, any> = {}
-      ;(openingsRes.data?.data ?? openingsRes.data ?? []).forEach((o: any) => { openings[o.userId] = o })
-      setRows(users.map((u: any) => ({
-        userId:     u.id,
-        userName:   fullName(u),
-        userRole:   u.role,
-        userType:   u.managerType ?? u.agentType ?? null,
-        presents:   openings[u.id]?.presents    ?? 0,
-        late:       openings[u.id]?.late        ?? 0,
-        absents:    openings[u.id]?.absents     ?? 0,
-        leaves:     openings[u.id]?.leaves      ?? 0,
-        workingDays:openings[u.id]?.workingDays ?? 0,
-      })))
-    }).catch(() => {}).finally(() => setLoading(false))
-  }, [])
-
-  function update(userId: string, field: keyof OpeningRow, val: string) {
-    const num = Math.max(0, parseInt(val, 10) || 0)
-    setRows(prev => prev.map(r => r.userId === userId ? { ...r, [field]: num } : r))
-  }
-
-  async function save() {
-    setSaving(true)
-    try {
-      await Promise.all(rows.map(r =>
-        api.put(`/attendance/opening/${r.userId}`, {
-          presents: r.presents, late: r.late, absents: r.absents, leaves: r.leaves, workingDays: r.workingDays,
-        })
-      ))
-      setToast('Opening balances saved.')
-      setTimeout(() => { onSaved(); onClose() }, 800)
-    } catch { setToast('Failed to save.') }
-    finally { setSaving(false) }
-  }
-
-  const numInput = (row: OpeningRow, field: keyof OpeningRow) => (
-    <input
-      type="number" min={0} value={row[field] as number}
-      onChange={e => update(row.userId, field, e.target.value)}
-      style={{ width: 64, padding: '4px 8px', borderRadius: 6, border: `1px solid ${P.border}`, fontSize: 12, textAlign: 'center', fontFamily: '"Aptos", sans-serif', color: P.navy, outline: 'none' }}
-    />
-  )
-
-  return (
-    <div style={{ position: 'fixed', inset: 0, zIndex: 1000, background: 'rgba(19,46,87,0.55)', display: 'flex', alignItems: 'flex-start', justifyContent: 'center', padding: '32px 16px', overflowY: 'auto' }}>
-      <div style={{ background: '#F8FAFC', borderRadius: 18, width: '100%', maxWidth: 860, boxShadow: '0 32px 80px rgba(0,0,0,0.28)', marginBottom: 24 }}>
-        {/* Header */}
-        <div style={{ padding: '16px 24px', background: 'linear-gradient(135deg, #DDE3EC 0%, #D0D8E4 100%)', borderRadius: '18px 18px 0 0', display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: `1px solid ${P.border}` }}>
-          <div>
-            <h2 style={{ margin: 0, fontFamily: '"Aptos", sans-serif', fontSize: 17, fontWeight: 900, color: P.navy }}>Opening Details</h2>
-          </div>
-          <button onClick={onClose} style={{ border: 0, background: 'transparent', cursor: 'pointer', fontSize: 22, color: P.textMuted, lineHeight: 1 }}>×</button>
-        </div>
-
-        {/* Table */}
-        <div style={{ overflowY: 'auto', maxHeight: '60vh' }}>
-          {loading ? (
-            <div style={{ padding: 40, textAlign: 'center', color: P.textMuted, fontSize: 13 }}>Loading…</div>
-          ) : (
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12, fontFamily: '"Aptos", sans-serif' }}>
-              <thead>
-                <tr style={{ background: '#F2AC18', position: 'sticky', top: 0, zIndex: 1 }}>
-                  {['Name', 'Role', 'Present', 'Late', 'Absent', 'Leave', 'Working Days'].map(h => (
-                    <th key={h} style={{ padding: '8px 14px', textAlign: h === 'Name' || h === 'Role' ? 'left' : 'center', fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.07em', color: '#1a1a1a', whiteSpace: 'nowrap' }}>{h}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((r, i) => (
-                  <tr key={r.userId} style={{ background: i % 2 === 0 ? '#fff' : '#FAFCFC', borderBottom: `1px solid ${P.border}30` }}>
-                    <td style={{ padding: '6px 12px', fontWeight: 700, color: P.navy }}>{r.userName}</td>
-                    <td style={{ padding: '6px 12px' }}>
-                      <span style={{ fontSize: 11, fontWeight: 600, padding: '2px 8px', borderRadius: 9999, background: '#E8EAED', color: P.textMuted }}>{staffRole(r.userRole, r.userType)}</span>
-                    </td>
-                    <td style={{ padding: '6px 12px', textAlign: 'center' }}>{numInput(r, 'presents')}</td>
-                    <td style={{ padding: '6px 12px', textAlign: 'center' }}>{numInput(r, 'late')}</td>
-                    <td style={{ padding: '6px 12px', textAlign: 'center' }}>{numInput(r, 'absents')}</td>
-                    <td style={{ padding: '6px 12px', textAlign: 'center' }}>{numInput(r, 'leaves')}</td>
-                    <td style={{ padding: '6px 12px', textAlign: 'center' }}>{numInput(r, 'workingDays')}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </div>
-
-        {/* Footer */}
-        <div style={{ padding: '14px 24px', borderTop: `1px solid ${P.border}`, display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: '#fff', borderRadius: '0 0 18px 18px' }}>
-          <span style={{ fontSize: 12, color: toast.includes('Failed') ? '#DC2626' : '#16A34A', fontFamily: '"Aptos", sans-serif', fontWeight: 600 }}>{toast}</span>
-          <div style={{ display: 'flex', gap: 10 }}>
-            <button onClick={onClose} style={{ padding: '8px 18px', borderRadius: 8, border: `1px solid ${P.border}`, background: '#fff', color: P.textMuted, fontSize: 13, fontWeight: 600, cursor: 'pointer', fontFamily: '"Aptos", sans-serif' }}>Cancel</button>
-            <button onClick={save} disabled={saving || loading} style={{ padding: '8px 22px', borderRadius: 8, border: 0, background: `linear-gradient(135deg, ${P.teal} 0%, #0E5F6E 100%)`, color: '#fff', fontSize: 13, fontWeight: 700, cursor: saving ? 'not-allowed' : 'pointer', opacity: saving ? 0.7 : 1, fontFamily: '"Aptos", sans-serif' }}>
-              {saving ? 'Saving…' : 'Save All'}
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
-  )
 }
 
 // ── Date-range Detail Modal (table view, can span months) ─────────────────────
@@ -712,8 +596,6 @@ export default function AttendanceReportPage() {
   const nowYear  = now.getFullYear()
   const nowMonth = now.getMonth() + 1
 
-  const { user: authUser } = useAuth()
-  const canEditOpening = hasHrDesk(authUser)
 
   // Monthly or custom dates; no "All Time", it would load every record ever (user, 2026-12-14)
   const [viewMode,      setViewMode]      = useState<'monthly' | 'custom'>('monthly')
@@ -721,7 +603,6 @@ export default function AttendanceReportPage() {
   const [month,         setMonth]         = useState(nowMonth)
   const [year,          setYear]          = useState(nowYear)
   const [search,        setSearch]        = useState('')
-  const [showOpening,   setShowOpening]   = useState(false)
   const [statusFilter,  setStatusFilter]  = useState<'all' | 'active' | 'inactive'>('active')
   const [records,       setRecords]       = useState<any[]>([])
   const [loading,       setLoading]       = useState(true)
@@ -850,21 +731,6 @@ export default function AttendanceReportPage() {
             <div style={{ width: 1, height: 22, background: 'rgba(255,255,255,0.3)', flexShrink: 0, margin: '0 2px' }} />
           </>)}
 
-          {/* Opening Balance button. HR desk only */}
-          {canEditOpening && (
-            <button onClick={() => setShowOpening(true)} style={{
-              flexShrink: 0, display: 'flex', alignItems: 'center', gap: 5,
-              padding: '4px 12px', borderRadius: 20, border: '1px solid rgba(255,255,255,0.4)',
-              background: 'rgba(255,255,255,0.15)', color: '#fff',
-              fontSize: 11, fontWeight: 700, cursor: 'pointer', fontFamily: '"Aptos", sans-serif',
-            }}>
-              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
-                <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
-              </svg>
-              Opening Details
-            </button>
-          )}
-
           {/* Search */}
           <div style={{ position: 'relative', flex: 1, minWidth: 160, maxWidth: 220 }}>
             <svg style={{ position: 'absolute', left: 9, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }} width={12} height={12} fill="none" viewBox="0 0 24 24" stroke="rgba(255,255,255,0.8)" strokeWidth={2}>
@@ -880,9 +746,6 @@ export default function AttendanceReportPage() {
           </span>
         </div>
       </div>
-
-      {/* Opening Balance Modal */}
-      {showOpening && <OpeningBalanceModal onClose={() => setShowOpening(false)} onSaved={() => {}} />}
 
       {/* Detail view */}
       {selected && viewMode === 'monthly' && (
