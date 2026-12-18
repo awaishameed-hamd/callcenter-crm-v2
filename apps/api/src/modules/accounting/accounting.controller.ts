@@ -42,6 +42,7 @@ export class AccountingController {
   @Post('accounts/load-defaults') loadDefaults() { return this.acc.loadDefaults() }
   @Post('accounts')               coaStore(@Body() b: Record<string, any>) { return this.acc.coaStore(b) }
   @Put('accounts/:id')            coaUpdate(@Param('id') id: string, @Body() b: Record<string, any>) { return this.acc.coaUpdate(id, b) }
+  @Delete('accounts/:id')         coaDestroy(@Param('id') id: string) { return this.acc.coaDestroy(id) }
   @Get('accounts/:id/balance')    coaBalance(@Param('id') id: string) { return this.acc.coaBalance(id) }
 
   // Classifications

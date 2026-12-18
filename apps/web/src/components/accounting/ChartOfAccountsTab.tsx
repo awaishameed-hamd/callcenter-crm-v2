@@ -6,10 +6,12 @@
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import api from './accApi'
 import StyledSelect from '@/components/ui/StyledSelect'
+import PillSelect from '@/components/ui/PillSelect'
 import { FilterBar, FilterPills, FilterSearch, FilterCount, PrimaryButton, PlusIcon } from '@/components/ui/PageChrome'
 import DateInput from '@/components/ui/DateInput'
 import { P, today, fmt, MoneyInput, makePDF, makeXLSX, ExportBtn, COA_STRUCTURE, L1_OPTIONS, L1_TO_TYPE, L1_TO_L2, L4_REQUIRED, CODE_L1, CODE_L2, CODE_L3, CODE_L4_FIXED, CODE_L5_FIXED, COA_L1_COLORS, COA_L1_TEXT, ACCOUNT_TYPE_OPTS, Btn, Input, Select, Modal, AccHeader } from './shared'
 import { Panel, Field, Actions, inputStyle, NAVY, TEAL } from './arShared'
+import { DeleteConfirm } from '@/components/ui/DeleteConfirm'
 
 // AR, AP and Undeposited Funds use customers, vendors and deposits instead of sub-accounts (the API refuses them too)
 const NO_SUB = ['Accounts Receivable', 'Accounts Payable', 'Undeposited Funds']
@@ -163,6 +165,7 @@ export function CoaTab() {
   const [ledger, setLedger]         = useState(null)  // { account } — QB-style bottom ledger drawer
   const [collapsed, setCollapsed] = useState({})
   const [ctxMenu, setCtxMenu] = useState(null)   // { x, y, acc }
+  const [deleting, setDeleting] = useState(null)   // account in the red delete popup
   const [customL2, setCustomL2] = useState(false) // true when editing an account whose L2 is not in coa_classes
   const [classes, setClasses]   = useState([])    // coa_classes rows from API
   const [subOf, setSubOf]       = useState(null)  // the parent account while adding or editing a sub-account
@@ -551,7 +554,7 @@ export function CoaTab() {
     try {
       await api.put(`/accounting/accounts/${acc.id}`, { ...acc, is_active: false })
       fetch()
-    } catch { alert('Failed to deactivate account.') }
+    } catch (e) { alert(e?.response?.data?.message ?? 'Failed to deactivate account.') }   // says why, such as a payroll link
   }
 
   const doExportPDF = () => {
@@ -622,7 +625,9 @@ export function CoaTab() {
       {/* Same teal filter bar as Clients and My Team */}
       <FilterBar>
         <FilterSearch value={search} onChange={setSearch} placeholder="Account name or code" width={220} />
-        <FilterPills value={typeFilter} onChange={setTypeFilter} options={[['', 'All types'], ...ACCOUNT_TYPE_OPTS.map(o => [o.value, o.label])]} />
+        {/* A dropdown, not pills (user, 2026-12-18) */}
+        <PillSelect value={typeFilter} onChange={setTypeFilter} dimValue="" minWidth={140} searchable={false}
+          options={[{ value: '', label: 'All types' }, ...ACCOUNT_TYPE_OPTS.map(o => ({ value: o.value, label: o.label }))]} />
         <FilterCount>{accounts.length} account{accounts.length !== 1 ? 's' : ''}</FilterCount>
       </FilterBar>
 
@@ -793,8 +798,23 @@ export function CoaTab() {
               onClick={() => { deactivate(ctxMenu.acc); closeCtx() }}>
               Deactivate
             </button>
+            {/* Only an unused account goes for good; the API says why when it cannot (user, 2026-12-18) */}
+            <button
+              className="w-full text-left px-3 py-2 text-xs font-bold hover:bg-red-50 transition-colors"
+              style={{ color: P.red }}
+              onClick={() => { setDeleting(ctxMenu.acc); closeCtx() }}>
+              Delete
+            </button>
           </div>
         </>
+      )}
+
+      {deleting && (
+        <DeleteConfirm eyebrow="CHART OF ACCOUNTS" title="Delete Account" name={`${deleting.account_code}, ${deleting.account_name}`} confirmLabel="Yes, Delete"
+          onClose={() => setDeleting(null)}
+          onConfirm={async () => { await api.delete(`/accounting/accounts/${deleting.id}`); setDeleting(null); fetch() }}>
+          This account will be <span className="font-semibold text-red-600">permanently deleted</span>. Only an account with no entries, no sub-accounts and no link to Payroll or WhatsApp can be deleted. Are you sure?
+        </DeleteConfirm>
       )}
 
       {/* QB-style Account Ledger Drawer */}
