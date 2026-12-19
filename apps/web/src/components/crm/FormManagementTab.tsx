@@ -4,13 +4,41 @@
 // Opened from its own page (Sales Report, Clients, Profile) in that page's popup, so the page hands
 // in its own Save button (user, 2026-12-14).
 
-import { useState, useEffect, useCallback, useMemo } from 'react'
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { apiGet, apiPost, apiPut, apiDelete, errMsg, errFields } from '@/lib/api'
 import type { FormField } from '@/types'
 import { P } from '@/lib/palette'
 import { NAVY, TEAL, WHITE, GRAD, TH_ROW, WIDTH_OPTS, NO_PLACEHOLDER, SetToast, TypeBadge, CoreBadge, Toggle, ArrowBtn, EditIcon, PlusIcon, Spinner } from './shared'
 import { AddFieldModal, EditFieldModal, EditOptionsModal } from './FieldEditors'
 import { DeleteConfirm } from '@/components/ui/DeleteConfirm'
+import { ColorPicker } from '@/components/admin/VerticalsManager'
+import { HEAD, HEAD_INK } from '@/components/sales/saleUi'
+import { SALE_HEAD_DEFAULT, paintSaleHead } from '@/lib/saleHead'
+
+const HEAD_COLORS = [SALE_HEAD_DEFAULT, '#BFCBFA', '#9BDCF6', '#A3DCE4', '#A6E3BC', '#D3E9A0', '#FBE08A', '#FBD38D', '#FFC7A8', '#F9BAC8', '#F3BFE3', '#D5DCE5']
+/** The heading colour of the sale boxes, for everyone. Shows at once and saves by itself, as a vertical's colour does. */
+function HeadColor({ setToast }: { setToast: SetToast }) {
+  const [color, setColor] = useState(SALE_HEAD_DEFAULT)
+  const timer = useRef<ReturnType<typeof setTimeout>>()
+  const load = () => apiGet<{ color: string | null }>('/crm/sale-head-color').then(r => { setColor(r.color ?? SALE_HEAD_DEFAULT); paintSaleHead(r.color) }).catch(() => {})
+  useEffect(() => { load() }, [])
+  const pick = (c: string) => {
+    setColor(c); paintSaleHead(c)
+    clearTimeout(timer.current)   // dragging in the custom picker sends many colours: save the one it stops on
+    timer.current = setTimeout(() => apiPut('/crm/sale-head-color', { color: c })
+      .then(() => setToast({ type: 'success', message: 'Heading colour saved.' }))
+      .catch(err => { setToast({ type: 'error', message: errMsg(err, 'Failed to save the colour.') }); load() }), 500)
+  }
+  return (
+    <div className="mb-4 flex items-center gap-3" style={{ padding: '8px 14px', border: `1px solid ${P.border}`, borderRadius: 12 }}>
+      <span className="text-sm font-bold" style={{ color: NAVY }}>Heading colour</span>
+      <ColorPicker value={color} onPick={pick} colors={HEAD_COLORS} />
+      <span style={{ padding: '6px 14px', borderRadius: 8, background: HEAD, color: HEAD_INK, fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.07em' }}>Personal Information</span>
+      <span className="text-xs" style={{ color: '#64748B' }}>Used on every sale box: New Sale, Approvals and the Sales Report.</span>
+    </div>
+  )
+}
+
 // ── Section header ────────────────────────────────────────────────────────────
 function SectionHeader({ name, hasFields, isFirst, isLast, onRename, onDelete, onMoveUp, onMoveDown }: {
   name: string; hasFields: boolean; isFirst: boolean; isLast: boolean
@@ -277,6 +305,8 @@ export function FormManagementTab({ formType, formLabel, setToast, saveButton }:
           </ul>
         </div>
       )}
+
+      {formType === 'sale' && <HeadColor setToast={setToast} />}
 
       <div className="overflow-x-auto">
         <div style={{ minWidth: 880 }}>

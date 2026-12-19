@@ -1,9 +1,10 @@
 'use client'
 
-// Look shared by the agent's New Sale page and the Approvals detail panel: lavender-headed cards,
+// Look shared by the agent's New Sale page and the Approvals detail panel: cards with a coloured heading,
 // Rajdhani field labels, the summary bar blocks and the CPA/CPL badge.
 
 import { P } from '@/lib/palette'
+import { SALE_HEAD_DEFAULT } from '@/lib/saleHead'
 
 export const FONT      = "'Aptos', sans-serif"
 export const BEBAS     = "'Bebas Neue', Impact, sans-serif"
@@ -51,8 +52,9 @@ export function Field({ label, required, error, fill, children }: { label: strin
   )
 }
 
-const HEAD = '#CDC3F8', HEAD_INK = '#3B2A7E'
-/** Card with a lavender heading (user, 2026-12-19: not gold, not sky blue; no status uses lavender), with a required-field counter. */
+// Picked in Sale Form; see lib/saleHead.ts
+export const HEAD = `var(--sale-head, ${SALE_HEAD_DEFAULT})`, HEAD_INK = 'var(--sale-head-ink, #132E57)'
+/** Card with a coloured heading and a required-field counter. */
 export function SectionCard({ title, icon, done, total, complete, style, children }: {
   title: string; icon: string; done: number; total: number; complete: boolean
   style?: React.CSSProperties; children: React.ReactNode
@@ -63,7 +65,7 @@ export function SectionCard({ title, icon, done, total, complete, style, childre
         <Svg d={icon} size={14} />
         <span style={{ fontFamily: FONT, fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.07em' }}>{title}</span>
         {total > 0 && (
-          <span style={{ marginLeft: 'auto', fontFamily: FONT, fontSize: 11, fontWeight: 700, padding: '1px 8px', borderRadius: 99, background: complete ? HEAD_INK : withAlpha(HEAD_INK, 0.12), color: complete ? '#fff' : HEAD_INK, transition: 'all .2s' }}>
+          <span style={{ marginLeft: 'auto', fontFamily: FONT, fontSize: 11, fontWeight: 700, padding: '0 7px', borderRadius: 99, background: complete ? HEAD_INK : 'transparent', border: `1px solid ${HEAD_INK}`, color: complete ? HEAD : HEAD_INK, transition: 'all .2s' }}>
             {complete ? '✓ Done' : `${done}/${total}`}
           </span>
         )}

@@ -15,7 +15,7 @@ const MAX_VERTICALS = 10
 const FONT = "'Aptos', sans-serif"
 const PALETTE = ['#1E8496', '#1565C0', '#3A6B3A', '#C25A1F', '#7B2D8E', '#B7791F', '#132E57', '#0F766E', '#9D174D', '#D62828', '#5C6D82', '#0E7490']
 
-function ColorPicker({ value, onPick }: { value: string; onPick: (c: string) => void }) {
+export function ColorPicker({ value, onPick, colors = PALETTE }: { value: string; onPick: (c: string) => void; colors?: string[] }) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -29,7 +29,7 @@ function ColorPicker({ value, onPick }: { value: string; onPick: (c: string) => 
         style={{ width: 28, height: 28, borderRadius: 8, border: '2px solid #fff', background: value, cursor: 'pointer', boxShadow: `0 0 0 1px ${P.border}` }} />
       {open && (
         <div style={{ position: 'absolute', top: 34, left: 0, zIndex: 40, background: '#fff', border: `1px solid ${P.border}`, borderRadius: 10, padding: 10, boxShadow: '0 10px 24px rgba(0,0,0,0.12)', display: 'grid', gridTemplateColumns: 'repeat(6, 24px)', gap: 6 }}>
-          {PALETTE.map(c => (
+          {colors.map(c => (
             <button key={c} type="button" onClick={() => { onPick(c); setOpen(false) }}
               style={{ width: 24, height: 24, borderRadius: 6, border: c === value ? '2px solid #1a1a1a' : '2px solid #fff', background: c, cursor: 'pointer', boxShadow: `0 0 0 1px ${P.border}` }} />
           ))}

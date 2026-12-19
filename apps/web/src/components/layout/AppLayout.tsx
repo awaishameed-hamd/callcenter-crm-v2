@@ -9,6 +9,8 @@ import { useCompact } from '@/hooks/useMediaQuery'
 import { useAuth } from '@/contexts/AuthContext'
 import { useIdleLogout } from '@/hooks/useIdleLogout'
 import { roleBase, roleHome, managerRedirect } from '@/lib/roles'
+import { apiGet } from '@/lib/api'
+import { paintSaleHead } from '@/lib/saleHead'
 
 interface LayoutCtx { sidebarCollapsed: boolean; setSidebarCollapsed: (v: boolean) => void }
 const LayoutContext = createContext<LayoutCtx>({ sidebarCollapsed: false, setSidebarCollapsed: () => {} })
@@ -23,6 +25,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   useIdleLogout()
 
   useEffect(() => { setCollapsed(compact) }, [compact])
+  useEffect(() => { if (user?.id) apiGet<{ color: string | null }>('/crm/sale-head-color').then(r => paintSaleHead(r.color)).catch(() => {}) }, [user?.id])
 
   // Pages are grouped by role prefix; anything outside the signed-in user's area goes back home.
   useEffect(() => {

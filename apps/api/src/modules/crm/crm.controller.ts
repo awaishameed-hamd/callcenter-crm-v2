@@ -31,6 +31,14 @@ export class CrmController {
   @Delete('form-fields/:formType/:fieldKey')
   remove(@Param('formType') formType: string, @Param('fieldKey') fieldKey: string) { return this.crm.deleteField(formType, fieldKey) }
 
+  // The heading colour of the sale boxes: everyone who sees a sale reads it, the Sale Form's admin sets it
+  @Get('sale-head-color')
+  saleHeadColor() { return this.crm.saleHeadColor() }
+
+  @Roles(Role.ADMIN)
+  @Put('sale-head-color')
+  setSaleHeadColor(@Body('color') color: unknown) { return this.crm.setSaleHeadColor(color) }
+
   @Roles(Role.ADMIN)
   @Put('users/:id/role')
   updateRole(@CurrentUser() actor: any, @Param('id') id: string, @Body('role') role: string) {

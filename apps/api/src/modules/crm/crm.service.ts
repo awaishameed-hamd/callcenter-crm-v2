@@ -13,6 +13,8 @@ const PUBLIC_SELECT = {
 /** Form fields whose dropdown options are the vertical list (managed under Verticals, not here). */
 const VERTICAL_FIELDS: Record<string, 'vertical_type' | 'campaign' | 'department'> = { 'sale:vertical_type': 'vertical_type', 'client:campaign': 'campaign', 'user:department': 'department' }
 
+const HEAD_COLOR_KEY = 'sale_head_color'
+
 @Injectable()
 export class CrmService {
   constructor(private prisma: PrismaService, private verticals: VerticalsService) {}
@@ -25,6 +27,18 @@ export class CrmService {
       out.push(which ? { ...r, options: await this.verticals.optionsFor(which), optionsFromVerticals: true } : r)
     }
     return out
+  }
+
+  /** null until someone picks one: the web then uses its own default. */
+  async saleHeadColor() {
+    return { color: (await this.prisma.appSetting.findUnique({ where: { key: HEAD_COLOR_KEY } }))?.value ?? null }
+  }
+
+  async setSaleHeadColor(v: unknown) {
+    const value = V.str(v, 'Colour', { required: true })!
+    if (!/^#[0-9a-f]{6}$/i.test(value)) fail('Colour must be a hex value like #1E8496.')
+    await this.prisma.appSetting.upsert({ where: { key: HEAD_COLOR_KEY }, update: { value }, create: { key: HEAD_COLOR_KEY, value } })
+    return { color: value }
   }
 
   formType(v?: string): FormType {
