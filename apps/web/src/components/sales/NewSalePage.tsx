@@ -461,21 +461,18 @@ export default function NewSalePage() {
         {!side && <span style={{ fontFamily: RAJDHANI, fontSize: 12, fontWeight: 700, color: P.textMuted, textTransform: 'uppercase', letterSpacing: '0.06em', lineHeight: 1.15 }}>Required<br />fields</span>}
       </div>
       <div style={{ display: 'flex', alignItems: 'center', gap: side ? 5 : 8, padding: side ? '10px 12px' : '10px 14px', marginLeft: 'auto', flexShrink: 0 }}>
-        {side ? (<>
-          <button type="button" onClick={() => setReason('')} disabled={loading} style={barBtn(RED)}>Reject</button>
-          <button type="submit" form="new-sale-form" disabled={loading} style={{ ...barBtn(`linear-gradient(135deg, ${P.teal} 0%, #0E5F6E 100%)`), opacity: loading ? 0.65 : 1 }}>{loading ? 'Sending' : 'Send to Manager'}</button>
-        </>) : (<>
+        {side ? <button type="button" onClick={() => setReason('')} disabled={loading} style={{ ...barBtn(RED), padding: '9px 14px', borderRadius: 10, fontSize: 13 }}>Reject</button> : (
         <button type="button" onClick={resetForm}
           style={{ padding: '9px 14px', borderRadius: 10, border: `1px solid ${withAlpha(P.brick, 0.3)}`, background: withAlpha(P.brick, 0.1), color: P.brick, fontFamily: RAJDHANI, fontSize: 13, fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', cursor: 'pointer', whiteSpace: 'nowrap', transition: 'background .15s' }}
           onMouseEnter={e => { e.currentTarget.style.background = withAlpha(P.brick, 0.18) }}
           onMouseLeave={e => { e.currentTarget.style.background = withAlpha(P.brick, 0.1) }}>
           Reset
         </button>
+        )}
         <button type="submit" form="new-sale-form" disabled={loading}
           style={{ padding: '9px 26px', borderRadius: 10, border: 0, background: `linear-gradient(135deg, ${P.teal} 0%, #0E5F6E 100%)`, color: '#fff', fontFamily: BEBAS, ...CRISP, fontSize: 20, letterSpacing: '0.12em', cursor: loading ? 'not-allowed' : 'pointer', opacity: loading ? 0.65 : 1, boxShadow: '0 10px 22px -12px rgba(30,132,150,0.9)', whiteSpace: 'nowrap' }}>
-          {loading ? 'Submitting...' : fronter ? 'Send to Verifier' : 'Record Sale'}
+          {loading ? 'Submitting...' : 'Record Sale'}
         </button>
-        </>)}
       </div>
     </div>
   )
