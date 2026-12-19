@@ -441,7 +441,7 @@ export function HomeTab({ onNavigate }) {
               {d.banks.map(b => (
                 <div key={b.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '3px 0', borderBottom: `1px solid ${P.border}60` }}>
                   <span style={{ width: 22, height: 22, borderRadius: 7, background: b.undeposited ? '#EDE9FE' : '#E8EEF7', color: b.undeposited ? '#5B21B6' : NAVY, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}><Icon d={b.undeposited ? ICON.receive : ICON.bank} size={13} /></span>
-                  <div title={`${b.code} ${b.name}`} style={{ ...oneLine, fontSize: 12.5, fontWeight: 700, color: NAVY }}>
+                  <div title={b.name} style={{ ...oneLine, fontSize: 12.5, fontWeight: 700, color: NAVY }}>
                     {b.name}{b.undeposited && <span style={{ fontSize: 10.5, fontWeight: 400, color: '#94A3B8' }}> waiting for a deposit</span>}
                   </div>
                   <span style={{ fontSize: 12.5, whiteSpace: 'nowrap', fontWeight: 800, color: b.balance < 0 ? '#DC2626' : NAVY }}>{whole(b.balance)}</span>

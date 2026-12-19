@@ -14,7 +14,8 @@ const inputStyle: React.CSSProperties = {
 export default function StyledSelect({ value, onChange, options, placeholder, loading, borderColor, disabled, required, compact, slim }: {
   value: string
   onChange: (val: string) => void
-  options: { value: string; label: string }[]
+  /** `code`: an employee ID or account code, in its own column of the list (user, 2026-12-19: never joined to the name). */
+  options: { value: string; label: string; code?: string }[]
   placeholder?: string
   loading?: boolean
   borderColor?: string
@@ -37,8 +38,9 @@ export default function StyledSelect({ value, onChange, options, placeholder, lo
   const displayVal = focused ? query : (selected?.label ?? '')
 
   const filtered = query.trim()
-    ? options.filter(o => o.label.toLowerCase().includes(query.toLowerCase()))
+    ? options.filter(o => `${o.code ?? ''} ${o.label}`.toLowerCase().includes(query.trim().toLowerCase()))
     : options
+  const codes = Math.max(0, ...options.map(o => o.code?.length ?? 0))
 
   useEffect(() => {
     const handler = (e: MouseEvent) => {
@@ -113,7 +115,7 @@ export default function StyledSelect({ value, onChange, options, placeholder, lo
           ) : filtered.map(opt => (
             <div key={opt.value} onMouseDown={() => handleSelect(opt)}
               style={{
-                padding: '5px 12px', fontSize: 13, fontFamily: "'Aptos',sans-serif", cursor: 'pointer',
+                display: 'flex', gap: 8, padding: '5px 12px', fontSize: 13, fontFamily: "'Aptos',sans-serif", cursor: 'pointer',
                 color: opt.value === value ? TEAL : NAVY,
                 fontWeight: opt.value === value ? 700 : 400,
                 background: opt.value === value ? '#E5F3F5' : 'transparent',
@@ -121,7 +123,7 @@ export default function StyledSelect({ value, onChange, options, placeholder, lo
               }}
               onMouseEnter={e => { if (opt.value !== value) (e.currentTarget as HTMLElement).style.background = '#f7f8fa' }}
               onMouseLeave={e => { if (opt.value !== value) (e.currentTarget as HTMLElement).style.background = 'transparent' }}
-            >{opt.label}</div>
+            >{codes > 0 && <span style={{ flexShrink: 0, width: `${codes + 1}ch`, color: '#64748B', fontWeight: 600 }}>{opt.code}</span>}<span style={{ minWidth: 0 }}>{opt.label}</span></div>
           ))}
         </div>,
         document.body,

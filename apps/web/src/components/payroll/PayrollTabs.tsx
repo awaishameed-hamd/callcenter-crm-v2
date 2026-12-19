@@ -25,7 +25,7 @@ import {
 export function EntryDelete({ entry: e, onClose, onDone }) {
   const others = e.sharedWith ?? 0
   return (
-    <DeleteConfirm eyebrow="FINES & BONUSES" title={`Delete ${e.item.name}`} name={`${e.user.userCode} ${e.user.displayName}`} confirmLabel="Delete" onClose={onClose}
+    <DeleteConfirm eyebrow="FINES & BONUSES" title={`Delete ${e.item.name}`} name={e.user.displayName} confirmLabel="Delete" onClose={onClose}
       onConfirm={async () => { await del(`/payroll/entries/${e.id}`); onDone() }}>
       Delete <strong style={{ color: NAVY }}>{e.user.displayName}</strong>&apos;s {e.item.name} of PKR {amount(e.amount)} for {monthLabel(e.month)}?
       {e.voucher && <> It is deleted from Accounting too: voucher <strong style={{ color: '#B91C1C' }}>{e.voucher.voucherNumber}</strong> goes out of the books{others ? `, with the ${others} other ${others === 1 ? 'entry' : 'entries'} booked on it` : ''}.</>} This cannot be undone.
@@ -61,7 +61,7 @@ export function EntriesView({ sheet, month, items, preset, flash, onBack, onChan
   const load = useCallback(() => get('/payroll/entries', { month: form.month }).then(setList).catch(() => setList([])), [form.month])
   useEffect(() => { setList(null); load() }, [load])
 
-  const people = useMemo(() => sheet.lines.map(l => ({ value: l.userId, label: `${l.userCode}  ${l.name}${l.department ? `, ${l.department}` : ''}` })), [sheet])
+  const people = useMemo(() => sheet.lines.map(l => ({ value: l.userId, code: l.userCode, label: `${l.name}${l.department ? `, ${l.department}` : ''}` })), [sheet])
   const kind = active.find(i => i.id === form.itemId)?.kind
   const changed = () => { load(); if (form.month === month) onChanged() }
 
@@ -93,7 +93,7 @@ export function EntriesView({ sheet, month, items, preset, flash, onBack, onChan
     const glId = item?.builtin ? sheet.settings?.rules?.[item.builtin]?.accountId : item?.accountId
     if (glId) {
       const who = sheet.lines.find(l => l.userId === form.userId)
-      const what = `${item.name}, ${who ? `${who.userCode} ${who.name}` : 'employee'}`
+      const what = `${item.name}, ${who?.name ?? 'employee'}`
       return setPaying({ entry: { month: entry.month, itemId: entry.itemId, note: entry.note }, itemName: item.name, people: [{ userId: entry.userId, amount: entry.amount }],
         glId, amount: entry.amount, label: what, description: what, memo: [what, entry.note].filter(Boolean).join(', '), count: 1 })
     }
@@ -249,7 +249,7 @@ export function PaymentsView({ sheet, month, preset, flash, onBack, onChanged })
             <div style={{ flex: '1 1 340px' }}>
               <div style={{ fontSize: 11.5, fontWeight: 700, color: '#64748B', marginBottom: 6 }}>Linked Account</div>
               <StyledSelect value={linkTo} onChange={setLinkTo} placeholder="Type to search an account"
-                options={liabilities.map(a => ({ value: a.id, label: `${a.accountCode}  ${a.accountName}` }))} />
+                options={liabilities.map(a => ({ value: a.id, code: a.accountCode, label: a.accountName }))} />
             </div>
             <Btn onClick={() => setLinkTo(null)}>Cancel</Btn>
             <Btn kind="teal" icon={ICON.check} disabled={!linkTo} onClick={() => linkGl(linkTo)}>Save</Btn>

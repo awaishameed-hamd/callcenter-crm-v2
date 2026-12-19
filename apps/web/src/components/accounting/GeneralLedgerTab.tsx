@@ -85,7 +85,7 @@ export function GLTab({ initial = null }) {
   // Exports: the same layout, every column; the account headings, balances brought forward and totals coloured
   const blank = (n) => Array(n).fill('')
   const exportRows = () => groups.flatMap(g => [
-    [`${g.accountCode}  ${g.accountName}`, ...blank(14)],
+    [...blank(3), g.accountCode, g.accountName, ...blank(10)],
     [...blank(7), 'Balance BF', ...blank(6), bal(g.opening)],
     ...g.list.map(r => [r.date, r.voucherNumber, r.voucherType, r.accountCode, r.accountName, r.reference ?? '', r.party ?? '', r.description ?? r.memo ?? '', r.costCentre ?? '', r.project ?? '', r.location ?? '', r.service ?? '', fmt(r.debit || 0), fmt(r.credit || 0), bal(r.balance)]),
     [...blank(7), `Total for ${g.accountName}`, ...blank(4), fmt(g.debit), fmt(g.credit), bal(g.closing)],
@@ -128,7 +128,7 @@ export function GLTab({ initial = null }) {
       <FilterBar>
         <FilterSearch value={search} onChange={setSearch} placeholder="Voucher, party, project or description" width={240} />
         <PillSelect value={accountId} onChange={setAccountId} dimValue="" minWidth={260} searchable
-          options={[{ value: '', label: 'All accounts' }, ...all.map(a => ({ value: String(a.id), label: `${a.account_code}  ${a.account_name}` }))]} />
+          options={[{ value: '', label: 'All accounts' }, ...all.map(a => ({ value: String(a.id), code: a.account_code, label: a.account_name }))]} />
         <PillSelect value={vType} onChange={setVType} dimValue="" minWidth={200} searchable options={VOUCHER_TYPES} />
         <FilterSep />
         <PeriodPicker p={period} />
@@ -164,7 +164,8 @@ export function GLTab({ initial = null }) {
               <tr><td colSpan={span + 3} style={{ ...td, padding: '40px 16px', textAlign: 'center', color: P.muted }}>{q ? `No line matches "${search}".` : 'No entries in this period.'}</td></tr>
             ) : groups.map(g => [
               <tr key={`${g.accountId}-h`} style={{ background: P.tealGr + '14' }}>
-                <td colSpan={span + 3} style={{ ...td, fontWeight: 800, color: P.navyGr, fontSize: 11.5 }}>{g.accountCode}<span style={{ marginLeft: 10 }}>{g.accountName}</span></td>
+                <td style={{ ...td, fontWeight: 800, color: P.navyGr, fontSize: 11.5, paddingRight: 0 }}>{g.accountCode}</td>
+                <td colSpan={span + 2} style={{ ...td, fontWeight: 800, color: P.navyGr, fontSize: 11.5 }}>{g.accountName}</td>
               </tr>,
               <tr key={`${g.accountId}-o`}>
                 <td colSpan={span + 2} style={{ ...td, fontWeight: 600 }}>Balance BF</td>

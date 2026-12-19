@@ -9,7 +9,7 @@ import { Role, fullName } from '@crm/shared'
 import Toast from '@/components/ui/Toast'
 import PillSelect from '@/components/ui/PillSelect'
 import DataTable, { type Column } from '@/components/ui/DataTable'
-import { PageShell, PageHeader, FilterBar, FilterPills, FilterSep, FilterSearch, FilterDate, FilterButton, FilterCount, SecondaryButton, DownloadIcon } from '@/components/ui/PageChrome'
+import { PageShell, PageHeader, HeadPills, FilterBar, FilterSep, FilterSearch, FilterDate, FilterButton, FilterCount, SecondaryButton, DownloadIcon } from '@/components/ui/PageChrome'
 import { makeXLSX } from '@/components/accounting/shared'
 import { P } from '@/lib/palette'
 import { useAuth } from '@/contexts/AuthContext'
@@ -121,9 +121,11 @@ export default function SalesSummaryPage({ by }: { by: By }) {
     <>
       {error && <Toast message={error} type="error" onClose={() => setError('')} />}
       <PageShell>
-        <PageHeader title={TITLE[by]} actions={<SecondaryButton onClick={exportXlsx} disabled={exporting || !rows.length}><DownloadIcon /> {exporting ? 'Exporting' : 'Export Excel'}</SecondaryButton>} />
+        <PageHeader title={TITLE[by]} actions={<>
+          {by === 'agent' && canSeeCompany && <HeadPills value={cols} onChange={setCols} options={[['did', 'By DID'], ['line', 'By Line']] as const} />}
+          <SecondaryButton onClick={exportXlsx} disabled={exporting || !rows.length}><DownloadIcon /> {exporting ? 'Exporting' : 'Export Excel'}</SecondaryButton>
+        </>} />
         <FilterBar>
-          {by === 'agent' && canSeeCompany && <><FilterPills value={cols} onChange={setCols} options={[['did', 'By DID'], ['line', 'By Line']] as const} /><FilterSep /></>}
           <FilterSearch value={search} onChange={setSearch} placeholder={`Search ${by === 'did' ? 'DID' : FIRST[by].toLowerCase()}...`} width={210} />
           <FilterSep />
           <PillSelect value={period} onChange={v => pickPeriod(v as PeriodKey)} dimValue="week" minWidth={150} searchable={false} options={PERIODS.map(p => ({ value: p.key, label: p.label }))} />

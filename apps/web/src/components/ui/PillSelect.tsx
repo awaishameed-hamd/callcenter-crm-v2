@@ -12,7 +12,7 @@ const F = "'Aptos', sans-serif"
 export default function PillSelect({ value, onChange, options, minWidth = 150, dimValue, triggerStyle, align = 'left', searchable, label }: {
   value: string
   onChange: (v: string) => void
-  options: { value: string; label: string }[]
+  options: { value: string; label: string; code?: string }[]   // code: in its own column of the list, as StyledSelect
   minWidth?: number
   dimValue?: string
   triggerStyle?: React.CSSProperties
@@ -39,8 +39,9 @@ export default function PillSelect({ value, onChange, options, minWidth = 150, d
   const sel = options.find(o => o.value === value) ?? options[0]
   const q = query.trim().toLowerCase()
   const shown = q
-    ? options.filter(o => (dimValue !== undefined && o.value === dimValue) || o.label.toLowerCase().includes(q))
+    ? options.filter(o => (dimValue !== undefined && o.value === dimValue) || `${o.code ?? ''} ${o.label}`.toLowerCase().includes(q))
     : options
+  const codes = Math.max(0, ...options.map(o => o.code?.length ?? 0))
   const pick = (v: string) => { onChange(v); setOpen(false) }
 
   return (
@@ -88,7 +89,7 @@ export default function PillSelect({ value, onChange, options, minWidth = 150, d
             {shown.map(opt => (
               <div key={opt.value} onMouseDown={() => pick(opt.value)}
                 style={{
-                  padding: '5px 12px', fontSize: 13, fontFamily: F, cursor: 'pointer', whiteSpace: 'nowrap',
+                  display: 'flex', gap: 8, padding: '5px 12px', fontSize: 13, fontFamily: F, cursor: 'pointer', whiteSpace: 'nowrap',
                   color: opt.value === value ? TEAL : NAVY,
                   fontWeight: opt.value === value ? 700 : 400,
                   background: opt.value === value ? '#E5F3F5' : 'transparent',
@@ -96,7 +97,7 @@ export default function PillSelect({ value, onChange, options, minWidth = 150, d
                 }}
                 onMouseEnter={e => { if (opt.value !== value) (e.currentTarget as HTMLElement).style.background = '#f7f8fa' }}
                 onMouseLeave={e => { if (opt.value !== value) (e.currentTarget as HTMLElement).style.background = 'transparent' }}
-              >{opt.label}</div>
+              >{codes > 0 && <span style={{ flexShrink: 0, width: `${codes + 1}ch`, color: '#64748B', fontWeight: 600 }}>{opt.code}</span>}<span style={{ minWidth: 0 }}>{opt.label}</span></div>
             ))}
             {q && shown.every(o => dimValue !== undefined && o.value === dimValue) && (
               <div style={{ padding: '8px 12px', fontSize: 12, color: '#94A3B8', fontFamily: F }}>No match for &ldquo;{query}&rdquo;</div>

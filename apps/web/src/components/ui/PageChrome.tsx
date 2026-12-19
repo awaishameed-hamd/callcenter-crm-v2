@@ -37,6 +37,23 @@ export function PageHeader({ title, actions, children }: { title: React.ReactNod
   )
 }
 
+/** What a report is grouped by: white pills in the page's header, sized as the Sales Dashboard's. */
+export function HeadPills<T extends string>({ value, onChange, options }: { value: T; onChange: (v: T) => void; options: readonly (readonly [T, string])[] }) {
+  return (
+    <div style={{ display: 'flex', gap: 2, background: '#fff', border: `1px solid ${P.border}`, borderRadius: 8, padding: 3 }}>
+      {options.map(([key, label]) => {
+        const on = key === value
+        return (
+          <button key={key} type="button" aria-pressed={on} onClick={() => onChange(key)}
+            style={{ background: on ? P.navy : 'transparent', color: on ? '#fff' : P.slate, border: 'none', padding: '5px 13px', borderRadius: 6, fontSize: 11, fontWeight: on ? 600 : 400, cursor: 'pointer', whiteSpace: 'nowrap', transition: 'all 0.15s', fontFamily: FONT }}>
+            {label}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
 /** The teal rounded bar that holds every filter on a page. */
 export function FilterBar({ children, style }: { children: React.ReactNode; style?: React.CSSProperties }) {
   return (

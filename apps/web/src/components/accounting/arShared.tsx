@@ -62,7 +62,7 @@ export const StatusChip = ({ status, days }) => <Chip tone={STATUS_TONE[status]}
 export function useAccounts() {
   const [all, setAll] = useState([])
   useEffect(() => { get('/accounting/accounts', { postingOnly: 'true', active: 'true' }).then(d => setAll(Array.isArray(d) ? d : d?.data ?? [])).catch(() => setAll([])) }, [])
-  const opt = (a) => ({ value: a.id, label: `${a.accountCode}  ${a.accountName}` })
+  const opt = (a) => ({ value: a.id, code: a.accountCode, label: a.accountName })
   const isUf = (a) => a.level3 === 'Undeposited Funds'
   const isCash = (a) => a.accountType === 'asset' && /bank|cash/i.test(a.level3 ?? '') && !isUf(a)
   const control = (a) => ['Accounts Receivable', 'Accounts Payable', 'Undeposited Funds'].includes(a.level3)

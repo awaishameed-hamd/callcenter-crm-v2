@@ -851,14 +851,14 @@ export class AccountingService {
     if (lines.length > MAX) fail('Too many lines for one page. Pick an account or a shorter period.')
 
     const dimIds = (k: 'costCentreId' | 'projectId' | 'locationId' | 'serviceId') => [...new Set(lines.map(l => l[k]).filter((x): x is string => !!x))]
-    const named = (rows: { id: string; code: string; name: string }[]) => new Map(rows.map(r => [r.id, `${r.code} ${r.name}`]))
+    const named = (rows: { id: string; name: string }[]) => new Map(rows.map(r => [r.id, r.name]))
     const accIds = [...new Set([...lines.map(l => l.accountId), ...(ids && !lines.length ? [accountId!] : [])])]
     const [accounts, centres, projects, locations, services] = await Promise.all([
       this.prisma.account.findMany({ where: { id: { in: accIds } }, select: { id: true, accountCode: true, accountName: true } }),
-      this.prisma.costCentre.findMany({ where: { id: { in: dimIds('costCentreId') } }, select: { id: true, code: true, name: true } }).then(named),
-      this.prisma.project.findMany({ where: { id: { in: dimIds('projectId') } }, select: { id: true, code: true, name: true } }).then(named),
-      this.prisma.location.findMany({ where: { id: { in: dimIds('locationId') } }, select: { id: true, code: true, name: true } }).then(named),
-      this.prisma.serviceItem.findMany({ where: { id: { in: dimIds('serviceId') } }, select: { id: true, code: true, name: true } }).then(named),
+      this.prisma.costCentre.findMany({ where: { id: { in: dimIds('costCentreId') } }, select: { id: true, name: true } }).then(named),
+      this.prisma.project.findMany({ where: { id: { in: dimIds('projectId') } }, select: { id: true, name: true } }).then(named),
+      this.prisma.location.findMany({ where: { id: { in: dimIds('locationId') } }, select: { id: true, name: true } }).then(named),
+      this.prisma.serviceItem.findMany({ where: { id: { in: dimIds('serviceId') } }, select: { id: true, name: true } }).then(named),
     ])
 
     const groups = accounts.sort((a, b) => a.accountCode.localeCompare(b.accountCode)).map(a => {

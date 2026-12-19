@@ -632,18 +632,18 @@ function SegmentReport({ by, label }) {
             </tr></tfoot>
           </table>
         ) : (
-          <table style={{ width: '100%', minWidth: 300 + segs.length * 140, borderCollapse: 'separate', borderSpacing: 0 }}>
+          <table style={{ width: '100%', minWidth: 400 + segs.length * 140, borderCollapse: 'separate', borderSpacing: 0 }}>
             <thead><tr style={THEAD_STYLE}>
-              <th style={{ ...segTh, textAlign: 'left' }}>Account</th>
+              <th style={{ ...segTh, width: 100 }}>Code</th><th style={segTh}>Account</th>
               {segs.map(s => <th key={s.key || 'none'} style={{ ...segTh, width: 140 }}>{s.name}</th>)}
               <th style={{ ...segTh, width: 150 }}>Total</th>
             </tr></thead>
             <tbody>
               {[['Income', income], ['Expenses', expenses]].map(([name, list]) => [
-                <tr key={`${name}-h`}><td colSpan={segs.length + 2} style={{ ...segTd, background: P.tealDk + '18', color: P.tealDk, fontWeight: 900 }}>{name}</td></tr>,
+                <tr key={`${name}-h`}><td colSpan={segs.length + 3} style={{ ...segTd, background: P.tealDk + '18', color: P.tealDk, fontWeight: 900 }}>{name}</td></tr>,
                 ...list.map(r => (
                   <tr key={r.accountId}>
-                    <td style={segTd}><span style={{ color: P.muted, marginRight: 8 }}>{r.accountCode}</span>{r.accountName}</td>
+                    <td style={{ ...segTd, textAlign: 'center', color: P.muted }}>{r.accountCode}</td><td style={segTd}>{r.accountName}</td>
                     {r.values.map((v, i) => (
                       <td key={i} onClick={v ? () => open(segs[i], r.accountId) : undefined} title={v ? 'Open these lines in the General Ledger' : undefined}
                         style={{ ...segTd, textAlign: 'right', cursor: v ? 'pointer' : 'default' }} {...(v ? hover : {})}>{cellAmt(v)}</td>
@@ -652,14 +652,14 @@ function SegmentReport({ by, label }) {
                   </tr>
                 )),
                 <tr key={`${name}-t`} style={{ background: P.gold + '18' }}>
-                  <td style={{ ...segTd, fontWeight: 900, color: P.navyGr }}>Total {name.toLowerCase()}</td>
+                  <td colSpan={2} style={{ ...segTd, fontWeight: 900, color: P.navyGr }}>Total {name.toLowerCase()}</td>
                   {segs.map((_, i) => <td key={i} style={{ ...segTd, textAlign: 'right', fontWeight: 800 }}>{signed(colSum(list, i))}</td>)}
                   <td style={{ ...segTd, textAlign: 'right', fontWeight: 900 }}>{signed(sumTotal(list))}</td>
                 </tr>,
               ])}
             </tbody>
             <tfoot><tr>
-              <td style={{ ...TOTAL_ROW, padding: '5px 12px' }}>NET PROFIT / (LOSS)</td>
+              <td colSpan={2} style={{ ...TOTAL_ROW, padding: '5px 12px' }}>NET PROFIT / (LOSS)</td>
               {summary.map((s, i) => <td key={i} style={{ ...TOTAL_ROW, padding: '5px 12px', textAlign: 'right', color: s.net < 0 ? '#B91C1C' : '#15803D' }}>{signed(s.net)}</td>)}
               <td style={{ ...TOTAL_ROW, padding: '5px 12px', textAlign: 'right', color: tot.net < 0 ? '#B91C1C' : '#15803D' }}>{signed(tot.net)}</td>
             </tr></tfoot>

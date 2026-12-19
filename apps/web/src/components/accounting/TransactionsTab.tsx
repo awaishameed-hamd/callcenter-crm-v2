@@ -9,7 +9,7 @@ import api from './accApi'
 import DateInput from '@/components/ui/DateInput'
 import StyledSelect from '@/components/ui/StyledSelect'
 import { HEAD_BTN } from '@/components/ui/PageChrome'
-import { P, today, fmt, Btn, Select, Badge, TableSelect, MoneyInput } from './shared'
+import { P, today, fmt, Btn, Badge, TableSelect, MoneyInput } from './shared'
 import { Panel, Field, Actions, PartyModal, inputStyle, labelStyle, post, errText } from './arShared'
 import { useAuth } from '@/contexts/AuthContext'
 import { RecordScreen } from './arPanels'
@@ -244,15 +244,6 @@ export function useDimension(endpoint) {
       .catch(() => {})
   }, [endpoint, changed]) // eslint-disable-line
   return items
-}
-
-function AccountSelect({ label, value, onChange, filter, required, small, className = '' }) {
-  const all = useAccounts()
-  const filtered = filter ? all.filter(filter) : all
-  return (
-    <Select label={label} value={value} onChange={onChange} required={required} small={small} className={className}
-      options={filtered.map(a => ({ value: String(a.id), label: `${a.account_code} · ${a.account_name}` }))} />
-  )
 }
 
 function LiveBalance({ accountId }) {

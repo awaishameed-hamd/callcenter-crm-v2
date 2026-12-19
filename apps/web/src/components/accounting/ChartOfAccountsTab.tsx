@@ -66,7 +66,7 @@ function AccountLedgerDrawer({ account, onClose }) {
           style={{ background: `linear-gradient(135deg, ${P.tealDk} 0%, ${P.tealGr} 100%)` }}>
           <div className="flex flex-col gap-0.5">
             <span className="font-black text-white" style={{ fontFamily: "'Aptos', sans-serif", letterSpacing: '0.06em', fontSize: 15 }}>
-              {account.account_code} · {account.account_name}
+              {account.account_name}
             </span>
             <span className="text-white/60 text-xs">
               {[account.level_2, account.level_3, account.level_4, account.level_5].filter(Boolean).join(' › ')}
@@ -810,7 +810,7 @@ export function CoaTab() {
       )}
 
       {deleting && (
-        <DeleteConfirm eyebrow="CHART OF ACCOUNTS" title="Delete Account" name={`${deleting.account_code}, ${deleting.account_name}`} confirmLabel="Yes, Delete"
+        <DeleteConfirm eyebrow="CHART OF ACCOUNTS" title="Delete Account" name={deleting.account_name} confirmLabel="Yes, Delete"
           onClose={() => setDeleting(null)}
           onConfirm={async () => { await api.delete(`/accounting/accounts/${deleting.id}`); setDeleting(null); fetch() }}>
           This account will be <span className="font-semibold text-red-600">permanently deleted</span>. Only an account with no entries, no sub-accounts and no link to Payroll or WhatsApp can be deleted. Are you sure?
@@ -884,7 +884,7 @@ export function CoaTab() {
                   {/* Sub-account: ticked, then the main account it sits under */}
                   {editing ? (subOf && (
                     <Field label="Sub-account of" style={span2}>
-                      <input readOnly value={`${subOf.account_code}  ${subOf.account_name}`} style={{ ...inputStyle, background: '#F8FAFC', cursor: 'default' }} />
+                      <input readOnly value={subOf.account_name} style={{ ...inputStyle, background: '#F8FAFC', cursor: 'default' }} />
                     </Field>
                   )) : (
                     <>
@@ -895,7 +895,7 @@ export function CoaTab() {
                       {isSub ? (
                         <Field label="Sub-account of" required>
                           <StyledSelect value={subOf?.id ?? ''} onChange={pickParent} placeholder="Pick the main account"
-                            options={parents.map(a => ({ value: a.id, label: `${a.account_code}  ${a.account_name}` }))} />
+                            options={parents.map(a => ({ value: a.id, code: a.account_code, label: a.account_name }))} />
                         </Field>
                       ) : <div />}
                     </>
