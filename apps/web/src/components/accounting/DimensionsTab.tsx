@@ -17,9 +17,9 @@ import { P, Btn, Input, Select, Modal, AccHeader } from './shared'
 // ══════════════════════════════════════════════════════════════════════════════
 
 const DIM_TABS = [
-  { key: 'locations',    label: 'Locations',    desc: 'Branches and offices: balance sheet and P&L by location' },
-  { key: 'cost_centres', label: 'Cost Centres', desc: 'Departments and divisions: P&L by cost centre' },
-  { key: 'projects',     label: 'Projects',     desc: 'Campaigns and client work: P&L per project' },
+  { key: 'locations',    label: 'Locations' },
+  { key: 'cost_centres', label: 'Cost Centres' },
+  { key: 'projects',     label: 'Projects' },
 ]
 
 // Cost centres and services share one panel: code, name, description (user, 2026-12-17)
@@ -368,8 +368,7 @@ export const ServicesPanel = ({ onBack }) => (
 // ── DimensionsTab wrapper ─────────────────────────────────────────────────────
 export function DimensionsTab() {
   const [dim, setDim] = useState('locations')
-  const active = DIM_TABS.find(t => t.key === dim)
-  // The section pills sit in the heading, as the Sales Dashboard's (user, 2026-12-19); the note beside the title says what the section tracks
+  // The section pills sit in the heading, as the Sales Dashboard's (user, 2026-12-19)
   const pills = (
     <div style={{ display: 'flex', gap: 2, background: '#fff', border: `1px solid ${P.border}`, borderRadius: 8, padding: 3 }}>
       {DIM_TABS.map(t => (
@@ -380,7 +379,7 @@ export function DimensionsTab() {
       ))}
     </div>
   )
-  const nav = { desc: active.desc, pills }
+  const nav = { pills }
 
   return (
     <div>
