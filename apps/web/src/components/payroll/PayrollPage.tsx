@@ -132,14 +132,12 @@ function SheetHome({ sheet, month, setMonth, canApprove, canSubmit, departments,
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-      <Hero scene="payroll" height={172}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          <span style={{ display: 'inline-block', fontSize: 10.5, fontWeight: 800, letterSpacing: '0.14em', textTransform: 'uppercase', padding: '4px 10px', borderRadius: 20, background: '#E0F2F4', color: '#0E5F6E' }}>
-            {sheet ? `${sheet.label}, ${shortDate(sheet.period.from)} to ${shortDate(sheet.period.to)}` : 'Payroll'}
-          </span>
-          {sheet && <Chip tone={status.tone}>{status.label}</Chip>}
+      <Hero scene="payroll" height={140}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 20, flexWrap: 'wrap', marginBottom: 20 }}>
+          <h1 style={{ margin: 0, fontFamily: "'Faster One', cursive", fontSize: 29, fontWeight: 400, textTransform: 'uppercase', color: TEAL, lineHeight: 1.15 }}>Payroll</h1>
+          {/* The month's status as a stamp, like PAID on a payslip (user, 2026-12-19) */}
+          {sheet && <span style={{ transform: 'rotate(-7deg)', border: `2.25px solid ${status.tone[0]}`, color: status.tone[0], borderRadius: 7, padding: '1px 11px', fontFamily: "'Rajdhani', sans-serif", fontSize: 18, fontWeight: 700, letterSpacing: '0.16em', lineHeight: 1.3, textTransform: 'uppercase', whiteSpace: 'nowrap', opacity: 0.8 }}>{status.label}</span>}
         </div>
-        <h1 style={{ margin: '10px 0 18px', fontFamily: "'Faster One', cursive", fontSize: 29, fontWeight: 400, textTransform: 'uppercase', color: TEAL, lineHeight: 1.15 }}>Payroll</h1>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', maxWidth: 640 }}>
           {draft && canSubmit && <Btn kind="teal" icon={ICON.send} onClick={() => setConfirm('submit')} disabled={!sheet.lines.length}>Submit for approval</Btn>}
           {/* Approving, sending back and undoing live in Approvals, General Approval (user, 2026-12-17) */}
