@@ -6,6 +6,7 @@ import { uploadFile } from '@/lib/storage'
 import { P } from '@/lib/palette'
 import PillSelect from '@/components/ui/PillSelect'
 import DataTable from '@/components/ui/DataTable'
+import { FilterBar, FilterPills } from '@/components/ui/PageChrome'
 import InvoiceFormPanel from '@/components/invoices/InvoiceFormPanel'
 import { useAutoRefresh } from '@/hooks/useAutoRefresh'
 import { usePhone } from '@/hooks/useMediaQuery'
@@ -28,6 +29,7 @@ export default function InvoicingPage() {
   const [selectedId,  setSelectedId]  = useState<string | null>(null)
   const [ledger,      setLedger]      = useState<any>(null)
   const [searchInput,   setSearchInput]   = useState('')
+  const [active,        setActive]        = useState<'active' | 'inactive' | 'all'>('active')
   const [loading,       setLoading]       = useState(true)
   const [tab,           setTab]           = useState<'history' | 'invoices' | 'payments' | 'sales'>('history')
   // Every approved sale of the client with its billing record (the Sales tab)
@@ -116,6 +118,7 @@ export default function InvoicingPage() {
     }
   }
 
+  const listed = clients.filter(c => active === 'all' || c.isActive === (active === 'active'))
   const selectedClient = useMemo(() => clients.find(c => c.id === selectedId), [clients, selectedId])
   // A client with several lines: tables show which line each invoice and sale is on
   const manyLines = (ledger?.client?.lines?.length ?? 0) > 1
@@ -174,20 +177,23 @@ export default function InvoicingPage() {
                 <input value={searchInput} onChange={e => setSearchInput(e.target.value)} placeholder="Search…"
                   style={{ border: 'none', outline: 'none', flex: 1, fontSize: 12, fontFamily: F, background: 'transparent', color: NAVY }} />
               </div>
+              <FilterBar style={{ margin: '8px 0 0' }}>
+                <FilterPills value={active} onChange={setActive} options={[['active', 'Active'], ['inactive', 'Inactive'], ['all', 'All']]} />
+              </FilterBar>
             </div>
           </div>
 
           <div style={{ flex: 1, overflowY: 'auto', padding: '10px 14px' }}>
-            {clients.length === 0 ? (
-              <div style={{ padding: 24, textAlign: 'center', color: P.textMuted, fontSize: 12 }}>No clients found.</div>
-            ) : clients.map(c => {
-              const active = selectedId === c.id
+            {listed.length === 0 ? (
+              <div style={{ padding: 24, textAlign: 'center', color: P.textMuted, fontSize: 12 }}>No {active === 'all' ? '' : `${active} `}clients found.</div>
+            ) : listed.map(c => {
+              const open = selectedId === c.id
               return (
                 <button key={c.id} onClick={() => { setSelectedId(c.id); setTab('history'); setPayClient(null); if (phone) setListCollapsed(true) }}
                   onContextMenu={e => { e.preventDefault(); setCtxMenu({ x: e.clientX, y: e.clientY, client: c }) }}
-                  style={{ display: 'block', width: '100%', textAlign: 'left', padding: '4px 6px', border: `1px solid ${active ? TEAL : P.border}`, borderRadius: 8, cursor: 'pointer', marginBottom: 4, background: active ? '#E8EEF7' : '#F8FAFC', fontFamily: F, opacity: c.isActive ? 1 : 0.55 }}
-                  onMouseEnter={e => { if (!active) (e.currentTarget as HTMLElement).style.background = '#EEF2F7' }}
-                  onMouseLeave={e => { if (!active) (e.currentTarget as HTMLElement).style.background = '#F8FAFC' }}>
+                  style={{ display: 'block', width: '100%', textAlign: 'left', padding: '4px 6px', border: `1px solid ${open ? TEAL : P.border}`, borderRadius: 8, cursor: 'pointer', marginBottom: 4, background: open ? '#E8EEF7' : '#F8FAFC', fontFamily: F, opacity: c.isActive ? 1 : 0.55 }}
+                  onMouseEnter={e => { if (!open) (e.currentTarget as HTMLElement).style.background = '#EEF2F7' }}
+                  onMouseLeave={e => { if (!open) (e.currentTarget as HTMLElement).style.background = '#F8FAFC' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                     {/* The Tasks rail numbers its rows, but this list runs to every
                         client the firm has, so a four-digit number would sit badly
