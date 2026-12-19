@@ -6,6 +6,7 @@ import Toast from '@/components/ui/Toast'
 import DateInput from '@/components/ui/DateInput'
 import StyledSelect from '@/components/ui/StyledSelect'
 import PillSelect from '@/components/ui/PillSelect'
+import { avatarUrl } from '@/lib/avatar'
 import DataTable, { type Column } from '@/components/ui/DataTable'
 import { RowMenu, useRowMenu, type RowAction } from '@/components/ui/RowMenu'
 import { PageShell, PageHeader, FilterBar, FilterSep, FilterPills, FilterSearch, FilterCount, PrimaryButton, SecondaryButton, DownloadIcon, ColumnPicker, PlusIcon, Pager } from '@/components/ui/PageChrome'
@@ -431,7 +432,10 @@ export default function UsersPage() {
       case 'userId': return <span style={{ fontSize: 12, fontWeight: 700, color: P.teal, letterSpacing: '0.04em' }}>{u.userCode}</span>
       case 'name': return (
         <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
-          <div style={{ width: 20, height: 20, borderRadius: '50%', background: inactive ? '#9CA3AF' : P.navy, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontSize: 12, fontWeight: 700, flexShrink: 0 }}>{(u.displayName || u.userCode)[0].toUpperCase()}</div>
+          {/* 24px circle in the 20px line: the photo is easier to see and the row stays as low as before */}
+          <div style={{ width: 24, height: 24, margin: '-2px 0', borderRadius: '50%', overflow: 'hidden', background: inactive ? '#9CA3AF' : P.navy, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontSize: 12, fontWeight: 700, flexShrink: 0 }}>
+            {u.avatar ? <img src={avatarUrl(u.avatar) ?? undefined} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : (u.displayName || u.userCode)[0].toUpperCase()}
+          </div>
           <span style={{ fontWeight: 600, color: P.textHeading }}>{fullName(u)}</span>
         </div>
       )
