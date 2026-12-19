@@ -2,13 +2,14 @@
 
 // Sales Report, summed up for a period (user, 2026-12-19): Agent Wise (every agent against the DIDs they sent sales on),
 // and DID Wise for managers or Line Wise for directors and admins. Each shows the sales sent and how many were approved.
+// Directors and admins may also see Agent Wise by line, and get the client and DID beside each line.
 
 import { useCallback, useEffect, useState } from 'react'
 import { Role, fullName } from '@crm/shared'
 import Toast from '@/components/ui/Toast'
 import PillSelect from '@/components/ui/PillSelect'
 import DataTable, { type Column } from '@/components/ui/DataTable'
-import { PageShell, PageHeader, FilterBar, FilterSep, FilterSearch, FilterDate, FilterButton, FilterCount, SecondaryButton, DownloadIcon } from '@/components/ui/PageChrome'
+import { PageShell, PageHeader, FilterBar, FilterPills, FilterSep, FilterSearch, FilterDate, FilterButton, FilterCount, SecondaryButton, DownloadIcon } from '@/components/ui/PageChrome'
 import { makeXLSX } from '@/components/accounting/shared'
 import { P } from '@/lib/palette'
 import { useAuth } from '@/contexts/AuthContext'
@@ -20,8 +21,9 @@ import { useAutoRefresh } from '@/hooks/useAutoRefresh'
 import { PERIODS, SOURCES, useReportLists } from './reportLists'
 
 type By = 'agent' | 'did' | 'line'
-type Row = { key: string; name: string; vertical?: string | null; sent: number; approved: number; dids?: Record<string, [number, number]> }
-type Summary = { dids: string[]; rows: Row[]; total?: Row }
+type Row = { key: string; name: string; vertical?: string | null; client?: string | null; codes?: string[]; sent: number; approved: number; dids?: Record<string, [number, number]> }
+type Summary = { dids: string[]   // the column groups: DIDs, or lines
+  rows: Row[]; total?: Row }
 
 const TITLE: Record<By, string> = { agent: 'Agent Wise Report', did: 'DID Wise Report', line: 'Line Wise Report' }
 const FIRST: Record<By, string> = { agent: 'Agent', did: 'DID', line: 'Line' }
@@ -38,6 +40,7 @@ export default function SalesSummaryPage({ by }: { by: By }) {
   const { verticals } = useVerticals()
   const { agents, dids, companies, owners } = useReportLists(!!user && user.role !== Role.AGENT, canSeeCompany)
   const base = { source: '', verticalType: '', agentId: '', did: '', companyId: '', companyName: '', ...periodDates('week')! }
+  const [cols, setCols]       = useState<'did' | 'line'>('did')   // Agent Wise, what its columns are
   const [period, setPeriod]   = useState<PeriodKey>('week')
   const [filters, setFilters] = useState(base)
   const [search, setSearch]   = useState('')   // on the rows already here, so it shows as you type
@@ -48,10 +51,10 @@ export default function SalesSummaryPage({ by }: { by: By }) {
 
   const fetchData = useCallback(async (silent = false) => {
     if (!silent) setLoading(true)
-    try { setData(await apiGet<Summary>('/reports/summary', { by, ...filters })) }
+    try { setData(await apiGet<Summary>('/reports/summary', { by, cols, ...filters })) }
     catch (e) { if (!silent) setError(errMsg(e, 'Failed to load the report.')) }
     finally { if (!silent) setLoading(false) }
-  }, [by, filters])
+  }, [by, cols, filters])
   useEffect(() => { fetchData() }, [fetchData])
   useAutoRefresh(() => fetchData(true), { sales: true })
 
@@ -59,46 +62,57 @@ export default function SalesSummaryPage({ by }: { by: By }) {
   const pickPeriod = (p: PeriodKey) => { setPeriod(p); const d = periodDates(p); if (d) setFilters(f => ({ ...f, ...d })) }
   const dirty = search || period !== 'week' || filters.source || filters.verticalType || filters.agentId || filters.did || filters.companyId || filters.companyName
 
-  const find = search.trim().toLowerCase(), rows = (data?.rows ?? []).filter(r => `${r.name} ${r.vertical ?? ''}`.toLowerCase().includes(find)), cols = data?.dids ?? []
+  const find = search.trim().toLowerCase(), rows = (data?.rows ?? []).filter(r => `${r.client ?? ''} ${r.name} ${r.codes?.join(' ') ?? ''} ${r.vertical ?? ''}`.toLowerCase().includes(find)), heads = data?.dids ?? []
   // Agent Wise: a fronter's sale is on two rows, so its total comes counted once; a search totals the rows it shows
   const sum = (get: (r: Row) => number) => (data?.total && !find ? get(data.total) : rows.reduce((t, r) => t + get(r), 0))
   const of = (r: Row, did: string, i: 0 | 1) => r.dids?.[did]?.[i] ?? 0
 
-  // By its place among all DIDs, so a DID keeps its colour whatever the period or filter
-  const tint = (did: string) => { const i = dids.findIndex(d => d.didCode === did); return TINTS[(i < 0 ? dids.length + cols.indexOf(did) : i) % TINTS.length] }
-  /** A Sent and Approved pair of columns; with a tint, narrow and coloured under its DID. */
+  // By its place among all DIDs or lines, so each keeps its colour whatever the period or filter
+  const known = cols === 'line' ? companies : dids.map(d => d.didCode)
+  const tint = (head: string) => { const i = known.indexOf(head); return TINTS[(i < 0 ? known.length + heads.indexOf(head) : i) % TINTS.length] }
+  /** A Sent and Approved pair of columns; with a tint, coloured and just wide enough for the DID or line name above. */
   const pair = (key: string, sent: (r: Row) => number, approved: (r: Row) => number, t?: string[]): Column<Row>[] => {
+    const w = Math.max(122, key.length * 10 + 20), left = Math.round(w * 0.43)
     const heading = (color: string): React.CSSProperties | undefined => t && { padding: '5px 4px', fontSize: 10.5, letterSpacing: '0.03em', background: t[1], color }
     const cell = t && { padding: '6px 4px', background: t[0] }
     return [
-      { key: `${key}:sent`, label: 'Sent', width: t ? 52 : 130, align: 'center', headerStyle: t && { ...heading(P.navy), borderLeft: GAP }, cellStyle: cell && { ...cell, borderLeft: GAP }, render: r => count(sent(r), P.navy) },
-      { key: `${key}:approved`, label: 'Approved', width: t ? 70 : 130, align: 'center', headerStyle: heading('#166534'), cellStyle: cell, render: r => count(approved(r), GREEN) },
+      { key: `${key}:sent`, label: 'Sent', width: t ? left : 130, align: 'center', headerStyle: t && { ...heading(P.navy), borderLeft: GAP }, cellStyle: cell && { ...cell, borderLeft: GAP }, render: r => count(sent(r), P.navy) },
+      { key: `${key}:approved`, label: 'Approved', width: t ? w - left : 130, align: 'center', headerStyle: heading('#166534'), cellStyle: cell, render: r => count(approved(r), GREEN) },
     ]
   }
   // On a wide Agent Wise report the names stay in view while the DIDs scroll
   const pinned: React.CSSProperties = by === 'agent' ? { position: 'sticky', left: 0, zIndex: 2, background: 'inherit' } : {}
+  /** Who or what a row is, before its numbers; the Excel has the same. */
+  const info: { key: string; label: string; width: number; get: (r: Row) => string }[] = [
+    ...(by === 'line' ? [{ key: 'client', label: 'Client', width: 190, get: (r: Row) => r.client ?? 'N/A' }] : []),
+    { key: 'name', label: FIRST[by], width: by === 'agent' ? 170 : 260, get: r => r.name },
+    ...(by === 'line' ? [{ key: 'did', label: 'DID', width: 120, get: (r: Row) => r.codes?.join(', ') || 'N/A' }] : []),
+    ...(by === 'agent' ? [] : [{ key: 'vertical', label: 'Vertical', width: 160, get: (r: Row) => r.vertical ?? 'N/A' }]),
+  ]
   const columns: Column<Row>[] = [
     { key: 'n', label: '#', width: 44, resizable: false, render: (_, i) => i + 1 },
-    { key: 'name', label: FIRST[by], width: by === 'agent' ? 170 : 260, headerStyle: pinned, cellStyle: pinned, render: r => <span title={r.name} style={{ fontWeight: 700, color: P.navy }}>{r.name}</span> },
-    ...(by === 'agent' ? [] : [{ key: 'vertical', label: 'Vertical', width: 170, align: 'center' as const, render: (r: Row) => r.vertical ?? 'N/A' }]),
-    ...cols.flatMap(d => pair(d, r => of(r, d, 0), r => of(r, d, 1), tint(d))),
+    ...info.map(({ key, label, width, get }): Column<Row> => (key === 'name' || key === 'client'
+      ? { key, label, width, headerStyle: pinned, cellStyle: pinned, render: r => <span title={get(r)} style={key === 'name' ? { fontWeight: 700, color: P.navy } : undefined}>{get(r)}</span> }
+      : { key, label, width, align: 'center', render: get })),
+    ...heads.flatMap(d => pair(d, r => of(r, d, 0), r => of(r, d, 1), tint(d))),
     ...pair('total', r => r.sent, r => r.approved, by === 'agent' ? TOTAL_TINT : undefined),
   ]
-  const groups = by === 'agent' ? [{ label: '', span: 2 }, ...[...cols, 'Total'].map(label => ({ label, span: 2, style: { borderLeft: GAP, fontSize: 13 } }))] : undefined
-  const totals = [...cols.flatMap(d => [sum(r => of(r, d, 0)), sum(r => of(r, d, 1))]), sum(r => r.sent), sum(r => r.approved)]
+  const groups = by === 'agent' ? [{ label: '', span: 2 }, ...[...heads, 'Total'].map(label => ({ label, span: 2, style: { borderLeft: GAP, fontSize: 13 } }))] : undefined
+  const totals = [...heads.flatMap(d => [sum(r => of(r, d, 0)), sum(r => of(r, d, 1))]), sum(r => r.sent), sum(r => r.approved)]
 
+  const title = TITLE[by] + (cols === 'line' ? ' by Line' : '')
   const exportXlsx = async () => {
     setExporting(true)
     try {
       const agent = agents.find(a => a.id === filters.agentId)
       const shown = [filters.source && SOURCES.find(s => s.value === filters.source)?.label, agent && fullName(agent), filters.verticalType, filters.did, owners.find(o => o[0] === filters.companyId)?.[1], filters.companyName, search.trim() && `"${search.trim()}"`].filter(Boolean)
       await makeXLSX({
-        filename: `${TITLE[by]} ${filters.dateFrom || 'start'} to ${filters.dateTo || 'today'}.xlsx`, sheetName: TITLE[by], title: TITLE[by],
+        filename: `${title} ${filters.dateFrom || 'start'} to ${filters.dateTo || 'today'}.xlsx`, sheetName: title, title,
         subtitle: `${filters.dateFrom ? fmtDay(filters.dateFrom) : 'From the start'} to ${filters.dateTo ? fmtDay(filters.dateTo) : 'today'}${shown.length ? `, filtered: ${shown.join(', ')}` : ''}`,
-        headers: ['#', FIRST[by], ...(by === 'agent' ? [] : ['Vertical']), ...cols.flatMap(d => [`${d} Sent`, `${d} Approved`]), 'Total Sent', 'Total Approved'],
-        rows: rows.map((r, i) => [i + 1, r.name, ...(by === 'agent' ? [] : [r.vertical ?? 'N/A']), ...cols.flatMap(d => [of(r, d, 0), of(r, d, 1)]), r.sent, r.approved]),
-        footerRow: ['', 'Total', ...(by === 'agent' ? [] : ['']), ...totals], moneyCols: [],
-        colWidths: [6, 28, ...(by === 'agent' ? [] : [20]), ...totals.map((_, i) => (i % 2 ? 15 : 12))],
+        headers: ['#', ...info.map(c => c.label), ...heads.flatMap(d => [`${d} Sent`, `${d} Approved`]), 'Total Sent', 'Total Approved'],
+        rows: rows.map((r, i) => [i + 1, ...info.map(c => c.get(r)), ...heads.flatMap(d => [of(r, d, 0), of(r, d, 1)]), r.sent, r.approved]),
+        footerRow: ['', 'Total', ...info.slice(1).map(() => ''), ...totals], moneyCols: [],
+        colWidths: [6, ...info.map(c => Math.round(c.width / 7)), ...totals.map((_, i) => Math.max(i % 2 ? 15 : 12, (heads[i >> 1] ?? '').length + (i % 2 ? 10 : 6)))],
       })
     } catch (e) { setError(errMsg(e, 'Export failed. Please try again.')) } finally { setExporting(false) }
   }
@@ -109,6 +123,7 @@ export default function SalesSummaryPage({ by }: { by: By }) {
       <PageShell>
         <PageHeader title={TITLE[by]} actions={<SecondaryButton onClick={exportXlsx} disabled={exporting || !rows.length}><DownloadIcon /> {exporting ? 'Exporting' : 'Export Excel'}</SecondaryButton>} />
         <FilterBar>
+          {by === 'agent' && canSeeCompany && <><FilterPills value={cols} onChange={setCols} options={[['did', 'By DID'], ['line', 'By Line']] as const} /><FilterSep /></>}
           <FilterSearch value={search} onChange={setSearch} placeholder={`Search ${by === 'did' ? 'DID' : FIRST[by].toLowerCase()}...`} width={210} />
           <FilterSep />
           <PillSelect value={period} onChange={v => pickPeriod(v as PeriodKey)} dimValue="week" minWidth={150} searchable={false} options={PERIODS.map(p => ({ value: p.key, label: p.label }))} />
@@ -141,8 +156,8 @@ export default function SalesSummaryPage({ by }: { by: By }) {
               <tr>
                 <td style={foot} />
                 <td style={{ ...foot, ...pinned, background: '#FEF6E0', textAlign: 'left', padding: '8px 12px', color: P.navy }}>Total</td>
-                {by !== 'agent' && <td style={foot} />}
-                {totals.map((n, i) => <td key={i} style={{ ...foot, color: i % 2 ? GREEN : P.navy, ...(by === 'agent' ? { background: (cols[i >> 1] ? tint(cols[i >> 1]) : TOTAL_TINT)[1], borderLeft: i % 2 ? undefined : GAP } : {}) }}>{n}</td>)}
+                {info.slice(1).map(c => <td key={c.key} style={foot} />)}
+                {totals.map((n, i) => <td key={i} style={{ ...foot, color: i % 2 ? GREEN : P.navy, ...(by === 'agent' ? { background: (heads[i >> 1] ? tint(heads[i >> 1]) : TOTAL_TINT)[1], borderLeft: i % 2 ? undefined : GAP } : {}) }}>{n}</td>)}
               </tr>
             </tfoot>
           )} />

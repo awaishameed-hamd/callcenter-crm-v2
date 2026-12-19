@@ -101,6 +101,12 @@ try {
   const onAll = (d) => Object.values(d.total.dids).reduce((t, [n]) => t + n, 0) === d.total.sent
   check('Agent Wise: Fronters and Verifiers add up to the General Report', onlyF.total.sent + onlyV.total.sent === all.total.sent && all.total.sent === listed && [onlyF, onlyV, all].every(onAll), [onlyF.total.sent, onlyV.total.sent, all.total.sent, listed])
   check('Agent Wise: each filter\'s rows add up to its own total', rowSum(onlyF) === onlyF.total.sent && rowSum(onlyV) === onlyV.total.sent && onlyF.rows.some(r => r.key === fronter.id) && !onlyF.rows.some(r => r.key === v1.id), [rowSum(onlyF), rowSum(onlyV)])
+  const byLine = await wise({ cols: 'line' }), lineRep = await reports.summary(admin, { by: 'line' }), names = (await db.client.findMany({ include: { company: true } })).map(l => l.companyName)
+  check('Agent Wise by line: the same totals, under line names', byLine.total.sent === all.total.sent && onAll(byLine) && byLine.dids.includes(line.companyName) && byLine.dids.every(d => names.includes(d) || d === 'No line'), byLine.dids)
+  const lr = lineRep.rows.find(r => r.name === line.companyName)
+  check('Line Wise: each line with its client and DID', lr.codes.includes(line.didCode) && !!lr.client && lineRep.rows.reduce((t, r) => t + r.sent, 0) === all.total.sent, lr)
+  const seen = JSON.stringify([await reports.summary(qa, { by: 'agent', cols: 'line' }), await reports.summary(qa, { by: 'did' })])
+  check('a manager never gets a line or client name', !names.some(n => seen.includes(JSON.stringify(n))) && !/"client"|"codes"/.test(seen) && /forbidden/i.test(await refused(() => reports.summary(qa, { by: 'line' }))))
   const one = await wise({ agentId: v1.id })
   check('Agent Wise for one verifier works with a fronter\'s sale', one.rows.length === 1 && one.rows[0].sent === one.total.sent)
   await sales.approve(qa, a, {})

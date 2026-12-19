@@ -77,6 +77,7 @@ export class ReportsService {
   /**
    * Agent Wise, DID Wise and Line Wise: the sales sent in the period and how many were approved. A sale counts on the DID
    * it was sent on (its frozen one once decided). Every working agent, DID or line is listed, with zeros when it had none.
+   * Line names and clients go to the final roles only: they may ask for Agent Wise by line (cols) instead of by DID.
    */
   async summary(actor: Actor, q: Record<string, string | undefined>) {
     const by = V.oneOf(q.by, 'Report', ['agent', 'did', 'line'] as const, { required: true })!
@@ -84,19 +85,20 @@ export class ReportsService {
     if (by === 'line' && !final) throw new ForbiddenException('Forbidden.')
     const [groups, lines] = await Promise.all([
       this.prisma.customer.groupBy({ by: ['agentId', 'fronterId', 'clientId', 'saleDidCode', 'status'], where: this.where(actor, q), _count: { _all: true } }),
-      this.prisma.client.findMany({ select: { id: true, didCode: true, companyName: true, companyId: true, campaign: true, isActive: true } }),
+      this.prisma.client.findMany({ select: { id: true, didCode: true, companyName: true, companyId: true, campaign: true, isActive: true, company: { select: { name: true } } } }),
     ])
     const line = new Map(lines.map(l => [l.id, l]))
     const sales = groups.map(g => {
       const l = g.clientId ? line.get(g.clientId) : undefined, status = g.status as CustomerStatus
       return {
-        agentId: g.agentId, fronterId: g.fronterId, did: (FROZEN.includes(status) && g.saleDidCode) || l?.didCode || 'No DID', line: l?.companyName ?? 'No line', vertical: l?.campaign ?? null,
+        agentId: g.agentId, fronterId: g.fronterId, did: (FROZEN.includes(status) && g.saleDidCode) || l?.didCode || 'No DID', line: l?.companyName ?? 'No line', client: l?.company.name ?? null, vertical: l?.campaign ?? null,
         sent: g._count._all, approved: APPROVED.includes(status) ? g._count._all : 0,
       }
     }).filter(s => !q.did || s.did === q.did)
     const inOrder = (a: string, b: string) => a.localeCompare(b, 'en', { numeric: true })
 
     if (by === 'agent') {
+      const col = final && q.cols === 'line' ? 'line' : 'did'
       // A fronter's sale is on two rows, the fronter's and the verifier's, and once in the total. The Fronters and
       // Verifiers filters keep to their own people
       const people = (s: (typeof sales)[number]) => (q.source === 'fronter' ? [s.fronterId!] : s.fronterId ? [s.agentId, s.fronterId] : [s.agentId])
@@ -109,24 +111,26 @@ export class ReportsService {
       const rows = new Map(agents.sort(byStaffOrder).map(a => [a.id, blank(a.id, fullName(a))])), total = blank('total', 'Total')
       for (const s of sales) for (const r of [total, ...people(s).map(id => rows.get(id))]) {
         if (!r) continue   // one agent asked for: the other person on the sale is not listed
-        const d = (r.dids[s.did] ??= [0, 0])
+        const d = (r.dids[s[col]] ??= [0, 0])
         d[0] += s.sent; d[1] += s.approved; r.sent += s.sent; r.approved += s.approved
       }
-      return { dids: [...new Set(sales.map(s => s.did))].sort(inOrder), rows: [...rows.values()], total }
+      return { dids: [...new Set(sales.map(s => s[col]))].sort(inOrder), rows: [...rows.values()], total }
     }
 
-    const rows = new Map<string, { key: string; name: string; vertical: string | null; sent: number; approved: number }>()
-    const row = (name: string, vertical: string | null) => {
-      if (!rows.has(name)) rows.set(name, { key: name, name, vertical, sent: 0, approved: 0 })
-      return rows.get(name)!
+    const rows = new Map<string, { key: string; name: string; vertical: string | null; client?: string | null; codes?: string[]; sent: number; approved: number }>()
+    const row = (name: string, vertical: string | null, client: string | null, did: string | null) => {
+      if (!rows.has(name)) rows.set(name, { key: name, name, vertical, ...(by === 'line' ? { client, codes: [] } : {}), sent: 0, approved: 0 })
+      const r = rows.get(name)!
+      if (did && did !== 'No DID' && r.codes && !r.codes.includes(did)) r.codes.push(did)   // its DID now, and any other its sales were on
+      return r
     }
     for (const l of lines) {
       const fits = l.isActive && (!q.verticalType || l.campaign === q.verticalType) && (!q.did || l.didCode === q.did)
         && (!final || ((!q.companyId || l.companyId === q.companyId) && (!q.companyName || l.companyName === q.companyName)))
-      if (fits && (by === 'line' || l.didCode)) row(by === 'line' ? l.companyName : l.didCode!, l.campaign)
+      if (fits && (by === 'line' || l.didCode)) row(by === 'line' ? l.companyName : l.didCode!, l.campaign, l.company.name, l.didCode)
     }
-    for (const s of sales) { const r = row(s[by], s.vertical); r.sent += s.sent; r.approved += s.approved }
-    return { dids: [], rows: [...rows.values()].sort((a, b) => inOrder(a.name, b.name)) }
+    for (const s of sales) { const r = row(s[by], s.vertical, s.client, s.did); r.sent += s.sent; r.approved += s.approved }
+    return { dids: [], rows: [...rows.values()].sort((a, b) => inOrder(a.client ?? a.name, b.client ?? b.name) || inOrder(a.name, b.name)) }
   }
 
   /** Every sale matching the filters (all pages), as rows for the Excel export the browser builds. */

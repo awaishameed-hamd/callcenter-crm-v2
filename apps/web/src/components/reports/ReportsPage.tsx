@@ -44,12 +44,13 @@ function rejectionReason(c: Customer) {
   return 'N/A'
 }
 
-/** The Recording Links report: what a client is sent when they ask for their recordings, nothing more. */
-const LINK_COLS: Col[] = [
+/** The Recording Links report: what a client is sent when they ask for their recordings; the line for final approvers only. */
+const linkCols = (canSeeCompany: boolean): Col[] => [
   { key: 'name', label: 'Customer Name', w: 230, show: true },
   { key: 'phone', label: 'Phone', w: 150, show: true },
   { key: 'did', label: 'DID', w: 110, show: true },
-  { key: 'recording', label: 'Recording Link', w: 620, show: true },
+  ...(canSeeCompany ? [{ key: 'client', label: 'Line', w: 200, show: true }] : []),
+  { key: 'recording', label: 'Recording Link', w: canSeeCompany ? 420 : 620, show: true },
 ]
 
 function buildCols(canSeeAgent: boolean, canSeeCompany: boolean): Col[] {
@@ -219,7 +220,7 @@ export default function ReportsPage({ links = false }: { links?: boolean }) {
   const [editing, setEditing]   = useState<Customer | null>(null)
   const [deleting, setDeleting] = useState<Customer | null>(null)
 
-  const allCols = links ? LINK_COLS : buildCols(canSeeAgent, canSeeCompany)
+  const allCols = links ? linkCols(canSeeCompany) : buildCols(canSeeAgent, canSeeCompany)
   const [shown, setShown] = useState<string[]>(allCols.map(c => c.key))
 
   useEffect(() => {
@@ -274,9 +275,9 @@ export default function ReportsPage({ links = false }: { links?: boolean }) {
         const at = (r: (string | number)[], h: string) => r[headers.indexOf(h)]
         await makeXLSX({
           filename, sheetName: TITLE, title: TITLE, subtitle: `${dates}, ${all.length} ${all.length === 1 ? 'sale' : 'sales'}`,
-          headers: ['#', 'Customer Name', 'Phone', 'DID', 'Recording Link'],
-          rows: all.map((r, i) => [i + 1, ['First Name', 'Mid Name', 'Last Name'].map(h => at(r, h)).filter(Boolean).join(' '), at(r, 'Phone'), at(r, 'DID Code'), at(r, 'Recording Link')]),
-          moneyCols: [], colWidths: [6, 28, 18, 12, 90],
+          headers: ['#', 'Customer Name', 'Phone', 'DID', ...(canSeeCompany ? ['Line'] : []), 'Recording Link'],
+          rows: all.map((r, i) => [i + 1, ['First Name', 'Mid Name', 'Last Name'].map(h => at(r, h)).filter(Boolean).join(' '), at(r, 'Phone'), at(r, 'DID Code'), ...(canSeeCompany ? [at(r, 'Line')] : []), at(r, 'Recording Link')]),
+          moneyCols: [], colWidths: [6, 28, 18, 12, ...(canSeeCompany ? [30] : []), 90],
         })
         return
       }
