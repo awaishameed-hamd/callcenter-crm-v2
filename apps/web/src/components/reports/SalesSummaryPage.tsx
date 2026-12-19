@@ -25,9 +25,12 @@ type Summary = { dids: string[]; rows: Row[] }
 
 const TITLE: Record<By, string> = { agent: 'Agent Wise Report', did: 'DID Wise Report', line: 'Line Wise Report' }
 const FIRST: Record<By, string> = { agent: 'Agent', did: 'DID', line: 'Line' }
-const GREEN = '#15803D', EDGE = `1px solid ${P.border}`
+const GREEN = '#15803D'
+/** A soft colour for each DID: its cells, then its headings and total. Told apart by colour and a white gap, not lines (user, 2026-12-19). */
+const TINTS = [['#EAF3FD', '#CFE3FA'], ['#EAF7ED', '#CBEBD3'], ['#F3EDFD', '#E0D3FA'], ['#FEF1E4', '#FCDDC0'], ['#FDECF2', '#F9D0DE'], ['#E5F6F6', '#C3E9EA'], ['#F2F8DC', '#DFEDB0'], ['#EFF2F6', '#D8DFE8']]
+const TOTAL_TINT = ['#FEF3D3', '#FBE3A6'], GAP = '2px solid #fff'
 const foot: React.CSSProperties = { padding: '8px 4px', fontSize: 12.5, fontWeight: 900, fontFamily: "'Aptos', sans-serif", background: '#FEF6E0', borderTop: '2px solid #F2AC18', whiteSpace: 'nowrap', textAlign: 'center' }
-const count = (n: number, color: string) => <span style={{ fontWeight: n ? 700 : 400, color: n ? color : '#CBD5E1' }}>{n}</span>
+const count = (n: number, color: string) => <span style={{ fontWeight: n ? 700 : 400, color: n ? color : '#AAB6C4' }}>{n}</span>
 
 export default function SalesSummaryPage({ by }: { by: By }) {
   const { user } = useAuth()
@@ -59,22 +62,27 @@ export default function SalesSummaryPage({ by }: { by: By }) {
   const sum = (get: (r: Row) => number) => rows.reduce((t, r) => t + get(r), 0)
   const of = (r: Row, did: string, i: 0 | 1) => r.dids?.[did]?.[i] ?? 0
 
-  /** A Sent and Approved pair of columns; the first carries the line that sets one DID apart from the next. */
-  const narrow: React.CSSProperties = { padding: '6px 4px', fontSize: 10.5, letterSpacing: '0.03em' }
-  const pair = (key: string, sent: (r: Row) => number, approved: (r: Row) => number, wide = false): Column<Row>[] => [
-    { key: `${key}:sent`, label: 'Sent', width: wide ? 130 : 52, align: 'center', headerStyle: wide ? undefined : { ...narrow, borderLeft: '1px solid rgba(0,0,0,0.15)' }, cellStyle: wide ? undefined : { padding: '6px 4px', borderLeft: EDGE }, render: r => count(sent(r), P.navy) },
-    { key: `${key}:approved`, label: 'Approved', width: wide ? 130 : 70, align: 'center', headerStyle: wide ? undefined : narrow, cellStyle: wide ? undefined : { padding: '6px 4px' }, render: r => count(approved(r), GREEN) },
-  ]
+  // By its place among all DIDs, so a DID keeps its colour whatever the period or filter
+  const tint = (did: string) => { const i = dids.findIndex(d => d.didCode === did); return TINTS[(i < 0 ? dids.length + cols.indexOf(did) : i) % TINTS.length] }
+  /** A Sent and Approved pair of columns; with a tint, narrow and coloured under its DID. */
+  const pair = (key: string, sent: (r: Row) => number, approved: (r: Row) => number, t?: string[]): Column<Row>[] => {
+    const heading = (color: string): React.CSSProperties | undefined => t && { padding: '5px 4px', fontSize: 10.5, letterSpacing: '0.03em', background: t[1], color }
+    const cell = t && { padding: '6px 4px', background: t[0] }
+    return [
+      { key: `${key}:sent`, label: 'Sent', width: t ? 52 : 130, align: 'center', headerStyle: t && { ...heading(P.navy), borderLeft: GAP }, cellStyle: cell && { ...cell, borderLeft: GAP }, render: r => count(sent(r), P.navy) },
+      { key: `${key}:approved`, label: 'Approved', width: t ? 70 : 130, align: 'center', headerStyle: heading('#166534'), cellStyle: cell, render: r => count(approved(r), GREEN) },
+    ]
+  }
   // On a wide Agent Wise report the names stay in view while the DIDs scroll
   const pinned: React.CSSProperties = by === 'agent' ? { position: 'sticky', left: 0, zIndex: 2, background: 'inherit' } : {}
   const columns: Column<Row>[] = [
     { key: 'n', label: '#', width: 44, resizable: false, render: (_, i) => i + 1 },
     { key: 'name', label: FIRST[by], width: by === 'agent' ? 170 : 260, headerStyle: pinned, cellStyle: pinned, render: r => <span title={r.name} style={{ fontWeight: 700, color: P.navy }}>{r.name}</span> },
     ...(by === 'agent' ? [] : [{ key: 'vertical', label: 'Vertical', width: 170, align: 'center' as const, render: (r: Row) => r.vertical ?? 'N/A' }]),
-    ...cols.flatMap(d => pair(d, r => of(r, d, 0), r => of(r, d, 1))),
-    ...pair('total', r => r.sent, r => r.approved, by !== 'agent'),
+    ...cols.flatMap(d => pair(d, r => of(r, d, 0), r => of(r, d, 1), tint(d))),
+    ...pair('total', r => r.sent, r => r.approved, by === 'agent' ? TOTAL_TINT : undefined),
   ]
-  const groups = by === 'agent' ? [{ label: '', span: 1 }, { label: '', span: 1, style: pinned }, ...[...cols, 'Total'].map(label => ({ label, span: 2, style: { borderLeft: '1px solid rgba(0,0,0,0.15)' } }))] : undefined
+  const groups = by === 'agent' ? [{ label: '', span: 2 }, ...[...cols, 'Total'].map(label => ({ label, span: 2, style: { borderLeft: GAP, fontSize: 13 } }))] : undefined
   const totals = [...cols.flatMap(d => [sum(r => of(r, d, 0)), sum(r => of(r, d, 1))]), sum(r => r.sent), sum(r => r.approved)]
 
   const exportXlsx = async () => {
@@ -129,7 +137,7 @@ export default function SalesSummaryPage({ by }: { by: By }) {
                 <td style={foot} />
                 <td style={{ ...foot, ...pinned, background: '#FEF6E0', textAlign: 'left', padding: '8px 12px', color: P.navy }}>Total</td>
                 {by !== 'agent' && <td style={foot} />}
-                {totals.map((n, i) => <td key={i} style={{ ...foot, color: i % 2 ? GREEN : P.navy, ...(by === 'agent' && i % 2 === 0 ? { borderLeft: EDGE } : {}) }}>{n}</td>)}
+                {totals.map((n, i) => <td key={i} style={{ ...foot, color: i % 2 ? GREEN : P.navy, ...(by === 'agent' ? { background: (cols[i >> 1] ? tint(cols[i >> 1]) : TOTAL_TINT)[1], borderLeft: i % 2 ? undefined : GAP } : {}) }}>{n}</td>)}
               </tr>
             </tfoot>
           )} />

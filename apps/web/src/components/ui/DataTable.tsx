@@ -42,7 +42,7 @@ export default function DataTable<T>({
   skeletonRows?: number
   stickyHeader?: boolean
   footer?: React.ReactNode
-  // A heading row above the column names, each heading over `span` columns
+  // A heading row above the column names, each heading over `span` columns; columns under an empty label take both rows
   groups?: { label: string; span: number; style?: React.CSSProperties }[]
   // For a table that already sits inside a card or a scroll pane, so it can drop
   // the border and let the parent own the scrolling.
@@ -99,6 +99,25 @@ export default function DataTable<T>({
     whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
   }
 
+  const head = (c: Column<T>, rowSpan?: number) => (
+    <th key={c.key} rowSpan={rowSpan} style={{ ...th, ...c.headerStyle, textAlign: 'center' }}>
+      {c.label}
+      {c.resizable !== false && (
+        // Under group headings the grip shows only when pointed at: the groups already part the columns
+        <span onMouseDown={e => onResizeStart(c.key, e)} className={groups ? 'opacity-0 hover:opacity-100' : undefined} style={{
+          position: 'absolute', right: 0, top: 0, bottom: 0, width: 6,
+          cursor: 'col-resize', display: 'flex', alignItems: 'center',
+          justifyContent: 'center', zIndex: 1,
+        }}>
+          <span style={{ width: 2, height: '55%', background: 'rgba(0,0,0,0.2)', borderRadius: 2 }} />
+        </span>
+      )}
+    </th>
+  )
+  // With groups: each one with the columns it stands over
+  let next = 0
+  const spans = groups?.map(g => ({ ...g, cols: columns.slice(next, next += g.span) }))
+
   return (
     <div style={{ background: '#fff', borderRadius: 12, border: `1px solid ${P.border}`, overflowX: 'auto', ...containerStyle }}>
       <table style={{ width: '100%', minWidth, borderCollapse: 'separate', borderSpacing: 0, fontSize: 13, tableLayout: 'fixed' }}>
@@ -107,23 +126,8 @@ export default function DataTable<T>({
           {columns.map(c => <col key={c.key} style={{ width: (c.resizable === false ? c.width : widths[c.key]) ?? c.width ?? 140 }} />)}
         </colgroup>
         <thead style={stickyHeader ? { position: 'sticky', top: 0, zIndex: 10 } : undefined}>
-          {groups && <tr style={{ background: '#F2AC18' }}>{groups.map((g, i) => <th key={i} colSpan={g.span} style={{ ...th, padding: '7px 4px 1px', textAlign: 'center', ...g.style }}>{g.label}</th>)}</tr>}
-          <tr style={{ background: '#F2AC18' }}>
-            {columns.map(c => (
-              <th key={c.key} style={{ ...th, ...c.headerStyle, textAlign: 'center' }}>
-                {c.label}
-                {c.resizable !== false && (
-                  <span onMouseDown={e => onResizeStart(c.key, e)} style={{
-                    position: 'absolute', right: 0, top: 0, bottom: 0, width: 6,
-                    cursor: 'col-resize', display: 'flex', alignItems: 'center',
-                    justifyContent: 'center', zIndex: 1,
-                  }}>
-                    <span style={{ width: 2, height: '55%', background: 'rgba(0,0,0,0.2)', borderRadius: 2 }} />
-                  </span>
-                )}
-              </th>
-            ))}
-          </tr>
+          {spans && <tr style={{ background: '#F2AC18' }}>{spans.map((g, i) => (g.label ? <th key={i} colSpan={g.span} style={{ ...th, textAlign: 'center', ...g.style }}>{g.label}</th> : g.cols.map(c => head(c, 2))))}</tr>}
+          <tr style={{ background: '#F2AC18' }}>{(spans ? spans.flatMap(g => (g.label ? g.cols : [])) : columns).map(c => head(c))}</tr>
         </thead>
         <tbody>
           {loading ? (
