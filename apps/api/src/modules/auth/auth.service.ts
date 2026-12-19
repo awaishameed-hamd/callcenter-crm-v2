@@ -19,6 +19,7 @@ import { uploadRoot, AVATAR_RE } from '../files/files.controller'
 import { USER_SELECT } from '../users/users.service'
 import { V, fail, defined } from '../../common/utils/validate'
 import { dateOnly, fmtLongDate } from '../../common/utils/time'
+import { cleanCode } from '../../common/utils/staff-code'
 
 function clock12(hhmm: string) {
   const [h, m] = hhmm.split(':').map(Number)
@@ -73,7 +74,7 @@ export class AuthService {
     if (!id || !password) throw new UnauthorizedException('Invalid credentials.')
     if (ipBlocked(ip)) throw tooMany(LOCK_MIN)
     const user = await this.prisma.user.findUnique({
-      where: id.includes('@') ? { email: id.toLowerCase() } : { userCode: id.toUpperCase() },
+      where: id.includes('@') ? { email: id.toLowerCase() } : { userCode: cleanCode(id) },
     })
     if (user?.lockedUntil && user.lockedUntil > new Date()) throw tooMany(Math.ceil((user.lockedUntil.getTime() - Date.now()) / 60_000))
     const check = user ? await verifySecret(password, user.password) : (await burnTime(password), { ok: false, rehash: false })
@@ -224,7 +225,7 @@ export class AuthService {
   private findByIdentifier(identifier: unknown) {
     const id = String(identifier ?? '').trim()
     if (!id) return Promise.resolve(null)
-    return this.prisma.user.findUnique({ where: id.includes('@') ? { email: id.toLowerCase() } : { userCode: id.toUpperCase() } })
+    return this.prisma.user.findUnique({ where: id.includes('@') ? { email: id.toLowerCase() } : { userCode: cleanCode(id) } })
   }
 
   /** Step 0: confirms the account and shows only a masked address, so the user picks the right one. */

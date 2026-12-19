@@ -66,7 +66,7 @@ enum CustomerStatus {
 
 model User {
   id          String  @id @default(cuid())
-  userCode    String  @unique // login username: ADMIN, D001, M001, A001 (an email works too)
+  userCode    String  @unique // login username: ADMIN, D0001, M0001, A00001 (an email works too)
   email       String? @unique
   phone       String?
   password    String
@@ -564,7 +564,7 @@ model FormFieldSetting {
 // to the client; PaymentAllocation says how much of a payment (cash + discount) went to which invoice.
 model Invoice {
   id                  String    @id @default(cuid())
-  invoiceNumber       String    @unique // INV-2026-0001
+  invoiceNumber       String    @unique // INV-2026-00001
   companyId           String // the client whose ledger it is on
   company             Company   @relation(fields: [companyId], references: [id], onDelete: Restrict)
   clientId            String? // the line it bills (its OPENING invoice carries the line's opening balance)
@@ -604,7 +604,7 @@ model Invoice {
 
 model Payment {
   id              String   @id @default(cuid())
-  paymentNumber   String   @unique // PMT-2026-0001
+  paymentNumber   String   @unique // PMT-2026-00001
   companyId       String // the client that paid; it can settle invoices of any of its lines
   company         Company  @relation(fields: [companyId], references: [id], onDelete: Restrict)
   clientId        String? // no longer written (payments were per line before clients had lines)

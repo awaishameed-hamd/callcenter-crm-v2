@@ -1,6 +1,6 @@
 // The order staff are listed in everywhere (My Team, Payroll, Attendance), user 2026-12-14:
 // admin, directors, managers, IT manager, support staff (part of management), then agents by type
-// (verifiers, fronters, then any other type); inside each group by ID in sequence (A001, A002 ...).
+// (verifiers, fronters, then any other type); inside each group by ID in sequence (A00001, A00002 ...).
 // Written without newer methods because this package compiles for an older JS target.
 
 const AGENT_TYPE_ORDER = ['Verifier', 'Fronter', 'Closer', 'Self Closer']

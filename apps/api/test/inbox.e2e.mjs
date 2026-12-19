@@ -92,7 +92,7 @@ const voipBal = async () => (await call('GET', '/accounting/accounts?search=VoIP
 check('a draft does not touch the books', (await voipBal()) === 0, String(await voipBal()))
 const posted = await call('POST', `/inbox/${i1.id}/post`, dir)
 const v1p = await db.voucher.findUnique({ where: { id: v1.id } })
-check('Post gives the real number', posted.data?.status === 'posted' && v1p.status === 'posted' && /^BPV-2026-\d{4}$/.test(v1p.voucherNumber), J({ posted: posted.data?.status, v1p }))
+check('Post gives the real number', posted.data?.status === 'posted' && v1p.status === 'posted' && /^BPV-2026-\d{5,}$/.test(v1p.voucherNumber), J({ posted: posted.data?.status, v1p }))
 check('and it is in the books', (await voipBal()) === 10000, String(await voipBal()))
 check('the voucher shows its receipt', ((await call('GET', `/accounting/vouchers/${v1.id}`, admin)).data?.attachments ?? []).length === 1)
 
@@ -124,7 +124,7 @@ const p4 = await core.applyProposal(db, i4.id, { kind: 'transaction', direction:
 check('an instruction becomes a JV proposal', p4.direction === 'journal' && p4.lines.length === 2 && p4.paymentAccountId === null, J(p4))
 await call('POST', `/inbox/${i4.id}/add`, admin)
 const jv = await call('POST', `/inbox/${i4.id}/post`, admin)
-check('the JV posts with the next JV number', /^JV\d{5}$/.test(jv.data?.voucher?.voucherNumber ?? ''), J(jv.data?.voucher))
+check('the JV posts with the next JV number', /^JV-\d{4}-\d{5,}$/.test(jv.data?.voucher?.voucherNumber ?? ''), J(jv.data?.voucher))
 // 2nd priority for a journal: the AI found the April salary JV alike, so its accounts are used, scaled
 const i4b = await mkItem({ kind: 'text', fileKey: null, mimeType: null, fileHash: null, text: 'May salary 1.5 million' })
 const p4b = await core.applyProposal(db, i4b.id, { kind: 'transaction', direction: 'journal', date: '2026-05-31', amount: 1500000, similarTo: i4.id, lines: [{ accountCode: SUPPLIES, debit: 1500000 }, { accountCode: CASH, credit: 1500000 }] })
@@ -180,7 +180,7 @@ check('balance of an account', /Rs 7,500/.test((await q({ type: 'balance', targe
 const tot = await q({ type: 'total', target: 'VoIP expense', ...nov })
 check('"VoIP expense" finds "VoIP / Dialer Costs"', /VoIP \/ Dialer Costs/.test(tot.text) && /Rs 18,000/.test(tot.text) && /2 entries/.test(tot.text), tot.text)
 const last = await q({ type: 'entries', target: 'VoIP / Dialer Costs', limit: 1 })
-check('last entry shows date, voucher, amount and vendor', /BPV-2026-\d{4}/.test(last.text) && /vendor Ahsan Media/.test(last.text), last.text)
+check('last entry shows date, voucher, amount and vendor', /BPV-2026-\d{5,}/.test(last.text) && /vendor Ahsan Media/.test(last.text), last.text)
 const led = await q({ type: 'ledger', target: 'VoIP / Dialer Costs', ...nov })
 check('ledger comes as a PDF', led.pdf?.data?.length > 1500 && /closing Rs 18,000/.test(led.text) && led.pdf.data.subarray(0, 4).toString() === '%PDF', led.text)
 check('cash and bank', /Total: Rs/.test((await q({ type: 'cash' })).text))

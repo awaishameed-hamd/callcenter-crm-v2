@@ -1,5 +1,6 @@
 import { PrismaClient } from '@prisma/client'
 import { dateOnly } from '../../common/utils/time'
+import { cleanCode } from '../../common/utils/staff-code'
 
 // Commands by WhatsApp (user, 2026-12-15): "Meta approve today's attendance". Only messages typed on the
 // linked WhatsApp itself ("Me") may give them, and each runs as the Admin. A fixed list of what the CRM
@@ -21,7 +22,7 @@ export async function runAction(db: PrismaClient, a: AiAction, today: string): P
     case 'approve_attendance': {
       const ymd = /^\d{4}-\d{2}-\d{2}$/.test(a.date ?? '') ? a.date! : today
       if (ymd > today) return `${day(ymd)} has not come yet.`
-      const codes = (Array.isArray(a.staff) ? a.staff : []).map(c => String(c).trim().toUpperCase()).filter(Boolean)
+      const codes = (Array.isArray(a.staff) ? a.staff : []).map(c => cleanCode(String(c))).filter(Boolean)
       // As the Attendance page's Approve: present or late, still waiting
       const { count } = await db.attendance.updateMany({
         where: { date: dateOnly(ymd), approvalStatus: 'pending', status: { in: ['PRESENT', 'LATE'] }, ...(codes.length ? { user: { userCode: { in: codes } } } : {}) },

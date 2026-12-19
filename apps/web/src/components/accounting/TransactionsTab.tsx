@@ -897,9 +897,9 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
       const r = await api.get('/accounting/vouchers', { params: { type: prefix, per_page: 1, page: 1 } })
       const last = r.data.data?.[0]?.voucher_number ?? ''
       const lastNum = last ? parseInt(last.split('-').pop(), 10) || 0 : 0
-      setRefNumber(`${prefix}-${String(lastNum + 1).padStart(4, '0')}`)
+      setRefNumber(`${prefix}-${String(lastNum + 1).padStart(5, '0')}`)
     } catch {
-      setRefNumber(`${prefix}-0001`)
+      setRefNumber(`${prefix}-00001`)
     }
   }, []) // eslint-disable-line
 

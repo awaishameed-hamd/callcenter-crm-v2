@@ -3,6 +3,7 @@ import * as fs from 'fs'
 import * as path from 'path'
 import { callAi, AiKeys, RetryLater } from './inbox-core'
 import { decryptDeep } from '../../common/crypto/prisma-encryption'
+import { cleanCode } from '../../common/utils/staff-code'
 
 // "Meta <any question>" (user, 2026-12-11): any question about the CRM, not only the fixed list in
 // inbox-ask.ts. The free AI (Gemini, Groq as the backup) writes one SELECT over the tables below; it
@@ -96,7 +97,7 @@ function sqlPrompt(staff: { userCode: string; displayName: string; role: string;
     '- Payroll (PKR): payroll_runs is one month ("month" YYYY-MM, status draft, submitted or approved); payroll_lines is a person\'s row of a submitted month ("userId", "net" = net pay, "data" JSON with basic, gross, deductions, days and items); payroll_payments is salary paid out ("date", "amount", "method") and payroll_payment_lines who it paid ("userId", "amount"); left to pay = net less what was paid for that month. payroll_entries are advances, bonuses and fines per person and month, payroll_items names their column (Advance, Bonus...).',
     '- The accounting books are in PKR: vouchers and their voucher_lines ("debitPkr", "creditPkr", "accountId", "partyId"); only vouchers with status \'posted\' or \'reversed\' count. accounts is the chart of accounts, accounting_parties the vendors and customers in the books.',
     `Today is ${todayPk()} (Pakistan).`,
-    `Staff (userCode: name, role): ${staff.map(s => `${s.userCode}: ${s.displayName} (${s.role}${s.isActive ? '' : ', inactive'})`).join('; ')}`,
+    `Staff, IDs may be written short (A14 and A014 are A00014, M003 is M0003) (userCode: name, role): ${staff.map(s => `${s.userCode}: ${s.displayName} (${s.role}${s.isActive ? '' : ', inactive'})`).join('; ')}`,
     `Question: ${JSON.stringify(question)}`,
     'Tables:',
     schema(),
@@ -122,7 +123,7 @@ type Sheet = { label: string; lines: Record<string, any>[] }
 async function payrollRows(sheet: (month: string) => Promise<Sheet>, ask: any) {
   const prev = new Date(); prev.setDate(1); prev.setMonth(prev.getMonth() - 1)
   const month = /^\d{4}-\d{2}$/.test(String(ask?.month)) ? String(ask.month) : prev.toISOString().slice(0, 7)
-  const codes = (Array.isArray(ask?.codes) ? ask.codes : []).map((c: unknown) => String(c).toUpperCase())
+  const codes = (Array.isArray(ask?.codes) ? ask.codes : []).map((c: unknown) => cleanCode(String(c)))
   const s = await sheet(month)
   const rows = s.lines.filter(l => !codes.length || codes.includes(String(l.userCode).toUpperCase())).slice(0, MAX_ROWS)
     .map(({ userId, bank, accountTitle, accountNo, iban, vouchers, ...l }) => ({ month: s.label, ...l, vouchers: (vouchers ?? []).map((v: any) => v.voucherNumber) }))

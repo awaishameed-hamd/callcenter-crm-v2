@@ -451,20 +451,12 @@ export class AccountingService {
   }
 
   async nextNumber(tx: Tx, type: string, year: number) {
-    // JV numbers carry no year, so they run on one counter for all years (fiscalYear 0) instead of restarting
-    // at JV00001 each January; the first use carries on from the old per-year counters.
-    const key = type === 'JV' ? 0 : year
-    const start = type === 'JV'
-      ? ((await tx.voucherSequence.aggregate({ where: { voucherType: 'JV' }, _max: { lastNumber: true } }))._max.lastNumber ?? 0) + 1
-      : 1
     const seq = await tx.voucherSequence.upsert({
-      where:  { voucherType_fiscalYear: { voucherType: type, fiscalYear: key } },
+      where:  { voucherType_fiscalYear: { voucherType: type, fiscalYear: year } },
       update: { lastNumber: { increment: 1 } },
-      create: { voucherType: type, fiscalYear: key, lastNumber: start },
+      create: { voucherType: type, fiscalYear: year, lastNumber: 1 },
     })
-    const num = seq.lastNumber
-    if (type === 'JV') return `JV${String(num).padStart(5, '0')}`
-    return `${type}-${year}-${String(num).padStart(4, '0')}`
+    return `${type}-${year}-${String(seq.lastNumber).padStart(5, '0')}`   // past 99999 it just gets longer
   }
 
   private detectType(account: { level3: string }, isReceipt: boolean) {

@@ -35,7 +35,7 @@ import { SettingsView } from './PayrollSetup'
 const COLS_KEY = 'payroll:columns'
 
 /** Core management (user, 2026-12-15): Hammad Tariq, Zulqarnain Haider, Muhammad Talha, Awais Hameed */
-const CORE_MANAGEMENT = ['M001', 'M003', 'M004', 'M007']
+const CORE_MANAGEMENT = ['M0001', 'M0003', 'M0004', 'M0007']
 
 export default function PayrollPage() {
   const { user } = useAuth()

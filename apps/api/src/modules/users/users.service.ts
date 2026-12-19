@@ -7,6 +7,7 @@ import { PrismaService } from '../prisma/prisma.service'
 import { V, fail, defined, pageArgs, toPage, csvRow } from '../../common/utils/validate'
 import { BUSINESS_TZ, dateOnly, fmtDateOnly, todayIn } from '../../common/utils/time'
 import { readPersonFields, assertEmailReceivesMail } from '../../common/utils/profile-rules'
+import { cleanCode, staffCode } from '../../common/utils/staff-code'
 
 // Support staff are last: whoever can add agents can add them (the controller keeps agents out)
 const HIERARCHY: Role[] = [Role.ADMIN, Role.DIRECTOR, Role.MANAGER, Role.IT, Role.AGENT, Role.SUPPORT]
@@ -56,11 +57,11 @@ export class UsersService {
     const prefix = ROLE_PREFIX[role as Role]
     if (!prefix) fail('Invalid role.')
     const users = await this.prisma.user.findMany({
-      where: { role: role as Role, userCode: { startsWith: prefix } },
+      where: { userCode: { startsWith: prefix } },   // whatever their role is now: an ID is never given twice
       select: { userCode: true },
     })
     const max = users.reduce((m, u) => Math.max(m, parseInt(u.userCode.slice(1), 10) || 0), 0)
-    return { code: `${prefix}${String(max + 1).padStart(3, '0')}` }
+    return { code: staffCode(prefix!, max + 1) }
   }
 
   private scopeRoles(actor: Actor): Role[] {
@@ -185,7 +186,7 @@ export class UsersService {
     const role = V.oneOf(b.role, 'Role', allowed, { required: true }) as Role
     // Support staff never sign in: they get a random password nobody knows
     const password = role === Role.SUPPORT ? randomBytes(24).toString('base64url') : V.str(b.password, 'Password', { required: true, min: 8 })!
-    const userCode = (V.str(b.userCode, 'Username', { max: 100 }) ?? (await this.nextCode(role)).code).toUpperCase()
+    const userCode = cleanCode(V.str(b.userCode, 'Username', { max: 100 }) ?? (await this.nextCode(role)).code)
     const data = this.readProfile(b, true, null, role !== Role.SUPPORT)   // support staff need no email: they never sign in
     await this.assertDepartment(data.department as string | null | undefined)
     await assertEmailReceivesMail(data.email as string | null | undefined)
@@ -235,7 +236,8 @@ export class UsersService {
       role = V.oneOf(b.role, 'Role', rolesBelow(actor.role), { required: true }) as Role
     }
 
-    const userCode = V.str(b.userCode, 'Username', { max: 100 })?.toUpperCase()
+    const typedCode = V.str(b.userCode, 'Username', { max: 100 })
+    const userCode = typedCode ? cleanCode(typedCode) : undefined
     const password = V.str(b.password, 'Password', { min: 8 })
     const data = this.readProfile(b, false, user.bank)
     await this.assertDepartment(data.department as string | null | undefined, user.department)

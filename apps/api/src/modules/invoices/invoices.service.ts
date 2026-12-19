@@ -86,7 +86,7 @@ export class InvoicesService {
     const year = todayIn(BUSINESS_TZ).slice(0, 4)
     const key = `${prefix === 'INV' ? 'invoice' : 'payment'}:${year}`
     const c = await tx.sequenceCounter.upsert({ where: { key }, update: { value: { increment: 1 } }, create: { key, value: 1 } })
-    return `${prefix}-${year}-${String(c.value).padStart(4, '0')}`
+    return `${prefix}-${year}-${String(c.value).padStart(5, '0')}`
   }
 
   private today() { return dateOnly(todayIn(BUSINESS_TZ)) }
