@@ -69,7 +69,7 @@ function navFor(user: NonNullable<ReturnType<typeof useAuth>['user']>): NavItem[
       it('clients', 'Clients', `${b}/clients`),
       it('approvals', 'Sales Approval', `${b}/approvals`),
       it('genApprovals', 'General Approval', `${b}/approvals/general`),   // payroll now, more later (user, 2026-12-17)
-      it('reports', 'Sales Report', `${b}/reports`),
+      it('reports', 'General Report', `${b}/reports`), it('repAgents', 'Agent Wise', `${b}/reports/agents`, 'team'), it('repLines', 'Line Wise', `${b}/reports/lines`, 'clients'),
       it('empPerf', 'Performance', `${b}/performance`, 'performance'),
       it('workingDays', 'Manage Working Days', `${b}/attendance/working-days`),
       it('attReport', 'Attendance Report', `${b}/attendance/report`),
@@ -91,7 +91,7 @@ function navFor(user: NonNullable<ReturnType<typeof useAuth>['user']>): NavItem[
       it('clients', 'Clients', `${b}/clients`),
       it('approvals', 'Sales Approval', `${b}/approvals`),
       it('genApprovals', 'General Approval', `${b}/approvals/general`),   // payroll now, more later (user, 2026-12-17)
-      it('reports', 'Sales Report', `${b}/reports`),
+      it('reports', 'General Report', `${b}/reports`), it('repAgents', 'Agent Wise', `${b}/reports/agents`, 'team'), it('repLines', 'Line Wise', `${b}/reports/lines`, 'clients'),
       it('empPerf', 'Performance', `${b}/performance`, 'performance'),
       it('attReport', 'Attendance Report', `${b}/attendance/report`),
       it('attApproval', 'Attendance Approval', `${b}/attendance/approval`),
@@ -123,7 +123,7 @@ function navFor(user: NonNullable<ReturnType<typeof useAuth>['user']>): NavItem[
       if (isAccountant(user)) return [
         it('dashboard', 'Sales Dashboard', `${b}/dashboard`),
         it('team', 'My Team', `${b}/team`),
-        it('reports', 'Sales Report', `${b}/reports`),
+        it('reports', 'General Report', `${b}/reports`), it('repAgents', 'Agent Wise', `${b}/reports/agents`, 'team'), it('repDids', 'DID Wise', `${b}/reports/dids`, 'clients'),
         it('empPerf', 'Performance', `${b}/performance`, 'performance'),
         it('accounting', 'Accounting', `${b}/accounting`),
         it('payroll', 'Payroll', `${b}/payroll`),
@@ -134,7 +134,7 @@ function navFor(user: NonNullable<ReturnType<typeof useAuth>['user']>): NavItem[
         it('dashboard', 'Sales Dashboard', `${b}/dashboard`),
         it('team', 'My Team', `${b}/team`),
         it('approvals', 'Approvals', `${b}/approvals`),
-        it('reports', 'Sales Report', `${b}/reports`),
+        it('reports', 'General Report', `${b}/reports`), it('repAgents', 'Agent Wise', `${b}/reports/agents`, 'team'), it('repDids', 'DID Wise', `${b}/reports/dids`, 'clients'),
         it('empPerf', 'Performance', `${b}/performance`, 'performance'),
         it('myAtt', 'My Attendance', `${b}/attendance`),
         it('myLeaves', 'Leave', `${b}/leaves`),
@@ -168,6 +168,7 @@ const ATTENDANCE_KEYS = ['attApproval', 'myAtt', 'myLeaves', 'attReport', 'daily
 // (Invoicing & Payments: Clients Ledgers on top, user 2026-11-16). The heading shows the badge named.
 const GROUPS = [
   { id: 'approvals', label: 'Approvals', icon: 'approvals', keys: ['approvals', 'genApprovals'], badge: 'approvalsAll' },
+  { id: 'salesReport', label: 'Sales Report', icon: 'reports', keys: ['reports', 'repAgents', 'repDids', 'repLines'], badge: '' },
   { id: 'attendance', label: 'Attendance', icon: 'myAtt', keys: ATTENDANCE_KEYS, badge: 'attApproval' },
   { id: 'invoicing', label: 'Invoicing', icon: 'invoicing', keys: ['ledgers', 'invoicesDue', 'invDetails'], badge: 'invoicesDue' },
 ]
@@ -352,7 +353,7 @@ export default function Sidebar({ collapsed, onToggle, compact = false }: Sideba
 
   const isActive = (href: string) => pathname === href || pathname.startsWith(href + '/')
   const exactActive = (item: NavItem) =>
-    item.key === 'myAtt' || item.key === 'approvals' ? pathname === item.href : isActive(item.href)
+    item.key === 'myAtt' || item.key === 'approvals' || item.key === 'reports' ? pathname === item.href : isActive(item.href)
   const itemBadge = (key: string) => key === 'attApproval' ? counts.attApproval : key === 'messages' ? counts.messages : key === 'approvals' ? counts.approvals : key === 'invoicesDue' ? counts.invoicesDue : key === 'waInbox' || key === 'accounting' ? counts.waInbox : key === 'genApprovals' ? counts.general : key === 'approvalsAll' ? counts.approvals + counts.general : 0
 
   useLayoutEffect(() => {

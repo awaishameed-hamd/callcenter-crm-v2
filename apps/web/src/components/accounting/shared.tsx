@@ -203,7 +203,7 @@ export function fitXLSX(wb) {
  * Amounts get the accounting format: money strings ("1,234.00", "(5.00)", "9.00 Dr") always, and numbers in
  * moneyCols (column indexes), or every number when moneyCols is not given.
  */
-export async function makeXLSX({ filename, sheetName = 'Report', title, subtitle, headers, rows, footerRow = null, colWidths, rowKinds = null, moneyCols = null as number[] | null }) {
+export async function makeXLSX({ filename, sheetName = 'Report', title, subtitle, headers, rows, footerRow = null as unknown[] | null, colWidths, rowKinds = null, moneyCols = null as number[] | null }) {
   const { default: ExcelJS } = await import('exceljs')
   const wb = new ExcelJS.Workbook()
   // Excel rejects sheet names with : \ / ? * [ ]

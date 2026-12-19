@@ -13,7 +13,8 @@ import { apiGet } from '@/lib/api'
 import { makeXLSX } from '@/components/accounting/shared'
 import { STATUS_BADGE, STATUS_LABEL, periodDates, stampTime, fmtDay, BUSINESS_TZ, type PeriodKey } from '@/lib/format'
 import { isFinalApprover } from '@/lib/roles'
-import type { Customer, Page, Client } from '@/types'
+import type { Customer, Page } from '@/types'
+import { PERIODS, useReportLists } from './reportLists'
 import { useAutoRefresh } from '@/hooks/useAutoRefresh'
 import { useVerticals } from '@/lib/verticals'
 import { EditSaleModal, DeleteSaleModal } from '@/components/sales/EditSaleModal'
@@ -22,10 +23,6 @@ import { DialogShell, DialogHead, dialogBtn } from '@/components/ui/DeleteConfir
 import { FormManagementTab } from '@/components/crm/FormManagementTab'
 
 const STATUS_OPTIONS = Object.keys(STATUS_LABEL) as CustomerStatus[]
-const PERIODS: { key: PeriodKey; label: string }[] = [
-  { key: 'today', label: 'Today' }, { key: 'week', label: 'This Week' }, { key: 'month', label: 'This Month' },
-  { key: 'custom', label: 'Custom' },
-]
 const FROZEN: string[] = [CustomerStatus.FINAL_APPROVED, CustomerStatus.DISAPPROVED, CustomerStatus.FINAL_DISAPPROVED]
 type Col = { key: string; label: string; w: number; show: boolean; minW?: number }
 type Filters = { search: string; status: string; agentId: string; clientId: string; companyName: string; companyId: string; verticalType: string; dateFrom: string; dateTo: string }
@@ -178,6 +175,7 @@ export default function ReportsPage() {
   // Edit and delete: managers and above only, never agents (the API checks the same)
   const canManage = !!user && [Role.ADMIN, Role.DIRECTOR, Role.MANAGER].includes(user.role as Role)
   const { verticals } = useVerticals()
+  const { agents, dids, companies, owners } = useReportLists(canSeeAgent, canSeeCompany)
   // v6: the Phone column was added, so saved column choices from before start fresh
   const LS_KEY = `reports_cols_v6_${user?.role ?? ''}`
 
@@ -186,10 +184,6 @@ export default function ReportsPage() {
   const [period, setPeriod]   = useState<PeriodKey>('week')
   const [searchInput, setSearchInput] = useState('')
   const [filters, setFilters] = useState<Filters>(base)
-  const [agents, setAgents]   = useState<{ id: string; displayName: string; firstName?: string | null; midName?: string | null; lastName?: string | null }[]>([])
-  const [dids, setDids]       = useState<{ id: string; didCode: string }[]>([])
-  const [companies, setCompanies] = useState<string[]>([])
-  const [owners, setOwners] = useState<[string, string][]>([])   // [client id, client name]
   const [data, setData]       = useState<Page<Customer> | null>(null)
   const [page, setPage]       = useState(1)
   const [loading, setLoading] = useState(false)
@@ -215,19 +209,6 @@ export default function ReportsPage() {
     setShown(keys)
     try { localStorage.setItem(LS_KEY, JSON.stringify(keys)) } catch { /* ignore */ }
   }
-
-  useEffect(() => {
-    if (canSeeAgent) apiGet<typeof agents>('/users/agents').then(setAgents).catch(() => {})
-    apiGet<{ id: string; didCode: string }[]>('/clients/dropdown').then(setDids).catch(() => {})
-    if (canSeeCompany) {
-      apiGet<Client[]>('/clients', { perPage: 'all' })
-        .then(list => {
-          setCompanies(Array.from(new Set(list.map(c => c.companyName))).sort())   // the lines
-          setOwners([...new Map(list.filter(c => c.company).map(c => [c.company!.id, c.company!.name])).entries()].sort((a, b) => a[1].localeCompare(b[1])))   // their clients
-        })
-        .catch(() => {})
-    }
-  }, [canSeeAgent, canSeeCompany])
 
   const fetchData = useCallback(async (silent = false) => {
     if (!silent) setLoading(true)
@@ -272,7 +253,7 @@ export default function ReportsPage() {
       ].filter(Boolean)
       const wide: Record<string, number> = { Agent: 22, Address: 30, Comments: 30, 'QA Comments': 30, 'Rejection Reason': 26, Reason: 18, Company: 22 }
       await makeXLSX({
-        filename: `Sales Report ${f.dateFrom || 'start'} to ${f.dateTo || 'today'}.xlsx`, sheetName: 'Sales Report', title: 'Sales Report',
+        filename: `General Report ${f.dateFrom || 'start'} to ${f.dateTo || 'today'}.xlsx`, sheetName: 'General Report', title: 'General Report',
         subtitle: `${f.dateFrom ? fmtDay(f.dateFrom) : 'From the start'} to ${f.dateTo ? fmtDay(f.dateTo) : 'today'}, ${all.length} ${all.length === 1 ? 'sale' : 'sales'}${shownFilters.length ? `, filtered: ${shownFilters.join(', ')}` : ''}`,
         headers: ['#', ...headers],
         rows: all.map((r, i) => [i + 1, ...r.map((v, j) => (j === st ? STATUS_LABEL[v as CustomerStatus] ?? v : v))]),
@@ -299,7 +280,7 @@ export default function ReportsPage() {
     <>
       {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
       <PageShell>
-        <PageHeader title="Sales Report" actions={<>
+        <PageHeader title="General Report" actions={<>
           {user?.role === Role.ADMIN && <SecondaryButton onClick={() => setShowSaleForm(true)}>Sale Form</SecondaryButton>}
           <SecondaryButton onClick={handleExport} disabled={exporting}><DownloadIcon /> {exporting ? 'Exporting' : 'Export Excel'}</SecondaryButton>
         </>} />

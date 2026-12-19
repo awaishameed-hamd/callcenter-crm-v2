@@ -122,7 +122,7 @@ export default function TeamPerformancePage() {
       <DataTable<Row> id="team-performance" rows={rows} loading={!d} rowKey={r => r.agent.id} onRowClick={r => setOpen(r.agent.id)} emptyText="No employees match." minWidth={1130}
         columns={[
           { key: 'n', label: '#', width: 40, resizable: false, render: (_, i) => i + 1 },
-          { key: 'code', label: 'ID', width: 60, align: 'center', render: r => <b style={{ color: P.teal }}>{r.agent.userCode}</b> },
+          { key: 'code', label: 'ID', width: 74, align: 'center', render: r => <b style={{ color: P.teal }}>{r.agent.userCode}</b> },
           { key: 'name', label: 'Employee', width: 150, render: r => <span style={{ fontWeight: 600, color: P.navy }}>{r.agent.name}</span> },
           { key: 'campaign', label: 'Campaign', width: 140, align: 'center', render: r => [r.agent.department, r.agent.agentType].filter(Boolean).join(', ') },
           { key: 'target', label: 'Target CPL', width: 94, align: 'center', render: r => (r.p.status === 'NONE' ? '' : num(r.p.target)) },

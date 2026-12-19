@@ -1,6 +1,6 @@
-import { Injectable } from '@nestjs/common'
+import { ForbiddenException, Injectable } from '@nestjs/common'
 import { Prisma } from '@prisma/client'
-import { CustomerStatus, Role, fullName } from '@crm/shared'
+import { CustomerStatus, Role, byStaffOrder, fullName } from '@crm/shared'
 import { PrismaService } from '../prisma/prisma.service'
 import { clientSelect } from '../customers/customers.service'
 import { V, pageArgs, toPage } from '../../common/utils/validate'
@@ -10,6 +10,7 @@ import { searchFilter } from '../../common/crypto/crypto'
 type Actor = { id: string; role: Role }
 
 const FINAL_ROLES: Role[] = [Role.ADMIN, Role.DIRECTOR]
+const APPROVED: CustomerStatus[] = [CustomerStatus.APPROVED, CustomerStatus.FINAL_APPROVED]   // as Performance counts them
 const FROZEN: CustomerStatus[] = [CustomerStatus.FINAL_APPROVED, CustomerStatus.DISAPPROVED, CustomerStatus.FINAL_DISAPPROVED]
 
 @Injectable()
@@ -62,6 +63,55 @@ export class ReportsService {
       this.prisma.customer.count({ where }),
     ])
     return toPage(rows.map(r => this.mask(r, actor.role)), total, page, 20)
+  }
+
+  /**
+   * Agent Wise, DID Wise and Line Wise: the sales sent in the period and how many were approved. A sale counts on the DID
+   * it was sent on (its frozen one once decided). Every working agent, DID or line is listed, with zeros when it had none.
+   */
+  async summary(actor: Actor, q: Record<string, string | undefined>) {
+    const by = V.oneOf(q.by, 'Report', ['agent', 'did', 'line'] as const, { required: true })!
+    const final = FINAL_ROLES.includes(actor.role)
+    if (by === 'line' && !final) throw new ForbiddenException('Forbidden.')
+    const [groups, lines] = await Promise.all([
+      this.prisma.customer.groupBy({ by: ['agentId', 'clientId', 'saleDidCode', 'status'], where: this.where(actor, q), _count: { _all: true } }),
+      this.prisma.client.findMany({ select: { id: true, didCode: true, companyName: true, companyId: true, campaign: true, isActive: true } }),
+    ])
+    const line = new Map(lines.map(l => [l.id, l]))
+    const sales = groups.map(g => {
+      const l = g.clientId ? line.get(g.clientId) : undefined, status = g.status as CustomerStatus
+      return {
+        agentId: g.agentId, did: (FROZEN.includes(status) && g.saleDidCode) || l?.didCode || 'No DID', line: l?.companyName ?? 'No line', vertical: l?.campaign ?? null,
+        sent: g._count._all, approved: APPROVED.includes(status) ? g._count._all : 0,
+      }
+    }).filter(s => !q.did || s.did === q.did)
+    const inOrder = (a: string, b: string) => a.localeCompare(b, 'en', { numeric: true })
+
+    if (by === 'agent') {
+      const agents = await this.prisma.user.findMany({
+        where: q.agentId ? { id: q.agentId } : { OR: [{ role: Role.AGENT, isActive: true }, { id: { in: sales.map(s => s.agentId) } }] },
+        select: { id: true, userCode: true, role: true, agentType: true, displayName: true, firstName: true, midName: true, lastName: true },
+      })
+      const rows = new Map(agents.sort(byStaffOrder).map(a => [a.id, { key: a.id, name: fullName(a), sent: 0, approved: 0, dids: {} as Record<string, [number, number]> }]))
+      for (const s of sales) {
+        const r = rows.get(s.agentId)!, d = (r.dids[s.did] ??= [0, 0])
+        d[0] += s.sent; d[1] += s.approved; r.sent += s.sent; r.approved += s.approved
+      }
+      return { dids: [...new Set(sales.map(s => s.did))].sort(inOrder), rows: [...rows.values()] }
+    }
+
+    const rows = new Map<string, { key: string; name: string; vertical: string | null; sent: number; approved: number }>()
+    const row = (name: string, vertical: string | null) => {
+      if (!rows.has(name)) rows.set(name, { key: name, name, vertical, sent: 0, approved: 0 })
+      return rows.get(name)!
+    }
+    for (const l of lines) {
+      const fits = l.isActive && (!q.verticalType || l.campaign === q.verticalType) && (!q.did || l.didCode === q.did)
+        && (!final || ((!q.companyId || l.companyId === q.companyId) && (!q.companyName || l.companyName === q.companyName)))
+      if (fits && (by === 'line' || l.didCode)) row(by === 'line' ? l.companyName : l.didCode!, l.campaign)
+    }
+    for (const s of sales) { const r = row(s[by], s.vertical); r.sent += s.sent; r.approved += s.approved }
+    return { dids: [], rows: [...rows.values()].sort((a, b) => inOrder(a.name, b.name)) }
   }
 
   /** Every sale matching the filters (all pages), as rows for the Excel export the browser builds. */

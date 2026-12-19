@@ -25,7 +25,7 @@ const lsSet = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.st
 
 export default function DataTable<T>({
   id, columns, rows, loading, emptyText = 'Nothing to show.', rowKey,
-  onRowClick, onRowContextMenu, rowStyle, minWidth, skeletonRows = 6, stickyHeader, footer, containerStyle,
+  onRowClick, onRowContextMenu, rowStyle, minWidth, skeletonRows = 6, stickyHeader, footer, containerStyle, groups,
 }: {
   // Storage key for this table's column widths. Leave it out to skip persisting.
   id?: string
@@ -42,6 +42,8 @@ export default function DataTable<T>({
   skeletonRows?: number
   stickyHeader?: boolean
   footer?: React.ReactNode
+  // A heading row above the column names, each heading over `span` columns
+  groups?: { label: string; span: number; style?: React.CSSProperties }[]
   // For a table that already sits inside a card or a scroll pane, so it can drop
   // the border and let the parent own the scrolling.
   containerStyle?: React.CSSProperties
@@ -105,6 +107,7 @@ export default function DataTable<T>({
           {columns.map(c => <col key={c.key} style={{ width: (c.resizable === false ? c.width : widths[c.key]) ?? c.width ?? 140 }} />)}
         </colgroup>
         <thead style={stickyHeader ? { position: 'sticky', top: 0, zIndex: 10 } : undefined}>
+          {groups && <tr style={{ background: '#F2AC18' }}>{groups.map((g, i) => <th key={i} colSpan={g.span} style={{ ...th, padding: '7px 4px 1px', textAlign: 'center', ...g.style }}>{g.label}</th>)}</tr>}
           <tr style={{ background: '#F2AC18' }}>
             {columns.map(c => (
               <th key={c.key} style={{ ...th, ...c.headerStyle, textAlign: 'center' }}>
