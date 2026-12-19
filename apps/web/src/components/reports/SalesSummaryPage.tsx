@@ -8,7 +8,7 @@ import { Role, fullName } from '@crm/shared'
 import Toast from '@/components/ui/Toast'
 import PillSelect from '@/components/ui/PillSelect'
 import DataTable, { type Column } from '@/components/ui/DataTable'
-import { PageShell, PageHeader, FilterBar, FilterSep, FilterDate, FilterButton, FilterCount, SecondaryButton, DownloadIcon } from '@/components/ui/PageChrome'
+import { PageShell, PageHeader, FilterBar, FilterSep, FilterSearch, FilterDate, FilterButton, FilterCount, SecondaryButton, DownloadIcon } from '@/components/ui/PageChrome'
 import { makeXLSX } from '@/components/accounting/shared'
 import { P } from '@/lib/palette'
 import { useAuth } from '@/contexts/AuthContext'
@@ -40,6 +40,7 @@ export default function SalesSummaryPage({ by }: { by: By }) {
   const base = { verticalType: '', agentId: '', did: '', companyId: '', companyName: '', ...periodDates('week')! }
   const [period, setPeriod]   = useState<PeriodKey>('week')
   const [filters, setFilters] = useState(base)
+  const [search, setSearch]   = useState('')   // on the rows already here, so it shows as you type
   const [data, setData]       = useState<Summary | null>(null)
   const [loading, setLoading] = useState(true)
   const [exporting, setExporting] = useState(false)
@@ -56,9 +57,9 @@ export default function SalesSummaryPage({ by }: { by: By }) {
 
   const setF = (name: keyof typeof base, value: string) => setFilters(p => ({ ...p, [name]: value }))
   const pickPeriod = (p: PeriodKey) => { setPeriod(p); const d = periodDates(p); if (d) setFilters(f => ({ ...f, ...d })) }
-  const dirty = period !== 'week' || filters.verticalType || filters.agentId || filters.did || filters.companyId || filters.companyName
+  const dirty = search || period !== 'week' || filters.verticalType || filters.agentId || filters.did || filters.companyId || filters.companyName
 
-  const rows = data?.rows ?? [], cols = data?.dids ?? []
+  const find = search.trim().toLowerCase(), rows = (data?.rows ?? []).filter(r => `${r.name} ${r.vertical ?? ''}`.toLowerCase().includes(find)), cols = data?.dids ?? []
   const sum = (get: (r: Row) => number) => rows.reduce((t, r) => t + get(r), 0)
   const of = (r: Row, did: string, i: 0 | 1) => r.dids?.[did]?.[i] ?? 0
 
@@ -89,7 +90,7 @@ export default function SalesSummaryPage({ by }: { by: By }) {
     setExporting(true)
     try {
       const agent = agents.find(a => a.id === filters.agentId)
-      const shown = [agent && fullName(agent), filters.verticalType, filters.did, owners.find(o => o[0] === filters.companyId)?.[1], filters.companyName].filter(Boolean)
+      const shown = [agent && fullName(agent), filters.verticalType, filters.did, owners.find(o => o[0] === filters.companyId)?.[1], filters.companyName, search.trim() && `"${search.trim()}"`].filter(Boolean)
       await makeXLSX({
         filename: `${TITLE[by]} ${filters.dateFrom || 'start'} to ${filters.dateTo || 'today'}.xlsx`, sheetName: TITLE[by], title: TITLE[by],
         subtitle: `${filters.dateFrom ? fmtDay(filters.dateFrom) : 'From the start'} to ${filters.dateTo ? fmtDay(filters.dateTo) : 'today'}${shown.length ? `, filtered: ${shown.join(', ')}` : ''}`,
@@ -107,6 +108,8 @@ export default function SalesSummaryPage({ by }: { by: By }) {
       <PageShell>
         <PageHeader title={TITLE[by]} actions={<SecondaryButton onClick={exportXlsx} disabled={exporting || !rows.length}><DownloadIcon /> {exporting ? 'Exporting' : 'Export Excel'}</SecondaryButton>} />
         <FilterBar>
+          <FilterSearch value={search} onChange={setSearch} placeholder={`Search ${by === 'did' ? 'DID' : FIRST[by].toLowerCase()}...`} width={210} />
+          <FilterSep />
           <PillSelect value={period} onChange={v => pickPeriod(v as PeriodKey)} dimValue="week" minWidth={150} searchable={false} options={PERIODS.map(p => ({ value: p.key, label: p.label }))} />
           {period === 'custom' && (<>
             <FilterDate value={filters.dateFrom} onChange={v => setF('dateFrom', v)} title="From" />
@@ -125,7 +128,7 @@ export default function SalesSummaryPage({ by }: { by: By }) {
             <PillSelect value={filters.companyName} onChange={v => setF('companyName', v)} dimValue="" minWidth={150} searchable
               options={[{ value: '', label: 'All Lines' }, ...companies.map(c => ({ value: c, label: c }))]} />
           </>)}
-          {dirty && <FilterButton onClick={() => { setFilters(base); setPeriod('week') }}>Reset</FilterButton>}
+          {dirty && <FilterButton onClick={() => { setFilters(base); setPeriod('week'); setSearch('') }}>Reset</FilterButton>}
           {data && <FilterCount>{rows.length} {FIRST[by]}{rows.length === 1 ? '' : 's'}</FilterCount>}
         </FilterBar>
 
