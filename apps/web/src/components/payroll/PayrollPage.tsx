@@ -293,7 +293,7 @@ function Sheet({ sheet, month, setMonth, departments, onRow, onVoucher }) {
         <FilterSearch value={q} onChange={setQ} placeholder="Name, ID or account title" width={220} />
         <PillSelect value={dept} onChange={setDept} minWidth={150} options={[{ value: '', label: 'All campaigns' }, ...departments.map(d => ({ value: d, label: d }))]} />
         <PillSelect value={desig} onChange={setDesig} minWidth={150} options={[{ value: '', label: 'All designations' }, ...designations.map(d => ({ value: d, label: d }))]} />
-        <PillSelect label="Salary" value={pay} onChange={setPay} minWidth={120} searchable={false} options={[{ value: '', label: 'All' }, { value: 'paid', label: 'Paid' }, { value: 'unpaid', label: 'Unpaid' }]} />
+        <PillSelect label="Status" value={pay} onChange={setPay} minWidth={120} searchable={false} options={[{ value: '', label: 'All' }, { value: 'paid', label: 'Paid' }, { value: 'unpaid', label: 'Unpaid' }]} />
         {sheet && <ColumnPicker columns={all.map(c => ({ key: c.key, label: c.label }))} visible={visible.map(c => c.key)} onChange={setVisible} />}
         {sheet && <FilterButton onClick={() => exportSheet(sheet, visible, rows, [dept, desig, pay && (pay === 'paid' ? 'Paid' : 'Unpaid'), q && `"${q}"`].filter(Boolean).join(', '))} disabled={!rows.length}><DownloadIcon />Export</FilterButton>}
         {sheet && <FilterCount>{rows.length} {rows.length === 1 ? 'person' : 'people'}</FilterCount>}
