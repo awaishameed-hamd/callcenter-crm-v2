@@ -8,8 +8,9 @@ import { useState, useEffect, useCallback } from 'react'
 import api from './accApi'
 import DataTable from '@/components/ui/DataTable'
 import PillSelect from '@/components/ui/PillSelect'
-import { FilterBar, FilterSep, FilterSearch, FilterCount, FilterPills, PrimaryButton, PlusIcon } from '@/components/ui/PageChrome'
+import { FilterBar, FilterSearch, FilterCount, PrimaryButton, PlusIcon } from '@/components/ui/PageChrome'
 import { DeleteConfirm } from '@/components/ui/DeleteConfirm'
+import { RowMenu, useRowMenu } from '@/components/ui/RowMenu'
 import { P, Btn, Input, Select, Modal, AccHeader } from './shared'
 // ══════════════════════════════════════════════════════════════════════════════
 // DIMENSIONS TAB: Locations, Cost Centres, Projects
@@ -27,13 +28,12 @@ const SIMPLE = {
   services:     { path: 'services',     noun: 'service',     Noun: 'Service',     name: 'e.g. Medicare transfers', desc: 'What is this service?' },
 }
 
-/** Heading and teal filter bar shared by the three panels: the Faster One title, Add, then section pills, search and count. */
+/** Heading and teal filter bar shared by the panels: the Faster One title, the section pills and Add, then search and count. */
 function DimTop({ nav, addLabel, onAdd, search, setSearch, noun, count, children = null }) {
   return (
     <>
-      <AccHeader title={nav.title ?? 'Dimensions'} note={nav.desc} onBack={nav.onBack} actions={<PrimaryButton onClick={onAdd}><PlusIcon /> {addLabel}</PrimaryButton>} />
+      <AccHeader title={nav.title ?? 'Dimensions'} note={nav.desc} onBack={nav.onBack} actions={<>{nav.pills}<PrimaryButton onClick={onAdd}><PlusIcon /> {addLabel}</PrimaryButton></>} />
       <FilterBar>
-        {nav.pills && <>{nav.pills}<FilterSep /></>}
         <FilterSearch value={search} onChange={setSearch} placeholder={`Search ${noun}s`} width={200} />
         {children}
         <FilterCount>{count} {noun}{count !== 1 ? 's' : ''}</FilterCount>
@@ -49,22 +49,30 @@ const STATUS_COLORS = {
   cancelled: { bg: '#FFEBEE', text: '#C62828', label: 'Cancelled' },
 }
 
-// The CRM's gold DataTable with a # column first and Edit / Disable / Delete at the end
-function DimTable({ id, cols, rows, loading, onEdit, onToggle, onDelete, emptyMsg }) {
-  const act = (bg, fg) => ({ padding: '2px 10px', borderRadius: 6, border: 'none', background: bg, color: fg, fontSize: 11, fontWeight: 700, cursor: 'pointer' })
+// The CRM's gold DataTable with a # column first; Edit, Disable and Delete are on a row's right-click (user, 2026-12-19).
+// A disabled one is faint. The red popup shows the API's refusal (already used on a voucher line) itself.
+function DimTable({ id, what, cols, rows, loading, onEdit, onToggle, onDelete, emptyMsg }) {
+  const menu = useRowMenu()
+  const [removing, setRemoving] = useState(null)
   return (
+    <>
     <DataTable id={id} rows={rows} loading={loading} rowKey={r => String(r.id)} emptyText={emptyMsg} minWidth={760}
+      onRowContextMenu={(e, row) => menu.open(e, row)} rowStyle={row => ({ cursor: 'context-menu', ...(row.is_active ? {} : { opacity: 0.55 }) })}
       columns={[
         { key: 'n', label: '#', width: 50, resizable: false, render: (_, i) => i + 1 },
         ...cols.map(c => ({ key: c.key, label: c.label, width: c.width ?? 140, align: c.right ? 'right' : 'left', cellStyle: c.muted ? { color: P.muted } : undefined, render: c.render })),
-        { key: 'actions', label: 'Actions', width: 190, resizable: false, render: row => (
-          <div className="flex items-center justify-end gap-1.5">
-            <button onClick={() => onEdit(row)} style={act(P.tealGr + '15', P.tealGr)}>Edit</button>
-            <button onClick={() => onToggle(row)} style={row.is_active ? act('#FFF8E1', '#F57F17') : act('#E8F5E9', '#2E7D32')}>{row.is_active ? 'Disable' : 'Enable'}</button>
-            <button onClick={() => onDelete(row)} style={act('#FFEBEE', '#C62828')}>Delete</button>
-          </div>
-        ) },
       ]} />
+    {menu.menu && <RowMenu at={menu.menu} onClose={menu.close} actions={[
+      { label: 'Edit', onClick: () => onEdit(menu.menu.row) },
+      menu.menu.row.is_active ? { label: 'Disable', tone: 'warn', onClick: () => onToggle(menu.menu.row) } : { label: 'Enable', tone: 'ok', onClick: () => onToggle(menu.menu.row) },
+      { label: 'Delete', tone: 'danger', onClick: () => setRemoving(menu.menu.row) },
+    ]} />}
+    {removing && (
+      <DeleteConfirm eyebrow={what === 'Service' ? 'SERVICES' : 'DIMENSIONS'} title={`Delete ${what}`} name={removing.name} confirmLabel="Delete" onClose={() => setRemoving(null)} onConfirm={async () => { await onDelete(removing); setRemoving(null) }}>
+        Delete <strong style={{ color: P.navyGr }}>{removing.name}</strong>? This cannot be undone. One already used on an entry cannot be deleted; disable it instead.
+      </DeleteConfirm>
+    )}
+    </>
   )
 }
 
@@ -110,11 +118,7 @@ function LocationsPanel({ nav }) {
     catch { setMsg({ type: 'err', text: 'Toggle failed.' }) }
   }
 
-  const del = async (row) => {
-    if (!window.confirm(`Delete location "${row.name}"? This cannot be undone.`)) return
-    try { await api.delete(`/accounting/dimensions/locations/${row.id}`); fetchRows(); setMsg({ type: 'ok', text: 'Deleted.' }) }
-    catch (err) { setMsg({ type: 'err', text: err.response?.data?.message ?? 'Delete failed.' }) }
-  }
+  const del = async (row) => { await api.delete(`/accounting/dimensions/locations/${row.id}`); fetchRows(); setMsg({ type: 'ok', text: 'Deleted.' }) }
 
   const cols = [
     { key: 'code',    label: 'Code',    nowrap: true, render: r => <span className="font-black" style={{ color: P.tealGr }}>{r.code}</span> },
@@ -139,7 +143,7 @@ function LocationsPanel({ nav }) {
         </div>
       )}
       <DimTop nav={nav} addLabel="Add Location" onAdd={openAdd} search={search} setSearch={setSearch} noun="location" count={rows.length} />
-      <DimTable id="acc-dim-locations" cols={cols} rows={rows} loading={loading} onEdit={openEdit} onToggle={toggle} onDelete={del} emptyMsg="No locations yet. Click Add Location to create one." />
+      <DimTable id="acc-dim-locations" what="Location" cols={cols} rows={rows} loading={loading} onEdit={openEdit} onToggle={toggle} onDelete={del} emptyMsg="No locations yet. Click Add Location to create one." />
 
       <Modal open={modal} onClose={() => setModal(false)} title={editing ? 'Edit Location' : 'Add Location'}
         width="max-w-lg" headerStyle={{ background: `linear-gradient(135deg, ${P.tealDk} 0%, ${P.tealGr} 100%)` }}>
@@ -174,7 +178,6 @@ function SimplePanel({ nav, kind }) {
   const [editing, setEditing] = useState(null)
   const [saving, setSaving]   = useState(false)
   const [msg, setMsg]         = useState(null)
-  const [removing, setRemoving] = useState(null)
 
   const blank = { code: '', name: '', description: '' }
   const [form, setForm] = useState(blank)
@@ -208,8 +211,7 @@ function SimplePanel({ nav, kind }) {
     catch { setMsg({ type: 'err', text: 'Toggle failed.' }) }
   }
 
-  // The red popup shows the API's refusal (already used on a voucher line) itself
-  const del = async () => { await api.delete(`/accounting/dimensions/${S.path}/${removing.id}`); setRemoving(null); fetchRows(); setMsg({ type: 'ok', text: 'Deleted.' }) }
+  const del = async (row) => { await api.delete(`/accounting/dimensions/${S.path}/${row.id}`); fetchRows(); setMsg({ type: 'ok', text: 'Deleted.' }) }
 
   const cols = [
     { key: 'code', label: 'Code', nowrap: true, render: r => <span className="font-black" style={{ color: P.tealGr }}>{r.code}</span> },
@@ -232,12 +234,7 @@ function SimplePanel({ nav, kind }) {
         </div>
       )}
       <DimTop nav={nav} addLabel={`Add ${S.Noun}`} onAdd={openAdd} search={search} setSearch={setSearch} noun={S.noun} count={rows.length} />
-      <DimTable id={`acc-dim-${S.path}`} cols={cols} rows={rows} loading={loading} onEdit={openEdit} onToggle={toggle} onDelete={setRemoving} emptyMsg={`No ${S.noun}s yet. Click Add ${S.Noun} to create one.`} />
-      {removing && (
-        <DeleteConfirm eyebrow={(nav.title ?? 'Dimensions').toUpperCase()} title={`Delete ${S.Noun}`} name={removing.name} confirmLabel="Delete" onClose={() => setRemoving(null)} onConfirm={del}>
-          Delete <strong style={{ color: P.navyGr }}>{removing.name}</strong>? This cannot be undone. One already used on an entry cannot be deleted; disable it instead.
-        </DeleteConfirm>
-      )}
+      <DimTable id={`acc-dim-${S.path}`} what={S.Noun} cols={cols} rows={rows} loading={loading} onEdit={openEdit} onToggle={toggle} onDelete={del} emptyMsg={`No ${S.noun}s yet. Click Add ${S.Noun} to create one.`} />
 
       <Modal open={modal} onClose={() => setModal(false)} title={`${editing ? 'Edit' : 'Add'} ${S.Noun}`}
         width="max-w-md" headerStyle={{ background: `linear-gradient(135deg, ${P.tealDk} 0%, ${P.tealGr} 100%)` }}>
@@ -305,11 +302,7 @@ function ProjectsPanel({ nav }) {
     catch { setMsg({ type: 'err', text: 'Toggle failed.' }) }
   }
 
-  const del = async (row) => {
-    if (!window.confirm(`Delete project "${row.name}"?`)) return
-    try { await api.delete(`/accounting/dimensions/projects/${row.id}`); fetchRows(); setMsg({ type: 'ok', text: 'Deleted.' }) }
-    catch (err) { setMsg({ type: 'err', text: err.response?.data?.message ?? 'Delete failed.' }) }
-  }
+  const del = async (row) => { await api.delete(`/accounting/dimensions/projects/${row.id}`); fetchRows(); setMsg({ type: 'ok', text: 'Deleted.' }) }
 
   const cols = [
     { key: 'code', label: 'Code', nowrap: true, render: r => <span className="font-black" style={{ color: P.tealGr }}>{r.code}</span> },
@@ -337,7 +330,7 @@ function ProjectsPanel({ nav }) {
         <PillSelect value={statusFilter} onChange={setStatusFilter} dimValue="" minWidth={140} searchable={false}
           options={[{ value: '', label: 'All statuses' }, { value: 'active', label: 'Active' }, { value: 'completed', label: 'Completed' }, { value: 'on_hold', label: 'On Hold' }, { value: 'cancelled', label: 'Cancelled' }]} />
       </DimTop>
-      <DimTable id="acc-dim-projects" cols={cols} rows={rows} loading={loading} onEdit={openEdit} onToggle={toggle} onDelete={del} emptyMsg="No projects yet. Click Add Project to create one." />
+      <DimTable id="acc-dim-projects" what="Project" cols={cols} rows={rows} loading={loading} onEdit={openEdit} onToggle={toggle} onDelete={del} emptyMsg="No projects yet. Click Add Project to create one." />
 
       <Modal open={modal} onClose={() => setModal(false)} title={editing ? 'Edit Project' : 'Add Project'}
         width="max-w-xl" headerStyle={{ background: `linear-gradient(135deg, ${P.tealDk} 0%, ${P.tealGr} 100%)` }}>
@@ -376,8 +369,18 @@ export const ServicesPanel = ({ onBack }) => (
 export function DimensionsTab() {
   const [dim, setDim] = useState('locations')
   const active = DIM_TABS.find(t => t.key === dim)
-  // The section pills lead each panel's filter bar; the note under the title says what the section tracks
-  const nav = { desc: active.desc, pills: <FilterPills value={dim} onChange={setDim} options={DIM_TABS.map(t => [t.key, t.label])} /> }
+  // The section pills sit in the heading, as the Sales Dashboard's (user, 2026-12-19); the note beside the title says what the section tracks
+  const pills = (
+    <div style={{ display: 'flex', gap: 2, background: '#fff', border: `1px solid ${P.border}`, borderRadius: 8, padding: 3 }}>
+      {DIM_TABS.map(t => (
+        <button key={t.key} type="button" onClick={() => setDim(t.key)}
+          style={{ background: dim === t.key ? P.navyGr : 'transparent', color: dim === t.key ? '#fff' : '#475569', border: 'none', padding: '5px 13px', borderRadius: 6, fontSize: 11, fontWeight: dim === t.key ? 600 : 400, cursor: 'pointer', whiteSpace: 'nowrap', transition: 'all 0.15s', fontFamily: "'Aptos', sans-serif" }}>
+          {t.label}
+        </button>
+      ))}
+    </div>
+  )
+  const nav = { desc: active.desc, pills }
 
   return (
     <div>
