@@ -11,6 +11,8 @@ type Actor = { id: string; role: Role }
 
 const FINAL_ROLES: Role[] = [Role.ADMIN, Role.DIRECTOR]
 const APPROVED: CustomerStatus[] = [CustomerStatus.APPROVED, CustomerStatus.FINAL_APPROVED]   // as Performance counts them
+// The Recording Links report: every sale the manager approved, whatever the director decided after (user, 2026-12-19)
+const PAST_MANAGER: CustomerStatus[] = [CustomerStatus.APPROVED, CustomerStatus.FINAL_APPROVED, CustomerStatus.FINAL_DISAPPROVED]
 const FROZEN: CustomerStatus[] = [CustomerStatus.FINAL_APPROVED, CustomerStatus.DISAPPROVED, CustomerStatus.FINAL_DISAPPROVED]
 
 @Injectable()
@@ -33,13 +35,19 @@ export class ReportsService {
     if (FINAL_ROLES.includes(actor.role) && (q.companyName || q.companyId))
       where.client = { ...(q.companyName ? { companyName: q.companyName } : {}), ...(q.companyId ? { companyId: q.companyId } : {}) }
     if (q.verticalType) where.verticalType = q.verticalType
-    if (q.withLink) where.recordingLink = { not: null }   // the Recording Links report
+    const and: Prisma.CustomerWhereInput[] = []
+    if (q.links) {
+      and.push({ status: { in: PAST_MANAGER } })
+      if (q.link === 'yes') where.recordingLink = { not: null }
+      if (q.link === 'no') where.recordingLink = null
+    }
     // The search box: customer name words or the full phone number
     const search = q.search?.trim().slice(0, 80)
     if (search) {
       // Names and phones are encrypted: whole name words or the full phone number (keyed search tokens)
-      where.AND = [{ searchIdx: searchFilter(search) ?? { has: 'none' } }]
+      and.push({ searchIdx: searchFilter(search) ?? { has: 'none' } })
     }
+    if (and.length) where.AND = and
     return where
   }
 
@@ -52,8 +60,8 @@ export class ReportsService {
 
   private mask<T extends Record<string, unknown>>(row: T, role: Role): T {
     if (FINAL_ROLES.includes(role)) return row
-    const { saleCompanyName, saleRateAmount, saleRateType, ...rest } = row
-    return rest as T
+    const { saleCompanyName, saleRateAmount, saleRateType, recordingLink, ...rest } = row
+    return (role === Role.AGENT ? rest : { ...rest, recordingLink }) as unknown as T
   }
 
   async list(actor: Actor, q: Record<string, string | undefined>) {
@@ -133,7 +141,7 @@ export class ReportsService {
       'Vertical', 'Vertical Other', 'Comments', 'Transferred From', 'QA Comments',
       'Reason', 'Rejection Reason', 'DID Code', 'Sale Type',
       ...(showCommercial ? ['Line', 'Rate', 'Rate Type'] : []),
-      'Status', 'Pak Time (PKT)', 'USA Time (EST)', 'Date Submitted', 'Recording Link',
+      'Status', 'Pak Time (PKT)', 'USA Time (EST)', 'Date Submitted', ...(actor.role === Role.AGENT ? [] : ['Recording Link']),
     ]
     const lines: unknown[][] = []
     for (const c of rows) {
@@ -152,7 +160,7 @@ export class ReportsService {
         c.verticalType, c.verticalOther, c.didComments, c.transferredFrom, c.qaComments,
         c.reason, rejection, did, c.client?.saleType,
         ...(showCommercial ? [company, rate == null ? null : Number(rate), rateTyp] : []),
-        c.status, c.submittedAtPak, c.submittedAtEst, todayIn(BUSINESS_TZ, c.createdAt), c.recordingLink,
+        c.status, c.submittedAtPak, c.submittedAtEst, todayIn(BUSINESS_TZ, c.createdAt), ...(actor.role === Role.AGENT ? [] : [c.recordingLink]),
       ].map(v => v ?? ''))
     }
     return { headers: header, rows: lines }

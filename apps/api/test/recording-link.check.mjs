@@ -23,7 +23,7 @@ const sale = async (lastName) => { const { customer } = await sales.create(agent
 const link = 'https://dialer.example.com/rec/5550102030-all.mp3?a=1&b=2'
 
 try {
-  const a = await sale('Approved'), b = await sale('Rejected'), c = await sale('Nolink')
+  const a = await sale('Approved'), b = await sale('Rejected'), c = await sale('Nolink'), p = await sale('Pending')
   check('not a web address is refused and the sale stays pending', /full link/.test(await refused(() => sales.approve(qa, a, { recordingLink: 'javascript:alert(1)' }))) && (await db.customer.findUnique({ where: { id: a } })).status === 'PENDING')
   check('two links in the box are refused', /full link/.test(await refused(() => sales.approve(qa, a, { recordingLink: `${link} ${link}` }))))
   const ok = await sales.approve(qa, a, { qaComments: 'good', recordingLink: `  ${link} ` })
@@ -39,17 +39,21 @@ try {
 
   const all = { search: 'Link' }
   for (const [who, actor] of [['manager', qa], ['admin', admin]]) {
-    const l = await reports.list(actor, { ...all, withLink: '1' })
-    const ids = l.data.map(r => r.id)
-    check(`${who}: the report lists only sales with a link`, ids.includes(a) && ids.includes(b) && !ids.includes(c) && l.data.every(r => r.recordingLink), ids)
+    const ids = async (f) => (await reports.list(actor, { ...all, links: '1', ...f })).data.map(r => r.id)
+    const every = await ids({}), yes = await ids({ link: 'yes' }), no = await ids({ link: 'no' })
+    check(`${who}: the report lists the sales the manager approved, with or without a link`, every.includes(a) && every.includes(c) && !every.includes(b) && !every.includes(p), every)
+    check(`${who}: With Link and Without Link split them`, yes.includes(a) && !yes.includes(c) && no.includes(c) && !no.includes(a) && !no.includes(b), { yes, no })
     const g = await reports.list(actor, all)
     check(`${who}: the General Report still lists all`, g.data.some(r => r.id === c))
-    const x = await reports.exportRows(actor, { ...all, withLink: '1' })
+    const x = await reports.exportRows(actor, { ...all, links: '1', link: 'yes' })
     check(`${who}: Recording Link is the last Excel column`, x.headers.at(-1) === 'Recording Link' && x.rows.every(r => r.length === x.headers.length && /^https?:/.test(r.at(-1))), x.headers)
   }
-  check('filters work with it', (await reports.list(admin, { ...all, withLink: '1', status: 'DISAPPROVED' })).data.every(r => r.status === 'DISAPPROVED') && (await reports.list(admin, { ...all, withLink: '1', clientId: 'none' })).total === 0)
-  await sales.update(qa, b, { recordingLink: null })
-  check('clearing it takes the sale off the report', !(await reports.list(qa, { ...all, withLink: '1' })).data.some(r => r.id === b))
+  const own = await reports.list(agent, all), ownX = await reports.exportRows(agent, all), ownC = await sales.findAll(agent, {})
+  check('agent: sees own sales, never the link', own.data.some(r => r.id === a) && own.data.every(r => !('recordingLink' in r) && r.agentId === agent.id) && ownC.data.every(r => !('recordingLink' in r)) && !ownX.headers.includes('Recording Link') && ownX.rows.every(r => r.length === ownX.headers.length), own.data[0])
+  check('the status filter works with it, and never brings back a manager rejection', (await reports.list(admin, { ...all, links: '1', status: 'DISAPPROVED' })).total === 0 && (await reports.list(admin, { ...all, links: '1', status: 'APPROVED' })).data.length >= 2 && (await reports.list(admin, { ...all, links: '1', clientId: 'none' })).total === 0)
+  await sales.update(qa, c, { recordingLink: link })
+  const after = await db.customer.findUnique({ where: { id: c } })
+  check('a link pasted in the report saves and changes nothing else', after.recordingLink === link && after.status === 'APPROVED' && after.phone === '5550102030' && after.clientId === line.id, after)
 } finally {
   await db.customer.deleteMany({ where: { id: { in: made } } })
   await db.$disconnect()

@@ -295,10 +295,10 @@ export default function MyAttendancePage() {
 
       {/* Stat cards */}
       <div style={{ display: 'flex', gap: 12, flexShrink: 0, marginBottom: 16 }}>
-        {STAT_CARDS.map(({ label, val, border, fill }) => (
-          <div key={label} style={{ flex: 1, minWidth: 80, background: fill, border: `1px solid ${border}30`, borderRadius: 10, padding: '11px 14px' }}>
+        {STAT_CARDS.filter(c => Number(c.val) > 0).map(({ label, val, border, fill }) => (
+          <div key={label} style={{ flex: 1, minWidth: 'max-content', background: fill, border: `1px solid ${border}30`, borderRadius: 10, padding: '11px 14px' }}>
             <p style={{ margin: 0, fontSize: 20, fontWeight: 900, color: '#111827', fontFamily: '"Aptos", sans-serif' }}>{val ?? 0}</p>
-            <p style={{ margin: '2px 0 0', fontSize: 10, fontWeight: 300, fontFamily: "'Ethnocentric Rg', sans-serif", color: '#64748B' }}>{label}</p>
+            <p style={{ margin: '2px 0 0', fontSize: 8.5, whiteSpace: 'nowrap', fontWeight: 300, fontFamily: "'Ethnocentric Rg', sans-serif", color: '#64748B' }}>{label}</p>
           </div>
         ))}
       </div>

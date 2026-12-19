@@ -1,5 +1,5 @@
-import MySalesPage from '@/components/sales/MySalesPage'
+import ReportsPage from '@/components/reports/ReportsPage'
 
 export default function Page() {
-  return <MySalesPage />
+  return <ReportsPage />
 }

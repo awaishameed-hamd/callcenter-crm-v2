@@ -36,8 +36,8 @@ function readRecordingLink(v: unknown) {
 /** Snapshot fields are commercial data; managers and agents never receive them. */
 function maskSnapshot<T extends Record<string, unknown>>(row: T, role: Role): T {
   if (FINAL_ROLES.includes(role)) return row
-  const { saleCompanyName, saleRateAmount, saleRateType, ...rest } = row
-  return rest as T
+  const { saleCompanyName, saleRateAmount, saleRateType, recordingLink, ...rest } = row
+  return (role === Role.AGENT ? rest : { ...rest, recordingLink }) as unknown as T
 }
 
 @Injectable()

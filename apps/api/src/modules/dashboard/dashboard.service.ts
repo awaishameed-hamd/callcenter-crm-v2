@@ -3,7 +3,7 @@ import { Prisma } from '@prisma/client'
 import { CustomerStatus, Role } from '@crm/shared'
 import { PrismaService } from '../prisma/prisma.service'
 import {
-  BUSINESS_TZ, PKT_TZ, todayIn, addDays, weekStart, monthStart, monthEnd, addMonths,
+  BUSINESS_TZ, PKT_TZ, todayIn, addDays, diffDays, weekStart, monthStart, monthEnd, addMonths,
   dayRangeUtc, parseYmd, zonedToUtc, dayShort, monthShort, isYmd,
 } from '../../common/utils/time'
 
@@ -45,7 +45,7 @@ export class DashboardService {
     const pending  = n(CustomerStatus.PENDING)
     const rejected = n(CustomerStatus.DISAPPROVED) + n(CustomerStatus.FINAL_DISAPPROVED) + n(CustomerStatus.AGENT_REJECTED)
 
-    const [trend, hourlyTrend, leaderboard, saleTypePie, clientPie, monthlyTrend, cancellationPie, verticalPie] = await Promise.all([
+    const [trend, hourlyTrend, leaderboard, saleTypePie, clientPie, monthlyTrend, cancellationPie, verticalPie, customTrend] = await Promise.all([
       this.dailyTrend(actor),
       this.hourlyTrend(actor),
       this.leaderboard(range),
@@ -54,6 +54,7 @@ export class DashboardService {
       this.monthlyTrend(actor),
       this.cancellationPie(where),
       this.verticalPie(where),
+      period === 'custom' && isYmd(fromDate) && isYmd(toDate) ? this.customTrend(actor, fromDate, toDate) : null,
     ])
 
     // The cards split the total with no overlap: total = approved + pending + rejected. A sale the
@@ -71,7 +72,7 @@ export class DashboardService {
         rejectedByDirector: n(CustomerStatus.FINAL_DISAPPROVED),
       },
       approvalRate: { rate: total > 0 ? Math.round((approved / total) * 100) : 0, approved, pending, rejected, total },
-      trend, hourlyTrend, leaderboard, saleTypePie, clientPie, monthlyTrend, cancellationPie, verticalPie,
+      trend, hourlyTrend, leaderboard, saleTypePie, clientPie, monthlyTrend, cancellationPie, verticalPie, customTrend,
     }
   }
 
@@ -79,17 +80,23 @@ export class DashboardService {
     return actor.role === Role.AGENT ? Prisma.sql`AND "agentId" = ${actor.id}` : Prisma.empty
   }
 
-  private async dailyTrend(actor: Actor) {
-    const today = todayIn(BUSINESS_TZ)
-    const first = addDays(today, -6)
-    const range = dayRangeUtc(first, today, BUSINESS_TZ)
+  /** The chosen dates on the chart: one day by hour, up to a month by day, longer by month. */
+  private async customTrend(actor: Actor, from: string, to: string) {
+    const days = diffDays(from, to)
+    if (days === 0) return { by: 'hour', data: await this.hourlyTrend(actor, from) }
+    if (days <= 31) return { by: 'day', data: await this.dailyTrend(actor, from, to) }
+    return { by: 'month', data: await this.monthlyTrend(actor, from, to) }
+  }
+
+  private async dailyTrend(actor: Actor, first = addDays(todayIn(BUSINESS_TZ), -6), last = todayIn(BUSINESS_TZ)) {
+    const range = dayRangeUtc(first, last, BUSINESS_TZ)
     const rows = await this.prisma.$queryRaw<{ day: string; status: string; cnt: number }[]>`
       SELECT to_char(("createdAt" AT TIME ZONE 'UTC') AT TIME ZONE ${BUSINESS_TZ}, 'YYYY-MM-DD') AS day,
              status::text AS status, COUNT(*)::int AS cnt
       FROM customers
       WHERE "createdAt" >= ${range.gte} AND "createdAt" < ${range.lt} ${this.agentFilter(actor)}
       GROUP BY 1, 2`
-    return Array.from({ length: 7 }, (_, i) => {
+    return Array.from({ length: Math.max(0, diffDays(first, last) + 1) }, (_, i) => {
       const day = addDays(first, i)
       const { m, d } = parseYmd(day)
       const t = { date: dayShort(day), full: `${monthShort(m)} ${d}`, submissions: 0, approved: 0, rejected: 0, pending: 0 }
@@ -98,9 +105,9 @@ export class DashboardService {
     })
   }
 
-  /** Night shift 7 PM to 4 AM PKT for the current business day. */
-  private async hourlyTrend(actor: Actor) {
-    const { y, m, d } = parseYmd(todayIn(BUSINESS_TZ))
+  /** Night shift 7 PM to 4 AM PKT of a business day, today's unless given. */
+  private async hourlyTrend(actor: Actor, day = todayIn(BUSINESS_TZ)) {
+    const { y, m, d } = parseYmd(day)
     const start = zonedToUtc(y, m, d, 19, 0, 0, PKT_TZ)
     const end   = new Date(start.getTime() + 10 * 3_600_000)
     const rows = await this.prisma.$queryRaw<{ hr: number; status: string; cnt: number }[]>`
@@ -120,21 +127,23 @@ export class DashboardService {
     })
   }
 
-  private async monthlyTrend(actor: Actor) {
-    const thisMonth = monthStart(todayIn(BUSINESS_TZ))
-    const first = addMonths(thisMonth, -11)
-    const range = dayRangeUtc(first, monthEnd(thisMonth), BUSINESS_TZ)
+  /** The last 12 months, or the months of the given dates (the latest 36 at most), counting only the sales inside them. */
+  private async monthlyTrend(actor: Actor, from?: string, to?: string) {
+    const end = monthStart(to ?? todayIn(BUSINESS_TZ)), oldest = addMonths(end, -35)
+    const first = !from ? addMonths(end, -11) : monthStart(from) > oldest ? monthStart(from) : oldest
+    const count = (Number(end.slice(0, 4)) - Number(first.slice(0, 4))) * 12 + Number(end.slice(5, 7)) - Number(first.slice(5, 7)) + 1
+    const range = dayRangeUtc(from && from > first ? from : first, to ?? monthEnd(end), BUSINESS_TZ)
     const rows = await this.prisma.$queryRaw<{ ym: string; status: string; cnt: number }[]>`
       SELECT to_char(("createdAt" AT TIME ZONE 'UTC') AT TIME ZONE ${BUSINESS_TZ}, 'YYYY-MM') AS ym,
              status::text AS status, COUNT(*)::int AS cnt
       FROM customers
       WHERE "createdAt" >= ${range.gte} AND "createdAt" < ${range.lt} ${this.agentFilter(actor)}
       GROUP BY 1, 2`
-    return Array.from({ length: 12 }, (_, i) => {
+    return Array.from({ length: count }, (_, i) => {
       const ym = addMonths(first, i).slice(0, 7)
       const mine = rows.filter(r => r.ym === ym)
       return {
-        month:       monthShort(Number(ym.slice(5, 7))),
+        month:       monthShort(Number(ym.slice(5, 7))) + (count > 12 ? ` ${ym.slice(2, 4)}` : ''),
         submissions: mine.reduce((s, r) => s + r.cnt, 0),
         approvals:   mine.filter(r => bucket(r.status) === 'approved').reduce((s, r) => s + r.cnt, 0),
       }

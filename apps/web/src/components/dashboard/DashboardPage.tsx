@@ -27,6 +27,7 @@ interface DashboardData {
   leaderboard: { name: string; total: number; approvals: number; approvalRate: number }[]
   saleTypePie: Slice[]; clientPie: Slice[]; cancellationPie: Slice[]; verticalPie: Slice[]
   monthlyTrend: { month: string; submissions: number; approvals: number }[]
+  customTrend: { by: 'hour' | 'day' | 'month'; data: object[] } | null
 }
 
 const PERIODS = [
@@ -235,8 +236,12 @@ export default function DashboardPage() {
   ]
 
   // The first chart follows the period: today's shift by hour, this month's view by month (last
-  // 12), otherwise the last 7 days. All three share one look: navy bars and a gold approvals line.
-  const perf = period === 'daily'
+  // 12), custom dates by hour, day or month depending on their length, otherwise the last 7 days. All share one look: navy bars and a gold approvals line.
+  const by = d?.customTrend?.by ?? 'day', dates = fromDate === toDate ? fmtShort(fromDate || today) : `${fmtShort(fromDate || today)} to ${fmtShort(toDate || today)}`
+  const perf = period === 'custom'
+    ? { title: `${by === 'hour' ? 'Hourly' : by === 'day' ? 'Daily' : 'Monthly'} Performance: Submissions and Approvals (${dates}${by === 'hour' ? ', 7 PM to 4 AM PKT' : ''})`,
+        data: d?.customTrend?.data ?? [], x: by === 'hour' ? 'label' : by === 'day' ? 'full' : 'month', approvals: by === 'month' ? 'approvals' : 'approved', bar: 24 }
+    : period === 'daily'
     ? { title: "Hourly Performance: Today's Shift (7 PM to 4 AM PKT)", data: d?.hourlyTrend ?? [], x: 'label', approvals: 'approved', bar: 18 }
     : period === 'monthly'
       ? { title: 'Monthly Performance: Submissions and Approvals (Last 12 Months)', data: d?.monthlyTrend ?? [], x: 'month', approvals: 'approvals', bar: 24 }
@@ -412,9 +417,9 @@ export default function DashboardPage() {
             </div>
             <div style={{ display: 'flex', gap: 8, marginTop: 20, justifyContent: 'flex-end' }}>
               <button onClick={() => setShowDateModal(false)} style={{ background: 'transparent', color: P.slate, border: `1px solid ${P.border}`, padding: '7px 16px', borderRadius: 6, fontSize: 12, cursor: 'pointer' }}>Cancel</button>
-              <button disabled={!draftFrom || !draftTo}
+              <button disabled={!draftFrom || !draftTo || draftFrom > draftTo}
                 onClick={() => { setFromDate(draftFrom); setToDate(draftTo); setPeriod('custom'); setShowDateModal(false) }}
-                style={{ background: P.navy, color: '#fff', border: 'none', padding: '7px 16px', borderRadius: 6, fontSize: 12, cursor: 'pointer', opacity: !draftFrom || !draftTo ? 0.5 : 1 }}>Apply</button>
+                style={{ background: P.navy, color: '#fff', border: 'none', padding: '7px 16px', borderRadius: 6, fontSize: 12, cursor: 'pointer', opacity: !draftFrom || !draftTo || draftFrom > draftTo ? 0.5 : 1 }}>Apply</button>
             </div>
           </div>
         </div>

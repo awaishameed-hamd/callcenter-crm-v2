@@ -11,7 +11,7 @@ import { P } from '@/lib/palette'
 import { useAuth } from '@/contexts/AuthContext'
 import { apiGet } from '@/lib/api'
 import { makeXLSX } from '@/components/accounting/shared'
-import { STATUS_BADGE, STATUS_LABEL, periodDates, stampTime, fmtDay, BUSINESS_TZ, type PeriodKey } from '@/lib/format'
+import { STATUS_BADGE, STATUS_LABEL, periodDates, stampTime, fmtDay, fmtWithPKT, BUSINESS_TZ, type PeriodKey } from '@/lib/format'
 import { isFinalApprover } from '@/lib/roles'
 import type { Customer, Page } from '@/types'
 import { PERIODS, useReportLists } from './reportLists'
@@ -23,9 +23,10 @@ import { DialogShell, DialogHead, dialogBtn } from '@/components/ui/DeleteConfir
 import { FormManagementTab } from '@/components/crm/FormManagementTab'
 
 const STATUS_OPTIONS = Object.keys(STATUS_LABEL) as CustomerStatus[]
+const LINK_STATUSES: string[] = [CustomerStatus.APPROVED, CustomerStatus.FINAL_APPROVED, CustomerStatus.FINAL_DISAPPROVED]   // past the manager
 const FROZEN: string[] = [CustomerStatus.FINAL_APPROVED, CustomerStatus.DISAPPROVED, CustomerStatus.FINAL_DISAPPROVED]
 type Col = { key: string; label: string; w: number; show: boolean; minW?: number }
-type Filters = { search: string; status: string; agentId: string; clientId: string; companyName: string; companyId: string; verticalType: string; dateFrom: string; dateTo: string }
+type Filters = { search: string; status: string; agentId: string; clientId: string; companyName: string; companyId: string; verticalType: string; link: string; dateFrom: string; dateTo: string }
 
 const snapDid     = (c: Customer) => (FROZEN.includes(c.status) && c.saleDidCode ? c.saleDidCode : c.client?.didCode) ?? null
 const snapCompany = (c: Customer) => (FROZEN.includes(c.status) && c.saleCompanyName ? c.saleCompanyName : c.client?.companyName) ?? null
@@ -66,8 +67,8 @@ function buildCols(canSeeAgent: boolean, canSeeCompany: boolean): Col[] {
     { key: 'pakTime', label: 'Pak Time', w: 88, show: true },
     { key: 'estTime', label: 'USA Time', w: 88, show: true },
     { key: 'date', label: 'Date', w: 90, show: true, minW: 90 },
-    { key: 'recording', label: 'Recording Link', w: 170, show: true },
   )
+  if (canSeeAgent) cols.push({ key: 'recording', label: 'Recording Link', w: 170, show: true })   // not for agents
   return cols
 }
 
@@ -116,13 +117,13 @@ function DR({ label, value, span }: { label: string; value: React.ReactNode; spa
   )
 }
 
-function SaleDetailModal({ c, onClose, canSeeCompany, onEdit, onDelete }: { c: Customer; onClose: () => void; canSeeCompany: boolean; onEdit?: () => void; onDelete?: () => void }) {
+function SaleDetailModal({ c, onClose, canSeeCompany, mine, onEdit, onDelete }: { c: Customer; onClose: () => void; canSeeCompany: boolean; mine: boolean; onEdit?: () => void; onDelete?: () => void }) {
   const extras = Object.entries(c.extraFields ?? {}).filter(([, v]) => v !== null && v !== '')
   const name = [c.firstName, c.midName, c.lastName].filter(Boolean).join(' ')
   // Same cards and grid as Edit Sale (user, 2026-12-15), read only
   return (
     <DialogShell width={980}>
-      <DialogHead color={P.teal} eyebrow="SALES REPORT" title="Sale Details" sub={name} onClose={onClose}
+      <DialogHead color={P.teal} eyebrow={mine ? 'MY SALES' : 'SALES REPORT'} title="Sale Details" sub={name} onClose={onClose}
         right={<span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${STATUS_BADGE[c.status] ?? 'bg-gray-100 text-gray-600'}`}>{STATUS_LABEL[c.status] ?? c.status}</span>} />
       <div style={{ padding: '14px 18px', overflowY: 'auto', flex: 1, background: P.bgMain }}>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
@@ -160,13 +161,15 @@ function SaleDetailModal({ c, onClose, canSeeCompany, onEdit, onDelete }: { c: C
           <SectionCard title="QA Comments" icon={ICONS.notes} done={0} total={0} complete={false}>
             <div style={{ ...INFO_GRID, gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
               <DR label="QA Comments" value={c.qaComments} />
-              <DR label="Recording Link" value={c.recordingLink && <RecordingLink href={c.recordingLink} />} />
+              {mine ? <DR label="Rejection Reason" value={rejectionReason(c)} />
+                : <DR label="Recording Link" value={c.recordingLink && <RecordingLink href={c.recordingLink} />} />}
             </div>
           </SectionCard>
           <SectionCard title="Timestamps" icon={ICONS.calendar} done={0} total={0} complete={false} style={{ gridColumn: '1 / -1' }}>
             <div style={{ ...INFO_GRID, gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}>
               <DR label="Pak Time" value={stampTime(c.submittedAtPak)} /><DR label="USA Time" value={stampTime(c.submittedAtEst)} />
-              <DR label="Date (EST)" value={fmtDay(c.createdAt, BUSINESS_TZ)} /><DR label="Agent" value={c.agent ? fullName(c.agent) : null} />
+              <DR label="Date (EST)" value={fmtDay(c.createdAt, BUSINESS_TZ)} />
+              {mine ? <DR label="Approved At" value={fmtWithPKT(c.finalApprovedAt ?? c.approvedAt)} /> : <DR label="Agent" value={c.agent ? fullName(c.agent) : null} />}
             </div>
           </SectionCard>
         </div>
@@ -181,10 +184,14 @@ function SaleDetailModal({ c, onClose, canSeeCompany, onEdit, onDelete }: { c: C
   )
 }
 
-/** The General Report; with `links`, the Recording Links report: the same filters, only the sales that have a link (user, 2026-12-19). */
+/**
+ * The General Report; with `links`, the Recording Links report: the same filters, the sales the manager approved, with or without a link.
+ * An agent gets it as My Sales: own sales only, no agent, client, rate or recording link, no Excel (user, 2026-12-19).
+ */
 export default function ReportsPage({ links = false }: { links?: boolean }) {
-  const TITLE = links ? 'Recording Links' : 'General Report'
   const { user } = useAuth()
+  const mine = user?.role === Role.AGENT
+  const TITLE = mine ? 'My Sales' : links ? 'Recording Links' : 'General Report'
   const canSeeAgent   = !!user && user.role !== Role.AGENT
   const canSeeCompany = isFinalApprover(user)
   // Edit and delete: managers and above only, never agents (the API checks the same)
@@ -195,7 +202,7 @@ export default function ReportsPage({ links = false }: { links?: boolean }) {
   const LS_KEY = `reports_cols_v7_${user?.role ?? ''}`
 
   // Opens on This Week (user, 2026-11-14)
-  const base: Filters = { search: '', status: '', agentId: '', clientId: '', companyName: '', companyId: '', verticalType: '', ...periodDates('week')! }
+  const base: Filters = { search: '', status: '', agentId: '', clientId: '', companyName: '', companyId: '', verticalType: '', link: '', ...periodDates('week')! }
   const [period, setPeriod]   = useState<PeriodKey>('week')
   const [searchInput, setSearchInput] = useState('')
   const [filters, setFilters] = useState<Filters>(base)
@@ -228,7 +235,7 @@ export default function ReportsPage({ links = false }: { links?: boolean }) {
   const fetchData = useCallback(async (silent = false) => {
     if (!silent) setLoading(true)
     try {
-      setData(await apiGet<Page<Customer>>('/reports', { ...filters, page, ...(links && { withLink: 1 }) }))
+      setData(await apiGet<Page<Customer>>('/reports', { ...filters, page, ...(links && { links: 1 }) }))
     } catch {
       if (!silent) setToast({ message: 'Failed to load report data.', type: 'error' })
     } finally {
@@ -252,19 +259,19 @@ export default function ReportsPage({ links = false }: { links?: boolean }) {
     if (dates) { setFilters(prev => ({ ...prev, ...dates })); setPage(1) }
   }
   const handleReset = () => { setFilters({ ...base, ...periodDates('week')! }); setPeriod('week'); setSearchInput(''); setPage(1) }
-  const dirty = period !== 'week' || filters.search || filters.status || filters.agentId || filters.clientId || filters.companyName || filters.companyId || filters.verticalType
+  const dirty = period !== 'week' || filters.search || filters.status || filters.agentId || filters.clientId || filters.companyName || filters.companyId || filters.verticalType || filters.link
 
   const handleExport = async () => {
     setExporting(true)
     try {
       // Every sale the filters match, all pages; the search as typed even if it has not applied yet
       const f = { ...filters, search: searchInput.trim() }
-      const { headers, rows: all } = await apiGet<{ headers: string[]; rows: (string | number)[][] }>('/reports/export', { ...f, ...(links && { withLink: 1 }) })
+      const { headers, rows: all } = await apiGet<{ headers: string[]; rows: (string | number)[][] }>('/reports/export', { ...f, ...(links && { links: 1 }) })
       const dates = `${f.dateFrom ? fmtDay(f.dateFrom) : 'From the start'} to ${f.dateTo ? fmtDay(f.dateTo) : 'today'}`, filename = `${TITLE} ${f.dateFrom || 'start'} to ${f.dateTo || 'today'}.xlsx`
       if (links) {   // goes to the client, so it names no agent, filter or rate
         const at = (r: (string | number)[], h: string) => r[headers.indexOf(h)]
         await makeXLSX({
-          filename, sheetName: TITLE, title: TITLE, subtitle: `${dates}, ${all.length} ${all.length === 1 ? 'recording' : 'recordings'}`,
+          filename, sheetName: TITLE, title: TITLE, subtitle: `${dates}, ${all.length} ${all.length === 1 ? 'sale' : 'sales'}`,
           headers: ['#', 'Customer Name', 'Phone', 'DID', 'Recording Link'],
           rows: all.map((r, i) => [i + 1, ['First Name', 'Mid Name', 'Last Name'].map(h => at(r, h)).filter(Boolean).join(' '), at(r, 'Phone'), at(r, 'DID Code'), at(r, 'Recording Link')]),
           moneyCols: [], colWidths: [6, 28, 18, 12, 90],
@@ -308,7 +315,7 @@ export default function ReportsPage({ links = false }: { links?: boolean }) {
       <PageShell>
         <PageHeader title={TITLE} actions={<>
           {!links && user?.role === Role.ADMIN && <SecondaryButton onClick={() => setShowSaleForm(true)}>Sale Form</SecondaryButton>}
-          <SecondaryButton onClick={handleExport} disabled={exporting}><DownloadIcon /> {exporting ? 'Exporting' : 'Export Excel'}</SecondaryButton>
+          {!mine && <SecondaryButton onClick={handleExport} disabled={exporting}><DownloadIcon /> {exporting ? 'Exporting' : 'Export Excel'}</SecondaryButton>}
         </>} />
 
         <FilterBar>
@@ -323,8 +330,10 @@ export default function ReportsPage({ links = false }: { links?: boolean }) {
             </>
           )}
           <FilterSep />
+          {links && <PillSelect value={filters.link} onChange={v => setF('link', v)} dimValue="" minWidth={140} searchable={false}
+            options={[{ value: '', label: 'All Links' }, { value: 'yes', label: 'With Link' }, { value: 'no', label: 'Without Link' }]} />}
           <PillSelect value={filters.status} onChange={v => setF('status', v)} dimValue="" minWidth={160} searchable
-            options={[{ value: '', label: 'All Statuses' }, ...STATUS_OPTIONS.map(s => ({ value: s, label: STATUS_LABEL[s] }))]} />
+            options={[{ value: '', label: 'All Statuses' }, ...STATUS_OPTIONS.filter(s => !links || LINK_STATUSES.includes(s)).map(s => ({ value: s, label: STATUS_LABEL[s] }))]} />
           <PillSelect value={filters.verticalType} onChange={v => setF('verticalType', v)} dimValue="" minWidth={130} searchable
             options={[{ value: '', label: 'All Verticals' }, ...verticals.map(v => ({ value: v.name, label: v.name }))]} />
           {canSeeAgent && (
@@ -341,7 +350,7 @@ export default function ReportsPage({ links = false }: { links?: boolean }) {
           </>)}
           {!links && <><FilterSep /><ColumnPicker columns={allCols} visible={shown} onChange={changeShown} /></>}
           {dirty && <FilterButton onClick={handleReset}>Reset</FilterButton>}
-          {data && <FilterCount>{data.total} {links ? 'recording' : 'record'}{data.total !== 1 ? 's' : ''}</FilterCount>}
+          {data && <FilterCount>{data.total} record{data.total !== 1 ? 's' : ''}</FilterCount>}
         </FilterBar>
 
         <DataTable<Customer>
@@ -350,7 +359,7 @@ export default function ReportsPage({ links = false }: { links?: boolean }) {
           loading={loading}
           skeletonRows={10}
           rowKey={c => c.id}
-          emptyText={links ? 'No sale with a recording link for the selected filters.' : 'No records found for the selected filters.'}
+          emptyText="No records found for the selected filters."
           onRowClick={c => setSelected(c)}
           onRowContextMenu={canManage ? (e, c) => menu.open(e, c) : undefined}
           columns={columns}
@@ -360,10 +369,10 @@ export default function ReportsPage({ links = false }: { links?: boolean }) {
           { label: 'Edit sale', onClick: () => setEditing(menu.menu!.row) },
           { label: 'Delete sale', tone: 'danger', onClick: () => setDeleting(menu.menu!.row) },
         ]} />}
-        {data && <Pager page={data.currentPage} lastPage={data.lastPage} perPage={data.perPage} total={data.total} shown={rows.length} noun={links ? 'recordings' : 'records'} onPage={setPage} />}
+        {data && <Pager page={data.currentPage} lastPage={data.lastPage} perPage={data.perPage} total={data.total} shown={rows.length} noun="records" onPage={setPage} />}
       </PageShell>
 
-      {selected && <SaleDetailModal c={selected} onClose={() => setSelected(null)} canSeeCompany={canSeeCompany}
+      {selected && <SaleDetailModal c={selected} onClose={() => setSelected(null)} canSeeCompany={canSeeCompany} mine={mine}
         onEdit={canManage ? () => { setEditing(selected); setSelected(null) } : undefined}
         onDelete={canManage ? () => { setDeleting(selected); setSelected(null) } : undefined} />}
       {showSaleForm && (
