@@ -435,7 +435,7 @@ export default function NewSalePage() {
     <div style={{ display: 'flex', alignItems: 'stretch', flexWrap: stacked ? 'wrap' : 'nowrap', containerType: side ? 'inline-size' : undefined, background: '#fff', borderRadius: 14, overflow: 'hidden', margin: '12px 0', flexShrink: 0, border: `1px solid ${P.border}`, boxShadow: '0 8px 22px -18px rgba(19,46,87,0.6)' }}>
       {/* Customer block shaded in the vertical's colour, fading out to the right */}
       {/* A long, horizontal fade with several stops so it melts into the white instead of ending in an edge */}
-      <div style={{ padding: side ? '10px 32px 10px 20px' : '10px 120px 10px 20px', minWidth: side ? 200 : 250, flexShrink: 0, display: 'flex', flexDirection: 'column', justifyContent: 'center', color: verticalInk(vColor),
+      <div style={{ padding: side ? '10px 32px 10px 20px' : '10px 120px 10px 20px', minWidth: side ? 150 : 250, flexShrink: side ? 1 : 0, display: 'flex', flexDirection: 'column', justifyContent: 'center', color: verticalInk(vColor),
         background: `linear-gradient(90deg, ${vColor} 0%, ${vColor} 42%, ${withAlpha(vColor, 0.88)} 54%, ${withAlpha(vColor, 0.62)} 66%, ${withAlpha(vColor, 0.36)} 77%, ${withAlpha(vColor, 0.16)} 87%, ${withAlpha(vColor, 0.05)} 94%, ${withAlpha(vColor, 0)} 100%)`,
         transition: 'background .3s' }}>
         <p style={{ margin: 0, fontFamily: ETHNO, fontWeight: 300, fontSize: 10, letterSpacing: '0.05em', opacity: 0.9 }}>{side ? 'FRONTER SALE' : 'SALE SUMMARY'}</p>
