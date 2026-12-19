@@ -19,7 +19,7 @@ import DateInput from '@/components/ui/DateInput'
 import { MoneyInput } from '@/components/ui/MoneyInput'
 import StyledSelect from '@/components/ui/StyledSelect'
 import { useCompact } from '@/hooks/useMediaQuery'
-import { useVerticals, FALLBACK_COLOR, type Vertical } from '@/lib/verticals'
+import { useVerticals, verticalInk, FALLBACK_COLOR, type Vertical } from '@/lib/verticals'
 import { useAutoRefresh } from '@/hooks/useAutoRefresh'
 import { apiGet, apiPost, errMsg, errFields } from '@/lib/api'
 import { P } from '@/lib/palette'
@@ -88,7 +88,7 @@ function VerticalPills({ options, value, onPick, error }: { options: Pick<Vertic
             const active = value === v
             return (
               <button key={v} type="button" onClick={() => onPick(v)}
-                style={{ flexShrink: 0, padding: '5px 14px', borderRadius: 6, cursor: 'pointer', fontFamily: FONT, fontSize: 12, fontWeight: active ? 700 : 500, transition: 'all .15s', border: 'none', background: active ? color : 'transparent', color: active ? '#fff' : '#5C5C5C', whiteSpace: 'nowrap' }}>
+                style={{ flexShrink: 0, padding: '5px 14px', borderRadius: 6, cursor: 'pointer', fontFamily: FONT, fontSize: 12, fontWeight: active ? 700 : 500, transition: 'all .15s', border: 'none', background: active ? color : 'transparent', color: active ? verticalInk(color) : '#5C5C5C', whiteSpace: 'nowrap' }}>
                 {v}
               </button>
             )
@@ -311,15 +311,15 @@ export default function NewSalePage() {
                     borderRadius: 9, cursor: 'pointer', transition: 'all .15s', fontFamily: FONT,
                     border: `1.5px solid ${on ? vColor : P.border}`,
                     background: on ? `linear-gradient(145deg, ${vColor} 0%, ${P.navy} 150%)` : '#fff',
-                    color: on ? '#fff' : P.navy, boxShadow: on ? `0 8px 16px -10px ${vColor}` : 'none',
+                    color: on ? verticalInk(vColor) : P.navy, boxShadow: on ? `0 8px 16px -10px ${vColor}` : 'none',
                   }}
                   onMouseEnter={e => { if (!on) e.currentTarget.style.borderColor = vColor }}
                   onMouseLeave={e => { if (!on) e.currentTarget.style.borderColor = P.border }}>
                   <span style={{ display: 'flex', alignItems: 'center', gap: 3 }}>
-                    <span style={{ display: 'flex', color: on ? '#fff' : vColor }}><Svg d={ICONS.phone} size={9} /></span>
+                    <span style={{ display: 'flex', color: on ? verticalInk(vColor) : vColor }}><Svg d={ICONS.phone} size={9} /></span>
                     <span style={{ fontFamily: BEBAS, ...CRISP, fontSize: 17, letterSpacing: '0.06em', lineHeight: 1 }}>{d.didCode}</span>
                   </span>
-                  {d.saleType && <SaleTypeBadge type={d.saleType} light={on} small />}
+                  {d.saleType && <SaleTypeBadge type={d.saleType} light={on && verticalInk(vColor) === '#FFFFFF'} small />}
                   {on && (
                     <span style={{ position: 'absolute', top: -5, right: -5, width: 15, height: 15, borderRadius: '50%', background: '#fff', border: `1.5px solid ${vColor}`, color: vColor, fontSize: 9, fontWeight: 900, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>✓</span>
                   )}
@@ -342,7 +342,7 @@ export default function NewSalePage() {
     <div style={{ display: 'flex', alignItems: 'stretch', flexWrap: compact ? 'wrap' : 'nowrap', background: '#fff', borderRadius: 14, overflow: 'hidden', margin: '12px 0', flexShrink: 0, border: `1px solid ${P.border}`, boxShadow: '0 8px 22px -18px rgba(19,46,87,0.6)' }}>
       {/* Customer block shaded in the vertical's colour, fading out to the right */}
       {/* A long, horizontal fade with several stops so it melts into the white instead of ending in an edge */}
-      <div style={{ padding: '10px 120px 10px 20px', minWidth: 250, flexShrink: 0, display: 'flex', flexDirection: 'column', justifyContent: 'center', color: '#fff',
+      <div style={{ padding: '10px 120px 10px 20px', minWidth: 250, flexShrink: 0, display: 'flex', flexDirection: 'column', justifyContent: 'center', color: verticalInk(vColor),
         background: `linear-gradient(90deg, ${vColor} 0%, ${vColor} 42%, ${withAlpha(vColor, 0.88)} 54%, ${withAlpha(vColor, 0.62)} 66%, ${withAlpha(vColor, 0.36)} 77%, ${withAlpha(vColor, 0.16)} 87%, ${withAlpha(vColor, 0.05)} 94%, ${withAlpha(vColor, 0)} 100%)`,
         transition: 'background .3s' }}>
         <p style={{ margin: 0, fontFamily: ETHNO, fontWeight: 300, fontSize: 10, letterSpacing: '0.05em', opacity: 0.9 }}>SALE SUMMARY</p>
@@ -351,7 +351,7 @@ export default function NewSalePage() {
       </div>
       <SummaryItem icon={ICONS.tag} color={vColor} label="Vertical">
         {form.vertical_type
-          ? <span style={{ padding: '1px 10px', borderRadius: 99, fontSize: 12, color: '#fff', background: vColor }}>{isOther && filled(form.vertical_other) ? form.vertical_other : form.vertical_type}</span>
+          ? <span style={{ padding: '1px 10px', borderRadius: 99, fontSize: 12, color: verticalInk(vColor), background: vColor }}>{isOther && filled(form.vertical_other) ? form.vertical_other : form.vertical_type}</span>
           : <NotSet />}
       </SummaryItem>
       {!isOther && (

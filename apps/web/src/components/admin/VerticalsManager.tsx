@@ -3,51 +3,22 @@
 // Verticals settings (Admin and Director): add, rename, recolour, reorder, turn off or delete the
 // verticals used across the CRM. Opened from the Clients page (Verticals).
 
-import { useState, useRef, useEffect } from 'react'
+import { useState, useEffect } from 'react'
 import Toast from '@/components/ui/Toast'
 import { apiPost, apiPut, apiDelete, errMsg } from '@/lib/api'
 import { useVerticals, type Vertical } from '@/lib/verticals'
 import { P } from '@/lib/palette'
+import { ColorPicker } from '@/components/ui/ColorPicker'
 import { DeleteConfirm } from '@/components/ui/DeleteConfirm'
 import { RowMenu, useRowMenu, ROW_HINT } from '@/components/ui/RowMenu'
 
 const MAX_VERTICALS = 10
 const FONT = "'Aptos', sans-serif"
-const PALETTE = ['#1E8496', '#1565C0', '#3A6B3A', '#C25A1F', '#7B2D8E', '#B7791F', '#132E57', '#0F766E', '#9D174D', '#D62828', '#5C6D82', '#0E7490']
-
-export function ColorPicker({ value, onPick, colors = PALETTE }: { value: string; onPick: (c: string) => void; colors?: string[] }) {
-  const [open, setOpen] = useState(false)
-  const ref = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    const h = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false) }
-    document.addEventListener('mousedown', h)
-    return () => document.removeEventListener('mousedown', h)
-  }, [])
-  return (
-    <div ref={ref} style={{ position: 'relative' }}>
-      <button type="button" onClick={() => setOpen(o => !o)} title="Change colour"
-        style={{ width: 28, height: 28, borderRadius: 8, border: '2px solid #fff', background: value, cursor: 'pointer', boxShadow: `0 0 0 1px ${P.border}` }} />
-      {open && (
-        <div style={{ position: 'absolute', top: 34, left: 0, zIndex: 40, background: '#fff', border: `1px solid ${P.border}`, borderRadius: 10, padding: 10, boxShadow: '0 10px 24px rgba(0,0,0,0.12)', display: 'grid', gridTemplateColumns: 'repeat(6, 24px)', gap: 6 }}>
-          {colors.map(c => (
-            <button key={c} type="button" onClick={() => { onPick(c); setOpen(false) }}
-              style={{ width: 24, height: 24, borderRadius: 6, border: c === value ? '2px solid #1a1a1a' : '2px solid #fff', background: c, cursor: 'pointer', boxShadow: `0 0 0 1px ${P.border}` }} />
-          ))}
-          <label title="Any colour" style={{ gridColumn: '1 / -1', display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, color: P.textMuted, cursor: 'pointer', marginTop: 2 }}>
-            <input type="color" value={value} onChange={e => onPick(e.target.value)} style={{ width: 24, height: 20, border: 0, padding: 0, background: 'none' }} />
-            Custom colour
-          </label>
-        </div>
-      )}
-    </div>
-  )
-}
-
 export default function VerticalsManager({ onChanged }: { onChanged?: () => void }) {
   const { verticals, reload } = useVerticals(true)
   const [names, setNames]   = useState<Record<string, string>>({})
   const [newName, setNewName]   = useState('')
-  const [newColor, setNewColor] = useState(PALETTE[4])
+  const [newColor, setNewColor] = useState('#7030A0')
   const [busy, setBusy]     = useState(false)
   const [toast, setToast]   = useState<{ message: string; type: 'success' | 'error' } | null>(null)
   const [deleting, setDeleting] = useState<Vertical | null>(null)

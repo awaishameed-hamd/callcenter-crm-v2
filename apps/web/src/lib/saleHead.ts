@@ -3,10 +3,10 @@
 
 export const SALE_HEAD_DEFAULT = '#CDC3F8'
 
-/** Navy or white text, whichever reads better on the colour. */
-export const inkOn = (hex: string) => {
+/** Navy or white text, whichever reads better on the colour; `pale` is how light it must be before navy is used. */
+export const inkOn = (hex: string, pale = 0.24) => {
   const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(c => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.24 ? '#132E57' : '#FFFFFF'
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > pale ? '#132E57' : '#FFFFFF'
 }
 
 export function paintSaleHead(hex?: string | null) {

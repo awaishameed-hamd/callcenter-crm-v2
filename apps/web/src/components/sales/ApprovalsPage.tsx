@@ -9,7 +9,7 @@ import { PageTitle } from '@/components/ui/PageChrome'
 import { useAuth } from '@/contexts/AuthContext'
 import { useLayout } from '@/components/layout/AppLayout'
 import { useAutoRefresh } from '@/hooks/useAutoRefresh'
-import { useVerticals, colorOf } from '@/lib/verticals'
+import { useVerticals, colorOf, verticalInk } from '@/lib/verticals'
 import { FONT, BEBAS, CRISP, RAJDHANI, ETHNO, inputCls, withAlpha, ICONS, Field, SectionCard, SaleTypeBadge, SummaryItem, NotSet, Info, INFO_GRID } from './saleUi'
 import { apiGet, apiPost, apiPut, apiDelete, errMsg } from '@/lib/api'
 import { fmtWithPKT, fullName } from '@/lib/format'
@@ -448,7 +448,7 @@ export default function ApprovalsPage() {
               <div style={{ padding: '0 20px 20px', display: 'flex', flexDirection: 'column', gap: 12 }}>
                 {/* Summary bar: the customer shaded in the vertical's colour, as on New Sale */}
                 <div style={{ display: 'flex', alignItems: 'stretch', flexWrap: 'nowrap', containerType: 'inline-size', background: '#fff', borderRadius: 14, overflow: 'hidden', marginTop: 12, border: `1px solid ${P.border}`, boxShadow: '0 8px 22px -18px rgba(19,46,87,0.6)' }}>
-                  <div style={{ padding: '10px 32px 10px 20px', minWidth: 200, flexShrink: 0, display: 'flex', flexDirection: 'column', justifyContent: 'center', color: '#fff',
+                  <div style={{ padding: '10px 32px 10px 20px', minWidth: 200, flexShrink: 0, display: 'flex', flexDirection: 'column', justifyContent: 'center', color: verticalInk(vColor),
                     background: `linear-gradient(90deg, ${vColor} 0%, ${vColor} 42%, ${withAlpha(vColor, 0.88)} 54%, ${withAlpha(vColor, 0.62)} 66%, ${withAlpha(vColor, 0.36)} 77%, ${withAlpha(vColor, 0.16)} 87%, ${withAlpha(vColor, 0.05)} 94%, ${withAlpha(vColor, 0)} 100%)` }}>
                     <p style={{ margin: 0, fontFamily: ETHNO, fontWeight: 300, fontSize: 10, letterSpacing: '0.05em', opacity: 0.9 }}>{stage}</p>
                     <p style={{ margin: '3px 0 0', fontFamily: BEBAS, ...CRISP, fontSize: 22, letterSpacing: '0.05em', lineHeight: 1.05, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: 260 }}>{fullName(selected)}</p>
@@ -456,7 +456,7 @@ export default function ApprovalsPage() {
                   </div>
                   <SummaryItem icon={ICONS.tag} color={vColor} label="Vertical" compact>
                     {selected.verticalType
-                      ? <span style={{ padding: '1px 10px', borderRadius: 99, fontSize: 12, color: '#fff', background: vColor }}>{other && selected.verticalOther ? selected.verticalOther : selected.verticalType}</span>
+                      ? <span style={{ padding: '1px 10px', borderRadius: 99, fontSize: 12, color: verticalInk(vColor), background: vColor }}>{other && selected.verticalOther ? selected.verticalOther : selected.verticalType}</span>
                       : <NotSet />}
                   </SummaryItem>
                   {!other && (
