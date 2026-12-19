@@ -14,6 +14,9 @@ export const CRISP = { fontWeight: 400, fontSynthesis: 'none', WebkitFontSmoothi
 export const ETHNO     = "'Ethnocentric Rg', sans-serif"
 export const inputCls  = 'w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-gray-800 placeholder-gray-400 outline-none transition focus:bg-white focus:border-teal-500 focus:ring-2 focus:ring-teal-500/20'
 
+/** A one-line field's size where boxes sit in cards that must not grow when editing starts. */
+export const SLIM: React.CSSProperties = { height: 28, padding: '0 10px' }
+
 /** '#1E8496' + 0.5 -> 'rgba(30,132,150,0.5)', for fading a colour out. */
 export const withAlpha = (hex: string, a: number) => {
   const n = parseInt(hex.slice(1), 16)
@@ -111,4 +114,19 @@ export function Info({ label, span = 1, children }: { label: string; span?: numb
     </div>
   )
 }
+
+/** The dialer's recording link: one short line under the QA comments, label beside the box (user, 2026-12-19). */
+export function RecordingLinkInput({ value, onChange }: { value: string; onChange: (e: React.ChangeEvent<HTMLInputElement>) => void }) {
+  return (
+    <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 6, flexShrink: 0 }}>
+      <span style={{ fontFamily: RAJDHANI, fontSize: 12.5, fontWeight: 700, color: '#5C6D82', textTransform: 'uppercase', letterSpacing: '0.06em', whiteSpace: 'nowrap' }}>Recording Link</span>
+      <input name="recordingLink" value={value} onChange={onChange} placeholder="Paste the link from the dialer" autoComplete="off" className={inputCls} style={{ ...SLIM, flex: 1, minWidth: 0 }} />
+    </label>
+  )
+}
+/** Opens the recording in a new tab; one line, cut with … */
+export const RecordingLink = ({ href }: { href: string }) => (
+  <a href={href} target="_blank" rel="noopener noreferrer" title={href} onClick={e => e.stopPropagation()}
+    style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: P.teal, textDecoration: 'underline' }}>{href}</a>
+)
 export const INFO_GRID: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '12px 14px' }

@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { CustomerStatus } from '@crm/shared'
 import { apiGet } from '@/lib/api'
-import { StatusBadge, fmtWithPKT, fullName } from '@/lib/format'
+import { StatusBadge, fmtWithPKT, fullName, fmtDay } from '@/lib/format'
 import type { Customer, Page } from '@/types'
 import DataTable, { type Column } from '@/components/ui/DataTable'
 import { PageShell, PageHeader, FilterBar, FilterSep, FilterPills, FilterSearch, FilterCount, Pager } from '@/components/ui/PageChrome'
@@ -145,7 +145,7 @@ export default function MySalesPage() {
     { key: 'zip', label: 'ZIP', width: 90, render: c => muted(c.postalCode ?? 'N/A') },
     { key: 'vertical', label: 'Vertical', width: 130, render: c => muted(c.verticalType ?? 'N/A') },
     { key: 'did', label: 'DID', width: 110, render: c => muted(c.client?.didCode ?? 'N/A') },
-    { key: 'date', label: 'Date', width: 130, render: c => muted(c.submittedAtEst?.split(' ').slice(0, 3).join(' ') ?? c.createdAt.slice(0, 10)) },
+    { key: 'date', label: 'Date', width: 130, render: c => muted(c.submittedAtEst?.split(' ').slice(0, 3).join(' ') ?? fmtDay(c.createdAt)) },
     { key: 'status', label: 'Status', width: 150, render: c => <StatusBadge status={c.status} /> },
     { key: 'view', label: '', width: 70, align: 'right', resizable: false, render: c => (
       <button onClick={e => { e.stopPropagation(); setSelected(c) }} style={{ border: 0, background: 'transparent', color: P.teal, fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: "'Aptos', sans-serif" }}>View</button>

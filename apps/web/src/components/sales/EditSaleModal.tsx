@@ -11,7 +11,7 @@ import { useVerticals } from '@/lib/verticals'
 import { apiDelete, apiGet, apiPut, errMsg } from '@/lib/api'
 import { P } from '@/lib/palette'
 import type { Customer } from '@/types'
-import { inputCls, ICONS, Field, SectionCard, INFO_GRID } from './saleUi'
+import { inputCls, ICONS, Field, SectionCard, INFO_GRID, RecordingLinkInput } from './saleUi'
 import { DialogShell as Shell, DialogHead, dialogBtn as btn, DeleteConfirm } from '@/components/ui/DeleteConfirm'
 
 type Form = Record<string, string>
@@ -25,7 +25,7 @@ const toForm = (c: Customer): Form => ({
   address: c.address ?? '', city: c.city ?? '', state: c.state ?? '', postalCode: c.postalCode ?? '',
   verticalType: c.verticalType ?? '', verticalOther: c.verticalOther ?? '', clientId: c.clientId ?? '',
   didComments: c.didComments ?? '', transferredFrom: c.transferredFrom ?? '', reason: c.reason ?? '',
-  qaComments: c.qaComments ?? '',
+  qaComments: c.qaComments ?? '', recordingLink: c.recordingLink ?? '',
 })
 
 const fullName = (c: Customer) => [c.firstName, c.midName, c.lastName].filter(Boolean).join(' ')
@@ -125,10 +125,11 @@ export function EditSaleModal({ customer, onClose, onSaved }: { customer: Custom
           </SectionCard>
           <div style={{ gridColumn: '1 / -1', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <SectionCard title="Comments" icon={ICONS.notes} done={0} total={0} complete={false}>
-              <textarea name="didComments" value={form.didComments} onChange={onChange} rows={3} placeholder="Comments" className={`${inputCls} resize-none`} />
+              <textarea name="didComments" value={form.didComments} onChange={onChange} rows={4} placeholder="Comments" className={`${inputCls} resize-none`} />
             </SectionCard>
             <SectionCard title="QA Comments" icon={ICONS.notes} done={0} total={0} complete={false}>
-              <textarea name="qaComments" value={form.qaComments} onChange={onChange} rows={3} placeholder="QA comments" className={`${inputCls} resize-none`} />
+              <textarea name="qaComments" value={form.qaComments} onChange={onChange} rows={2} placeholder="QA comments" className={`${inputCls} resize-none`} />
+              <RecordingLinkInput value={form.recordingLink} onChange={onChange} />
             </SectionCard>
           </div>
         </div>

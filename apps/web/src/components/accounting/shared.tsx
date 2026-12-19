@@ -256,6 +256,8 @@ export async function makeXLSX({ filename, sheetName = 'Report', title, subtitle
         ...(drcr ? { color: { argb: drcr === 'cr' ? 'FFD62828' : 'FF0E7482' } } : {}),
       }
       if (!asMoney(cell, c - 1) && typeof v === 'number') cell.alignment = { horizontal: 'right' }
+      // A web address opens on a click
+      if (typeof v === 'string' && /^https?:\/\//i.test(v)) { cell.value = { text: v, hyperlink: v }; cell.font = { name: 'Aptos', underline: true, color: { argb: 'FF1E8496' } } }
     }
   })
   if (footerRow) {

@@ -33,6 +33,7 @@ const ICONS: Record<string, string> = {
   approvals:   'M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z',
   genApprovals: 'M11.35 3.836c-.065.21-.1.433-.1.664 0 .414.336.75.75.75h4.5a.75.75 0 00.75-.75 2.25 2.25 0 00-.1-.664m-5.8 0A2.251 2.251 0 0113.5 2.25H15c1.012 0 1.867.668 2.15 1.586m-5.8 0c-.376.023-.75.05-1.124.08C9.095 4.01 8.25 4.973 8.25 6.108V8.25m8.9-4.414c.376.023.75.05 1.124.08 1.131.094 1.976 1.057 1.976 2.192V16.5A2.25 2.25 0 0118 18.75h-2.25m-7.5-10.5H4.875c-.621 0-1.125.504-1.125 1.125v11.25c0 .621.504 1.125 1.125 1.125h9.75c.621 0 1.125-.504 1.125-1.125V18.75m-7.5-10.5h6.375c.621 0 1.125.504 1.125 1.125v9.375m-8.25-3l1.5 1.5 3-3.75',
   reports:     'M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 013 19.875v-6.75zM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V8.625zM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V4.125z',
+  recLinks:    'M13.19 8.688a4.5 4.5 0 011.242 7.244l-4.5 4.5a4.5 4.5 0 01-6.364-6.364l1.757-1.757m13.35-.622l1.757-1.757a4.5 4.5 0 00-6.364-6.364l-4.5 4.5a4.5 4.5 0 001.242 7.244',
   mySales:     'M8.25 6.75h12M8.25 12h12m-12 5.25h12M3.75 6.75h.007v.008H3.75V6.75zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zM3.75 12h.007v.008H3.75V12zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zm-.375 5.25h.007v.008H3.75v-.008zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0z',
   performance: 'M7.5 14.25v2.25m3-4.5v4.5m3-6.75v6.75m3-9v9M6 20.25h12A2.25 2.25 0 0020.25 18V6A2.25 2.25 0 0018 3.75H6A2.25 2.25 0 003.75 6v12A2.25 2.25 0 006 20.25z',
   myAtt:       'M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 012.25-2.25h13.5A2.25 2.25 0 0121 7.5v11.25m-18 0A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75m-18 0v-7.5A2.25 2.25 0 015.25 9h13.5A2.25 2.25 0 0121 11.25v7.5',
@@ -69,7 +70,7 @@ function navFor(user: NonNullable<ReturnType<typeof useAuth>['user']>): NavItem[
       it('clients', 'Clients', `${b}/clients`),
       it('approvals', 'Sales Approval', `${b}/approvals`),
       it('genApprovals', 'General Approval', `${b}/approvals/general`),   // payroll now, more later (user, 2026-12-17)
-      it('reports', 'General Report', `${b}/reports`), it('repAgents', 'Agent Wise', `${b}/reports/agents`, 'team'), it('repLines', 'Line Wise', `${b}/reports/lines`, 'clients'),
+      it('reports', 'General Report', `${b}/reports`), it('repAgents', 'Agent Wise', `${b}/reports/agents`, 'team'), it('repLines', 'Line Wise', `${b}/reports/lines`, 'clients'), it('recLinks', 'Recording Links', `${b}/reports/recordings`),
       it('empPerf', 'Performance', `${b}/performance`, 'performance'),
       it('workingDays', 'Manage Working Days', `${b}/attendance/working-days`),
       it('attReport', 'Attendance Report', `${b}/attendance/report`),
@@ -91,7 +92,7 @@ function navFor(user: NonNullable<ReturnType<typeof useAuth>['user']>): NavItem[
       it('clients', 'Clients', `${b}/clients`),
       it('approvals', 'Sales Approval', `${b}/approvals`),
       it('genApprovals', 'General Approval', `${b}/approvals/general`),   // payroll now, more later (user, 2026-12-17)
-      it('reports', 'General Report', `${b}/reports`), it('repAgents', 'Agent Wise', `${b}/reports/agents`, 'team'), it('repLines', 'Line Wise', `${b}/reports/lines`, 'clients'),
+      it('reports', 'General Report', `${b}/reports`), it('repAgents', 'Agent Wise', `${b}/reports/agents`, 'team'), it('repLines', 'Line Wise', `${b}/reports/lines`, 'clients'), it('recLinks', 'Recording Links', `${b}/reports/recordings`),
       it('empPerf', 'Performance', `${b}/performance`, 'performance'),
       it('attReport', 'Attendance Report', `${b}/attendance/report`),
       it('attApproval', 'Attendance Approval', `${b}/attendance/approval`),
@@ -123,7 +124,7 @@ function navFor(user: NonNullable<ReturnType<typeof useAuth>['user']>): NavItem[
       if (isAccountant(user)) return [
         it('dashboard', 'Sales Dashboard', `${b}/dashboard`),
         it('team', 'My Team', `${b}/team`),
-        it('reports', 'General Report', `${b}/reports`), it('repAgents', 'Agent Wise', `${b}/reports/agents`, 'team'), it('repDids', 'DID Wise', `${b}/reports/dids`, 'clients'),
+        it('reports', 'General Report', `${b}/reports`), it('repAgents', 'Agent Wise', `${b}/reports/agents`, 'team'), it('repDids', 'DID Wise', `${b}/reports/dids`, 'clients'), it('recLinks', 'Recording Links', `${b}/reports/recordings`),
         it('empPerf', 'Performance', `${b}/performance`, 'performance'),
         it('accounting', 'Accounting', `${b}/accounting`),
         it('payroll', 'Payroll', `${b}/payroll`),
@@ -134,7 +135,7 @@ function navFor(user: NonNullable<ReturnType<typeof useAuth>['user']>): NavItem[
         it('dashboard', 'Sales Dashboard', `${b}/dashboard`),
         it('team', 'My Team', `${b}/team`),
         it('approvals', 'Approvals', `${b}/approvals`),
-        it('reports', 'General Report', `${b}/reports`), it('repAgents', 'Agent Wise', `${b}/reports/agents`, 'team'), it('repDids', 'DID Wise', `${b}/reports/dids`, 'clients'),
+        it('reports', 'General Report', `${b}/reports`), it('repAgents', 'Agent Wise', `${b}/reports/agents`, 'team'), it('repDids', 'DID Wise', `${b}/reports/dids`, 'clients'), it('recLinks', 'Recording Links', `${b}/reports/recordings`),
         it('empPerf', 'Performance', `${b}/performance`, 'performance'),
         it('myAtt', 'My Attendance', `${b}/attendance`),
         it('myLeaves', 'Leave', `${b}/leaves`),
@@ -168,7 +169,7 @@ const ATTENDANCE_KEYS = ['attApproval', 'myAtt', 'myLeaves', 'attReport', 'daily
 // (Invoicing & Payments: Clients Ledgers on top, user 2026-11-16). The heading shows the badge named.
 const GROUPS = [
   { id: 'approvals', label: 'Approvals', icon: 'approvals', keys: ['approvals', 'genApprovals'], badge: 'approvalsAll' },
-  { id: 'salesReport', label: 'Sales Report', icon: 'reports', keys: ['reports', 'repAgents', 'repDids', 'repLines'], badge: '' },
+  { id: 'salesReport', label: 'Sales Report', icon: 'reports', keys: ['reports', 'repAgents', 'repDids', 'repLines', 'recLinks'], badge: '' },
   { id: 'attendance', label: 'Attendance', icon: 'myAtt', keys: ATTENDANCE_KEYS, badge: 'attApproval' },
   { id: 'invoicing', label: 'Invoicing', icon: 'invoicing', keys: ['ledgers', 'invoicesDue', 'invDetails'], badge: 'invoicesDue' },
 ]

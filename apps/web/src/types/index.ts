@@ -74,6 +74,7 @@ export interface Customer {
   didComments:     string | null
   transferredFrom: string | null
   qaComments:      string | null
+  recordingLink:   string | null
   verifiersPart:   string | null
   leadIdTimestamp: string | null
   submittedAtPak:  string | null

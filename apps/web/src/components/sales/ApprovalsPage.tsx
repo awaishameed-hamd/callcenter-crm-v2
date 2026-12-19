@@ -10,7 +10,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import { useLayout } from '@/components/layout/AppLayout'
 import { useAutoRefresh } from '@/hooks/useAutoRefresh'
 import { useVerticals, colorOf, verticalInk } from '@/lib/verticals'
-import { FONT, BEBAS, CRISP, RAJDHANI, ETHNO, inputCls, withAlpha, ICONS, Field, SectionCard, SaleTypeBadge, SummaryItem, NotSet, Info, INFO_GRID } from './saleUi'
+import { FONT, BEBAS, CRISP, RAJDHANI, ETHNO, inputCls, withAlpha, ICONS, Field, SectionCard, SaleTypeBadge, SummaryItem, NotSet, Info, INFO_GRID, SLIM, RecordingLinkInput, RecordingLink } from './saleUi'
 import { apiGet, apiPost, apiPut, apiDelete, errMsg } from '@/lib/api'
 import { fmtWithPKT, fullName } from '@/lib/format'
 import { isFinalApprover as finalRole, isSaleReviewer } from '@/lib/roles'
@@ -41,6 +41,13 @@ const EyeIcon = ({ size = 12 }: { size?: number }) => (
 )
 
 type EditForm = Record<string, string>
+// Two rows of edit boxes fit a card of this height, so pressing Edit does not move or stretch anything (user, 2026-12-19)
+const CARD_H = 174
+const EDIT_GRID: React.CSSProperties = { ...INFO_GRID, gap: '6px 14px' }
+// Room for "Transferred From" on one line
+const WIDE_FIRST = 'minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1fr)'
+// As tall as its text, so a long comment reads the same while editing
+const GROW = { display: 'block', padding: '3px 10px', minHeight: 28, maxHeight: 140, fieldSizing: 'content' } as React.CSSProperties
 type DidOption = { id: string; didCode: string; saleType: string | null }
 
 
@@ -98,7 +105,7 @@ const toEditForm = (c: Customer): EditForm => ({
   verticalType: c.verticalType ?? '', verticalOther: c.verticalOther ?? '', clientId: c.clientId ?? '',
   didComments: c.didComments ?? '', transferredFrom: c.transferredFrom ?? '',
   verifiersPart: c.verifiersPart ?? '', leadIdTimestamp: c.leadIdTimestamp ?? '', reason: c.reason ?? '',
-  qaComments: c.qaComments ?? '',
+  qaComments: c.qaComments ?? '', recordingLink: c.recordingLink ?? '',
 })
 
 export default function ApprovalsPage() {
@@ -127,6 +134,7 @@ export default function ApprovalsPage() {
   const [noteText, setNoteText]         = useState('')
   const [noteReason, setNoteReason]     = useState('')
   const [noteQa, setNoteQa]             = useState('')
+  const [noteLink, setNoteLink]         = useState('')
   const [confirmModal, setConfirmModal] = useState(false)
   const [deleteModal, setDeleteModal]   = useState(false)
   const [deleteLoading, setDeleteLoading] = useState(false)
@@ -174,8 +182,9 @@ export default function ApprovalsPage() {
   const handleTab = (key: string) => { setStatusFilter(key); setPage(1); setSelected(null) }
 
   const selectCustomer = (c: Customer) => {
-    setNoteQa(c.qaComments ?? '')
+    setNoteQa(c.qaComments ?? ''); setNoteLink(c.recordingLink ?? '')
     setSelected(c)
+    if (window.innerWidth < 768) setListCollapsed(true)   // a phone has no room for the list beside the sale
     setEditing(false)
     setEditDids([])
     setEditForm(toEditForm(c))
@@ -213,7 +222,7 @@ export default function ApprovalsPage() {
       // Saving with a Reason of Cancellation rejects the sale (Rejected by Manager)
       const rejectedNow = customer.status === CustomerStatus.DISAPPROVED && selected.status !== CustomerStatus.DISAPPROVED
       replaceRow(customer)
-      setNoteQa(customer.qaComments ?? '')
+      setNoteQa(customer.qaComments ?? ''); setNoteLink(customer.recordingLink ?? '')
       setEditing(false)
       if (rejectedNow) loadCounts()
       setToast({ message: rejectedNow ? 'Customer updated and marked Rejected by Manager.' : 'Customer updated.', type: 'success' })
@@ -224,7 +233,7 @@ export default function ApprovalsPage() {
     }
   }
 
-  // The manager's QA comments (optional) are typed in the QA Comments card and sent with the decision
+  // The manager's QA comments and recording link (optional) are typed in the QA Comments card and sent with the decision
   const openNote = (kind: 'approve' | 'reject') => setNoteModal(kind)
 
   const closeModals = () => {
@@ -237,11 +246,11 @@ export default function ApprovalsPage() {
     setActionLoading(true)
     try {
       let body: Record<string, unknown> = extra
-      if (action === 'approve') body = { qaComments: noteQa }
-      if (action === 'reject') body = { reason: noteReason, managerNote: noteReason + (noteText.trim() ? `: ${noteText.trim()}` : ''), qaComments: noteQa }
+      if (action === 'approve') body = { qaComments: noteQa, recordingLink: noteLink }
+      if (action === 'reject') body = { reason: noteReason, managerNote: noteReason + (noteText.trim() ? `: ${noteText.trim()}` : ''), qaComments: noteQa, recordingLink: noteLink }
       const { customer } = await apiPost<{ customer: Customer }>(`/customers/${selected.id}/${action}`, body)
       replaceRow(customer)
-      setNoteQa('')
+      setNoteQa(''); setNoteLink('')
       loadCounts()
       setToast({ message: 'Action completed successfully.', type: 'success' })
     } catch (e) {
@@ -270,7 +279,7 @@ export default function ApprovalsPage() {
   }
 
   const inp = (name: string, extra: React.InputHTMLAttributes<HTMLInputElement> = {}) => (
-    <input name={name} value={editForm[name] ?? ''} onChange={handleEditChange} className={inputCls} {...extra} />
+    <input name={name} value={editForm[name] ?? ''} onChange={handleEditChange} className={inputCls} style={SLIM} {...extra} />
   )
 
   const extras = Object.entries(selected?.extraFields ?? {}).filter(([, v]) => v !== null && v !== '')
@@ -484,7 +493,7 @@ export default function ApprovalsPage() {
                         <button onClick={() => setConfirmModal(true)} disabled={actionLoading} style={barBtn(RED)}>Reject</button>
                       </>
                     )}
-                    {!editing && <button onClick={() => { if (isReviewer && pending) setEditForm(p => ({ ...p, qaComments: noteQa })); setEditing(true) }} style={barBtn('#fff', P.navy, P.border)}>Edit</button>}
+                    {!editing && <button onClick={() => { if (isReviewer && pending) setEditForm(p => ({ ...p, qaComments: noteQa, recordingLink: noteLink })); setEditing(true) }} style={barBtn('#fff', P.navy, P.border)}>Edit</button>}
                     {!editing && isFinalApprover && (
                       <button onClick={() => setDeleteModal(true)} disabled={actionLoading} style={barBtn(withAlpha('#DC2626', 0.08), '#DC2626', withAlpha('#DC2626', 0.3))}>Delete</button>
                     )}
@@ -510,17 +519,20 @@ export default function ApprovalsPage() {
                   )
                 })()}
 
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gridAutoRows: '1fr', gap: 12 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gridAutoRows: `minmax(${CARD_H}px, auto)`, gap: 12 }}>
                   <SectionCard title="QA Comments" icon={ICONS.notes} done={0} total={0} complete={false}>
-                    {editing ? (
+                    {editing ? (<>
                       <textarea name="qaComments" value={editForm.qaComments ?? ''} onChange={handleEditChange}
-                        className={`${inputCls} resize-none`} style={{ flex: 1, minHeight: 96 }} />
-                    ) : isReviewer && pending ? (
+                        className={`${inputCls} resize-none`} style={{ flex: 1, minHeight: 60 }} />
+                      <RecordingLinkInput value={editForm.recordingLink ?? ''} onChange={handleEditChange} />
+                    </>) : isReviewer && pending ? (<>
                       <textarea value={noteQa} onChange={e => setNoteQa(e.target.value)}
-                        className={`${inputCls} resize-none`} style={{ flex: 1, minHeight: 96 }} />
-                    ) : (
+                        className={`${inputCls} resize-none`} style={{ flex: 1, minHeight: 60 }} />
+                      <RecordingLinkInput value={noteLink} onChange={e => setNoteLink(e.target.value)} />
+                    </>) : (
                       <div style={INFO_GRID}>
                         <Info label="QA Comments" span={3}>{selected.qaComments && <span style={{ whiteSpace: 'pre-wrap' }}>{selected.qaComments}</span>}</Info>
+                        <Info label="Recording Link" span={3}>{selected.recordingLink && <RecordingLink href={selected.recordingLink} />}</Info>
                         {selected.managerNote && <Info label="Manager Note" span={3}>{selected.managerNote}</Info>}
                         {selected.finalNote && <Info label="Final Note" span={3}>{selected.finalNote}</Info>}
                       </div>
@@ -529,15 +541,15 @@ export default function ApprovalsPage() {
 
                   <SectionCard title="Personal Information" icon={ICONS.person} done={0} total={0} complete={false}>
                     {editing ? (
-                      <div style={INFO_GRID}>
+                      <div style={{ ...EDIT_GRID, gridTemplateColumns: WIDE_FIRST }}>
                         <Field label="First Name">{inp('firstName', { placeholder: 'First name' })}</Field>
                         <Field label="Middle Name">{inp('midName', { placeholder: 'Middle name' })}</Field>
                         <Field label="Last Name">{inp('lastName', { placeholder: 'Last name' })}</Field>
-                        <Field label="Date of Birth"><DateInput name="dateOfBirth" value={editForm.dateOfBirth ?? ''} onChange={handleEditChange} className={inputCls} /></Field>
+                        <Field label="Date of Birth"><DateInput name="dateOfBirth" value={editForm.dateOfBirth ?? ''} onChange={handleEditChange} className={inputCls} style={SLIM} /></Field>
                         <div style={{ gridColumn: 'span 2' }}><Field label="Phone">{inp('phone', { type: 'tel', placeholder: 'Phone' })}</Field></div>
                       </div>
                     ) : (
-                      <div style={INFO_GRID}>
+                      <div style={{ ...INFO_GRID, gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.35fr)' }}>
                         <Info label="First Name">{selected.firstName}</Info>
                         <Info label="Middle Name">{selected.midName}</Info>
                         <Info label="Last Name">{selected.lastName}</Info>
@@ -550,7 +562,7 @@ export default function ApprovalsPage() {
 
                   <SectionCard title="Address" icon={ICONS.address} done={0} total={0} complete={false}>
                     {editing ? (
-                      <div style={INFO_GRID}>
+                      <div style={EDIT_GRID}>
                         <Field label="City">{inp('city', { placeholder: 'City' })}</Field>
                         <Field label="State">{inp('state', { placeholder: 'State' })}</Field>
                         <Field label="ZIP">{inp('postalCode', { placeholder: 'ZIP' })}</Field>
@@ -568,17 +580,17 @@ export default function ApprovalsPage() {
 
                   <SectionCard title="Sale Details" icon={ICONS.tag} done={0} total={0} complete={false}>
                     {editing ? (
-                      <div style={INFO_GRID}>
+                      <div style={EDIT_GRID}>
                         <div style={{ gridColumn: 'span 2' }}>
                           <Field label="Vertical Type">
-                            <StyledSelect value={editForm.verticalType} onChange={v => setEdit('verticalType', v)} placeholder="Select"
+                            <StyledSelect slim value={editForm.verticalType} onChange={v => setEdit('verticalType', v)} placeholder="Select"
                               options={verticals.filter(v => v.isActive || v.name === selected.verticalType).map(v => ({ value: v.name, label: v.name }))} />
                           </Field>
                         </div>
                         {isOtherVertical(editForm.verticalType) && <Field label="Specify Other">{inp('verticalOther', { placeholder: 'Specify' })}</Field>}
                         {editForm.verticalType && !isOtherVertical(editForm.verticalType) && (
                           <Field label="DID">
-                            <StyledSelect value={editForm.clientId} onChange={v => setEdit('clientId', v)} loading={editDidsLoading} placeholder="Select DID"
+                            <StyledSelect slim value={editForm.clientId} onChange={v => setEdit('clientId', v)} loading={editDidsLoading} placeholder="Select DID"
                               options={editDids.map(d => ({ value: d.id, label: `${d.didCode}${d.saleType ? ` (${d.saleType})` : ''}` }))} />
                           </Field>
                         )}
@@ -593,7 +605,7 @@ export default function ApprovalsPage() {
                         {isFinalApprover && (
                           <Info label="Rate">
                             {selected.client?.rateType === 'variable'
-                              ? <span style={{ color: P.brick, fontStyle: 'italic', fontWeight: 500 }}>Entered at approval</span>
+                              ? <span style={{ color: P.brick, fontStyle: 'italic', fontWeight: 500 }}>At approval</span>
                               : selected.client?.rateOfSaleAmount != null && `$${Number(selected.client.rateOfSaleAmount).toLocaleString()}`}
                           </Info>
                         )}
@@ -603,22 +615,22 @@ export default function ApprovalsPage() {
 
                   <SectionCard title="Additional Information" icon={ICONS.notes} done={0} total={0} complete={false}>
                     {editing ? (
-                      <div style={INFO_GRID}>
+                      <div style={{ ...EDIT_GRID, gridTemplateColumns: WIDE_FIRST }}>
                         <Field label="Transferred From">{inp('transferredFrom', { placeholder: 'Transferred from' })}</Field>
                         <div style={{ gridColumn: 'span 2' }}>
                           <Field label="Reason of Cancellation">
-                            <StyledSelect value={editForm.reason} onChange={v => setEdit('reason', v)} placeholder="Select reason"
+                            <StyledSelect slim value={editForm.reason} onChange={v => setEdit('reason', v)} placeholder="Select reason"
                               options={[{ value: '', label: 'Select reason' }, ...CANCEL_REASONS.map(r => ({ value: r, label: r }))]} />
                           </Field>
                         </div>
                         <div style={{ gridColumn: '1 / -1' }}>
                           <Field label="Comments">
-                            <textarea name="didComments" value={editForm.didComments} onChange={handleEditChange} rows={3} placeholder="Comments" className={`${inputCls} resize-none`} />
+                            <textarea name="didComments" value={editForm.didComments} onChange={handleEditChange} rows={1} placeholder="Comments" className={`${inputCls} resize-none`} style={GROW} />
                           </Field>
                         </div>
                       </div>
                     ) : (
-                      <div style={INFO_GRID}>
+                      <div style={{ ...INFO_GRID, gridTemplateColumns: WIDE_FIRST }}>
                         <Info label="Transferred From">{selected.transferredFrom}</Info>
                         <Info label="Reason of Cancellation" span={2}>{selected.reason}</Info>
                         <Info label="Comments" span={3}>{selected.didComments}</Info>
@@ -629,13 +641,13 @@ export default function ApprovalsPage() {
 
                   {(times.length > 0 || (isFinalApprover && selected.saleRateAmount != null)) && (
                     <SectionCard title="Timeline" icon={ICONS.notes} done={0} total={0} complete={false}>
-                      <div style={INFO_GRID}>
-                        {times.map(([label, v]) => <Info key={label} label={label}>{v}</Info>)}
+                      <div style={{ ...INFO_GRID, gridTemplateColumns: 'repeat(6, minmax(0, 1fr))' }}>
+                        {times.map(([label, v]) => <Info key={label} label={label} span={3}><span style={{ fontSize: 12.5, whiteSpace: 'nowrap' }}>{v}</span></Info>)}
                         {isFinalApprover && selected.saleRateAmount != null && (
                           <>
-                            <Info label="DID at Close">{selected.saleDidCode}</Info>
-                            <Info label="Line at Close">{selected.saleCompanyName}</Info>
-                            <Info label="Rate at Close">{`$${Number(selected.saleRateAmount).toFixed(2)} (${selected.saleRateType ?? ''})`}</Info>
+                            <Info label="DID at Close" span={2}>{selected.saleDidCode}</Info>
+                            <Info label="Line at Close" span={2}>{selected.saleCompanyName}</Info>
+                            <Info label="Rate at Close" span={2}>{`$${Number(selected.saleRateAmount).toFixed(2)} (${selected.saleRateType ?? ''})`}</Info>
                           </>
                         )}
                       </div>

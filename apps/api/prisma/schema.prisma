@@ -481,6 +481,7 @@ model Customer {
   didComments     String?   @db.Text
   transferredFrom String?
   qaComments      String?   @db.Text
+  recordingLink   String?   @db.Text // the call's recording on the dialer, pasted by the manager; encrypted (the address often holds the phone number)
   verifiersPart   String?
   leadIdTimestamp String?
   submittedAtPak  String? // "16 Oct 2026 07:30 PM PKT"

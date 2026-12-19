@@ -26,6 +26,13 @@ export function clientSelect(role: Role) {
 
 const AGENT_SELECT = { select: { id: true, userCode: true, displayName: true } } satisfies Prisma.UserDefaultArgs
 
+/** A web address only: it is opened by a click in the reports, so nothing else may be saved as one. */
+function readRecordingLink(v: unknown) {
+  const link = V.str(v, 'Recording link', { max: 2000 })
+  if (link && !/^https?:\/\/\S+$/i.test(link)) fail('Recording link must be one full link, starting with http:// or https://')
+  return link
+}
+
 /** Snapshot fields are commercial data; managers and agents never receive them. */
 function maskSnapshot<T extends Record<string, unknown>>(row: T, role: Role): T {
   if (FINAL_ROLES.includes(role)) return row
@@ -177,6 +184,7 @@ export class CustomersService {
       leadIdTimestamp: V.str(b.leadIdTimestamp, 'Lead ID timestamp', { max: 255 }),
       reason:          V.str(b.reason, 'Reason', { max: 50 }),
       qaComments:      V.str(b.qaComments, 'QA comments', { max: 2000 }),
+      recordingLink:   readRecordingLink(b.recordingLink),
     })
     await this.prisma.customer.update({ where: { id }, data: { ...data, ...(await this.rejectionByEdit(actor, current, data)) } as Prisma.CustomerUncheckedUpdateInput })
     return this.respond(id, actor.role)
@@ -213,7 +221,7 @@ export class CustomersService {
     const qaComments = V.str(b.qaComments, 'QA comments', { max: 2000 }) ?? null  // optional
     await this.prisma.customer.update({
       where: { id },
-      data:  { status: CustomerStatus.APPROVED, managerId: actor.id, approvedAt: new Date(), qaComments },
+      data:  { status: CustomerStatus.APPROVED, managerId: actor.id, approvedAt: new Date(), qaComments, recordingLink: readRecordingLink(b.recordingLink) },
     })
     return this.respond(id, actor.role)
   }
@@ -228,7 +236,7 @@ export class CustomersService {
     await this.prisma.customer.update({
       where: { id },
       data: {
-        status: CustomerStatus.DISAPPROVED, managerId: actor.id, managerNote, qaComments,
+        status: CustomerStatus.DISAPPROVED, managerId: actor.id, managerNote, qaComments, recordingLink: readRecordingLink(b.recordingLink),
         ...(reason ? { reason } : {}),
         disapprovedAt: new Date(),
         ...this.snapshot(c.client),

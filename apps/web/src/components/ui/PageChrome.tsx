@@ -77,7 +77,8 @@ export function FilterSearch({ value, onChange, onEnter, placeholder = 'Search..
   value: string; onChange: (v: string) => void; onEnter?: () => void; placeholder?: string; width?: number
 }) {
   return (
-    <div style={{ position: 'relative', width, flexShrink: 0 }}>
+    // Gives up its spare width first, so the filters stay on one line
+    <div style={{ position: 'relative', flex: '1 1 120px', maxWidth: width }}>
       <svg style={{ position: 'absolute', left: 9, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }} width={12} height={12} fill="none" viewBox="0 0 24 24" stroke="rgba(255,255,255,0.8)" strokeWidth={2}>
         <path strokeLinecap="round" strokeLinejoin="round" d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z" />
       </svg>
@@ -189,8 +190,9 @@ export function Pager({ page, lastPage, perPage, total, shown, noun, onPage }: {
       {label}
     </button>
   )
+  // The right side stays empty: the floating refresh button rests there and covered Next
   return (
-    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 14px', marginTop: 8, border: `1px solid ${P.border}`, borderRadius: 12, background: '#fff', fontFamily: FONT }}>
+    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 64px 8px 14px', marginTop: 8, border: `1px solid ${P.border}`, borderRadius: 12, background: '#fff', fontFamily: FONT }}>
       <span style={{ fontSize: 12, color: P.textMuted }}>Showing {from} to {from + shown - 1} of {total} {noun}</span>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
         {btn('Previous', page - 1, page <= 1)}

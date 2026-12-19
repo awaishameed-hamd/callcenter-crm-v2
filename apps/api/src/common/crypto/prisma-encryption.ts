@@ -13,7 +13,7 @@ import { encryptText, decryptText, isEncrypted, searchTokens } from './crypto'
 
 export const ENCRYPTED_FIELDS: Record<string, readonly string[]> = {
   User: ['displayName', 'firstName', 'midName', 'lastName', 'fatherName', 'phone', 'cnic', 'address', 'permanentAddress', 'currentAddress', 'bank', 'accountTitle', 'bankAccountNo', 'ibanNo'],
-  Customer: ['firstName', 'midName', 'lastName', 'phone', 'address'],
+  Customer: ['firstName', 'midName', 'lastName', 'phone', 'address', 'recordingLink'],
   Candidate: ['fullName', 'fatherName', 'phone', 'altPhone', 'cnic', 'address'],
   AccountingParty: ['phone', 'address'],
   Message: ['content'],

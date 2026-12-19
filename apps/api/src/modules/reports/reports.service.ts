@@ -33,6 +33,7 @@ export class ReportsService {
     if (FINAL_ROLES.includes(actor.role) && (q.companyName || q.companyId))
       where.client = { ...(q.companyName ? { companyName: q.companyName } : {}), ...(q.companyId ? { companyId: q.companyId } : {}) }
     if (q.verticalType) where.verticalType = q.verticalType
+    if (q.withLink) where.recordingLink = { not: null }   // the Recording Links report
     // The search box: customer name words or the full phone number
     const search = q.search?.trim().slice(0, 80)
     if (search) {
@@ -132,7 +133,7 @@ export class ReportsService {
       'Vertical', 'Vertical Other', 'Comments', 'Transferred From', 'QA Comments',
       'Reason', 'Rejection Reason', 'DID Code', 'Sale Type',
       ...(showCommercial ? ['Line', 'Rate', 'Rate Type'] : []),
-      'Status', 'Pak Time (PKT)', 'USA Time (EST)', 'Date Submitted',
+      'Status', 'Pak Time (PKT)', 'USA Time (EST)', 'Date Submitted', 'Recording Link',
     ]
     const lines: unknown[][] = []
     for (const c of rows) {
@@ -151,7 +152,7 @@ export class ReportsService {
         c.verticalType, c.verticalOther, c.didComments, c.transferredFrom, c.qaComments,
         c.reason, rejection, did, c.client?.saleType,
         ...(showCommercial ? [company, rate == null ? null : Number(rate), rateTyp] : []),
-        c.status, c.submittedAtPak, c.submittedAtEst, todayIn(BUSINESS_TZ, c.createdAt),
+        c.status, c.submittedAtPak, c.submittedAtEst, todayIn(BUSINESS_TZ, c.createdAt), c.recordingLink,
       ].map(v => v ?? ''))
     }
     return { headers: header, rows: lines }

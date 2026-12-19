@@ -18,7 +18,7 @@ import { PERIODS, useReportLists } from './reportLists'
 import { useAutoRefresh } from '@/hooks/useAutoRefresh'
 import { useVerticals } from '@/lib/verticals'
 import { EditSaleModal, DeleteSaleModal } from '@/components/sales/EditSaleModal'
-import { Field, SectionCard, ICONS, INFO_GRID } from '@/components/sales/saleUi'
+import { Field, SectionCard, ICONS, INFO_GRID, RecordingLink } from '@/components/sales/saleUi'
 import { DialogShell, DialogHead, dialogBtn } from '@/components/ui/DeleteConfirm'
 import { FormManagementTab } from '@/components/crm/FormManagementTab'
 
@@ -43,6 +43,14 @@ function rejectionReason(c: Customer) {
   return 'N/A'
 }
 
+/** The Recording Links report: what a client is sent when they ask for their recordings, nothing more. */
+const LINK_COLS: Col[] = [
+  { key: 'name', label: 'Customer Name', w: 230, show: true },
+  { key: 'phone', label: 'Phone', w: 150, show: true },
+  { key: 'did', label: 'DID', w: 110, show: true },
+  { key: 'recording', label: 'Recording Link', w: 620, show: true },
+]
+
 function buildCols(canSeeAgent: boolean, canSeeCompany: boolean): Col[] {
   const cols: Col[] = [
     { key: 'name', label: 'Name', w: 165, show: true },
@@ -58,6 +66,7 @@ function buildCols(canSeeAgent: boolean, canSeeCompany: boolean): Col[] {
     { key: 'pakTime', label: 'Pak Time', w: 88, show: true },
     { key: 'estTime', label: 'USA Time', w: 88, show: true },
     { key: 'date', label: 'Date', w: 90, show: true, minW: 90 },
+    { key: 'recording', label: 'Recording Link', w: 170, show: true },
   )
   return cols
 }
@@ -90,6 +99,7 @@ function cell(col: Col, c: Customer) {
     case 'pakTime':  return <span className="text-xs text-gray-600 whitespace-nowrap">{stampTime(c.submittedAtPak)}</span>
     case 'estTime':  return <span className="text-xs text-gray-600 whitespace-nowrap">{stampTime(c.submittedAtEst)}</span>
     case 'date':     return <span className="text-xs text-gray-600 whitespace-nowrap">{new Date(c.createdAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: '2-digit', timeZone: BUSINESS_TZ })}</span>
+    case 'recording': return c.recordingLink ? <span className="text-xs"><RecordingLink href={c.recordingLink} /></span> : <span className="text-xs text-gray-400">N/A</span>
     default:         return null
   }
 }
@@ -148,7 +158,10 @@ function SaleDetailModal({ c, onClose, canSeeCompany, onEdit, onDelete }: { c: C
             <DR label="Comments" value={c.didComments} />
           </SectionCard>
           <SectionCard title="QA Comments" icon={ICONS.notes} done={0} total={0} complete={false}>
-            <DR label="QA Comments" value={c.qaComments} />
+            <div style={{ ...INFO_GRID, gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
+              <DR label="QA Comments" value={c.qaComments} />
+              <DR label="Recording Link" value={c.recordingLink && <RecordingLink href={c.recordingLink} />} />
+            </div>
           </SectionCard>
           <SectionCard title="Timestamps" icon={ICONS.calendar} done={0} total={0} complete={false} style={{ gridColumn: '1 / -1' }}>
             <div style={{ ...INFO_GRID, gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}>
@@ -168,7 +181,9 @@ function SaleDetailModal({ c, onClose, canSeeCompany, onEdit, onDelete }: { c: C
   )
 }
 
-export default function ReportsPage() {
+/** The General Report; with `links`, the Recording Links report: the same filters, only the sales that have a link (user, 2026-12-19). */
+export default function ReportsPage({ links = false }: { links?: boolean }) {
+  const TITLE = links ? 'Recording Links' : 'General Report'
   const { user } = useAuth()
   const canSeeAgent   = !!user && user.role !== Role.AGENT
   const canSeeCompany = isFinalApprover(user)
@@ -176,8 +191,8 @@ export default function ReportsPage() {
   const canManage = !!user && [Role.ADMIN, Role.DIRECTOR, Role.MANAGER].includes(user.role as Role)
   const { verticals } = useVerticals()
   const { agents, dids, companies, owners } = useReportLists(canSeeAgent, canSeeCompany)
-  // v6: the Phone column was added, so saved column choices from before start fresh
-  const LS_KEY = `reports_cols_v6_${user?.role ?? ''}`
+  // v7: the Recording Link column was added, so saved column choices from before start fresh
+  const LS_KEY = `reports_cols_v7_${user?.role ?? ''}`
 
   // Opens on This Week (user, 2026-11-14)
   const base: Filters = { search: '', status: '', agentId: '', clientId: '', companyName: '', companyId: '', verticalType: '', ...periodDates('week')! }
@@ -195,7 +210,7 @@ export default function ReportsPage() {
   const [editing, setEditing]   = useState<Customer | null>(null)
   const [deleting, setDeleting] = useState<Customer | null>(null)
 
-  const allCols = buildCols(canSeeAgent, canSeeCompany)
+  const allCols = links ? LINK_COLS : buildCols(canSeeAgent, canSeeCompany)
   const [shown, setShown] = useState<string[]>(allCols.map(c => c.key))
 
   useEffect(() => {
@@ -213,13 +228,13 @@ export default function ReportsPage() {
   const fetchData = useCallback(async (silent = false) => {
     if (!silent) setLoading(true)
     try {
-      setData(await apiGet<Page<Customer>>('/reports', { ...filters, page }))
+      setData(await apiGet<Page<Customer>>('/reports', { ...filters, page, ...(links && { withLink: 1 }) }))
     } catch {
       if (!silent) setToast({ message: 'Failed to load report data.', type: 'error' })
     } finally {
       if (!silent) setLoading(false)
     }
-  }, [filters, page])
+  }, [filters, page, links])
 
   useEffect(() => { fetchData() }, [fetchData])
   useAutoRefresh(() => fetchData(true), { sales: true })
@@ -244,17 +259,28 @@ export default function ReportsPage() {
     try {
       // Every sale the filters match, all pages; the search as typed even if it has not applied yet
       const f = { ...filters, search: searchInput.trim() }
-      const { headers, rows: all } = await apiGet<{ headers: string[]; rows: (string | number)[][] }>('/reports/export', f)
+      const { headers, rows: all } = await apiGet<{ headers: string[]; rows: (string | number)[][] }>('/reports/export', { ...f, ...(links && { withLink: 1 }) })
+      const dates = `${f.dateFrom ? fmtDay(f.dateFrom) : 'From the start'} to ${f.dateTo ? fmtDay(f.dateTo) : 'today'}`, filename = `${TITLE} ${f.dateFrom || 'start'} to ${f.dateTo || 'today'}.xlsx`
+      if (links) {   // goes to the client, so it names no agent, filter or rate
+        const at = (r: (string | number)[], h: string) => r[headers.indexOf(h)]
+        await makeXLSX({
+          filename, sheetName: TITLE, title: TITLE, subtitle: `${dates}, ${all.length} ${all.length === 1 ? 'recording' : 'recordings'}`,
+          headers: ['#', 'Customer Name', 'Phone', 'DID', 'Recording Link'],
+          rows: all.map((r, i) => [i + 1, ['First Name', 'Mid Name', 'Last Name'].map(h => at(r, h)).filter(Boolean).join(' '), at(r, 'Phone'), at(r, 'DID Code'), at(r, 'Recording Link')]),
+          moneyCols: [], colWidths: [6, 28, 18, 12, 90],
+        })
+        return
+      }
       const st = headers.indexOf('Status')
       const agent = agents.find(a => a.id === f.agentId)
       const shownFilters = [
         f.status && (STATUS_LABEL[f.status as CustomerStatus] ?? f.status), agent && fullName(agent),
         f.verticalType, dids.find(d => d.id === f.clientId)?.didCode, owners.find(o => o[0] === f.companyId)?.[1], f.companyName, f.search && `"${f.search}"`,
       ].filter(Boolean)
-      const wide: Record<string, number> = { Agent: 22, Address: 30, Comments: 30, 'QA Comments': 30, 'Rejection Reason': 26, Reason: 18, Company: 22 }
+      const wide: Record<string, number> = { Agent: 22, Address: 30, Comments: 30, 'QA Comments': 30, 'Rejection Reason': 26, Reason: 18, Company: 22, 'Recording Link': 60 }
       await makeXLSX({
-        filename: `General Report ${f.dateFrom || 'start'} to ${f.dateTo || 'today'}.xlsx`, sheetName: 'General Report', title: 'General Report',
-        subtitle: `${f.dateFrom ? fmtDay(f.dateFrom) : 'From the start'} to ${f.dateTo ? fmtDay(f.dateTo) : 'today'}, ${all.length} ${all.length === 1 ? 'sale' : 'sales'}${shownFilters.length ? `, filtered: ${shownFilters.join(', ')}` : ''}`,
+        filename, sheetName: TITLE, title: TITLE,
+        subtitle: `${dates}, ${all.length} ${all.length === 1 ? 'sale' : 'sales'}${shownFilters.length ? `, filtered: ${shownFilters.join(', ')}` : ''}`,
         headers: ['#', ...headers],
         rows: all.map((r, i) => [i + 1, ...r.map((v, j) => (j === st ? STATUS_LABEL[v as CustomerStatus] ?? v : v))]),
         moneyCols: headers.includes('Rate') ? [headers.indexOf('Rate') + 1] : [],
@@ -270,7 +296,7 @@ export default function ReportsPage() {
   const rows = data?.data ?? []
   const columns: Column<Customer>[] = [
     ...allCols
-      .filter(c => shown.includes(c.key))
+      .filter(c => links || shown.includes(c.key))
       .map(c => ({ key: c.key, label: c.label, width: c.w, render: (row: Customer) => cell(c, row) })),
   ]
   // Edit and Delete on right-click (user, 2026-12-17); a click still opens the sale
@@ -280,8 +306,8 @@ export default function ReportsPage() {
     <>
       {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
       <PageShell>
-        <PageHeader title="General Report" actions={<>
-          {user?.role === Role.ADMIN && <SecondaryButton onClick={() => setShowSaleForm(true)}>Sale Form</SecondaryButton>}
+        <PageHeader title={TITLE} actions={<>
+          {!links && user?.role === Role.ADMIN && <SecondaryButton onClick={() => setShowSaleForm(true)}>Sale Form</SecondaryButton>}
           <SecondaryButton onClick={handleExport} disabled={exporting}><DownloadIcon /> {exporting ? 'Exporting' : 'Export Excel'}</SecondaryButton>
         </>} />
 
@@ -313,19 +339,18 @@ export default function ReportsPage() {
             <PillSelect value={filters.companyName} onChange={v => setF('companyName', v)} dimValue="" minWidth={150} searchable
               options={[{ value: '', label: 'All Lines' }, ...companies.map(c => ({ value: c, label: c }))]} />
           </>)}
-          <FilterSep />
-          <ColumnPicker columns={allCols} visible={shown} onChange={changeShown} />
+          {!links && <><FilterSep /><ColumnPicker columns={allCols} visible={shown} onChange={changeShown} /></>}
           {dirty && <FilterButton onClick={handleReset}>Reset</FilterButton>}
-          {data && <FilterCount>{data.total} record{data.total !== 1 ? 's' : ''}</FilterCount>}
+          {data && <FilterCount>{data.total} {links ? 'recording' : 'record'}{data.total !== 1 ? 's' : ''}</FilterCount>}
         </FilterBar>
 
         <DataTable<Customer>
-          id={`reports-${user?.role ?? ''}`}
+          id={`${links ? 'recording-links' : 'reports'}-${user?.role ?? ''}`}
           rows={rows}
           loading={loading}
           skeletonRows={10}
           rowKey={c => c.id}
-          emptyText="No records found for the selected filters."
+          emptyText={links ? 'No sale with a recording link for the selected filters.' : 'No records found for the selected filters.'}
           onRowClick={c => setSelected(c)}
           onRowContextMenu={canManage ? (e, c) => menu.open(e, c) : undefined}
           columns={columns}
@@ -335,7 +360,7 @@ export default function ReportsPage() {
           { label: 'Edit sale', onClick: () => setEditing(menu.menu!.row) },
           { label: 'Delete sale', tone: 'danger', onClick: () => setDeleting(menu.menu!.row) },
         ]} />}
-        {data && <Pager page={data.currentPage} lastPage={data.lastPage} perPage={data.perPage} total={data.total} shown={rows.length} noun="records" onPage={setPage} />}
+        {data && <Pager page={data.currentPage} lastPage={data.lastPage} perPage={data.perPage} total={data.total} shown={rows.length} noun={links ? 'recordings' : 'records'} onPage={setPage} />}
       </PageShell>
 
       {selected && <SaleDetailModal c={selected} onClose={() => setSelected(null)} canSeeCompany={canSeeCompany}
