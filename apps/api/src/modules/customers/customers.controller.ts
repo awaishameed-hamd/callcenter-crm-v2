@@ -68,5 +68,5 @@ export class CustomersController {
   // Managers and above (Sales Report and Approvals); agents never edit or delete sales
   @Roles(Role.ADMIN, Role.DIRECTOR, Role.MANAGER)
   @Delete(':id')
-  remove(@Param('id') id: string) { return this.customers.remove(id) }
+  remove(@CurrentUser() actor: any, @Param('id') id: string) { return this.customers.remove(actor, id) }
 }

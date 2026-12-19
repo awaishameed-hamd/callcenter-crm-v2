@@ -13,7 +13,7 @@ import { useVerticals, colorOf, verticalInk } from '@/lib/verticals'
 import { FONT, BEBAS, CRISP, RAJDHANI, ETHNO, inputCls, withAlpha, ICONS, Field, SectionCard, SaleTypeBadge, SummaryItem, NotSet, Info, INFO_GRID, SLIM, RecordingLinkInput, RecordingLink, VIEWED, VIEWED_BG, VIEWED_BORDER, EyeIcon, ViewingNote, GREEN, RED, barBtn, actionBtn } from './saleUi'
 import { apiGet, apiPost, apiPut, apiDelete, errMsg } from '@/lib/api'
 import { fmtWithPKT, fullName, transferredFrom } from '@/lib/format'
-import { isFinalApprover as finalRole, isSaleReviewer } from '@/lib/roles'
+import { isFinalApprover as finalRole, isSaleReviewer, canChangeSale } from '@/lib/roles'
 import { P } from '@/lib/palette'
 import type { Customer, Page } from '@/types'
 import { useSaleViewers } from '@/hooks/useSaleViewers'
@@ -474,7 +474,7 @@ export default function ApprovalsPage() {
                         <button onClick={() => setConfirmModal(true)} disabled={actionLoading} style={barBtn(RED)}>Reject</button>
                       </>
                     )}
-                    {!editing && <button onClick={() => { if (isReviewer && pending) setEditForm(p => ({ ...p, qaComments: noteQa, recordingLink: noteLink })); setEditing(true) }} style={barBtn('#fff', P.navy, P.border)}>Edit</button>}
+                    {!editing && canChangeSale(user, selected) && <button onClick={() => { if (isReviewer && pending) setEditForm(p => ({ ...p, qaComments: noteQa, recordingLink: noteLink })); setEditing(true) }} style={barBtn('#fff', P.navy, P.border)}>Edit</button>}
                     {!editing && isFinalApprover && (
                       <button onClick={() => setDeleteModal(true)} disabled={actionLoading} style={barBtn(withAlpha('#DC2626', 0.08), '#DC2626', withAlpha('#DC2626', 0.3))}>Delete</button>
                     )}

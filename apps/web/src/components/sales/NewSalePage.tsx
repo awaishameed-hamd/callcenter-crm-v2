@@ -92,8 +92,8 @@ const pillBox = (error?: string): React.CSSProperties => ({ display: 'flex', gap
 const pillBtn = (active: boolean, color: string): React.CSSProperties => ({ flexShrink: 0, padding: '5px 14px', borderRadius: 6, cursor: 'pointer', fontFamily: FONT, fontSize: 12, fontWeight: active ? 700 : 500, transition: 'all .15s', border: 'none', background: active ? color : 'transparent', color: active ? verticalInk(color) : '#5C5C5C', whiteSpace: 'nowrap' })
 
 /**
- * Verifiers only: the call came from the bots, or a fronter is sending it. The Fronters count is live, and red until
- * that pill is open, so a waiting call is seen at once and not lost (user, 2026-12-19).
+ * Verifiers only: the call came from the bots, or a fronter is sending it. The Fronters count is live and red, so a
+ * waiting call is seen at once and not lost; it sits on the pill's corner and the name stays in the middle (user, 2026-12-19).
  */
 function SourcePills({ value, waiting, onPick }: { value: Source; waiting: number; onPick: (v: Source) => void }) {
   return (
@@ -101,9 +101,9 @@ function SourcePills({ value, waiting, onPick }: { value: Source; waiting: numbe
       {([['bots', 'Bots', P.teal], ['fronters', 'Fronters', FRONTED_COLOR]] as const).map(([key, label, color]) => {
         const active = value === key, n = key === 'fronters' ? waiting : 0
         return (
-          <button key={key} type="button" aria-pressed={active} onClick={() => onPick(key)} style={{ ...pillBtn(active, color), display: 'flex', gap: 5, ...(n ? { paddingRight: 4 } : {}) }}>
+          <button key={key} type="button" aria-pressed={active} onClick={() => onPick(key)} style={{ ...pillBtn(active, color), position: 'relative' }}>
             {label}
-            {n > 0 && <span style={{ background: active ? 'rgba(255,255,255,0.25)' : '#E53935', color: '#fff', fontSize: 10, fontWeight: 700, padding: '0 6px', borderRadius: 3, display: 'flex', alignItems: 'center', alignSelf: 'stretch' }}>{n}</span>}
+            {n > 0 && <span style={{ position: 'absolute', top: -9, right: -3, minWidth: 16, height: 16, boxSizing: 'border-box', padding: '0 4px', borderRadius: 8, background: '#E53935', color: '#fff', fontSize: 10, fontWeight: 700, lineHeight: '16px', textAlign: 'center' }}>{n}</span>}
           </button>
         )
       })}

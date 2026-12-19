@@ -56,7 +56,7 @@ try {
   const queue = await sales.fronted(v1)
   check('every verifier sees the waiting sales with the fronter', [a, b, c].every(id => queue.some(x => x.id === id && x.fronter.id === fronter.id)) && (await sales.counts(v2)).WITH_VERIFIER >= 3 && queue.every(x => !('recordingLink' in x) || x.recordingLink === null))
   check('a fronter cannot open the window, complete or reject', /verifier/.test(await refused(() => sales.fronted(fronter))) && /verifier/.test(await refused(() => sales.verify(fronter, a, full))) && /verifier/.test(await refused(() => sales.verifierReject(fronter, a, { reason: 'Hangup' }))))
-  check('managers cannot open, approve, edit, reject or delete it', (await Promise.all([() => sales.update(qa, a, { city: 'X' }), () => sales.approve(qa, a, {}), () => sales.reject(qa, a, { reason: 'No LA', managerNote: 'x' }), () => sales.finalReject(admin, a), () => sales.remove(a)].map(refused))).every(m => /not found/i.test(m)))
+  check('managers cannot open, approve, edit, reject or delete it', (await Promise.all([() => sales.update(qa, a, { city: 'X' }), () => sales.approve(qa, a, {}), () => sales.reject(qa, a, { reason: 'No LA', managerNote: 'x' }), () => sales.finalReject(admin, a), () => sales.remove(qa, a)].map(refused))).every(m => /not found/i.test(m)))
   check('the verifier must fill every required field', /client_id|DID/i.test(await refused(() => sales.verify(v1, a, little))) && (await row(a)).status === 'WITH_VERIFIER')
   check('rejecting needs a reason', /reason/i.test(await refused(() => sales.verifierReject(v1, b, {}))))
 
@@ -111,6 +111,15 @@ try {
   check('Agent Wise for one verifier works with a fronter\'s sale', one.rows.length === 1 && one.rows[0].sent === one.total.sent)
   await sales.approve(qa, a, {})
   check('then the manager approves as usual', (await row(a)).status === 'APPROVED')
+  await sales.update(qa, a, { city: 'Waco' })
+  check('a manager may edit until the director approves', (await row(a)).city === 'Waco')
+  await db.customer.update({ where: { id: a }, data: { status: 'FINAL_APPROVED' } })
+  const shut = [await refused(() => sales.update(qa, a, { city: 'X' })), await refused(() => sales.update(qa, a, { reason: 'Hangup' })), await refused(() => sales.remove(qa, a))]
+  check('then a manager can neither edit, reject nor delete it', shut.every(m => /director has approved/.test(m)) && (await row(a)).city === 'Waco' && (await row(a)).status === 'FINAL_APPROVED', shut)
+  await sales.update(admin, a, { city: 'Plano' })
+  check('the director or admin still can', (await row(a)).city === 'Plano')
+  await sales.remove(qa, bots.id)
+  check('a manager may delete one the director has not approved', (await row(bots.id)) === null)
   const x = await reports.exportRows(admin, { search: 'Done' })
   check('Excel names the fronter', /^Fronter \(.+\)$/.test(x.rows[0][x.headers.indexOf('Transferred From')]), x.rows[0])
 } finally {

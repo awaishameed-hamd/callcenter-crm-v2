@@ -1,4 +1,4 @@
-import { Role, ManagerType } from '@crm/shared'
+import { Role, ManagerType, CustomerStatus } from '@crm/shared'
 
 type U = { role: Role | string; managerType?: string | null } | null | undefined
 
@@ -8,6 +8,10 @@ export const isFinalApprover = (u: U) => u?.role === Role.ADMIN || u?.role === R
 /** First approval stage: only Floor Managers and QA Managers (same rule as the API). */
 export const isSaleReviewer = (u: U) =>
   u?.role === Role.MANAGER && (u?.managerType === ManagerType.FLOOR || u?.managerType === ManagerType.QA)
+
+/** Who may edit or delete a sale: managers and above, but managers not once the director approved it (same rule as the API). */
+export const canChangeSale = (u: U, sale: { status: string }) =>
+  isFinalApprover(u) || (u?.role === Role.MANAGER && sale.status !== CustomerStatus.FINAL_APPROVED)
 
 export const roleBase = (u: U) => `/${String(u?.role ?? '').toLowerCase()}`
 

@@ -214,6 +214,13 @@ export class CustomersService {
     return c
   }
 
+  /** To edit or delete: once the director has approved a sale, managers may only look at it (user, 2026-12-19). */
+  private async loadToChange(actor: Actor, id: string) {
+    const c = await this.load(id)
+    if (actor.role === Role.MANAGER && c.status === CustomerStatus.FINAL_APPROVED) throw new ForbiddenException('The director has approved this sale, so only a director or admin can change or delete it.')
+    return c
+  }
+
   private async respond(id: string, role: Role) {
     const customer = await this.prisma.customer.findUniqueOrThrow({ where: { id }, include: this.include(role) })
     return { customer: maskSnapshot(customer, role) }
@@ -221,7 +228,7 @@ export class CustomersService {
 
   async update(actor: Actor, id: string, b: Record<string, any>) {
     if (!REVIEW_ROLES.includes(actor.role)) throw new ForbiddenException('Forbidden.')
-    const current = await this.load(id)
+    const current = await this.loadToChange(actor, id)
     const clientId = V.str(b.clientId, 'DID')
     if (clientId && !(await this.prisma.client.findUnique({ where: { id: clientId }, select: { id: true } }))) fail('The selected DID is invalid.')
     const dob = V.date(b.dateOfBirth, 'Date of birth')
@@ -338,8 +345,8 @@ export class CustomersService {
     return this.respond(id, actor.role)
   }
 
-  async remove(id: string) {
-    await this.load(id)
+  async remove(actor: Actor, id: string) {
+    await this.loadToChange(actor, id)
     // Deleting would silently take the sale off an invoice (the line cascades), so a billed sale stays
     const billed = await this.prisma.invoiceItem.findFirst({ where: { customerId: id, invoice: { status: { not: 'CANCELLED' } } }, select: { invoice: { select: { invoiceNumber: true } } } })
     if (billed) fail(`This sale is on invoice ${billed.invoice.invoiceNumber}. Remove it from the invoice first.`)

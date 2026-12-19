@@ -12,7 +12,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import { apiGet } from '@/lib/api'
 import { makeXLSX } from '@/components/accounting/shared'
 import { STATUS_BADGE, STATUS_LABEL, periodDates, stampTime, fmtDay, fmtWithPKT, transferredFrom, BUSINESS_TZ, type PeriodKey } from '@/lib/format'
-import { isFinalApprover } from '@/lib/roles'
+import { isFinalApprover, canChangeSale } from '@/lib/roles'
 import type { Customer, Page } from '@/types'
 import { PERIODS, SOURCES, useReportLists } from './reportLists'
 import { useAutoRefresh } from '@/hooks/useAutoRefresh'
@@ -370,15 +370,17 @@ export default function ReportsPage({ links = false }: { links?: boolean }) {
         />
         {menu.menu && <RowMenu at={menu.menu} onClose={menu.close} actions={[
           { label: 'Open', onClick: () => setSelected(menu.menu!.row) },
-          { label: 'Edit sale', onClick: () => setEditing(menu.menu!.row) },
-          { label: 'Delete sale', tone: 'danger', onClick: () => setDeleting(menu.menu!.row) },
+          ...(canChangeSale(user, menu.menu.row) ? [
+            { label: 'Edit sale', onClick: () => setEditing(menu.menu!.row) },
+            { label: 'Delete sale', tone: 'danger' as const, onClick: () => setDeleting(menu.menu!.row) },
+          ] : []),
         ]} />}
         {data && <Pager page={data.currentPage} lastPage={data.lastPage} perPage={data.perPage} total={data.total} shown={rows.length} noun="records" onPage={setPage} />}
       </PageShell>
 
       {selected && <SaleDetailModal c={selected} onClose={() => setSelected(null)} canSeeCompany={canSeeCompany} mine={mine} viewerId={user?.id}
-        onEdit={canManage ? () => { setEditing(selected); setSelected(null) } : undefined}
-        onDelete={canManage ? () => { setDeleting(selected); setSelected(null) } : undefined} />}
+        onEdit={canChangeSale(user, selected) ? () => { setEditing(selected); setSelected(null) } : undefined}
+        onDelete={canChangeSale(user, selected) ? () => { setDeleting(selected); setSelected(null) } : undefined} />}
       {showSaleForm && (
         <DialogShell width={1080}>
           <DialogHead color={P.teal} eyebrow="SALES REPORT" title="Sale Form" sub="The fields of the New Sale page" onClose={() => setShowSaleForm(false)} />
