@@ -12,7 +12,7 @@ import ConfirmPermanent from './ConfirmPermanent'
 // has open bills (money out) or open invoices or payments waiting (money in). Its pills switch to any
 // other; saving posts it and links the item. Every status opens here (user, 2026-12-11): an excluded
 // item is recorded the same way, and a posted one opens on Record Transaction with its voucher to edit.
-// Pay Bills, Deposit and Bill entries are not edited in place: they are reopened (voucher out, back to review).
+// Pay Bills, Deposit, Credit Memo and Bill entries are not edited in place: they are reopened (voucher out, back to review).
 
 export default function InboxRecord({ item, onClose, onSaved, onReopened }) {
   const [view, setView] = useState(null)
@@ -36,7 +36,7 @@ export default function InboxRecord({ item, onClose, onSaved, onReopened }) {
   if (!view) return <div style={{ padding: 40, textAlign: 'center', color: P.textMuted, fontSize: 13 }}>Opening…</div>
   if (view.error) return <div style={{ padding: 40, textAlign: 'center', color: '#B91C1C', fontSize: 13 }}>{view.error}</div>
   if (view === 'reopen') {
-    const screen = { DEP: 'Deposit', BILL: 'Bill' }[voucher.voucherType] ?? 'Pay Bills'
+    const screen = { DEP: 'Deposit', BILL: 'Bill', CM: 'Credit Memo' }[voucher.voucherType] ?? 'Pay Bills'
     return (
       <ConfirmPermanent title={`Edit ${screen} Entry`} label="Yes, Edit" name={`${voucher.voucherNumber}, recorded on ${screen}`} onClose={onClose}
         onConfirm={async () => onReopened(await post(`/inbox/${item.id}/reopen`))}>

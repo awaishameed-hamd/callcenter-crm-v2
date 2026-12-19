@@ -15,7 +15,7 @@ import { FilterBar, FilterSearch, FilterPills } from '@/components/ui/PageChrome
 import { Hero } from './scenes'
 import { AccHeader } from './shared'
 import { NAVY, TEAL, F, fmtDate, get, post, del, errText, money, whole, termsLabel, TypeChip, TYPE_LABEL, StatusChip, Chip, Panel, Field, useAccounts, PartyModal } from './arShared'
-import { DocumentPanel, ReceivePaymentPanel, ApplyCreditPanel, PayBillsPanel, DepositPanel } from './arPanels'
+import { DocumentPanel, ReceivePaymentPanel, CreditMemoPanel, ApplyCreditPanel, PayBillsPanel, DepositPanel } from './arPanels'
 import { ServicesPanel } from './DimensionsTab'
 
 const SIDE = {
@@ -131,7 +131,7 @@ export function PartyCentre({ side, initialPanel, onLeave }) {
     try { await post(`/accounting/vouchers/${row.id}/reverse`); refresh() } catch (e) { alert(errText(e, 'Could not void it.')) }
   }
   async function unapply(link, row) {
-    if (!window.confirm(`Take ${link.number} off ${row.number}? The money stays on the payment as credit.`)) return
+    if (!window.confirm(`Take ${link.number} off ${row.number}? It stays as unused credit.`)) return
     try { await del(`/accounting/applications/${link.applicationId}`); refresh() } catch (e) { alert(errText(e, 'Could not remove it.')) }
   }
 
@@ -142,6 +142,7 @@ export function PartyCentre({ side, initialPanel, onLeave }) {
     const close = () => (panel.shortcut ? onLeave() : setPanel(null))
     let body
     if (panel.kind === 'doc') body = <DocumentPanel side={side} parties={data.parties} partyId={selectedId} accounts={accounts} onClose={close} onSaved={refresh} />
+    else if (panel.kind === 'credit') body = <CreditMemoPanel parties={data.parties} partyId={selectedId} accounts={accounts} onClose={close} onSaved={refresh} />
     else if (panel.kind === 'receive' && panel.party) body = <ReceivePaymentPanel party={panel.party} accounts={accounts} onClose={close} onSaved={refresh} />
     else if (panel.kind === 'receive') body = (
       <Panel title="Receive Payment" onClose={close}>
@@ -167,7 +168,7 @@ export function PartyCentre({ side, initialPanel, onLeave }) {
     <div style={{ fontFamily: F }}>
       {selectedId
         ? <Account S={S} isVendor={isVendor} phone={phone} detail={detail} party={party} tab={tab} setTab={setTab}
-            onBack={() => select(null)} onEdit={() => setModal({ party })} onNewDoc={() => setPanel({ kind: 'doc' })}
+            onBack={() => select(null)} onEdit={() => setModal({ party })} onNewDoc={() => setPanel({ kind: 'doc' })} onCredit={() => setPanel({ kind: 'credit' })}
             onSettle={() => settle({ id: party.id, name: party.name, currency: party.currency })}
             onApply={(payment) => setPanel({ kind: 'apply', payment })} onVoid={voidDoc} onUnapply={unapply} />
         : <Overview S={S} isVendor={isVendor} phone={phone} parties={data.parties} summary={data.summary} docs={openDocs}
@@ -344,7 +345,7 @@ function Overview({ S, isVendor, phone, parties, summary, docs, filter, setFilte
 
 // ══ One customer's or vendor's account ═════════════════════════════════════════
 
-function Account({ S, isVendor, phone, detail, party, tab, setTab, onBack, onEdit, onNewDoc, onSettle, onApply, onVoid, onUnapply }) {
+function Account({ S, isVendor, phone, detail, party, tab, setTab, onBack, onEdit, onNewDoc, onCredit, onSettle, onApply, onVoid, onUnapply }) {
   const header = <AccHeader title={S.title} onBack={onBack} backLabel={`All ${S.path}`} />
   if (!detail) return (
     <div>
@@ -374,6 +375,7 @@ function Account({ S, isVendor, phone, detail, party, tab, setTab, onBack, onEdi
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <button style={lightBtn(false)} onClick={onNewDoc}><Ico d={I.doc} size={15} />{isVendor ? 'Enter bill' : 'New invoice'}</button>
+          {!isVendor && <button style={lightBtn(false)} onClick={onCredit}><Ico d={I.tray} size={15} />Credit memo</button>}
           <button style={lightBtn(true)} onClick={onSettle}><Ico d={I.cash} size={15} />{isVendor ? 'Pay bills' : 'Receive payment'}</button>
         </div>
       </div>
@@ -405,7 +407,7 @@ function Account({ S, isVendor, phone, detail, party, tab, setTab, onBack, onEdi
               { key: 'number', label: 'Transaction', width: 170, render: r => (
                 <div title={[r.reference, r.memo, r.method].filter(Boolean).join(', ') || undefined} style={{ overflow: 'hidden' }}>
                   <span style={{ color: TEAL, fontWeight: 700 }}>{r.number}</span>
-                  <div style={{ fontSize: 10.5, fontWeight: 400, color: '#94A3B8', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{[TYPE_LABEL[r.type] ?? r.type, r.reference, r.memo].filter(Boolean).join(', ')}</div>
+                  <div style={{ fontSize: 10.5, fontWeight: 400, color: '#94A3B8', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{[TYPE_LABEL[r.type] ?? r.type, r.type === 'CM' && r.method, r.reference, r.memo].filter(Boolean).join(', ')}</div>
                 </div>
               ) },
               { key: 'dueDate', label: 'Due date', width: 96, render: r => <span style={{ color: r.status === 'Overdue' ? '#B91C1C' : '#64748B' }}>{r.dueDate ? fmtDate(r.dueDate) : ''}</span> },
@@ -427,7 +429,7 @@ function Account({ S, isVendor, phone, detail, party, tab, setTab, onBack, onEdi
                 <div style={{ display: 'flex', gap: 4, justifyContent: 'flex-end' }}>
                   {r.open > 0 && <button style={small('#16a34a')} onClick={onSettle}>{isVendor ? 'Pay' : 'Receive'}</button>}
                   {r.unapplied > 0 && <button style={small('#7B2D8E')} onClick={() => onApply(r)}>Apply</button>}
-                  {['INV', 'BILL', 'RP', 'BP', 'DEP'].includes(r.type) && <button style={small('#94A3B8')} onClick={() => onVoid(r)} title="Void with a reversing entry">Void</button>}
+                  {['INV', 'BILL', 'RP', 'BP', 'DEP', 'CM'].includes(r.type) && <button style={small('#94A3B8')} onClick={() => onVoid(r)} title="Void with a reversing entry">Void</button>}
                 </div>
               ) },
             ]} />
@@ -440,7 +442,7 @@ function Account({ S, isVendor, phone, detail, party, tab, setTab, onBack, onEdi
               { key: 'number', label: 'No.', width: 124, cellStyle: { color: TEAL, fontWeight: 700 } },
               { key: 'memo', label: 'Memo', width: 170, cellStyle: { fontWeight: 400 } },
               { key: 'charge', label: isVendor ? 'Billed' : 'Charge', width: 124, align: 'right', render: r => money(r.charge || 0, cur) },
-              { key: 'paid', label: 'Paid', width: 124, align: 'right', cellStyle: { color: '#16a34a' }, render: r => money(r.paid || 0, cur) },
+              { key: 'paid', label: isVendor ? 'Paid' : 'Paid or credited', width: 124, align: 'right', cellStyle: { color: '#16a34a' }, render: r => money(r.paid || 0, cur) },
               { key: 'balance', label: 'Balance', width: 136, align: 'right', render: r => <span style={{ color: r.balance > 0 ? '#D62828' : r.balance < 0 ? '#5B21B6' : '#16a34a' }}>{money(r.balance, cur)}</span> },
             ]} />
         )}

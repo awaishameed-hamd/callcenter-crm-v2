@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common'
 import { randomUUID } from 'crypto'
-import { Prisma } from '@prisma/client'
+import { Prisma, Voucher } from '@prisma/client'
 import { PrismaService } from '../prisma/prisma.service'
 import { V, fail, pageArgs, toPage } from '../../common/utils/validate'
 import { PKT_TZ, todayIn, dateOnly, fmtDateOnly, parseYmd, ymd, addDays } from '../../common/utils/time'
@@ -14,7 +14,7 @@ type Editable = { id: string; voucherNumber: string; voucherType: string; date: 
 const ACCOUNT_TYPES = ['asset', 'liability', 'equity', 'revenue', 'expense']
 const CURRENCIES    = ['PKR', 'USD', 'GBP', 'EUR']
 const PARTY_TYPES   = ['customer', 'supplier', 'both']
-const FORM_TYPES    = ['expense', 'sales_receipt', 'invoice', 'bill', 'bank_deposit', 'cheque', 'journal', 'transfer']
+const FORM_TYPES    = ['expense', 'sales_receipt', 'invoice', 'credit_memo', 'bill', 'bank_deposit', 'cheque', 'journal', 'transfer']
 const NEEDS_PAYMENT_ACCOUNT = ['expense', 'sales_receipt', 'bank_deposit', 'cheque', 'transfer']
 /** Bank and cash accounts, the two ends of a transfer (Undeposited Funds is not one). */
 const isMoneyAccount = (a: { accountType: string; level3: string | null; level4: string | null }) =>
@@ -40,13 +40,16 @@ export const toPkr = (amount: number, rate: number) => r2(amount * rate)
 // (The Laravel CRM dropped reversed originals from totals, which double-counted every reversal.)
 export const POSTED: Prisma.VoucherWhereInput = { status: { in: ['posted', 'reversed'] } }
 
-/** Accounts receivable and payable, Undeposited Funds and exchange differences: found by classification. */
+/** Accounts receivable and payable, Undeposited Funds and exchange differences: found by classification. Those with `match`: by name. */
 export const SYSTEM_ACCOUNTS = {
   ar:     { code: '123000001', name: 'Accounts Receivable', l1: 'Assets',      l2: 'Current Assets',      l3: 'Accounts Receivable', type: 'asset' },
   ap:     { code: '351000001', name: 'Accounts Payable',    l1: 'Liabilities', l2: 'Current Liabilities', l3: 'Accounts Payable',    type: 'liability' },
   uf:     { code: '127000001', name: 'Undeposited Funds',   l1: 'Assets',      l2: 'Current Assets',      l3: 'Undeposited Funds',   type: 'asset' },
   fxGain: { code: '462000002', name: 'Exchange Gain',       l1: 'Revenue',     l2: 'Other Income',        l3: 'Exchange Gain/Loss',  type: 'revenue' },
   fxLoss: { code: '582000002', name: 'Exchange Loss',       l1: 'Expenses',    l2: 'Finance Costs',       l3: 'Exchange Gain/Loss',  type: 'expense' },
+  // What a credit memo is charged to, by its reason (user, 2026-12-19). Returns sit with the income they take away from.
+  badDebt:     { code: '595000009', name: 'Bad Debts',                   l1: 'Expenses', l2: 'Administrative Expenses', l3: 'Other Administrative Expenses', type: 'expense', match: 'bad debt' },
+  salesReturn: { code: '461000007', name: 'Sales Returns & Allowances', l1: 'Revenue',  l2: 'Operating Revenue',       l3: 'Services Income',               type: 'revenue', match: 'sales return' },
 } as const
 
 @Injectable()
@@ -228,7 +231,7 @@ export class AccountingService {
   /** An account the books keep for themselves (QuickBooks style), created on first use if the chart lacks it. */
   findSystemAccount(key: keyof typeof SYSTEM_ACCOUNTS) {
     const s = SYSTEM_ACCOUNTS[key]
-    return this.prisma.account.findFirst({ where: { level3: s.l3, accountType: s.type, isPosting: true, isActive: true }, orderBy: { accountCode: 'asc' } })
+    return this.prisma.account.findFirst({ where: { ...('match' in s ? { accountName: { contains: s.match, mode: 'insensitive' as const } } : { level3: s.l3 }), accountType: s.type, isPosting: true, isActive: true }, orderBy: { accountCode: 'asc' } })
   }
 
   async systemAccount(key: keyof typeof SYSTEM_ACCOUNTS) {
@@ -439,6 +442,7 @@ export class AccountingService {
         lines: { include: { account: true, party: true }, orderBy: { createdAt: 'asc' } },
         party: true, paymentAccount: true, linkedVoucher: true,
         createdBy: { select: { id: true, displayName: true } },
+        applications: { select: { amount: true, target: { select: { voucherNumber: true } } } },   // what a payment or credit memo settles
       },
     })
     if (!v) throw new NotFoundException('Voucher not found.')
@@ -467,9 +471,10 @@ export class AccountingService {
   /**
    * Saves a voucher, posted. With `draft` (the WhatsApp Inbox) it is kept as a draft under a temporary
    * DRAFT- number: drafts never reach the ledger or reports (they read posted vouchers only) and get
-   * their real number when posted (vouchersPost), so the numbering has no gaps.
+   * their real number when posted (vouchersPost), so the numbering has no gaps. `after` runs in the same
+   * transaction: a credit memo goes onto its invoices there.
    */
-  async vouchersStore(actorId: string, b: Record<string, any>, opts: { draft?: boolean; replace?: Editable } = {}) {
+  async vouchersStore(actorId: string, b: Record<string, any>, opts: { draft?: boolean; replace?: Editable; after?: (tx: Tx, v: Voucher) => Promise<void> } = {}) {
     const status = opts.draft ? 'draft' : 'posted'
     const keep = opts.replace
     const numberFor = (tx: Tx, type: string, year: number) =>
@@ -496,12 +501,13 @@ export class AccountingService {
     if (currency !== 'PKR' && !(exchangeRate > 0)) fail('Exchange rate is required for a foreign currency.')
     const rate = currency === 'PKR' ? 1 : exchangeRate
 
-    // Invoices and bills belong to a customer or vendor, in that party's currency, and fall due by its terms
-    const docForm = form === 'invoice' || form === 'bill'
+    // Invoices, credit memos and bills belong to a customer or vendor, in that party's currency; invoices and bills fall due by its terms
+    const creditMemo = form === 'credit_memo'
+    const docForm = form === 'invoice' || form === 'bill' || creditMemo
     const docParty = docForm && partyId ? await this.prisma.accountingParty.findUnique({ where: { id: partyId } }) : null
-    if (docForm && !docParty) fail(form === 'invoice' ? 'Customer is required.' : 'Vendor is required.')
-    if (docParty && docParty.currency !== currency) fail(`${docParty.name} deals in ${docParty.currency}. Use ${docParty.currency} for this ${form}.`)
-    const dueDate = docParty ? (V.date(b.dueDate, 'Due date') ?? addDays(date, docParty.termsDays)) : null
+    if (docForm && !docParty) fail(form === 'bill' ? 'Vendor is required.' : 'Customer is required.')
+    if (docParty && docParty.currency !== currency) fail(`${docParty.name} deals in ${docParty.currency}. Use ${docParty.currency} for this ${form.replace('_', ' ')}.`)
+    const dueDate = docParty && !creditMemo ? (V.date(b.dueDate, 'Due date') ?? addDays(date, docParty.termsDays)) : null
     if (dueDate && dueDate < date) fail('Due date cannot be before the date.')
 
     if (!Array.isArray(b.lines) || b.lines.length === 0) fail('At least one line is required.')
@@ -573,7 +579,7 @@ export class AccountingService {
     const total = lines.reduce((s, l) => s + l.amount, 0)
     const isReceipt = form === 'sales_receipt' || form === 'bank_deposit'
 
-    const arAccountId = form === 'invoice' ? (await this.systemAccount('ar')).id : null
+    const arAccountId = form === 'invoice' || creditMemo ? (await this.systemAccount('ar')).id : null
     const apAccountId = form === 'bill' ? (await this.systemAccount('ap')).id : null
 
     const cashBackAmount = V.num(b.cashBackAmount, 'Cash back amount', { min: 0 }) ?? 0
@@ -587,6 +593,7 @@ export class AccountingService {
       const voucherType =
         form === 'invoice' ? 'INV' :
         form === 'bill'    ? 'BILL' :
+        creditMemo         ? 'CM' :
         form === 'cheque'  ? 'CHQ' :
         form === 'transfer' ? 'TRF' : this.detectType(paymentAccount!, isReceipt)
       const voucherNumber = await numberFor(tx, voucherType, year)
@@ -604,6 +611,10 @@ export class AccountingService {
       } else if (form === 'invoice') {
         out.push({ accountId: arAccountId!, debitPkr: totalPkr, creditPkr: 0, ...foreign(total, 0), description: `Invoice ${voucherNumber}`, partyId })
         for (const l of lines) out.push({ accountId: l.accountId!, debitPkr: 0, creditPkr: pk(l.amount), ...foreign(0, l.amount), ...lineDims(l), partyId: l.partyId })
+      } else if (creditMemo) {
+        // An invoice the other way round: the lines (bad debts, returns, the income itself) are debited and the customer owes less
+        for (const l of lines) out.push({ accountId: l.accountId!, debitPkr: pk(l.amount), creditPkr: 0, ...foreign(l.amount, 0), ...lineDims(l), description: l.description ?? `${paymentMethod ?? 'Credit memo'}, ${docParty!.name}` })
+        out.push({ accountId: arAccountId!, debitPkr: 0, creditPkr: totalPkr, ...foreign(0, total), description: `${paymentMethod ?? 'Credit memo'}, ${voucherNumber}`, partyId })
       } else if (form === 'bill') {
         for (const l of lines) out.push({ accountId: l.accountId!, debitPkr: pk(l.amount), creditPkr: 0, ...foreign(l.amount, 0), ...lineDims(l) })
         out.push({ accountId: apAccountId!, debitPkr: 0, creditPkr: totalPkr, ...foreign(0, total), description: `Bill ${voucherNumber}`, partyId })
@@ -612,13 +623,15 @@ export class AccountingService {
         out.push({ accountId: paymentAccount!.id, debitPkr: 0, creditPkr: totalPkr, ...foreign(0, total), description: `${form === 'transfer' ? 'Transfer' : 'Payment'} from ${paymentAccount!.accountName}` })
       }
 
-      return write(tx, {
+      const saved = await write(tx, {
         voucherNumber, voucherType, date: dateOnly(date), partyId,
         total: r2(total), dueDate: dueDate ? dateOnly(dueDate) : null,
         paymentAccountId: paymentAccount?.id ?? null, paymentMethod, referenceNumber,
         ...common, memo, status, createdById: actorId,
         lines: { createMany: { data: out.map(l => ({ ...l, ...common })) } },
       })
+      await opts.after?.(tx, saved)
+      return saved
     })
   }
 

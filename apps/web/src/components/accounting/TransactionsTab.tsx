@@ -701,7 +701,7 @@ function JournalGrid({ lines, setLines, parties = [], costCentres = [], projects
 
 /**
  * `inbox`: a WhatsApp Inbox item to record, prefilled from its suggestion; Save posts it through the
- * inbox (receipt attached, item linked) and calls `onSaved`. `screen`: opens on Deposit (deposit), Pay Bill (pay) or
+ * inbox (receipt attached, item linked) and calls `onSaved`. `screen`: opens on Deposit (deposit), Pay Bill (pay), Credit Memo (credit) or
  * Bill (bill), screens of their own under the same pills; what is filled in here stays meanwhile. `voucher`: a posted WhatsApp
  * entry's voucher (with `inbox`), opened here to be edited; Save changes it in place. `payroll`: salaries being paid from
  * payroll Payments ({ month, label, glId, amount, count, people, memo, onDone }), or a Fines & Bonuses entry
@@ -720,6 +720,7 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
     { key: 'deposit',       label: 'Deposit',       screen: true },
     { key: 'pay',           label: 'Pay Bill',      screen: true },
     { key: 'invoice',       label: 'Sales Invoice', voucher: 'INV', payAccFilter: null,   party: 'customer', lines: 'revenue'  },
+    { key: 'credit',        label: 'Credit Memo',   screen: true },
     { key: 'bill',          label: 'Bill',          screen: true },
   ]
 
@@ -1014,7 +1015,7 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
     if (FORM_TYPES.find(f => f.key === k).screen) { setScreen(k); return }
     setScreen(null); if (k !== formType) switchType(k)
   }} />
-  if (screen) return <RecordScreen kind={screen} pills={pills} parties={parties} inbox={inbox} onClose={inbox ? onClose : () => setScreen(null)} onSaved={onSaved ?? onClose} />
+  if (screen) return <RecordScreen kind={screen} pills={pills} parties={parties} inbox={inbox} onClose={inbox || firstScreen ? onClose : () => setScreen(null)} onSaved={onSaved ?? onClose} />
 
   return (
     // Same teal heading band as Receive Payment and Deposit, with Home in the corner

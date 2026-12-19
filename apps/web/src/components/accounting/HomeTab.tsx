@@ -53,6 +53,7 @@ const HOME_MODULES = [
       { label: 'Cash Receipt',   tab: 'transactions', formType: 'cash_receipt' },
       { label: 'Journal Entry',  tab: 'transactions', formType: 'journal'      },
       { label: 'Transfer',       tab: 'transactions', formType: 'transfer'     },
+      { label: 'Credit Memo',    tab: 'transactions', formType: 'credit'       },
     ],
   },
   {
@@ -131,6 +132,7 @@ const ICON = {
   profit:  'M12 3l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.4 6.8 19.1l1-5.8L3.5 9.2l5.9-.9L12 3z',
   bank:    'M3 10h18M5 10v8m4-8v8m6-8v8m4-8v8M3 21h18M12 3l9 5H3l9-5z',
   invoice: 'M7 3h7l5 5v13H7V3zm7 0v5h5M10 13h6m-6 4h6',
+  credit:  'M7 3h7l5 5v13H7V3zm7 0v5h5M10 14.5h6',
   receive: 'M12 4v12m0 0l-5-5m5 5l5-5M4 20h16',
   deposit: 'M3 10h18M5 10v8m14-8v8M3 21h18M12 3l9 5H3l9-5zm0 9v5',
   bill:    'M6 3h12v18l-3-2-3 2-3-2-3 2V3zm3 5h6m-6 4h6',
@@ -294,7 +296,7 @@ export function HomeTab({ onNavigate }) {
 
   // Every common job one click away, grouped by colour: customers, vendors, vouchers, ledgers and reports
   const SHORTCUTS = [
-    ['New invoice', ICON.invoice, 'customers', 'doc', 0], ['Receive payment', ICON.receive, 'customers', 'receive', 0],
+    ['New invoice', ICON.invoice, 'customers', 'doc', 0], ['Receive payment', ICON.receive, 'customers', 'receive', 0], ['Credit memo', ICON.credit, 'transactions', 'credit', 0],
     ['Deposit', ICON.deposit, 'customers', 'deposit', 0], ['Customers', ICON.people, 'customers', null, 0],
     ['Enter bill', ICON.bill, 'vendors', 'doc', 1], ['Pay bills', ICON.pay, 'vendors', 'pay', 1], ['Vendors', ICON.people, 'vendors', null, 1],
     // Bank before cash, then Journal entry and Transfer just before the General ledger (user, 2026-12-14)

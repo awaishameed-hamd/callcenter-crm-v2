@@ -10,6 +10,8 @@ import { PKT_TZ, todayIn, dateOnly, fmtDateOnly, diffDays, parseYmd, addDays, ad
  * balance and reports need nothing extra):
  *   Invoice (INV)          Dr Accounts Receivable   Cr income        (accounting.service, form "invoice")
  *   Receive payment (RP)   Dr Undeposited Funds or a bank   Cr Accounts Receivable, applied to invoices
+ *   Credit memo (CM)       Dr bad debts, sales returns or the income itself   Cr Accounts Receivable, applied to
+ *                          invoices or kept as the customer's credit (user, 2026-12-19). Its paymentMethod holds the reason.
  *   Bank deposit (DEP)     Dr bank   Cr Undeposited Funds (the payments it takes) and any other lines
  *   Bill (BILL)            Dr expense   Cr Accounts Payable              (accounting.service, form "bill")
  *   Bill payment (BP)      Dr Accounts Payable   Cr bank or cash, applied to bills
@@ -29,16 +31,19 @@ const EPS = 0.005
 const CURRENCIES = ['PKR', 'USD', 'GBP', 'EUR']
 
 const SIDES = {
-  customer: { doc: 'INV',  pay: 'RP', control: 'ar', partyTypes: ['customer', 'both'], docName: 'invoice', partyName: 'Customer' },
-  vendor:   { doc: 'BILL', pay: 'BP', control: 'ap', partyTypes: ['supplier', 'both'], docName: 'bill',    partyName: 'Vendor' },
+  customer: { doc: 'INV',  pay: 'RP', credits: ['RP', 'CM'], control: 'ar', partyTypes: ['customer', 'both'], docName: 'invoice', partyName: 'Customer' },
+  vendor:   { doc: 'BILL', pay: 'BP', credits: ['BP'],       control: 'ap', partyTypes: ['supplier', 'both'], docName: 'bill',    partyName: 'Vendor' },
 } as const
-const sideOf = (type: string): Side => (type === 'INV' || type === 'RP' ? 'customer' : 'vendor')
+const sideOf = (type: string): Side => (type === 'BILL' || type === 'BP' ? 'vendor' : 'customer')
+/** What can settle a document: a payment, or a credit memo. */
+const isCredit = (side: Side, type: string) => (SIDES[side].credits as readonly string[]).includes(type)
+const REASONS = ['Bad debt', 'Sales return', 'Invoice reversal', 'Discount or allowance', 'Other']
 
 const DOC_INCLUDE = {
   party:          { select: { id: true, name: true, currency: true } },
   paymentAccount: { select: { id: true, accountName: true } },
   deposit:        { select: { id: true, voucherNumber: true, status: true } },
-  appliedFrom:    { include: { payment: { select: { id: true, voucherNumber: true, date: true, status: true } } } },
+  appliedFrom:    { include: { payment: { select: { id: true, voucherNumber: true, voucherType: true, date: true, status: true } } } },
   applications:   { include: { target:  { select: { id: true, voucherNumber: true, date: true, status: true } } } },
 } satisfies Prisma.VoucherInclude
 type Doc = Prisma.VoucherGetPayload<{ include: typeof DOC_INCLUDE }>
@@ -51,7 +56,7 @@ function shape(v: Doc, today: string, ufId: string | null) {
   const applied = r2(paidBy.reduce((s, a) => s + n(a.amount), 0))
   const used = r2(v.applications.reduce((s, a) => s + n(a.amount), 0))
   const isDoc = v.voucherType === 'INV' || v.voucherType === 'BILL'
-  const isPay = v.voucherType === 'RP' || v.voucherType === 'BP'
+  const isPay = isCredit(sideOf(v.voucherType), v.voucherType)
   const live = v.status === 'posted'
   const open = isDoc && live ? r2(total - applied) : 0
   const due = fmtDateOnly(v.dueDate)
@@ -59,8 +64,9 @@ function shape(v: Doc, today: string, ufId: string | null) {
   const undeposited = !!ufId && v.paymentAccountId === ufId && !(v.deposit && v.deposit.status === 'posted')
   const status =
     v.status === 'reversed' ? 'Voided' :
-    isDoc ? (open <= EPS ? 'Paid' : overdue ? 'Overdue' : applied > EPS ? 'Partially paid' : 'Open') :
+    isDoc ? (open <= EPS ? (paidBy.every(a => a.payment.voucherType === 'CM') ? 'Credited' : 'Paid') : overdue ? 'Overdue' : applied > EPS ? 'Partially paid' : 'Open') :
     v.voucherType === 'RP' ? (undeposited ? 'Undeposited' : 'Deposited') :
+    v.voucherType === 'CM' ? (total - used <= EPS ? 'Applied' : used > EPS ? 'Partially applied' : 'Unapplied') :
     v.voucherType === 'BP' ? 'Paid' :
     v.voucherType === 'DEP' ? 'Deposited' : 'Posted'
   return {
@@ -103,7 +109,7 @@ export class ArApService {
       where: { type: { in: [...S.partyTypes] }, ...(q.search ? { name: { contains: q.search, mode: 'insensitive' } } : {}), ...(V.bool(q.inactive) ? {} : { isActive: true }) },
       orderBy: { name: 'asc' },
     })
-    const docs = parties.length ? await this.rows({ partyId: { in: parties.map(p => p.id) }, voucherType: { in: [S.doc, S.pay] }, status: 'posted' }) : []
+    const docs = parties.length ? await this.rows({ partyId: { in: parties.map(p => p.id) }, voucherType: { in: [S.doc, ...S.credits] }, status: 'posted' }) : []
     const byParty = new Map<string, DocRow[]>()
     for (const d of docs) byParty.set(d.party!.id, [...(byParty.get(d.party!.id) ?? []), d])
     const list = parties.map(p => {
@@ -139,13 +145,13 @@ export class ArApService {
     if (!party) throw new NotFoundException(`${SIDES[side].partyName} not found.`)
     const S = SIDES[side]
     const all = await this.rows({ partyId: id, status: { in: ['posted', 'reversed'] } }, [{ date: 'desc' }, { createdAt: 'desc' }])
-    const mine = all.filter(d => d.status !== 'Voided' && (d.type === S.doc || d.type === S.pay))
+    const mine = all.filter(d => d.status !== 'Voided' && (d.type === S.doc || isCredit(side, d.type)))
     const overdue = mine.filter(d => d.status === 'Overdue')
     const open = sum(mine, d => d.open), credit = sum(mine, d => d.unapplied)
     // Statement: what they owe (or we owe them) moving with each invoice and payment, oldest first
     let balance = 0
     const statement = [...mine].reverse().map(d => {
-      const charge = d.type === S.doc ? d.total : 0, paid = d.type === S.pay ? d.total : 0
+      const charge = d.type === S.doc ? d.total : 0, paid = isCredit(side, d.type) ? d.total : 0
       balance = r2(balance + charge - paid)
       return { id: d.id, date: d.date, type: d.type, number: d.number, memo: d.memo, charge, paid, balance }
     })
@@ -162,11 +168,11 @@ export class ArApService {
     }
   }
 
-  /** What a payment can settle: open invoices (or bills), oldest due first, and payments with credit left. */
+  /** What a payment can settle: open invoices (or bills), oldest due first, and payments and credit memos with credit left. */
   async openItems(partyId: string, side: Side) {
     const S = SIDES[side]
-    const docs = await this.rows({ partyId, voucherType: { in: [S.doc, S.pay] }, status: 'posted' }, [{ dueDate: 'asc' }, { date: 'asc' }, { createdAt: 'asc' }])
-    return { documents: docs.filter(d => d.type === S.doc && d.open > EPS), credits: docs.filter(d => d.type === S.pay && d.unapplied > EPS) }
+    const docs = await this.rows({ partyId, voucherType: { in: [S.doc, ...S.credits] }, status: 'posted' }, [{ dueDate: 'asc' }, { date: 'asc' }, { createdAt: 'asc' }])
+    return { documents: docs.filter(d => d.type === S.doc && d.open > EPS), credits: docs.filter(d => d.unapplied > EPS) }
   }
 
   /** Every open invoice (deposit screen) or bill (pay bills screen). */
@@ -364,10 +370,28 @@ export class ArApService {
     })
   }
 
-  /** Apply a payment's leftover credit to more invoices (or bills). */
+  /** The accounts a credit memo is charged to by its reason, made on first use if the chart lacks them. */
+  async creditMemoAccounts() {
+    const [badDebt, salesReturn] = [await this.acc.systemAccount('badDebt'), await this.acc.systemAccount('salesReturn')]
+    return { badDebt, salesReturn }
+  }
+
+  /**
+   * Credit Memo (user, 2026-12-19, as QuickBooks): its own voucher (CM) for a bad debt, a sales return, an
+   * invoice reversed or a discount, so the books say which it was. What is not applied stays as the customer's credit.
+   */
+  async creditMemo(actorId: string, b: Record<string, any>) {
+    await this.partyOf(b.partyId, 'customer')
+    const paymentMethod = V.oneOf(b.reason, 'Reason', REASONS, { required: true })!
+    const apps = this.readApps(b.applications)
+    const v = await this.acc.vouchersStore(actorId, { ...b, formType: 'credit_memo', paymentMethod }, { after: (tx, cm) => this.applyIn(tx, actorId, cm, apps) })
+    return { id: v.id, voucherNumber: v.voucherNumber }
+  }
+
+  /** Apply a payment's or credit memo's leftover credit to more invoices (or bills). */
   async applyPayment(actorId: string, paymentId: string, b: Record<string, any>) {
     const p = await this.prisma.voucher.findUnique({ where: { id: paymentId } })
-    if (!p || (p.voucherType !== 'RP' && p.voucherType !== 'BP') || p.status !== 'posted') fail('Payment not found.')
+    if (!p || !isCredit(sideOf(p.voucherType), p.voucherType) || p.status !== 'posted') fail('Payment not found.')
     const apps = this.readApps(b.applications)
     if (!apps.length) fail('Choose at least one document and an amount.')
     await this.prisma.$transaction(tx => this.applyIn(tx, actorId, p!, apps))

@@ -209,13 +209,14 @@ export class InboxService {
     const item = await this.item(id)
     // Excluded entries are recorded from the same screens; a posted one's voucher is edited there (user, 2026-12-11)
     if (!['review', 'draft', 'excluded', 'posted'].includes(item.status)) fail('This entry is still being read.')
-    const kind = V.oneOf(b.kind, 'Kind', ['voucher', 'pay-bills', 'deposit'] as const, { required: true })!
+    const kind = V.oneOf(b.kind, 'Kind', ['voucher', 'pay-bills', 'credit-memo', 'deposit'] as const, { required: true })!
     const body: Record<string, any> = b.body && typeof b.body === 'object' ? b.body : {}
     const editing = item.status === 'posted'
     if (editing && (kind !== 'voucher' || !item.voucherId)) fail('A posted entry is changed on Record Transaction.')
     const made: { id: string }[] = editing ? [await this.acc.vouchersUpdate(userId, item.voucherId!, body)]
       : kind === 'voucher' ? [await this.acc.vouchersStore(userId, body)]
       : kind === 'pay-bills' ? await this.arAp.payBills(userId, body)
+      : kind === 'credit-memo' ? [await this.arAp.creditMemo(userId, body)]
       : [await this.arAp.deposit(userId, body)]
     if (item.status === 'draft') await this.dropDraft(id, 'review')   // an older draft gives way, once the new entry is in
     if (!editing) await this.attach(item, made.map(v => v.id), userId)   // an edited voucher has the receipt already

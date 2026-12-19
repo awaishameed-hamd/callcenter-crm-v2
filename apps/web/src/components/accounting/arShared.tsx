@@ -42,12 +42,13 @@ export const TERMS = [
 export const termsLabel = (d) => TERMS.find(t => Number(t.value) === Number(d))?.label ?? `Net ${d}`
 export const METHODS = ['Bank transfer', 'Cash', 'Cheque', 'Wire', 'Card', 'Online'].map(m => ({ value: m, label: m }))
 
-export const TYPE_LABEL = { INV: 'Invoice', RP: 'Payment', BILL: 'Bill', BP: 'Bill payment', DEP: 'Deposit', JV: 'Journal', BRV: 'Bank receipt', CRV: 'Cash receipt', BPV: 'Bank payment', CPV: 'Cash payment', TRF: 'Transfer' }
-const TYPE_TONE = { INV: ['#1E40AF', '#DBEAFE'], BILL: ['#92400E', '#FEF3C7'], RP: ['#166534', '#DCFCE7'], BP: ['#166534', '#DCFCE7'], DEP: ['#0E5F6E', '#E0F2F4'] }
+export const TYPE_LABEL = { INV: 'Invoice', RP: 'Payment', BILL: 'Bill', BP: 'Bill payment', DEP: 'Deposit', JV: 'Journal', BRV: 'Bank receipt', CRV: 'Cash receipt', BPV: 'Bank payment', CPV: 'Cash payment', TRF: 'Transfer', CM: 'Credit memo' }
+const TYPE_TONE = { INV: ['#1E40AF', '#DBEAFE'], BILL: ['#92400E', '#FEF3C7'], RP: ['#166534', '#DCFCE7'], BP: ['#166534', '#DCFCE7'], DEP: ['#0E5F6E', '#E0F2F4'], CM: ['#6D28D9', '#EFE8FD'] }
 export const STATUS_TONE = {
   Open: ['#1E40AF', '#DBEAFE'], Overdue: ['#B91C1C', '#FEE2E2'], 'Partially paid': ['#92400E', '#FEF3C7'],
   Paid: ['#166534', '#DCFCE7'], Voided: ['#64748B', '#F1F5F9'], Undeposited: ['#5B21B6', '#EDE9FE'],
   Deposited: ['#0E5F6E', '#E0F2F4'], Posted: ['#475569', '#F1F5F9'],
+  Credited: ['#6D28D9', '#EFE8FD'], Applied: ['#166534', '#DCFCE7'], 'Partially applied': ['#92400E', '#FEF3C7'], Unapplied: ['#6D28D9', '#EFE8FD'],
 }
 
 export function Chip({ children, tone = ['#475569', '#F1F5F9'], title }) {

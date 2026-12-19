@@ -33,6 +33,8 @@ export class AccountingController {
   // Each entry screen may send `attachments` (user, 2026-12-11): they go on what it made
   @Post('receive-payment')                   async receivePayment(@CurrentUser() u: any, @Body() b: Record<string, any>) { const r = await this.arap.receivePayment(u.id, b); await this.acc.attachFiles([r.id], b.attachments, u.id); return r }
   @Post('pay-bills')                         async payBills(@CurrentUser() u: any, @Body() b: Record<string, any>) { const r = await this.arap.payBills(u.id, b); await this.acc.attachFiles(r.map(v => v.id), b.attachments, u.id); return r }
+  @Get('credit-memo-accounts')               creditMemoAccounts() { return this.arap.creditMemoAccounts() }
+  @Post('credit-memos')                      async creditMemo(@CurrentUser() u: any, @Body() b: Record<string, any>) { const r = await this.arap.creditMemo(u.id, b); await this.acc.attachFiles([r.id], b.attachments, u.id); return r }
   @Post('payments/:id/apply')                applyPayment(@CurrentUser() u: any, @Param('id') id: string, @Body() b: Record<string, any>) { return this.arap.applyPayment(u.id, id, b) }
   @Delete('applications/:id')                unapply(@CurrentUser() u: any, @Param('id') id: string) { return this.arap.unapply(u.id, id) }
   @Post('deposits')                          async deposit(@CurrentUser() u: any, @Body() b: Record<string, any>) { const r = await this.arap.deposit(u.id, b); await this.acc.attachFiles([r.id], b.attachments, u.id); return r }

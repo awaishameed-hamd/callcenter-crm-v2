@@ -515,6 +515,7 @@ const VOUCHER_TYPE_LABELS = {
   BILL:{ label: 'Bill',                   color: P.amber },
   CHQ: { label: 'Cheque',                 color: P.navyGr},
   TRF: { label: 'Transfer',               color: P.navyGr},
+  CM:  { label: 'Credit Memo',            color: '#6D28D9'},
 }
 
 export const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']
