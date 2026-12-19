@@ -119,8 +119,8 @@ export function Kpi({ icon, label, value, note = null, tone, hint = null }) {
 
 /** Vendors-page buttons: teal for the main action, white for the rest, red outline for undo or send back. */
 export function Btn({ children, onClick, kind = 'white', disabled = false, icon = null, style = {}, title = undefined }) {
-  const look = kind === 'teal' ? { background: `linear-gradient(135deg, ${TEAL}, #0E5F6E)`, color: '#fff', border: 'none', boxShadow: '0 4px 12px rgba(30,132,150,0.28)' }
-    : kind === 'green' ? { background: 'linear-gradient(135deg, #16A34A, #15803D)', color: '#fff', border: 'none', boxShadow: '0 4px 12px rgba(22,163,74,0.25)' }
+  const look = kind === 'teal' ? { background: `linear-gradient(135deg, ${TEAL}, #0E5F6E)`, color: '#fff', border: '1px solid transparent', backgroundOrigin: 'border-box', boxShadow: '0 4px 12px rgba(30,132,150,0.28)' }
+    : kind === 'green' ? { background: 'linear-gradient(135deg, #16A34A, #15803D)', color: '#fff', border: '1px solid transparent', backgroundOrigin: 'border-box', boxShadow: '0 4px 12px rgba(22,163,74,0.25)' }
     : kind === 'red' ? { background: '#fff', color: '#B91C1C', border: '1px solid #FECACA' }
     : { background: '#fff', color: NAVY, border: '1px solid #DCE2EA' }
   return (

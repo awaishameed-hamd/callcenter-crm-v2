@@ -9,6 +9,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Panel, get, put, errText } from '@/components/accounting/arShared'
 import { EntryDelete } from './PayrollTabs'
 import { RowMenu, useRowMenu, ROW_HINT } from '@/components/ui/RowMenu'
+import { HEAD_BTN } from '@/components/ui/PageChrome'
 import { F, NAVY, TEAL, P, shortDate, amount, whole, EARN, DEDUCT, ICON, Icon, Btn, Chip, MiniTable, td, card, Toggle, colName } from './payrollShared'
 
 const RAJ = "'Rajdhani', sans-serif"
@@ -69,7 +70,7 @@ export function StaffView({ sheet, month, line: l, flash, onBack, onChanged, onA
 
   return (
     <Panel title="Pay Slip" chip={`${l.name}, ${sheet.label}`} onClose={onBack} home={false}
-      right={<Btn icon={ICON.download} onClick={() => printSlip(slipRef.current, `Payslip ${l.name} ${sheet.label}`)}>Print / PDF</Btn>}>
+      right={<Btn icon={ICON.download} style={HEAD_BTN} onClick={() => printSlip(slipRef.current, `Payslip ${l.name} ${sheet.label}`)}>Print / PDF</Btn>}>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 20, alignItems: 'flex-start' }}>
         <div ref={slipRef} style={{ flex: '999 1 660px', minWidth: 0, background: '#E9EDF2', borderRadius: 14, padding: 18, display: 'flex', justifyContent: 'center' }}>
           <Slip sheet={sheet} l={l} />

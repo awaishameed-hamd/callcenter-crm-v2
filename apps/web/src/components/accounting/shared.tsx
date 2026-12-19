@@ -6,7 +6,7 @@
 import { useState, useRef, useEffect } from 'react'
 import StyledSelect from '@/components/ui/StyledSelect'
 import PillSelect from '@/components/ui/PillSelect'
-import { PageTitle, FilterBar as CrmFilterBar, FilterDate, DownloadIcon } from '@/components/ui/PageChrome'
+import { PageTitle, FilterBar as CrmFilterBar, FilterDate, DownloadIcon, HEAD_BTN } from '@/components/ui/PageChrome'
 import { pktToday } from '@/lib/format'
 import { HomeButton } from './scenes'
 export { HomeButton }
@@ -37,7 +37,8 @@ export const fmt    = (v) => Number(v || 0).toLocaleString('en-PK', { minimumFra
  * An amount box in accounting format, as the totals (user, 2026-12-17): 1,000.00 once you leave it, plain digits
  * while typing. The value kept and sent stays plain ("1000.00"), never with commas.
  */
-export { MoneyInput } from '@/components/ui/MoneyInput'   // moved to ui so every module can use it
+import { MoneyInput } from '@/components/ui/MoneyInput'
+export { MoneyInput }   // moved to ui so every module can use it; imported too, as Input below uses it
 
 // ── Export Helpers ────────────────────────────────────────────────────────────
 // Colourful, in the CRM's own colours (user, 2026-12-11): teal banner with a yellow rule, yellow column
@@ -280,14 +281,15 @@ export async function makeXLSX({ filename, sheetName = 'Report', title, subtitle
 }
 
 /** Small dropdown export button — shows PDF / Excel options */
-export function ExportBtn({ onPDF, onXLSX, disabled = false }) {
+// `head` sizes it for a page heading; without it, it fits the teal filter bar
+export function ExportBtn({ onPDF, onXLSX, disabled = false, head = false }) {
   const [open, setOpen] = useState(false)
   return (
     <div className="relative">
       <button
         disabled={disabled}
         onClick={() => setOpen(o => !o)}
-        style={{ display: 'flex', alignItems: 'center', gap: 5, padding: '4px 12px', borderRadius: 30, border: `1px solid ${P.border}`, background: '#fff', color: P.navyGr, fontSize: 12, fontWeight: 700, cursor: disabled ? 'not-allowed' : 'pointer', opacity: disabled ? 0.5 : 1, whiteSpace: 'nowrap' }}>
+        style={{ display: 'flex', alignItems: 'center', gap: 5, ...(head ? HEAD_BTN : { padding: '4px 12px', borderRadius: 30, fontSize: 12, fontWeight: 700 }), border: `1px solid ${P.border}`, background: '#fff', color: P.navyGr, cursor: disabled ? 'not-allowed' : 'pointer', opacity: disabled ? 0.5 : 1, whiteSpace: 'nowrap' }}>
         <DownloadIcon /> Export
       </button>
       {open && (
@@ -542,7 +544,7 @@ export function AccHeader({ title, note = null, actions = null, onBack = null, b
         {actions}
         {onBack && (
           <button type="button" onClick={onBack}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '6px 13px', borderRadius: 30, border: '1px solid #DCE2EA', background: '#fff', color: P.navyGr, fontSize: 12, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap', boxShadow: '0 2px 8px rgba(19,46,87,0.10)' }}>
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 6, ...HEAD_BTN, border: '1px solid #DCE2EA', background: '#fff', color: P.navyGr, cursor: 'pointer', whiteSpace: 'nowrap', boxShadow: '0 2px 8px rgba(19,46,87,0.10)' }}>
             <svg width={14} height={14} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}><path strokeLinecap="round" strokeLinejoin="round" d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18" /></svg>
             {backLabel}
           </button>

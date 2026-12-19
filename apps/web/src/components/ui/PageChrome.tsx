@@ -7,6 +7,9 @@ import { P } from '@/lib/palette'
 
 const FONT = "'Aptos', sans-serif"
 
+/** Size of every button in a page heading: the same height and text as the Sales Dashboard's pills, so a button and the pills beside it match (user, 2026-12-19). */
+export const HEAD_BTN = { height: 34.5, boxSizing: 'border-box', padding: '0 14px', borderRadius: 8, fontSize: 11, fontWeight: 700 } as const
+
 /** Full-page wrapper: grey canvas with argroup's side gutter. */
 export function PageShell({ children, style }: { children: React.ReactNode; style?: React.CSSProperties }) {
   return <div style={{ padding: '0 20px 20px', minHeight: '100vh', background: P.bgMain, fontFamily: FONT, ...style }}>{children}</div>
@@ -112,7 +115,7 @@ export function FilterButton({ children, onClick, disabled }: { children: React.
 export function PrimaryButton({ children, onClick, disabled, type = 'button' }: { children: React.ReactNode; onClick?: () => void; disabled?: boolean; type?: 'button' | 'submit' }) {
   return (
     <button type={type} onClick={onClick} disabled={disabled}
-      style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '9px 18px', borderRadius: 9, border: 0, background: `linear-gradient(135deg, ${P.teal} 0%, #0E5F6E 100%)`, color: '#fff', fontSize: 13, fontWeight: 700, cursor: disabled ? 'not-allowed' : 'pointer', opacity: disabled ? 0.6 : 1, fontFamily: FONT, letterSpacing: '0.04em', whiteSpace: 'nowrap' }}>
+      style={{ display: 'flex', alignItems: 'center', gap: 6, ...HEAD_BTN, border: 0, background: `linear-gradient(135deg, ${P.teal} 0%, #0E5F6E 100%)`, color: '#fff', cursor: disabled ? 'not-allowed' : 'pointer', opacity: disabled ? 0.6 : 1, fontFamily: FONT, letterSpacing: '0.04em', whiteSpace: 'nowrap' }}>
       {children}
     </button>
   )
@@ -122,7 +125,7 @@ export function PrimaryButton({ children, onClick, disabled, type = 'button' }: 
 export function SecondaryButton({ children, onClick, disabled }: { children: React.ReactNode; onClick?: () => void; disabled?: boolean }) {
   return (
     <button type="button" onClick={onClick} disabled={disabled}
-      style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '9px 16px', borderRadius: 9, border: `1px solid ${P.border}`, background: '#fff', color: P.navy, fontSize: 13, fontWeight: 700, cursor: disabled ? 'not-allowed' : 'pointer', opacity: disabled ? 0.6 : 1, fontFamily: FONT, whiteSpace: 'nowrap' }}>
+      style={{ display: 'flex', alignItems: 'center', gap: 6, ...HEAD_BTN, border: `1px solid ${P.border}`, background: '#fff', color: P.navy, cursor: disabled ? 'not-allowed' : 'pointer', opacity: disabled ? 0.6 : 1, fontFamily: FONT, whiteSpace: 'nowrap' }}>
       {children}
     </button>
   )

@@ -618,7 +618,7 @@ export function CoaTab() {
 
       <AccHeader title="Chart of Accounts" note="Double-click an account for its ledger, right-click to edit"
         actions={<>
-          <ExportBtn onPDF={doExportPDF} onXLSX={doExportXLSX} />
+          <ExportBtn head onPDF={doExportPDF} onXLSX={doExportXLSX} />
           <PrimaryButton onClick={openAdd}><PlusIcon /> Add Account</PrimaryButton>
         </>} />
 

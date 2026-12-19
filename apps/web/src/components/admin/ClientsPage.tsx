@@ -6,7 +6,7 @@ import Toast from '@/components/ui/Toast'
 import DateInput from '@/components/ui/DateInput'
 import { MoneyInput } from '@/components/ui/MoneyInput'
 import StyledSelect from '@/components/ui/StyledSelect'
-import { PageShell, PageHeader, FilterBar, FilterSep, FilterSearch, FilterCount, PlusIcon } from '@/components/ui/PageChrome'
+import { PageShell, PageHeader, FilterBar, FilterSep, FilterSearch, FilterCount, PlusIcon, HEAD_BTN } from '@/components/ui/PageChrome'
 import PillSelect from '@/components/ui/PillSelect'
 import { P } from '@/lib/palette'
 import { useVerticals, campaignsOf, colorOf, verticalBadgeStyle } from '@/lib/verticals'
@@ -355,7 +355,7 @@ const HEADS = ['Line', 'Campaign', 'Assigned DID', 'Type', 'Rate Type', 'Rate', 
 function HeadButton({ from, to, onClick, children }: { from: string; to: string; onClick: () => void; children: React.ReactNode }) {
   return (
     <button type="button" onClick={onClick}
-      style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '9px 18px', borderRadius: 9, border: 0, background: `linear-gradient(135deg, ${from} 0%, ${to} 100%)`, color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: F, letterSpacing: '0.04em', whiteSpace: 'nowrap', boxShadow: `0 2px 8px ${from}40` }}>
+      style={{ display: 'flex', alignItems: 'center', gap: 6, ...HEAD_BTN, border: 0, background: `linear-gradient(135deg, ${from} 0%, ${to} 100%)`, color: '#fff', cursor: 'pointer', fontFamily: F, letterSpacing: '0.04em', whiteSpace: 'nowrap', boxShadow: `0 2px 8px ${from}40` }}>
       {children}
     </button>
   )

@@ -8,6 +8,7 @@ import { createPortal } from 'react-dom'
 import api from './accApi'
 import DateInput from '@/components/ui/DateInput'
 import StyledSelect from '@/components/ui/StyledSelect'
+import { HEAD_BTN } from '@/components/ui/PageChrome'
 import { P, today, fmt, Btn, Select, Badge, TableSelect, MoneyInput } from './shared'
 import { Panel, Field, Actions, PartyModal, inputStyle, labelStyle, post, errText } from './arShared'
 import { useAuth } from '@/contexts/AuthContext'
@@ -1026,7 +1027,7 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
         {inbox && <span style={{ color: '#E2E8F0', fontSize: 12, fontWeight: 600 }}>From WhatsApp: {inbox.senderName ?? inbox.chatName}</span>}
         {locked && (
           <button type="button" onClick={() => setLocked(false)}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: 5, cursor: 'pointer', color: P.navyGr, fontWeight: 800, background: '#fff', border: '1px solid #fff', borderRadius: 8, padding: '4px 14px', fontSize: 12 }}>
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 5, cursor: 'pointer', color: P.navyGr, ...HEAD_BTN, background: '#fff', border: '1px solid #fff' }}>
             <svg width={13} height={13} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}><path strokeLinecap="round" strokeLinejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931zM19.5 7.125L16.875 4.5" /></svg>
             Edit
           </button>

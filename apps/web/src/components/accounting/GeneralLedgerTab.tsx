@@ -123,7 +123,7 @@ export function GLTab({ initial = null }) {
   return (
     <div>
       <AccHeader title="General Ledger" note="Account by account, every posted line with its running balance"
-        actions={<ExportBtn onPDF={doPDF} onXLSX={doXLSX} disabled={exporting || !groups.length} />} />
+        actions={<ExportBtn head onPDF={doPDF} onXLSX={doXLSX} disabled={exporting || !groups.length} />} />
 
       <FilterBar>
         <FilterSearch value={search} onChange={setSearch} placeholder="Voucher, party, project or description" width={240} />

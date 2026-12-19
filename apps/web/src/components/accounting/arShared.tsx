@@ -7,13 +7,14 @@
 import { useEffect, useState } from 'react'
 import api from '@/lib/api'
 import StyledSelect from '@/components/ui/StyledSelect'
+import { HEAD_BTN } from '@/components/ui/PageChrome'
 import { NAVY, TEAL, F, fmtDate, inputStyle, labelStyle, btn } from '@/components/invoices/invoiceShared'
 import { P } from '@/lib/palette'
 import { goAccounting } from '@/lib/accountingNav'
 
 export { NAVY, TEAL, F, fmtDate, inputStyle, labelStyle, btn }
 
-const panelBtn: any = { cursor: 'pointer', color: '#E2E8F0', fontWeight: 700, background: 'rgba(255,255,255,0.15)', border: '1px solid rgba(255,255,255,0.3)', borderRadius: 8, padding: '4px 12px', fontSize: 12, fontFamily: F }
+const panelBtn: any = { ...HEAD_BTN, cursor: 'pointer', color: '#E2E8F0', background: 'rgba(255,255,255,0.15)', border: '1px solid rgba(255,255,255,0.3)', fontFamily: F }
 
 export const get  = (url, params?) => api.get(url, { params }).then(r => r.data?.data ?? r.data)
 export const post = (url, body?) => api.post(url, body).then(r => r.data?.data ?? r.data)

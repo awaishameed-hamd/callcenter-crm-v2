@@ -6,6 +6,7 @@
 // User rules (2026-12-05): no people in any photo, and nothing about goods: this is a services business.
 
 import { goAccounting } from '@/lib/accountingNav'
+import { HEAD_BTN } from '@/components/ui/PageChrome'
 
 const NAVY = '#132E57'
 
@@ -99,7 +100,7 @@ export const photoUrl = (scene, w = 1800) => PHOTOS[scene].src ?? `https://image
 export function HomeButton({ style = {} }) {
   return (
     <button type="button" onClick={() => goAccounting('home')} title="Accounting home"
-      style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '6px 13px', borderRadius: 30, border: '1px solid #DCE2EA', background: '#fff', color: NAVY, fontSize: 12, fontWeight: 700, fontFamily: "'Aptos', sans-serif", cursor: 'pointer', whiteSpace: 'nowrap', boxShadow: '0 2px 8px rgba(19,46,87,0.10)', ...style }}>
+      style={{ display: 'inline-flex', alignItems: 'center', gap: 6, ...HEAD_BTN, border: '1px solid #DCE2EA', background: '#fff', color: NAVY, fontFamily: "'Aptos', sans-serif", cursor: 'pointer', whiteSpace: 'nowrap', boxShadow: '0 2px 8px rgba(19,46,87,0.10)', ...style }}>
       <svg width={14} height={14} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M2.25 12l8.954-8.955a1.126 1.126 0 011.591 0L21.75 12M4.5 9.75v10.125c0 .621.504 1.125 1.125 1.125H9.75v-4.875c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125V21h4.125c.621 0 1.125-.504 1.125-1.125V9.75M8.25 21h8.25" /></svg>
       Home
     </button>

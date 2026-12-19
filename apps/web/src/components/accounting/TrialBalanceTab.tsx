@@ -119,7 +119,7 @@ export function TBTab() {
   return (
     <div>
       <AccHeader title="Trial Balance" note="Debits must equal credits"
-        actions={<ExportBtn onPDF={doExportPDF} onXLSX={doExportXLSX} disabled={!rows.length} />} />
+        actions={<ExportBtn head onPDF={doExportPDF} onXLSX={doExportXLSX} disabled={!rows.length} />} />
 
       {/* Same teal filter bar as the rest of the CRM */}
       <FilterBar>

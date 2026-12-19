@@ -19,7 +19,7 @@ export function SettingsView({ month, items, departments, flash, onBack, onChang
   return (
     <Panel title="Payroll Settings" onClose={onBack} home={false}
       right={<div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-        <div style={{ display: 'flex', gap: 2, background: 'rgba(255,255,255,0.15)', borderRadius: 8, padding: 3 }}>{/* sized as the dashboard's pills (user, 2026-12-18) */}
+        <div style={{ display: 'flex', gap: 2, background: 'rgba(255,255,255,0.15)', borderRadius: 8, padding: 4 }}>{/* sized as the dashboard's pills (user, 2026-12-18) */}
         {[['rules', 'Rules'], ['columns', 'Columns'], ['staff', 'Staff'], ['journal', 'Journal']].map(([k, l]) => (
           <button key={k} onClick={() => setPart(k)} style={{ padding: '5px 13px', borderRadius: 6, border: 'none', cursor: 'pointer', fontSize: 11, fontWeight: part === k ? 600 : 400, whiteSpace: 'nowrap', fontFamily: F, background: part === k ? '#fff' : 'transparent', color: part === k ? NAVY : '#E2E8F0' }}>{l}</button>
         ))}

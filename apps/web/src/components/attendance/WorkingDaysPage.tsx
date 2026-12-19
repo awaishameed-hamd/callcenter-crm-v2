@@ -7,6 +7,7 @@ import PillSelect from '@/components/ui/PillSelect'
 import { useColumnWidths } from '@/components/ui/useColumnWidths'
 import { useVerticals } from '@/lib/verticals'
 import MultiSelect from '@/components/ui/MultiSelect'
+import { HEAD_BTN } from '@/components/ui/PageChrome'
 import { useAuth } from '@/contexts/AuthContext'
 import AttTabs from './AttTabs'
 import { WorkingDaysSettings, workingDaysRules, workingDaysKey } from '@/components/settings/AttendanceSettings'
@@ -182,10 +183,9 @@ export default function WorkingDaysPage() {
         </div>
         {view === 'days' && editWin && <button onClick={handleSave} disabled={saving || loading}
           style={{
-            padding: '9px 20px', border: 0, borderRadius: 8, cursor: 'pointer',
+            ...HEAD_BTN, border: 0, cursor: 'pointer',
             background: `linear-gradient(135deg, ${P.teal} 0%, ${P.deepTeal} 100%)`,
-            color: '#fff', fontFamily: '"Aptos", sans-serif', fontSize: 13,
-            fontWeight: 700, letterSpacing: '0.04em', opacity: saving || loading ? 0.6 : 1,
+            color: '#fff', fontFamily: '"Aptos", sans-serif', letterSpacing: '0.04em', opacity: saving || loading ? 0.6 : 1,
           }}
         >
           {saving ? 'Saving…' : 'Save Changes'}

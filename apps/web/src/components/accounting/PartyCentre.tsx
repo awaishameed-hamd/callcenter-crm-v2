@@ -50,7 +50,7 @@ const heroBtn = {
 }
 const lightBtn = (primary) => ({
   display: 'inline-flex', alignItems: 'center', gap: 6, padding: '8px 14px', borderRadius: 11, cursor: 'pointer', fontSize: 12.5, fontWeight: 700, fontFamily: F, whiteSpace: 'nowrap',
-  ...(primary ? { background: `linear-gradient(135deg, ${TEAL}, #0E5F6E)`, color: '#fff', border: 'none', boxShadow: '0 4px 12px rgba(30,132,150,0.28)' } : { background: '#fff', color: NAVY, border: '1px solid #DCE2EA' }),
+  ...(primary ? { background: `linear-gradient(135deg, ${TEAL}, #0E5F6E)`, color: '#fff', border: '1px solid transparent', backgroundOrigin: 'border-box', boxShadow: '0 4px 12px rgba(30,132,150,0.28)' } : { background: '#fff', color: NAVY, border: '1px solid #DCE2EA' }),
 })
 
 const AVATAR_TONES = [TEAL, NAVY, '#B7791F', '#7B2D8E', '#1565C0', '#0E7C66']

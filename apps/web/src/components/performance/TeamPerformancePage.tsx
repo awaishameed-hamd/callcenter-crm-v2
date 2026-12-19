@@ -12,7 +12,7 @@ import { useAutoRefresh } from '@/hooks/useAutoRefresh'
 import Toast from '@/components/ui/Toast'
 import PillSelect from '@/components/ui/PillSelect'
 import DataTable from '@/components/ui/DataTable'
-import { PageShell, PageHeader, FilterBar, FilterSep, FilterSearch, FilterCount, PrimaryButton, SecondaryButton } from '@/components/ui/PageChrome'
+import { PageShell, PageHeader, FilterBar, FilterSep, FilterSearch, FilterCount, PrimaryButton, SecondaryButton, HEAD_BTN } from '@/components/ui/PageChrome'
 import { Modal, iStyle, labelStyle } from '@/components/admin/userFormUi'
 import PerformanceView, { F, PeriodPills, Progress, STATUS, StatusChip, StatusNote, num, periodOf, rangeOf, type AgentRow, type Period, type Status, type View } from './PerformanceView'
 
@@ -85,7 +85,7 @@ export default function TeamPerformancePage() {
         {d && (isFinalApprover(user) && view.key !== 'custom'
           ? (
             <button type="button" title="Change how many CPL one CPA counts as" onClick={() => setRate(String(d.cpaToCpl))}
-              style={{ padding: '8px 13px', borderRadius: 8, border: `1px solid ${P.border}`, background: '#fff', color: P.navy, fontSize: 11, fontWeight: 600, cursor: 'pointer', fontFamily: F }}>
+              style={{ ...HEAD_BTN, border: `1px solid ${P.border}`, background: '#fff', color: P.navy, cursor: 'pointer', fontFamily: F }}>
               1 CPA = {num(d.cpaToCpl)} CPL <span style={{ color: P.teal, marginLeft: 6 }}>Change</span>
             </button>
           )
