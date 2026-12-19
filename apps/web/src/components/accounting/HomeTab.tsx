@@ -49,10 +49,10 @@ const HOME_MODULES = [
     items: [
       { label: 'Bank Payment',   tab: 'transactions', formType: 'bank_payment' },
       { label: 'Cash Payment',   tab: 'transactions', formType: 'cash_payment' },
+      { label: 'Transfer',       tab: 'transactions', formType: 'transfer'     },
       { label: 'Bank Receipt',   tab: 'transactions', formType: 'bank_receipt' },
       { label: 'Cash Receipt',   tab: 'transactions', formType: 'cash_receipt' },
       { label: 'Journal Entry',  tab: 'transactions', formType: 'journal'      },
-      { label: 'Transfer',       tab: 'transactions', formType: 'transfer'     },
       { label: 'Credit Memo',    tab: 'transactions', formType: 'credit'       },
     ],
   },
@@ -296,13 +296,14 @@ export function HomeTab({ onNavigate }) {
 
   // Every common job one click away, grouped by colour: customers, vendors, vouchers, ledgers and reports
   const SHORTCUTS = [
-    ['New invoice', ICON.invoice, 'customers', 'doc', 0], ['Receive payment', ICON.receive, 'customers', 'receive', 0], ['Credit memo', ICON.credit, 'transactions', 'credit', 0],
+    ['New invoice', ICON.invoice, 'customers', 'doc', 0], ['Receive payment', ICON.receive, 'customers', 'receive', 0],
     ['Deposit', ICON.deposit, 'customers', 'deposit', 0], ['Customers', ICON.people, 'customers', null, 0],
     ['Enter bill', ICON.bill, 'vendors', 'doc', 1], ['Pay bills', ICON.pay, 'vendors', 'pay', 1], ['Vendors', ICON.people, 'vendors', null, 1],
-    // Bank before cash, then Journal entry and Transfer just before the General ledger (user, 2026-12-14)
+    // Bank before cash, Transfer after Cash payment, Credit memo just before the General ledger (user, 2026-12-19)
     ['Bank payment', ICON.pay, 'transactions', 'bank_payment', 2], ['Cash payment', ICON.cash, 'transactions', 'cash_payment', 2],
+    ['Transfer', ICON.transfer, 'transactions', 'transfer', 2],
     ['Bank receipt', ICON.receive, 'transactions', 'bank_receipt', 2], ['Cash receipt', ICON.cash, 'transactions', 'cash_receipt', 2],
-    ['Journal entry', ICON.journal, 'transactions', 'journal', 2], ['Transfer', ICON.transfer, 'transactions', 'transfer', 2],
+    ['Journal entry', ICON.journal, 'transactions', 'journal', 2], ['Credit memo', ICON.credit, 'transactions', 'credit', 2],
     ['General ledger', ICON.ledger, 'gl', null, 3], ['Trial balance', ICON.scale, 'tb', null, 3], ['Chart of accounts', ICON.list, 'coa', null, 3],
     ['Profit and loss', ICON.income, 'reports', 'pnl', 4], ['Balance sheet', ICON.scale, 'reports', 'bs', 4],
     ['AR ageing', ICON.clock, 'reports', 'ar', 4], ['AP ageing', ICON.clock, 'reports', 'ap', 4],
