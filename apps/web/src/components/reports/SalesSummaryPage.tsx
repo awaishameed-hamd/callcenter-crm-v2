@@ -17,11 +17,11 @@ import { periodDates, fmtDay, type PeriodKey } from '@/lib/format'
 import { isFinalApprover } from '@/lib/roles'
 import { useVerticals } from '@/lib/verticals'
 import { useAutoRefresh } from '@/hooks/useAutoRefresh'
-import { PERIODS, useReportLists } from './reportLists'
+import { PERIODS, SOURCES, useReportLists } from './reportLists'
 
 type By = 'agent' | 'did' | 'line'
 type Row = { key: string; name: string; vertical?: string | null; sent: number; approved: number; dids?: Record<string, [number, number]> }
-type Summary = { dids: string[]; rows: Row[] }
+type Summary = { dids: string[]; rows: Row[]; total?: Row }
 
 const TITLE: Record<By, string> = { agent: 'Agent Wise Report', did: 'DID Wise Report', line: 'Line Wise Report' }
 const FIRST: Record<By, string> = { agent: 'Agent', did: 'DID', line: 'Line' }
@@ -37,7 +37,7 @@ export default function SalesSummaryPage({ by }: { by: By }) {
   const canSeeCompany = isFinalApprover(user)
   const { verticals } = useVerticals()
   const { agents, dids, companies, owners } = useReportLists(!!user && user.role !== Role.AGENT, canSeeCompany)
-  const base = { verticalType: '', agentId: '', did: '', companyId: '', companyName: '', ...periodDates('week')! }
+  const base = { source: '', verticalType: '', agentId: '', did: '', companyId: '', companyName: '', ...periodDates('week')! }
   const [period, setPeriod]   = useState<PeriodKey>('week')
   const [filters, setFilters] = useState(base)
   const [search, setSearch]   = useState('')   // on the rows already here, so it shows as you type
@@ -57,10 +57,11 @@ export default function SalesSummaryPage({ by }: { by: By }) {
 
   const setF = (name: keyof typeof base, value: string) => setFilters(p => ({ ...p, [name]: value }))
   const pickPeriod = (p: PeriodKey) => { setPeriod(p); const d = periodDates(p); if (d) setFilters(f => ({ ...f, ...d })) }
-  const dirty = search || period !== 'week' || filters.verticalType || filters.agentId || filters.did || filters.companyId || filters.companyName
+  const dirty = search || period !== 'week' || filters.source || filters.verticalType || filters.agentId || filters.did || filters.companyId || filters.companyName
 
   const find = search.trim().toLowerCase(), rows = (data?.rows ?? []).filter(r => `${r.name} ${r.vertical ?? ''}`.toLowerCase().includes(find)), cols = data?.dids ?? []
-  const sum = (get: (r: Row) => number) => rows.reduce((t, r) => t + get(r), 0)
+  // Agent Wise: a fronter's sale is on two rows, so its total comes counted once; a search totals the rows it shows
+  const sum = (get: (r: Row) => number) => (data?.total && !find ? get(data.total) : rows.reduce((t, r) => t + get(r), 0))
   const of = (r: Row, did: string, i: 0 | 1) => r.dids?.[did]?.[i] ?? 0
 
   // By its place among all DIDs, so a DID keeps its colour whatever the period or filter
@@ -90,7 +91,7 @@ export default function SalesSummaryPage({ by }: { by: By }) {
     setExporting(true)
     try {
       const agent = agents.find(a => a.id === filters.agentId)
-      const shown = [agent && fullName(agent), filters.verticalType, filters.did, owners.find(o => o[0] === filters.companyId)?.[1], filters.companyName, search.trim() && `"${search.trim()}"`].filter(Boolean)
+      const shown = [filters.source && SOURCES.find(s => s.value === filters.source)?.label, agent && fullName(agent), filters.verticalType, filters.did, owners.find(o => o[0] === filters.companyId)?.[1], filters.companyName, search.trim() && `"${search.trim()}"`].filter(Boolean)
       await makeXLSX({
         filename: `${TITLE[by]} ${filters.dateFrom || 'start'} to ${filters.dateTo || 'today'}.xlsx`, sheetName: TITLE[by], title: TITLE[by],
         subtitle: `${filters.dateFrom ? fmtDay(filters.dateFrom) : 'From the start'} to ${filters.dateTo ? fmtDay(filters.dateTo) : 'today'}${shown.length ? `, filtered: ${shown.join(', ')}` : ''}`,
@@ -118,6 +119,7 @@ export default function SalesSummaryPage({ by }: { by: By }) {
           <FilterSep />
           <PillSelect value={filters.verticalType} onChange={v => setF('verticalType', v)} dimValue="" minWidth={130} searchable
             options={[{ value: '', label: 'All Verticals' }, ...verticals.map(v => ({ value: v.name, label: v.name }))]} />
+          <PillSelect value={filters.source} onChange={v => setF('source', v)} dimValue="" minWidth={110} searchable={false} options={SOURCES} />
           <PillSelect value={filters.agentId} onChange={v => setF('agentId', v)} dimValue="" minWidth={140} searchable
             options={[{ value: '', label: 'All Agents' }, ...agents.map(a => ({ value: a.id, label: fullName(a) }))]} />
           <PillSelect value={filters.did} onChange={v => setF('did', v)} dimValue="" minWidth={110} searchable
@@ -144,7 +146,7 @@ export default function SalesSummaryPage({ by }: { by: By }) {
               </tr>
             </tfoot>
           )} />
-        <p style={{ margin: '8px 2px 0', fontSize: 11.5, color: P.textMuted }}>Sent: every sale submitted in the period. Approved: approved by the manager or final approved.</p>
+        <p style={{ margin: '8px 2px 0', fontSize: 11.5, color: P.textMuted }}>Sent: every sale submitted in the period. Approved: approved by the manager or final approved.{by === 'agent' && " A fronter's sale shows for the fronter and for the verifier who completed it; the Total counts it once."}</p>
       </PageShell>
     </>
   )

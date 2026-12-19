@@ -8,6 +8,9 @@ export const PERIODS: { key: PeriodKey; label: string }[] = [
   { key: 'custom', label: 'Custom' },
 ]
 
+/** Who a sale started with: a fronter, or the verifier who took the call themselves (user, 2026-12-19). */
+export const SOURCES = [{ value: '', label: 'All Sales' }, { value: 'fronter', label: 'Fronters' }, { value: 'verifier', label: 'Verifiers' }]
+
 type Agent = { id: string; displayName: string; firstName?: string | null; midName?: string | null; lastName?: string | null }
 
 /** What the Sales Report filters offer: agents for managers and above, lines and their clients for final approvers only. */

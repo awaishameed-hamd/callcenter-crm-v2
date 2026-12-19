@@ -22,6 +22,19 @@ export class CustomersController {
   @Post()
   create(@CurrentUser() actor: any, @Body() body: Record<string, any>) { return this.customers.create(actor, body) }
 
+  /** Fronters' sales waiting for a verifier (checked in the service: any agent but a fronter). */
+  @Roles(Role.AGENT)
+  @Get('fronted')
+  fronted(@CurrentUser() actor: any) { return this.customers.fronted(actor) }
+
+  @Roles(Role.AGENT)
+  @Post(':id/verify')
+  verify(@CurrentUser() actor: any, @Param('id') id: string, @Body() body: Record<string, any>) { return this.customers.verify(actor, id, body) }
+
+  @Roles(Role.AGENT)
+  @Post(':id/verifier-reject')
+  verifierReject(@CurrentUser() actor: any, @Param('id') id: string, @Body() body: Record<string, any>) { return this.customers.verifierReject(actor, id, body) }
+
   @Roles(Role.ADMIN, Role.DIRECTOR, Role.MANAGER)
   @Put(':id')
   update(@CurrentUser() actor: any, @Param('id') id: string, @Body() body: Record<string, any>) {

@@ -58,6 +58,8 @@ enum CustomerStatus {
   FINAL_APPROVED
   FINAL_DISAPPROVED
   AGENT_REJECTED
+  WITH_VERIFIER // sent by a fronter, waiting for a verifier
+  VERIFIER_REJECTED // a fronter's sale the verifier cancelled
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -140,6 +142,7 @@ model User {
   leaveReviews      LeaveApplication[] @relation("LeaveReviewer")
 
   submittedSales  Customer[] @relation("AgentSales")
+  frontedSales    Customer[] @relation("FronterSales")
   approvedSales   Customer[] @relation("ManagerApprovals")
   finalActedSales Customer[] @relation("DirectorActions")
 
@@ -496,6 +499,8 @@ model Customer {
 
   agentId    String
   agent      User    @relation("AgentSales", fields: [agentId], references: [id], onDelete: Restrict)
+  fronterId  String? // who started the call; agentId is then the verifier who took it
+  fronter    User?   @relation("FronterSales", fields: [fronterId], references: [id], onDelete: Restrict)
   managerId  String?
   manager    User?   @relation("ManagerApprovals", fields: [managerId], references: [id], onDelete: SetNull)
   directorId String?
@@ -525,6 +530,7 @@ model Customer {
   @@index([status])
   @@index([createdAt])
   @@index([agentId, status])
+  @@index([fronterId, createdAt])
   @@index([status, createdAt])
   @@index([clientId, createdAt])
   @@index([finalApprovedAt])

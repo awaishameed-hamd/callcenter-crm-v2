@@ -5,7 +5,7 @@ import {
   XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer,
   PieChart, Pie, Cell, ComposedChart, Bar, Line,
 } from 'recharts'
-import { Role } from '@crm/shared'
+import { Role, FRONTER } from '@crm/shared'
 import { useAuth } from '@/contexts/AuthContext'
 import { apiGet } from '@/lib/api'
 import { P, CHART_COLORS } from '@/lib/palette'
@@ -229,10 +229,10 @@ export default function DashboardPage() {
       // Director approvals are part of the manager's (every sale passes the manager first), so these
       // lines are not added up: by manager = by director + awaiting director
       breakdown: [{ label: 'By Manager', value: stats.approvedByManager }, { label: 'By Director', value: stats.approvedByDirector }, { label: 'Awaiting Director', value: stats.pendingAtDirector }] },
-    { label: 'PENDING', value: stats.pending, border: P.gold, fill: P.fillGold, text: P.gold, hint: 'Waiting for manager review',
+    { label: 'PENDING', value: stats.pending, border: P.gold, fill: P.fillGold, text: P.gold, hint: user?.agentType === FRONTER ? 'Waiting for verifier or manager' : 'Waiting for manager review',
       breakdown: null },
     { label: 'REJECTED', value: stats.rejected, border: P.brick, fill: P.fillBrick, text: P.brick, hint: null,
-      breakdown: [{ label: 'By Agent', value: stats.rejectedByAgent }, { label: 'By Manager', value: stats.rejectedByManager }, { label: 'By Director', value: stats.rejectedByDirector }] },
+      breakdown: [{ label: user?.agentType === FRONTER ? 'By Verifier' : 'By Agent', value: stats.rejectedByAgent }, { label: 'By Manager', value: stats.rejectedByManager }, { label: 'By Director', value: stats.rejectedByDirector }] },
   ]
 
   // The first chart follows the period: today's shift by hour, this month's view by month (last

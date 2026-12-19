@@ -9,28 +9,38 @@
 //   - labels, placeholders, required flags, widths, dropdown options and visibility come from there
 //   - Textarea fields are drawn as large boxes filling the bottom of their card; "Rows" is their
 //     minimum height. Every other field sits above them, sized by its "Width".
+//   - who started the call is not a field: verifiers pick Bots or Fronters top right (user, 2026-12-19). Fronters
+//     opens the sales fronters have sent beside the same form, filled with what the fronter entered; the verifier
+//     completes it for the manager, or rejects it. A fronter's own form has neither pill and goes to the verifiers.
 //   - the pills are the active verticals from Verticals settings (name, colour, order); a vertical's
 //     DIDs are the DIDs whose campaign is that vertical, and the "Other" vertical needs none.
 
-import { useState, useEffect, useMemo, useRef } from 'react'
-import { STANDARD_FIELD_KEYS, snakeToCamel } from '@crm/shared'
+import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
+import { STANDARD_FIELD_KEYS, snakeToCamel, CANCEL_REASONS, FRONTER, fullName } from '@crm/shared'
 import Toast from '@/components/ui/Toast'
 import DateInput from '@/components/ui/DateInput'
 import { MoneyInput } from '@/components/ui/MoneyInput'
 import StyledSelect from '@/components/ui/StyledSelect'
-import { useCompact } from '@/hooks/useMediaQuery'
+import { DeleteConfirm } from '@/components/ui/DeleteConfirm'
+import { useAuth } from '@/contexts/AuthContext'
+import { useCompact, useMediaQuery } from '@/hooks/useMediaQuery'
+import { useSaleViewers } from '@/hooks/useSaleViewers'
 import { useVerticals, verticalInk, FALLBACK_COLOR, type Vertical } from '@/lib/verticals'
 import { useAutoRefresh } from '@/hooks/useAutoRefresh'
 import { apiGet, apiPost, errMsg, errFields } from '@/lib/api'
 import { P } from '@/lib/palette'
-import type { FormField } from '@/types'
-import { FONT, BEBAS, CRISP, RAJDHANI, ETHNO, inputCls, withAlpha, ICONS, Svg, Field, SectionCard, SaleTypeBadge, SummaryItem, NotSet } from './saleUi'
+import type { Customer, FormField } from '@/types'
+import { FONT, BEBAS, CRISP, RAJDHANI, ETHNO, inputCls, withAlpha, ICONS, Svg, Field, SectionCard, SaleTypeBadge, SummaryItem, NotSet, ViewingNote, RED, barBtn } from './saleUi'
+import FrontedList, { FRONTED_COLOR } from './FrontedList'
 
 /** StyledSelect reports a plain value; the form's handlers expect a change event. */
 const asEvent = (name: string, value: string) => ({ target: { name, value } }) as React.ChangeEvent<any>
 const COL_SPAN: Record<string, number> = { full: 6, two_thirds: 4, half: 3, third: 2 }
 const STANDARD = new Set(STANDARD_FIELD_KEYS.sale)
-const FALLBACK_KEYS = ['vertical_type', 'client_id', 'first_name', 'mid_name', 'last_name', 'age', 'date_of_birth', 'phone', 'address', 'city', 'state', 'postal_code', 'transferred_from', 'did_comments', 'reason']
+const FALLBACK_KEYS = ['vertical_type', 'client_id', 'first_name', 'mid_name', 'last_name', 'age', 'date_of_birth', 'phone', 'address', 'city', 'state', 'postal_code', 'did_comments', 'reason']
+/** All a fronter must fill, with the vertical; the API asks for the same. */
+const FRONTER_NEEDS = ['first_name', 'last_name', 'phone']
+type Source = 'bots' | 'fronters'
 
 const sectionIcon = (name: string) => /address|location/i.test(name) ? ICONS.address : /personal|customer|info/i.test(name) && !/additional/i.test(name) ? ICONS.person : ICONS.notes
 
@@ -78,22 +88,42 @@ function GenericField({ field, value, onChange, error, fill }: { field: FormFiel
 }
 
 
+const pillBox = (error?: string): React.CSSProperties => ({ display: 'flex', gap: 2, background: '#fff', border: `1px solid ${error ? '#F87171' : P.border}`, borderRadius: 8, padding: 3 })
+const pillBtn = (active: boolean, color: string): React.CSSProperties => ({ flexShrink: 0, padding: '5px 14px', borderRadius: 6, cursor: 'pointer', fontFamily: FONT, fontSize: 12, fontWeight: active ? 700 : 500, transition: 'all .15s', border: 'none', background: active ? color : 'transparent', color: active ? verticalInk(color) : '#5C5C5C', whiteSpace: 'nowrap' })
+
+/**
+ * Verifiers only: the call came from the bots, or a fronter is sending it. The Fronters count is live, and red until
+ * that pill is open, so a waiting call is seen at once and not lost (user, 2026-12-19).
+ */
+function SourcePills({ value, waiting, onPick }: { value: Source; waiting: number; onPick: (v: Source) => void }) {
+  return (
+    <div style={pillBox()}>
+      {([['bots', 'Bots', P.teal], ['fronters', 'Fronters', FRONTED_COLOR]] as const).map(([key, label, color]) => {
+        const active = value === key, n = key === 'fronters' ? waiting : 0
+        return (
+          <button key={key} type="button" aria-pressed={active} onClick={() => onPick(key)} style={{ ...pillBtn(active, color), display: 'flex', gap: 5, ...(n ? { paddingRight: 4 } : {}) }}>
+            {label}
+            {n > 0 && <span style={{ background: active ? 'rgba(255,255,255,0.25)' : '#E53935', color: '#fff', fontSize: 10, fontWeight: 700, padding: '0 6px', borderRadius: 3, display: 'flex', alignItems: 'center', alignSelf: 'stretch' }}>{n}</span>}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
 /** The vertical choice: an exact copy of the status pills and colour bars on the Approvals page. */
-function VerticalPills({ options, value, onPick, error }: { options: Pick<Vertical, 'name' | 'color'>[]; value?: string; onPick: (v: string) => void; error?: string }) {
+function VerticalPills({ options, value, onPick, error, right }: { options: Pick<Vertical, 'name' | 'color'>[]; value?: string; onPick: (v: string) => void; error?: string; right?: React.ReactNode }) {
+  const compact = useCompact()
   return (
     <div style={{ flexShrink: 0 }}>
-      <div style={{ display: 'flex', justifyContent: 'center', padding: '14px 24px 8px', overflowX: 'auto' }}>
-        <div style={{ display: 'flex', gap: 2, background: '#fff', border: `1px solid ${error ? '#F87171' : P.border}`, borderRadius: 8, padding: 3 }}>
-          {options.map(({ name: v, color }) => {
-            const active = value === v
-            return (
-              <button key={v} type="button" onClick={() => onPick(v)}
-                style={{ flexShrink: 0, padding: '5px 14px', borderRadius: 6, cursor: 'pointer', fontFamily: FONT, fontSize: 12, fontWeight: active ? 700 : 500, transition: 'all .15s', border: 'none', background: active ? color : 'transparent', color: active ? verticalInk(color) : '#5C5C5C', whiteSpace: 'nowrap' }}>
-                {v}
-              </button>
-            )
-          })}
-        </div>
+      <div style={{ display: 'grid', gridTemplateColumns: compact ? '1fr' : '1fr auto 1fr', justifyItems: 'center', alignItems: 'center', gap: 8, padding: '14px 0 8px', overflowX: 'auto' }}>
+        {!compact && <span />}
+        {options.length > 0 ? (
+          <div style={pillBox(error)}>
+            {options.map(({ name: v, color }) => <button key={v} type="button" onClick={() => onPick(v)} style={pillBtn(value === v, color)}>{v}</button>)}
+          </div>
+        ) : <span />}
+        {right && <div style={compact ? { order: -1 } : { justifySelf: 'end' }}>{right}</div>}
       </div>
       <div style={{ display: 'flex', gap: 3, padding: '0 20px', height: 3 }}>
         {options.map(({ name: v, color }) => (
@@ -128,8 +158,21 @@ function ProgressRing({ done, total }: { done: number; total: number }) {
 // ── Page ─────────────────────────────────────────────────────────────────────
 
 export default function NewSalePage() {
+  const { user } = useAuth()
+  const fronter = user?.agentType === FRONTER
   const compact = useCompact()
+  const narrow = useMediaQuery('(max-width: 1199px)')
   const { verticals, reload: reloadVerticals } = useVerticals()
+  const [source, setSource]           = useState<Source>('bots')
+  const side = source === 'fronters'
+  const stacked = compact || (side && narrow)   // the list takes part of the width
+  const [queue, setQueue]             = useState<Customer[]>([])   // fronters' sales waiting for a verifier
+  const [picked, setPicked]           = useState<Customer | null>(null)
+  const [listOpen, setListOpen]       = useState(true)
+  const [reason, setReason]           = useState<string | null>(null)   // the Reject popup, while it is open
+  const botsForm = useRef<Form | null>(null)   // what was typed under Bots, kept while Fronters is open
+  const viewers = useSaleViewers(picked?.id ?? null)
+  const othersOn = (id: string) => (viewers[id] ?? []).filter(v => v.userId !== user?.id)
   const [config, setConfig]           = useState<FormField[] | null>(null)
   const [form, setForm]               = useState<Form>({})
   const [dids, setDids]               = useState<DidOption[]>([])
@@ -156,27 +199,39 @@ export default function NewSalePage() {
   const campaign = form.vertical_type && !isOther ? form.vertical_type : ''
   const campaignRef = useRef(campaign)
   campaignRef.current = campaign  // a reply for a vertical the agent has since left is dropped
+  // The picked DID stays (a fronter's sale may come with one) unless it is not on the list
+  const showDids = (list: DidOption[]) => {
+    if (campaignRef.current !== campaign) return
+    setDids(list)
+    setForm(p => (p.client_id && !list.some(d => String(d.id) === String(p.client_id)) ? { ...p, client_id: '' } : p))
+  }
   useEffect(() => {
-    setForm(p => ({ ...p, client_id: '' }))
     setDids([])
     if (!campaign) return
     setDidsLoading(true)
     apiGet<DidOption[]>('/clients/dropdown', { campaign })
-      .then(list => { if (campaignRef.current === campaign) setDids(list) })
+      .then(showDids)
       .catch(() => setDids([]))
       .finally(() => setDidsLoading(false))
-  }, [campaign])
+  }, [campaign]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Live refresh keeps the vertical pills and DID tiles current while the agent types; the form and
   // the picked DID stay, unless that DID has just been taken off the list.
   useAutoRefresh(() => Promise.all([
     reloadVerticals(),
-    campaign && apiGet<DidOption[]>('/clients/dropdown', { campaign }).then(list => {
-      if (campaignRef.current !== campaign) return
-      setDids(list)
-      setForm(p => (p.client_id && !list.some(d => String(d.id) === String(p.client_id)) ? { ...p, client_id: '' } : p))
-    }).catch(() => {}),
+    campaign && apiGet<DidOption[]>('/clients/dropdown', { campaign }).then(showDids).catch(() => {}),
   ]))
+
+  // The waiting calls, live: a fronter's sale is here about a second after it is sent
+  const loadQueue = useCallback(async () => { if (!fronter) await apiGet<Customer[]>('/customers/fronted').then(setQueue).catch(() => {}) }, [fronter])
+  useEffect(() => { loadQueue() }, [loadQueue])
+  useAutoRefresh(loadQueue, { page: false, sales: true })
+  // The open sale left the queue while it was being filled: someone else took it
+  useEffect(() => {
+    if (!picked || loading || queue.some(c => c.id === picked.id)) return
+    setPicked(null); setReason(null); resetForm()
+    setToast({ message: 'Another verifier has taken this sale.', type: 'error' })
+  }, [queue, loading]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const set = (e: React.ChangeEvent<any>) => {
     const { name, value } = e.target
@@ -187,34 +242,65 @@ export default function NewSalePage() {
 
   const resetForm = () => {
     setForm(emptyForm(config ?? []))
-    setDids([])
     setErrors({})
   }
+  const pickVertical = (v: string) => {
+    if (v !== form.vertical_type) setForm(p => ({ ...p, vertical_type: v, client_id: '' }))
+    setErrors(p => ({ ...p, vertical_type: undefined as unknown as string[] }))
+  }
+
+  const switchTo = (to: Source) => {
+    if (to === source) return
+    if (to === 'fronters') botsForm.current = form
+    setForm((to === 'bots' && botsForm.current) || emptyForm(config ?? []))
+    setPicked(null); setErrors({}); setSource(to)
+  }
+
+  /** Opens a fronter's sale: the same form, filled with what the fronter entered. */
+  const pick = (c: Customer) => {
+    const next = emptyForm(config ?? [])
+    for (const k of Object.keys(next)) {
+      const v = STANDARD.has(k) ? (c as unknown as Record<string, unknown>)[snakeToCamel(k)] : c.extraFields?.[k]
+      next[k] = v == null ? '' : k === 'date_of_birth' ? String(v).slice(0, 10) : String(v)
+    }
+    setForm(next); setErrors({}); setPicked(c)
+    if (window.innerWidth < 768) setListOpen(false)   // a phone has no room for the list beside the form
+  }
+  /** The picked sale is dealt with: off the list, form clear for the next. */
+  const finished = () => {
+    if (picked) { setQueue(q => q.filter(c => c.id !== picked.id)); setPicked(null) }
+    resetForm()
+  }
+
+  // A fronter needs only what the call gives them. Rejecting a fronter's sale is the verifier's, with its own button
+  const fields = useMemo(() => (config ?? [])
+    .filter(f => f.fieldKey !== 'reason' || !(fronter || side))
+    .map(f => (fronter ? { ...f, isRequired: FRONTER_NEEDS.includes(f.fieldKey) } : f)), [config, fronter, side])
 
   const sections = useMemo(() => {
     const map: Record<string, FormField[]> = {}
     const order: string[] = []
-    ;(config ?? []).forEach(f => {
+    fields.forEach(f => {
       if (f.fieldKey === 'vertical_type' || f.fieldKey === 'client_id' || f.fieldKey === 'vertical_other') return
       const s = f.section || 'Other'
       if (!map[s]) { map[s] = []; order.push(s) }
       map[s].push(f)
     })
     return { map, order }
-  }, [config])
+  }, [fields])
 
   const verticalField = config?.find(f => f.fieldKey === 'vertical_type')
   const didField      = config?.find(f => f.fieldKey === 'client_id') ?? (config?.length ? undefined : { fieldKey: 'client_id', label: 'Select DID', isRequired: true } as FormField)
   const verticalRequired = verticalField?.isRequired ?? true
-  const needsDid = !!form.vertical_type && !isOther && !!didField
+  const needsDid = !!form.vertical_type && !isOther && !!didField && !fronter
 
   // Progress across every required field, including vertical and DID
   const requiredKeys = useMemo(() => {
-    const keys = (config ?? []).filter(f => f.isRequired && f.fieldKey !== 'vertical_type' && f.fieldKey !== 'client_id' && f.fieldKey !== 'vertical_other').map(f => f.fieldKey)
+    const keys = fields.filter(f => f.isRequired && f.fieldKey !== 'vertical_type' && f.fieldKey !== 'client_id' && f.fieldKey !== 'vertical_other').map(f => f.fieldKey)
     if (verticalRequired) keys.unshift('vertical_type')
     if (needsDid) keys.splice(1, 0, 'client_id')
     return keys
-  }, [config, verticalRequired, needsDid])
+  }, [fields, verticalRequired, needsDid])
   const doneCount = requiredKeys.filter(k => filled(form[k])).length
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -226,7 +312,7 @@ export default function NewSalePage() {
       setToast({ message: 'Please select a vertical before submitting.', type: 'error' })
       return
     }
-    if (form.vertical_type && !isOther && !form.client_id) {
+    if (form.vertical_type && !isOther && !form.client_id && !fronter) {
       setErrors({ client_id: ['DID selection is required.'] })
       setToast({ message: 'Please select a DID before submitting.', type: 'error' })
       return
@@ -242,10 +328,11 @@ export default function NewSalePage() {
 
     setLoading(true)
     try {
-      await apiPost('/customers', payload)
-      setToast({ message: 'Sale recorded successfully!', type: 'success' })
-      resetForm()
+      await apiPost(picked ? `/customers/${picked.id}/verify` : '/customers', payload)
+      setToast({ message: fronter ? 'Sale sent to the verifier.' : picked ? 'Sale sent to the manager.' : 'Sale recorded successfully!', type: 'success' })
+      finished()
     } catch (e) {
+      if (picked) loadQueue()
       const fields = errFields(e)
       if (Object.keys(fields).length) {
         setErrors(fields)
@@ -256,6 +343,12 @@ export default function NewSalePage() {
     } finally {
       setLoading(false)
     }
+  }
+
+  const rejectPicked = async () => {
+    await apiPost(`/customers/${picked!.id}/verifier-reject`, { reason, didComments: form.did_comments || null })
+    setReason(null); finished()
+    setToast({ message: 'Sale rejected. The fronter can see the reason.', type: 'success' })
   }
 
   if (config === null) {
@@ -282,7 +375,7 @@ export default function NewSalePage() {
   // ── DID card ────────────────────────────────────────────────────────────────
   const didCard = (
     <SectionCard style={{ flex: 1 }} title={isOther ? `${form.vertical_type} Vertical` : didField?.label ?? 'Select DID'} icon={ICONS.phone}
-      done={form.client_id || isOther ? 1 : 0} total={form.vertical_type ? 1 : 0}
+      done={form.client_id || isOther ? 1 : 0} total={form.vertical_type && !fronter ? 1 : 0}
       complete={isOther ? true : filled(form.client_id)}>
       {!form.vertical_type ? (
         <div style={{ flex: 1, minHeight: 90, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 6, border: `2px dashed ${P.border}`, borderRadius: 12, color: P.textMuted }}>
@@ -305,7 +398,7 @@ export default function NewSalePage() {
             {dids.map(d => {
               const on = form.client_id === d.id
               return (
-                <button key={d.id} type="button" onClick={() => set(asEvent('client_id', d.id))}
+                <button key={d.id} type="button" onClick={() => set(asEvent('client_id', on && fronter ? '' : d.id))}
                   style={{
                     position: 'relative', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3, padding: '7px 4px 6px',
                     borderRadius: 9, cursor: 'pointer', transition: 'all .15s', fontFamily: FONT,
@@ -339,33 +432,39 @@ export default function NewSalePage() {
   // ── Summary bar (horizontal, under the pills) ──────────────────────────────
   const divider = <div style={{ width: 1, alignSelf: 'stretch', background: P.border, margin: '12px 0', flexShrink: 0 }} />
   const summary = (
-    <div style={{ display: 'flex', alignItems: 'stretch', flexWrap: compact ? 'wrap' : 'nowrap', background: '#fff', borderRadius: 14, overflow: 'hidden', margin: '12px 0', flexShrink: 0, border: `1px solid ${P.border}`, boxShadow: '0 8px 22px -18px rgba(19,46,87,0.6)' }}>
+    <div style={{ display: 'flex', alignItems: 'stretch', flexWrap: stacked ? 'wrap' : 'nowrap', containerType: side ? 'inline-size' : undefined, background: '#fff', borderRadius: 14, overflow: 'hidden', margin: '12px 0', flexShrink: 0, border: `1px solid ${P.border}`, boxShadow: '0 8px 22px -18px rgba(19,46,87,0.6)' }}>
       {/* Customer block shaded in the vertical's colour, fading out to the right */}
       {/* A long, horizontal fade with several stops so it melts into the white instead of ending in an edge */}
-      <div style={{ padding: '10px 120px 10px 20px', minWidth: 250, flexShrink: 0, display: 'flex', flexDirection: 'column', justifyContent: 'center', color: verticalInk(vColor),
+      <div style={{ padding: side ? '10px 32px 10px 20px' : '10px 120px 10px 20px', minWidth: side ? 200 : 250, flexShrink: 0, display: 'flex', flexDirection: 'column', justifyContent: 'center', color: verticalInk(vColor),
         background: `linear-gradient(90deg, ${vColor} 0%, ${vColor} 42%, ${withAlpha(vColor, 0.88)} 54%, ${withAlpha(vColor, 0.62)} 66%, ${withAlpha(vColor, 0.36)} 77%, ${withAlpha(vColor, 0.16)} 87%, ${withAlpha(vColor, 0.05)} 94%, ${withAlpha(vColor, 0)} 100%)`,
         transition: 'background .3s' }}>
-        <p style={{ margin: 0, fontFamily: ETHNO, fontWeight: 300, fontSize: 10, letterSpacing: '0.05em', opacity: 0.9 }}>SALE SUMMARY</p>
+        <p style={{ margin: 0, fontFamily: ETHNO, fontWeight: 300, fontSize: 10, letterSpacing: '0.05em', opacity: 0.9 }}>{side ? 'FRONTER SALE' : 'SALE SUMMARY'}</p>
         <p style={{ margin: '3px 0 0', fontFamily: BEBAS, ...CRISP, fontSize: 22, letterSpacing: '0.05em', lineHeight: 1.05, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: 240 }}>{customer || 'New Customer'}</p>
         <p style={{ margin: '1px 0 0', fontSize: 12, opacity: 0.85 }}>{form.phone || 'No phone yet'}</p>
       </div>
-      <SummaryItem icon={ICONS.tag} color={vColor} label="Vertical">
+      <SummaryItem icon={ICONS.tag} color={vColor} label="Vertical" compact={side}>
         {form.vertical_type
           ? <span style={{ padding: '1px 10px', borderRadius: 99, fontSize: 12, color: verticalInk(vColor), background: vColor }}>{isOther && filled(form.vertical_other) ? form.vertical_other : form.vertical_type}</span>
           : <NotSet />}
       </SummaryItem>
       {!isOther && (
-        <SummaryItem icon={ICONS.phone} color={vColor} label="DID">
+        <SummaryItem icon={ICONS.phone} color={vColor} label="DID" compact={side}>
           {selectedDid ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontFamily: BEBAS, ...CRISP, fontSize: 17, letterSpacing: '0.05em' }}>{selectedDid.didCode}{selectedDid.saleType && <SaleTypeBadge type={selectedDid.saleType} small />}</span> : <NotSet />}
         </SummaryItem>
       )}
-      <SummaryItem icon={ICONS.address} color={vColor} label="Address" grow>{address || <NotSet />}</SummaryItem>
+      {picked
+        ? <div className="summary-agent" style={{ flex: '1 1 140px', minWidth: 0, display: 'flex' }}><SummaryItem icon={ICONS.person} color={vColor} label="Fronter" grow compact>{picked.fronter?.displayName}</SummaryItem></div>
+        : <SummaryItem icon={ICONS.address} color={vColor} label="Address" grow>{address || <NotSet />}</SummaryItem>}
       {divider}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 16px', flexShrink: 0 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: side ? '8px 12px' : '8px 16px', flexShrink: 0 }}>
         <ProgressRing done={doneCount} total={requiredKeys.length} />
-        <span style={{ fontFamily: RAJDHANI, fontSize: 12, fontWeight: 700, color: P.textMuted, textTransform: 'uppercase', letterSpacing: '0.06em', lineHeight: 1.15 }}>Required<br />fields</span>
+        {!side && <span style={{ fontFamily: RAJDHANI, fontSize: 12, fontWeight: 700, color: P.textMuted, textTransform: 'uppercase', letterSpacing: '0.06em', lineHeight: 1.15 }}>Required<br />fields</span>}
       </div>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 14px', marginLeft: 'auto', flexShrink: 0 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: side ? 5 : 8, padding: side ? '10px 12px' : '10px 14px', marginLeft: 'auto', flexShrink: 0 }}>
+        {side ? (<>
+          <button type="button" onClick={() => setReason('')} disabled={loading} style={barBtn(RED)}>Reject</button>
+          <button type="submit" form="new-sale-form" disabled={loading} style={{ ...barBtn(`linear-gradient(135deg, ${P.teal} 0%, #0E5F6E 100%)`), opacity: loading ? 0.65 : 1 }}>{loading ? 'Sending' : 'Send to Manager'}</button>
+        </>) : (<>
         <button type="button" onClick={resetForm}
           style={{ padding: '9px 14px', borderRadius: 10, border: `1px solid ${withAlpha(P.brick, 0.3)}`, background: withAlpha(P.brick, 0.1), color: P.brick, fontFamily: RAJDHANI, fontSize: 13, fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', cursor: 'pointer', whiteSpace: 'nowrap', transition: 'background .15s' }}
           onMouseEnter={e => { e.currentTarget.style.background = withAlpha(P.brick, 0.18) }}
@@ -374,8 +473,9 @@ export default function NewSalePage() {
         </button>
         <button type="submit" form="new-sale-form" disabled={loading}
           style={{ padding: '9px 26px', borderRadius: 10, border: 0, background: `linear-gradient(135deg, ${P.teal} 0%, #0E5F6E 100%)`, color: '#fff', fontFamily: BEBAS, ...CRISP, fontSize: 20, letterSpacing: '0.12em', cursor: loading ? 'not-allowed' : 'pointer', opacity: loading ? 0.65 : 1, boxShadow: '0 10px 22px -12px rgba(30,132,150,0.9)', whiteSpace: 'nowrap' }}>
-          {loading ? 'Submitting...' : 'Record Sale'}
+          {loading ? 'Submitting...' : fronter ? 'Send to Verifier' : 'Record Sale'}
         </button>
+        </>)}
       </div>
     </div>
   )
@@ -392,12 +492,12 @@ export default function NewSalePage() {
     )
     const fills = list.filter(isFillField)
     const others = list.filter(f => !isFillField(f))
-    if (!compact && fills.length && others.length) {
+    if (!stacked && fills.length) {
       return (
         <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '0.7rem' }}>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: '0.6rem 0.75rem' }}>
+          {others.length > 0 && <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: '0.6rem 0.75rem' }}>
             {others.map(f => <div key={f.fieldKey} style={{ gridColumn: `span ${COL_SPAN[f.colSpan] ?? 2}` }}>{field(f)}</div>)}
-          </div>
+          </div>}
           {fills.map(f => field(f, true))}
         </div>
       )
@@ -405,7 +505,7 @@ export default function NewSalePage() {
     return (
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: '0.7rem 0.75rem', alignContent: 'start' }}>
         {list.map(f => (
-          <div key={f.fieldKey} style={{ gridColumn: `span ${compact ? 6 : COL_SPAN[f.colSpan] ?? 2}` }}>{field(f)}</div>
+          <div key={f.fieldKey} style={{ gridColumn: `span ${stacked ? 6 : COL_SPAN[f.colSpan] ?? 2}` }}>{field(f)}</div>
         ))}
       </div>
     )
@@ -415,7 +515,7 @@ export default function NewSalePage() {
   const rest = sections.order.length - 1
   const rowCount = 1 + Math.ceil(Math.max(rest, 0) / 2)
   const spanFor = (i: number) => {
-    if (compact) return '1 / -1'
+    if (stacked) return '1 / -1'
     if (i === 0) return 'span 4'
     return rest % 2 === 1 && i === sections.order.length - 1 ? '1 / -1' : 'span 3'
   }
@@ -423,15 +523,30 @@ export default function NewSalePage() {
   return (
     <>
       {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
+      <div style={{ display: 'flex', background: P.bgMain, fontFamily: FONT, ...(side ? { height: '100vh', overflow: 'hidden' } : {}) }}>
+      {side && listOpen && <FrontedList rows={queue} selectedId={picked?.id} othersOn={othersOn} onPick={pick} onCollapse={() => setListOpen(false)} />}
       {/* Fills the screen height on desktop; the card rows share whatever space is left */}
-      <div style={{ padding: '0 20px 16px', minHeight: '100vh', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', background: P.bgMain, fontFamily: FONT }}>
-        <VerticalPills options={verticalOptions} value={form.vertical_type} onPick={v => set(asEvent('vertical_type', v))} error={err('vertical_type')} />
+      <div style={{ flex: 1, minWidth: 0, position: 'relative', padding: '0 20px 16px', ...(side ? { overflowY: 'auto' } : { minHeight: '100vh' }), boxSizing: 'border-box', display: 'flex', flexDirection: 'column' }}>
+        {side && !listOpen && (
+          <button type="button" onClick={() => setListOpen(true)} title="Show the list" style={{ position: 'absolute', top: 14, left: 54, zIndex: 20, width: 28, height: 28, borderRadius: 8, border: 'none', cursor: 'pointer', background: `linear-gradient(135deg, ${P.teal} 0%, #0E5F6E 100%)`, color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <svg width={14} height={14} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" /></svg>
+          </button>
+        )}
+        <VerticalPills options={side && !picked ? [] : verticalOptions} value={form.vertical_type} onPick={pickVertical} error={err('vertical_type')}
+          right={!fronter && <SourcePills value={source} waiting={queue.length} onPick={switchTo} />} />
 
+        {side && !picked ? (
+          <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
+            <p style={{ fontSize: 40, color: P.border, margin: 0 }}>←</p>
+            <p style={{ fontSize: 13, color: P.textMuted }}>{queue.length ? 'Select a sale to complete it' : 'No sales from fronters right now'}</p>
+          </div>
+        ) : (<>
         {summary}
+        {picked && othersOn(picked.id).length > 0 && <div style={{ marginBottom: 12 }}><ViewingNote others={othersOn(picked.id)} before="before you send it on" /></div>}
 
         <form id="new-sale-form" onSubmit={handleSubmit}
-          style={{ flex: 1, display: 'grid', gridTemplateColumns: compact ? 'minmax(0, 1fr)' : 'repeat(6, minmax(0, 1fr))', gridTemplateRows: compact ? undefined : `repeat(${rowCount - 1}, auto) 1fr`, gap: 12 }}>
-          <div style={{ gridColumn: compact ? '1 / -1' : 'span 2', display: 'flex', minWidth: 0 }}>{didCard}</div>
+          style={{ flex: 1, display: 'grid', gridTemplateColumns: stacked ? 'minmax(0, 1fr)' : 'repeat(6, minmax(0, 1fr))', gridTemplateRows: stacked ? undefined : `repeat(${rowCount - 1}, auto) 1fr`, gap: 12 }}>
+          <div style={{ gridColumn: stacked ? '1 / -1' : 'span 2', display: 'flex', minWidth: 0 }}>{didCard}</div>
 
           {sections.order.map((name, i) => {
             const list = sections.map[name]
@@ -444,7 +559,17 @@ export default function NewSalePage() {
             )
           })}
         </form>
+        </>)}
       </div>
+      </div>
+
+      {reason !== null && picked && (
+        <DeleteConfirm eyebrow="FRONTER SALE" title="Reject Sale" name={fullName(picked)} confirmLabel="Confirm Reject" busyLabel="Processing" disabled={!reason} onClose={() => setReason(null)} onConfirm={rejectPicked}>
+          <Field label="Reason of Cancellation" required>
+            <StyledSelect value={reason} onChange={setReason} placeholder="Select reason" options={(config.find(f => f.fieldKey === 'reason')?.options ?? CANCEL_REASONS).map(r => ({ value: r, label: r }))} />
+          </Field>
+        </DeleteConfirm>
+      )}
     </>
   )
 }

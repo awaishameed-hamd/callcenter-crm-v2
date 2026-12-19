@@ -1,8 +1,8 @@
 import { ForbiddenException, Injectable } from '@nestjs/common'
 import { Prisma } from '@prisma/client'
-import { CustomerStatus, Role, byStaffOrder, fullName } from '@crm/shared'
+import { CustomerStatus, Role, FRONTER, byStaffOrder, fullName } from '@crm/shared'
 import { PrismaService } from '../prisma/prisma.service'
-import { clientSelect } from '../customers/customers.service'
+import { clientSelect, saleScope } from '../customers/customers.service'
 import { V, pageArgs, toPage } from '../../common/utils/validate'
 import { BUSINESS_TZ, dayRangeUtc, fmtDateOnly, todayIn } from '../../common/utils/time'
 import { searchFilter } from '../../common/crypto/crypto'
@@ -20,7 +20,7 @@ export class ReportsService {
   constructor(private prisma: PrismaService) {}
 
   private where(actor: Actor, q: Record<string, string | undefined>): Prisma.CustomerWhereInput {
-    const where: Prisma.CustomerWhereInput = actor.role === Role.AGENT ? { agentId: actor.id } : {}
+    const where: Prisma.CustomerWhereInput = {}, and: Prisma.CustomerWhereInput[] = [saleScope(actor)]
     const from = V.date(q.dateFrom, 'Date from') ?? undefined
     const to   = V.date(q.dateTo, 'Date to') ?? undefined
     if (from || to) {
@@ -29,13 +29,15 @@ export class ReportsService {
     }
     const status = q.status?.toUpperCase()
     if (status && status in CustomerStatus) where.status = status as CustomerStatus
-    if (q.agentId && actor.role !== Role.AGENT) where.agentId = q.agentId
+    if (q.agentId && actor.role !== Role.AGENT) and.push({ OR: [{ agentId: q.agentId }, { fronterId: q.agentId }] })
+    // Fronters: the sales a fronter started. Verifiers: the ones a verifier took themselves (user, 2026-12-19)
+    if (q.source === 'fronter') and.push({ fronterId: { not: null } })
+    if (q.source === 'verifier') and.push({ fronterId: null })
     if (q.clientId) where.clientId = q.clientId
     // Line (its full label) and client (the company its lines belong to): final roles only
     if (FINAL_ROLES.includes(actor.role) && (q.companyName || q.companyId))
       where.client = { ...(q.companyName ? { companyName: q.companyName } : {}), ...(q.companyId ? { companyId: q.companyId } : {}) }
     if (q.verticalType) where.verticalType = q.verticalType
-    const and: Prisma.CustomerWhereInput[] = []
     if (q.links) {
       and.push({ status: { in: PAST_MANAGER } })
       if (q.link === 'yes') where.recordingLink = { not: null }
@@ -47,15 +49,13 @@ export class ReportsService {
       // Names and phones are encrypted: whole name words or the full phone number (keyed search tokens)
       and.push({ searchIdx: searchFilter(search) ?? { has: 'none' } })
     }
-    if (and.length) where.AND = and
+    where.AND = and
     return where
   }
 
   private include(role: Role) {
-    return {
-      agent:  { select: { id: true, userCode: true, displayName: true, firstName: true, midName: true, lastName: true } },
-      client: clientSelect(role),
-    } satisfies Prisma.CustomerInclude
+    const person = { select: { id: true, userCode: true, displayName: true, firstName: true, midName: true, lastName: true } }
+    return { agent: person, fronter: person, client: clientSelect(role) } satisfies Prisma.CustomerInclude
   }
 
   private mask<T extends Record<string, unknown>>(row: T, role: Role): T {
@@ -83,30 +83,36 @@ export class ReportsService {
     const final = FINAL_ROLES.includes(actor.role)
     if (by === 'line' && !final) throw new ForbiddenException('Forbidden.')
     const [groups, lines] = await Promise.all([
-      this.prisma.customer.groupBy({ by: ['agentId', 'clientId', 'saleDidCode', 'status'], where: this.where(actor, q), _count: { _all: true } }),
+      this.prisma.customer.groupBy({ by: ['agentId', 'fronterId', 'clientId', 'saleDidCode', 'status'], where: this.where(actor, q), _count: { _all: true } }),
       this.prisma.client.findMany({ select: { id: true, didCode: true, companyName: true, companyId: true, campaign: true, isActive: true } }),
     ])
     const line = new Map(lines.map(l => [l.id, l]))
     const sales = groups.map(g => {
       const l = g.clientId ? line.get(g.clientId) : undefined, status = g.status as CustomerStatus
       return {
-        agentId: g.agentId, did: (FROZEN.includes(status) && g.saleDidCode) || l?.didCode || 'No DID', line: l?.companyName ?? 'No line', vertical: l?.campaign ?? null,
+        agentId: g.agentId, fronterId: g.fronterId, did: (FROZEN.includes(status) && g.saleDidCode) || l?.didCode || 'No DID', line: l?.companyName ?? 'No line', vertical: l?.campaign ?? null,
         sent: g._count._all, approved: APPROVED.includes(status) ? g._count._all : 0,
       }
     }).filter(s => !q.did || s.did === q.did)
     const inOrder = (a: string, b: string) => a.localeCompare(b, 'en', { numeric: true })
 
     if (by === 'agent') {
+      // A fronter's sale is on two rows, the fronter's and the verifier's, and once in the total. The Fronters and
+      // Verifiers filters keep to their own people
+      const people = (s: (typeof sales)[number]) => (q.source === 'fronter' ? [s.fronterId!] : s.fronterId ? [s.agentId, s.fronterId] : [s.agentId])
+      const type = q.source === 'fronter' ? { agentType: FRONTER } : q.source === 'verifier' ? { OR: [{ agentType: null }, { agentType: { not: FRONTER } }] } : {}
       const agents = await this.prisma.user.findMany({
-        where: q.agentId ? { id: q.agentId } : { OR: [{ role: Role.AGENT, isActive: true }, { id: { in: sales.map(s => s.agentId) } }] },
+        where: q.agentId ? { id: q.agentId } : { OR: [{ role: Role.AGENT, isActive: true, ...type }, { id: { in: sales.flatMap(people) } }] },
         select: { id: true, userCode: true, role: true, agentType: true, displayName: true, firstName: true, midName: true, lastName: true },
       })
-      const rows = new Map(agents.sort(byStaffOrder).map(a => [a.id, { key: a.id, name: fullName(a), sent: 0, approved: 0, dids: {} as Record<string, [number, number]> }]))
-      for (const s of sales) {
-        const r = rows.get(s.agentId)!, d = (r.dids[s.did] ??= [0, 0])
+      const blank = (key: string, name: string) => ({ key, name, sent: 0, approved: 0, dids: {} as Record<string, [number, number]> })
+      const rows = new Map(agents.sort(byStaffOrder).map(a => [a.id, blank(a.id, fullName(a))])), total = blank('total', 'Total')
+      for (const s of sales) for (const r of [total, ...people(s).map(id => rows.get(id))]) {
+        if (!r) continue   // one agent asked for: the other person on the sale is not listed
+        const d = (r.dids[s.did] ??= [0, 0])
         d[0] += s.sent; d[1] += s.approved; r.sent += s.sent; r.approved += s.approved
       }
-      return { dids: [...new Set(sales.map(s => s.did))].sort(inOrder), rows: [...rows.values()] }
+      return { dids: [...new Set(sales.map(s => s.did))].sort(inOrder), rows: [...rows.values()], total }
     }
 
     const rows = new Map<string, { key: string; name: string; vertical: string | null; sent: number; approved: number }>()
@@ -129,8 +135,9 @@ export class ReportsService {
     const rows = await this.prisma.customer.findMany({
       where: this.where(actor, q),
       include: {
-        agent:  { select: { displayName: true, firstName: true, midName: true, lastName: true } },
-        client: { select: { didCode: true, companyName: true, rateOfSaleAmount: true, rateType: true, saleType: true } },
+        agent:   { select: { displayName: true, firstName: true, midName: true, lastName: true } },
+        fronter: { select: { displayName: true, firstName: true, midName: true, lastName: true } },
+        client:  { select: { didCode: true, companyName: true, rateOfSaleAmount: true, rateType: true, saleType: true } },
       },
       orderBy: { createdAt: 'desc' },
     })
@@ -157,7 +164,7 @@ export class ReportsService {
       lines.push([
         fullName(c.agent), c.firstName, c.midName, c.lastName,
         c.age, fmtDateOnly(c.dateOfBirth), c.phone, c.address, c.city, c.state, c.postalCode,
-        c.verticalType, c.verticalOther, c.didComments, c.transferredFrom, c.qaComments,
+        c.verticalType, c.verticalOther, c.didComments, c.fronter ? `${FRONTER} (${fullName(c.fronter)})` : c.transferredFrom, c.qaComments,
         c.reason, rejection, did, c.client?.saleType,
         ...(showCommercial ? [company, rate == null ? null : Number(rate), rateTyp] : []),
         c.status, c.submittedAtPak, c.submittedAtEst, todayIn(BUSINESS_TZ, c.createdAt), ...(actor.role === Role.AGENT ? [] : [c.recordingLink]),

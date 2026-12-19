@@ -15,6 +15,9 @@ const VERTICAL_FIELDS: Record<string, 'vertical_type' | 'campaign' | 'department
 
 const HEAD_COLOR_KEY = 'sale_head_color'
 
+/** Transferred From left the sale form: New Sale's Bots and Fronters pills decide it (user, 2026-12-19). */
+const RETIRED = 'transferred_from'
+
 @Injectable()
 export class CrmService {
   constructor(private prisma: PrismaService, private verticals: VerticalsService) {}
@@ -48,13 +51,13 @@ export class CrmService {
 
   async publicFields(formType?: string) {
     const type = this.formType(formType)
-    const rows = await this.prisma.formFieldSetting.findMany({ where: { formType: type, isVisible: true }, orderBy: { sortOrder: 'asc' }, select: PUBLIC_SELECT })
+    const rows = await this.prisma.formFieldSetting.findMany({ where: { formType: type, isVisible: true, fieldKey: { not: RETIRED } }, orderBy: { sortOrder: 'asc' }, select: PUBLIC_SELECT })
     return this.withVerticalOptions(type, rows)
   }
 
   async fields(formType?: string) {
     const type = this.formType(formType)
-    const rows = await this.prisma.formFieldSetting.findMany({ where: { formType: type }, orderBy: { sortOrder: 'asc' } })
+    const rows = await this.prisma.formFieldSetting.findMany({ where: { formType: type, fieldKey: { not: RETIRED } }, orderBy: { sortOrder: 'asc' } })
     return this.withVerticalOptions(type, rows)
   }
 

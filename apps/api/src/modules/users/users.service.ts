@@ -278,7 +278,7 @@ export class UsersService {
   async deletePermanently(actor: Actor, id: string) {
     if (id === actor.id) fail('You cannot delete your own account.')
     const user = await this.prisma.user.findUnique({
-      where: { id }, select: { id: true, role: true, displayName: true, _count: { select: { submittedSales: true, approvedSales: true, finalActedSales: true, payrollEntries: true, attendances: true, leaveApplications: true, invoicesCreated: true, paymentsRecorded: true, vouchersCreated: true } } },
+      where: { id }, select: { id: true, role: true, displayName: true, _count: { select: { submittedSales: true, frontedSales: true, approvedSales: true, finalActedSales: true, payrollEntries: true, attendances: true, leaveApplications: true, invoicesCreated: true, paymentsRecorded: true, vouchersCreated: true } } },
     })
     if (!user) throw new NotFoundException('User not found.')
     if (!this.canEdit(actor, user)) throw new ForbiddenException('You do not have permission to delete this user.')
@@ -291,7 +291,7 @@ export class UsersService {
     ])
     const c = user._count, n = (v: number, one: string, many: string) => `${v} ${v === 1 ? one : many}`
     const held = [
-      c.submittedSales && n(c.submittedSales, 'sale', 'sales'),
+      c.submittedSales + c.frontedSales && n(c.submittedSales + c.frontedSales, 'sale', 'sales'),
       c.approvedSales + c.finalActedSales && n(c.approvedSales + c.finalActedSales, 'sale approval', 'sale approvals'),
       payrollMonths && n(payrollMonths, 'payroll month', 'payroll months'),
       salaryPayments && n(salaryPayments, 'salary payment', 'salary payments'),

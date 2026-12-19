@@ -24,7 +24,6 @@ const SALE_FIELDS: Field[] = [
   { fieldKey: 'city',             label: 'City',                   section: 'Address Information',    fieldType: 'text',     placeholder: 'City',  sortOrder: 10 },
   { fieldKey: 'state',            label: 'State',                  section: 'Address Information',    fieldType: 'text',     placeholder: 'State', isRequired: true, sortOrder: 11 },
   { fieldKey: 'postal_code',      label: 'Postal Code',            section: 'Address Information',    fieldType: 'text',     placeholder: 'ZIP',   isRequired: true, sortOrder: 12 },
-  { fieldKey: 'transferred_from', label: 'Transferred From',       section: 'Additional Information', fieldType: 'select',   colSpan: 'half', isRequired: true, isCore: true, options: ['Bots', 'Fronter'], sortOrder: 13 },
   { fieldKey: 'did_comments',     label: 'Comments',               section: 'Additional Information', fieldType: 'textarea', placeholder: 'Enter comments here...', colSpan: 'full', textareaRows: 4, sortOrder: 14 },
   { fieldKey: 'reason',           label: 'Reason of Cancellation', section: 'Additional Information', fieldType: 'select',   colSpan: 'half', isCore: true, options: CANCEL_REASONS, sortOrder: 15 },
 ]

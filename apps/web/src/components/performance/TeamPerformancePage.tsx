@@ -151,6 +151,7 @@ export default function TeamPerformancePage() {
           </tfoot>
         )} />
       <StatusNote />
+      <p style={{ margin: '4px 2px 0', fontSize: 11.5, color: P.textMuted }}>A fronter's sale counts for the fronter and for the verifier who completed it.</p>
     </PageShell>
   )
 }

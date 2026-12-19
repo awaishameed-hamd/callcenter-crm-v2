@@ -130,3 +130,35 @@ export const RecordingLink = ({ href }: { href: string }) => (
     style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: P.teal, textDecoration: 'underline' }}>{href}</a>
 )
 export const INFO_GRID: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '12px 14px' }
+
+// A sale another reviewer has open: green in the list, so nobody works it twice
+export const VIEWED = '#15803D', VIEWED_BG = '#DCFCE7', VIEWED_BORDER = '#86EFAC'
+export const EyeIcon = ({ size = 12 }: { size?: number }) => (
+  <svg width={size} height={size} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2} style={{ flexShrink: 0 }}>
+    <path strokeLinecap="round" strokeLinejoin="round" d="M2.036 12.322a1.012 1.012 0 0 1 0-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178Z" />
+    <path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" />
+  </svg>
+)
+
+// Smaller buttons so the whole summary bar stays on one line
+export const barBtn = (bg: string, color?: string, border?: string): React.CSSProperties => ({ ...actionBtn(bg, color, border), padding: '4px 9px', fontSize: 11.5, letterSpacing: '0.05em', borderRadius: 7 })
+
+export const GREEN = 'linear-gradient(135deg, #16A34A 0%, #15803D 100%)'
+export const RED   = 'linear-gradient(135deg, #DC2626 0%, #B91C1C 100%)'
+export const actionBtn = (bg: string, color = '#fff', border?: string): React.CSSProperties => ({
+  padding: '6px 13px', borderRadius: 8, border: border ? `1px solid ${border}` : 0, background: bg, color, cursor: 'pointer', whiteSpace: 'nowrap',
+  fontFamily: RAJDHANI, fontSize: 12.5, fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase',
+})
+
+/** Who else has the open sale open, above its cards. */
+export function ViewingNote({ others, before }: { others: { fullName: string }[]; before: string }) {
+  if (!others.length) return null
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '9px 14px', borderRadius: 12, background: VIEWED_BG, border: `1px solid ${VIEWED_BORDER}`, color: VIEWED, fontSize: 13 }}>
+      <span style={{ width: 26, height: 26, borderRadius: '50%', background: VIEWED, color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}><EyeIcon size={14} /></span>
+      <span>
+        <b>{others.map(o => o.fullName).join(', ')}</b> {others.length === 1 ? 'is' : 'are'} also viewing this sale. Check with {others.length === 1 ? 'them' : 'each other'} {before}.
+      </span>
+    </div>
+  )
+}

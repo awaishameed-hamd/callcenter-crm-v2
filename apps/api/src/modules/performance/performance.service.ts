@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common'
 import { Prisma } from '@prisma/client'
-import { Role, byStaffOrder, targetFor } from '@crm/shared'
+import { Role, UNVERIFIED_STATUSES, byStaffOrder, targetFor } from '@crm/shared'
 import { PrismaService } from '../prisma/prisma.service'
 import { dayTypeFor } from '../../common/day-type'
 import { V, fail } from '../../common/utils/validate'
@@ -44,7 +44,10 @@ export class PerformanceService {
     return { cpaToCpl: n }
   }
 
-  /** Each agent's figures, worked out from their sales by the day they were submitted, as on the dashboard. */
+  /**
+   * Each agent's figures, worked out from their sales by the day they were submitted, as on the dashboard.
+   * A fronter's sale counts once a verifier has sent it on, for the fronter and for that verifier.
+   */
   private async work(range: Range, agents: Agent[]) {
     const today = todayIn(BUSINESS_TZ), need = daysNeeded(today, range), sold = dayRangeUtc(need.from, need.to, BUSINESS_TZ)
     // Whole months, as a month's target is spread over all its working days
@@ -53,10 +56,11 @@ export class PerformanceService {
       this.rates(),
       this.prisma.workingDay.findMany({ where: { date: { gte: dateOnly(first), lte: dateOnly(last) } } }),
       agents.length ? this.prisma.$queryRaw<{ agentId: string; day: string; status: string; cpa: boolean | null; cnt: number }[]>`
-        SELECT c."agentId", to_char((c."createdAt" AT TIME ZONE 'UTC') AT TIME ZONE ${BUSINESS_TZ}, 'YYYY-MM-DD') AS day,
+        SELECT p.id AS "agentId", to_char((c."createdAt" AT TIME ZONE 'UTC') AT TIME ZONE ${BUSINESS_TZ}, 'YYYY-MM-DD') AS day,
                c.status::text AS status, (cl."saleType" = 'CPA') AS cpa, COUNT(*)::int AS cnt
-        FROM customers c LEFT JOIN clients cl ON cl.id = c."clientId"
-        WHERE c."createdAt" >= ${sold.gte} AND c."createdAt" < ${sold.lt} AND c."agentId" IN (${Prisma.join(agents.map(a => a.id))})
+        FROM customers c LEFT JOIN clients cl ON cl.id = c."clientId" CROSS JOIN LATERAL (VALUES (c."agentId"), (c."fronterId")) AS p(id)
+        WHERE c."createdAt" >= ${sold.gte} AND c."createdAt" < ${sold.lt} AND p.id IN (${Prisma.join(agents.map(a => a.id))})
+          AND c.status::text NOT IN (${Prisma.join(UNVERIFIED_STATUSES)})
         GROUP BY 1, 2, 3, 4` : [],
     ])
 
@@ -130,7 +134,7 @@ export class PerformanceService {
     const rows = await this.prisma.$queryRaw<{ hr: number; cpa: boolean | null; cnt: number }[]>`
       SELECT EXTRACT(HOUR FROM (c."createdAt" AT TIME ZONE 'UTC') AT TIME ZONE ${PKT_TZ})::int AS hr, (cl."saleType" = 'CPA') AS cpa, COUNT(*)::int AS cnt
       FROM customers c LEFT JOIN clients cl ON cl.id = c."clientId"
-      WHERE c."createdAt" >= ${gte} AND c."createdAt" < ${lt} AND c."agentId" = ${agentId} AND c.status::text IN ('APPROVED', 'FINAL_APPROVED')
+      WHERE c."createdAt" >= ${gte} AND c."createdAt" < ${lt} AND (c."agentId" = ${agentId} OR c."fronterId" = ${agentId}) AND c.status::text IN ('APPROVED', 'FINAL_APPROVED')
       GROUP BY 1, 2`
     const before = (shift - gte.getTime()) / 3_600_000   // hours of the business day before the shift
     const out = new Map<number, number>()

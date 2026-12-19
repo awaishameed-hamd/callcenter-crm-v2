@@ -85,6 +85,7 @@ export interface Customer {
   finalNote:       string | null
   status:          CustomerStatus
   agentId:         string
+  fronterId:       string | null   // who started the call; agentId is then the verifier who took it
   clientId:        string | null
   approvedAt:         string | null
   disapprovedAt:      string | null
@@ -97,8 +98,10 @@ export interface Customer {
   extraFields:     Record<string, unknown> | null
   createdAt:       string
   client?:         ClientRef | null
-  agent?:          { id: string; userCode: string; displayName: string; firstName?: string | null; midName?: string | null; lastName?: string | null } | null
+  agent?:          SalePerson | null
+  fronter?:        SalePerson | null
 }
+interface SalePerson { id: string; userCode: string; displayName: string; firstName?: string | null; midName?: string | null; lastName?: string | null }
 
 /** A line (the old "client"): what a DID is connected to. `companyName` is its full label. */
 export interface Client {

@@ -1,5 +1,5 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common'
-import { fullName, byStaffOrder } from '@crm/shared'
+import { UNVERIFIED_STATUSES, fullName, byStaffOrder } from '@crm/shared'
 import { Prisma, Role } from '@prisma/client'
 import { PrismaService } from '../prisma/prisma.service'
 import { AccountingService } from '../accounting/accounting.service'
@@ -414,11 +414,15 @@ export class PayrollService {
     const infoCols = allItems.filter(i => i.isActive && i.kind === 'info')
     const sales = new Map<string, Record<string, number>>()
     if (infoCols.some(c => c.method.startsWith('sales_'))) {
-      const rows = await this.prisma.customer.groupBy({ by: ['agentId', 'status'], where: { agentId: { in: ids }, createdAt: dayRangeUtc(from, to, BUSINESS_TZ) }, _count: { _all: true } })
-      for (const r of rows) {
-        const m = sales.get(r.agentId) ?? {}
-        m[r.status] = r._count._all
-        sales.set(r.agentId, m)
+      const where = { createdAt: dayRangeUtc(from, to, BUSINESS_TZ), status: { notIn: UNVERIFIED_STATUSES } }
+      const [sent, started] = await Promise.all([
+        this.prisma.customer.groupBy({ by: ['agentId', 'status'], where: { ...where, agentId: { in: ids } }, _count: { _all: true } }),
+        this.prisma.customer.groupBy({ by: ['fronterId', 'status'], where: { ...where, fronterId: { in: ids } }, _count: { _all: true } }),
+      ])
+      for (const [id, r] of [...sent.map(r => [r.agentId, r] as const), ...started.map(r => [r.fronterId!, r] as const)]) {
+        const m = sales.get(id) ?? {}
+        m[r.status] = (m[r.status] ?? 0) + r._count._all
+        sales.set(id, m)
       }
     }
     const count = (userId: string, statuses: string[] | null) => {

@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException, ForbiddenException } from '@nestjs/common'
 import { Prisma } from '@prisma/client'
-import { CustomerStatus, Role, CANCEL_REASONS } from '@crm/shared'
+import { CustomerStatus, Role, CANCEL_REASONS, FRONTER, UNVERIFIED_STATUSES } from '@crm/shared'
 import { PrismaService } from '../prisma/prisma.service'
 import { V, fail, defined, pageArgs, toPage, FieldErrors } from '../../common/utils/validate'
 import { dateOnly, fmtStamp, PKT_TZ, US_TZ } from '../../common/utils/time'
@@ -8,7 +8,7 @@ import { assertSaleReviewer } from '../../common/utils/staff-policy'
 import { VerticalsService } from '../verticals/verticals.service'
 import { searchFilter } from '../../common/crypto/crypto'
 
-type Actor = { id: string; role: Role; managerType?: string | null }
+type Actor = { id: string; role: Role; managerType?: string | null; agentType?: string | null }
 
 const FINAL_ROLES: Role[] = [Role.ADMIN, Role.DIRECTOR]
 const REVIEW_ROLES: Role[] = [Role.ADMIN, Role.DIRECTOR, Role.MANAGER]
@@ -25,6 +25,15 @@ export function clientSelect(role: Role) {
 }
 
 const AGENT_SELECT = { select: { id: true, userCode: true, displayName: true } } satisfies Prisma.UserDefaultArgs
+
+/**
+ * The sales a person may see. Agents: the ones they sent, and a fronter the ones they started. Everyone else: only sales
+ * that are past the verifier, so a fronter's sale shows in no report or count before that (user, 2026-12-19).
+ */
+export function saleScope(a: { id: string; role: Role }): Prisma.CustomerWhereInput {
+  const sentOn = { status: { notIn: UNVERIFIED_STATUSES } }
+  return a.role === Role.AGENT ? { OR: [{ fronterId: a.id }, { agentId: a.id, ...sentOn }] } : sentOn
+}
 
 /** A web address only: it is opened by a click in the reports, so nothing else may be saved as one. */
 function readRecordingLink(v: unknown) {
@@ -45,11 +54,11 @@ export class CustomersService {
   constructor(private prisma: PrismaService, private verticals: VerticalsService) {}
 
   private include(role: Role) {
-    return { client: clientSelect(role), agent: AGENT_SELECT } satisfies Prisma.CustomerInclude
+    return { client: clientSelect(role), agent: AGENT_SELECT, fronter: AGENT_SELECT } satisfies Prisma.CustomerInclude
   }
 
   async findAll(actor: Actor, q: Record<string, string | undefined>) {
-    const where: Prisma.CustomerWhereInput = actor.role === Role.AGENT ? { agentId: actor.id } : {}
+    const where: Prisma.CustomerWhereInput = { AND: [saleScope(actor)] }
     const status = q.status?.toUpperCase()
     if (status && status in CustomerStatus) where.status = status as CustomerStatus
     // Both open queues at once: waiting on a manager or waiting on final approval
@@ -70,21 +79,25 @@ export class CustomersService {
   async counts(actor: Actor) {
     const rows = await this.prisma.customer.groupBy({
       by: ['status'],
-      where: actor.role === Role.AGENT ? { agentId: actor.id } : {},
+      where: saleScope(actor),
       _count: { _all: true },
     })
     const out: Record<string, number> = Object.fromEntries(Object.values(CustomerStatus).map(s => [s, 0]))
     for (const r of rows) out[r.status] = r._count._all
     out.ALL = rows.reduce((s, r) => s + r._count._all, 0)
+    // A verifier's badge: every fronter's sale still waiting
+    if (this.verifies(actor)) out.WITH_VERIFIER = await this.prisma.customer.count({ where: { status: CustomerStatus.WITH_VERIFIER } })
     return out
   }
 
-  async create(actor: Actor, b: Record<string, any>) {
-    if (actor.role !== Role.AGENT) throw new ForbiddenException('Only agents can submit sales.')
-
+  /**
+   * The New Sale form, checked against the Sale Form settings. A fronter sends what the call gave them: names, phone and
+   * vertical are enough. The verifier who completes it fills every required field.
+   */
+  private async readForm(b: Record<string, any>, fronter = false) {
     const settings = await this.prisma.formFieldSetting.findMany({ where: { formType: 'sale', isVisible: true } })
     const label = (key: string, fallback: string) => settings.find(s => s.fieldKey === key)?.label ?? fallback
-    const required = new Set(settings.filter(s => s.isRequired).map(s => s.fieldKey))
+    const required = new Set(fronter ? ['vertical_type', 'phone'] : settings.filter(s => s.isRequired).map(s => s.fieldKey))
     required.add('first_name').add('last_name')
     const req = (key: string) => required.has(key)
 
@@ -104,22 +117,38 @@ export class CustomersService {
       verticalType,
       verticalOther:   E.run('vertical_other',   () => V.str(b.verticalOther, 'Vertical other', { max: 255 })),
       didComments:     E.run('did_comments',     () => V.str(b.didComments, label('did_comments', 'Comments'), { required: req('did_comments') })),
-      transferredFrom: E.run('transferred_from', () => V.str(b.transferredFrom, label('transferred_from', 'Transferred from'), { required: req('transferred_from'), max: 255 })),
       reason:          E.run('reason',           () => V.str(b.reason, label('reason', 'Reason'), { required: req('reason'), max: 50 })),
     }
     // The vertical must be one of the active verticals; only the "Other" vertical goes without a DID
     const vertical = verticalType ? await this.verticals.find(verticalType) : null
     // Agents no longer submit to "Other" (user, 2026-12-14), so every new sale has a DID
     if (verticalType && (!vertical || !vertical.isActive || vertical.isOther)) E.add('vertical_type', 'Please choose one of the listed verticals.')
-    const clientId = E.run('client_id', () => V.str(b.clientId, label('client_id', 'DID'), { required: true }))
+    const clientId = E.run('client_id', () => V.str(b.clientId, label('client_id', 'DID'), { required: !fronter }))
     if (clientId) {
       const client = await this.prisma.client.findUnique({ where: { id: clientId }, select: { isActive: true } })
       if (!client?.isActive) E.add('client_id', 'The selected DID is invalid.')
     }
     const extra = E.run('extra_fields', () => V.obj(b.extraFields, 'Extra fields'))
     E.throwIfAny()
+    return {
+      ...data,
+      firstName:   data.firstName!,
+      lastName:    data.lastName!,
+      dateOfBirth: data.dateOfBirth ? dateOnly(data.dateOfBirth) : null,
+      clientId:    clientId ?? null,
+      extraFields: extra && Object.keys(extra).length ? (extra as Prisma.InputJsonValue) : undefined,
+    }
+  }
 
+  private submittedNow() {
     const now = new Date()
+    return { createdAt: now, submittedAtPak: fmtStamp(now, PKT_TZ, 'PKT'), submittedAtEst: fmtStamp(now, US_TZ, 'EST') }
+  }
+
+  async create(actor: Actor, b: Record<string, any>) {
+    if (actor.role !== Role.AGENT) throw new ForbiddenException('Only agents can submit sales.')
+    const fronter = actor.agentType === FRONTER
+    const form = await this.readForm(b, fronter)
     const seq = await this.prisma.sequenceCounter.upsert({
       where:  { key: 'customerCode' },
       update: { value: { increment: 1 } },
@@ -128,26 +157,60 @@ export class CustomersService {
 
     const customer = await this.prisma.customer.create({
       data: {
-        ...(data as Omit<Prisma.CustomerUncheckedCreateInput, 'agentId'>),
-        firstName:      data.firstName!,
-        lastName:       data.lastName!,
-        dateOfBirth:    data.dateOfBirth ? dateOnly(data.dateOfBirth) : null,
-        customerCode:   `C${String(seq.value).padStart(7, '0')}`,
-        agentId:        actor.id,
-        clientId:       clientId ?? null,
-        status:         data.reason ? CustomerStatus.AGENT_REJECTED : CustomerStatus.PENDING,
-        submittedAtPak: fmtStamp(now, PKT_TZ, 'PKT'),
-        submittedAtEst: fmtStamp(now, US_TZ, 'EST'),
-        extraFields:    extra && Object.keys(extra).length ? (extra as Prisma.InputJsonValue) : undefined,
+        ...form, ...this.submittedNow(),
+        customerCode:    `C${String(seq.value).padStart(7, '0')}`,
+        agentId:         actor.id,
+        // A fronter's sale waits for a verifier; only the verifier can cancel it
+        ...(fronter
+          ? { fronterId: actor.id, transferredFrom: FRONTER, reason: null, status: CustomerStatus.WITH_VERIFIER }
+          : { transferredFrom: 'Bots', status: form.reason ? CustomerStatus.AGENT_REJECTED : CustomerStatus.PENDING }),
       },
       include: { client: { select: { id: true, didCode: true } } },
     })
     return { customer }
   }
 
+  private verifies(actor: Actor) { return actor.role === Role.AGENT && actor.agentType !== FRONTER }
+  private assertVerifier(actor: Actor) {
+    if (!this.verifies(actor)) throw new ForbiddenException('Only a verifier can take a fronter\'s sale.')
+  }
+
+  /** Fronters' sales waiting for a verifier, newest first. */
+  async fronted(actor: Actor) {
+    this.assertVerifier(actor)
+    // shortcut: the newest 200, as calls are taken within minutes; add pages if the queue ever grows past that
+    return this.prisma.customer.findMany({ where: { status: CustomerStatus.WITH_VERIFIER }, include: this.include(actor.role), orderBy: { createdAt: 'desc' }, take: 200 })
+  }
+
+  /** Only while it is still waiting, so two verifiers cannot both take one sale. */
+  private async take(actor: Actor, id: string, data: Prisma.CustomerUncheckedUpdateInput) {
+    try {
+      await this.prisma.customer.update({ where: { id, status: CustomerStatus.WITH_VERIFIER }, data: { ...data, agentId: actor.id } })
+    } catch (e) {
+      if ((e as { code?: string }).code === 'P2025') fail('This sale is no longer waiting. Another verifier has taken it.')
+      throw e
+    }
+    return { id }
+  }
+
+  /** The verifier completes the fronter's form: the sale is theirs from here, dated now, and goes to the manager. */
+  async verify(actor: Actor, id: string, b: Record<string, any>) {
+    this.assertVerifier(actor)
+    const form = await this.readForm(b)
+    return this.take(actor, id, { ...form, ...this.submittedNow(), reason: null, status: CustomerStatus.PENDING })
+  }
+
+  async verifierReject(actor: Actor, id: string, b: Record<string, any>) {
+    this.assertVerifier(actor)
+    const reason = V.str(b.reason, 'Reason of cancellation', { required: true, max: 50 })!
+    const didComments = V.str(b.didComments, 'Comments')
+    return this.take(actor, id, { status: CustomerStatus.VERIFIER_REJECTED, reason, disapprovedAt: new Date(), ...(didComments ? { didComments } : {}) })
+  }
+
+  /** For managers and above: a sale still with the verifier is not theirs to open. */
   private async load(id: string) {
     const c = await this.prisma.customer.findUnique({ where: { id }, include: { client: true } })
-    if (!c) throw new NotFoundException('Customer not found.')
+    if (!c || (UNVERIFIED_STATUSES as string[]).includes(c.status)) throw new NotFoundException('Customer not found.')
     return c
   }
 

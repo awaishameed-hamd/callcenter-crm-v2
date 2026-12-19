@@ -1,4 +1,5 @@
-import { CustomerStatus, targetFor } from '@crm/shared'
+import { CustomerStatus, FRONTER, targetFor, fullName as personName } from '@crm/shared'
+import type { Customer } from '@/types'
 
 export const PKT_TZ = 'Asia/Karachi'
 // Sales reporting runs on the US Eastern date so a full PKT night shift stays on one day.
@@ -74,6 +75,8 @@ export const STATUS_LABEL: Record<string, string> = {
   [CustomerStatus.FINAL_APPROVED]:    'Final Approved',
   [CustomerStatus.FINAL_DISAPPROVED]: 'Final Rejected',
   [CustomerStatus.AGENT_REJECTED]:    'Rejected by Agent',
+  [CustomerStatus.WITH_VERIFIER]:     'Pending with Verifier',
+  [CustomerStatus.VERIFIER_REJECTED]: 'Rejected by Verifier',
 }
 
 export const STATUS_BADGE: Record<string, string> = {
@@ -83,7 +86,12 @@ export const STATUS_BADGE: Record<string, string> = {
   [CustomerStatus.FINAL_APPROVED]:    'bg-green-100 text-green-700',
   [CustomerStatus.FINAL_DISAPPROVED]: 'bg-gray-100 text-gray-600',
   [CustomerStatus.AGENT_REJECTED]:    'bg-orange-100 text-orange-700',
+  [CustomerStatus.WITH_VERIFIER]:     'bg-yellow-100 text-yellow-700',
+  [CustomerStatus.VERIFIER_REJECTED]: 'bg-orange-100 text-orange-700',
 }
+
+/** Bots, or the fronter who started the call. */
+export const transferredFrom = (c: Customer) => (c.fronter ? `${FRONTER} (${personName(c.fronter)})` : c.transferredFrom)
 
 export function StatusBadge({ status }: { status: string }) {
   return (

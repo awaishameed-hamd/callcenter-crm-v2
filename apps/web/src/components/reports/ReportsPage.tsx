@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useEffect, useCallback } from 'react'
-import { CustomerStatus, Role, fullName } from '@crm/shared'
+import { CustomerStatus, Role, FRONTER, UNVERIFIED_STATUSES, fullName } from '@crm/shared'
 import Toast from '@/components/ui/Toast'
 import PillSelect from '@/components/ui/PillSelect'
 import DataTable, { type Column } from '@/components/ui/DataTable'
@@ -11,10 +11,10 @@ import { P } from '@/lib/palette'
 import { useAuth } from '@/contexts/AuthContext'
 import { apiGet } from '@/lib/api'
 import { makeXLSX } from '@/components/accounting/shared'
-import { STATUS_BADGE, STATUS_LABEL, periodDates, stampTime, fmtDay, fmtWithPKT, BUSINESS_TZ, type PeriodKey } from '@/lib/format'
+import { STATUS_BADGE, STATUS_LABEL, periodDates, stampTime, fmtDay, fmtWithPKT, transferredFrom, BUSINESS_TZ, type PeriodKey } from '@/lib/format'
 import { isFinalApprover } from '@/lib/roles'
 import type { Customer, Page } from '@/types'
-import { PERIODS, useReportLists } from './reportLists'
+import { PERIODS, SOURCES, useReportLists } from './reportLists'
 import { useAutoRefresh } from '@/hooks/useAutoRefresh'
 import { useVerticals } from '@/lib/verticals'
 import { EditSaleModal, DeleteSaleModal } from '@/components/sales/EditSaleModal'
@@ -26,7 +26,7 @@ const STATUS_OPTIONS = Object.keys(STATUS_LABEL) as CustomerStatus[]
 const LINK_STATUSES: string[] = [CustomerStatus.APPROVED, CustomerStatus.FINAL_APPROVED, CustomerStatus.FINAL_DISAPPROVED]   // past the manager
 const FROZEN: string[] = [CustomerStatus.FINAL_APPROVED, CustomerStatus.DISAPPROVED, CustomerStatus.FINAL_DISAPPROVED]
 type Col = { key: string; label: string; w: number; show: boolean; minW?: number }
-type Filters = { search: string; status: string; agentId: string; clientId: string; companyName: string; companyId: string; verticalType: string; link: string; dateFrom: string; dateTo: string }
+type Filters = { search: string; status: string; agentId: string; clientId: string; companyName: string; companyId: string; verticalType: string; link: string; source: string; dateFrom: string; dateTo: string }
 
 const snapDid     = (c: Customer) => (FROZEN.includes(c.status) && c.saleDidCode ? c.saleDidCode : c.client?.didCode) ?? null
 const snapCompany = (c: Customer) => (FROZEN.includes(c.status) && c.saleCompanyName ? c.saleCompanyName : c.client?.companyName) ?? null
@@ -38,7 +38,7 @@ function snapRate(c: Customer) {
   return c.client.rateOfSaleAmount ? `$${Number(c.client.rateOfSaleAmount).toLocaleString()}` : 'N/A'
 }
 function rejectionReason(c: Customer) {
-  if (c.status === CustomerStatus.AGENT_REJECTED)    return c.reason ?? 'N/A'
+  if (c.status === CustomerStatus.AGENT_REJECTED || c.status === CustomerStatus.VERIFIER_REJECTED) return c.reason ?? 'N/A'
   if (c.status === CustomerStatus.DISAPPROVED)       return c.managerNote ?? 'N/A'
   if (c.status === CustomerStatus.FINAL_DISAPPROVED) return c.finalNote ?? 'N/A'
   return 'N/A'
@@ -117,7 +117,7 @@ function DR({ label, value, span }: { label: string; value: React.ReactNode; spa
   )
 }
 
-function SaleDetailModal({ c, onClose, canSeeCompany, mine, onEdit, onDelete }: { c: Customer; onClose: () => void; canSeeCompany: boolean; mine: boolean; onEdit?: () => void; onDelete?: () => void }) {
+function SaleDetailModal({ c, onClose, canSeeCompany, mine, viewerId, onEdit, onDelete }: { c: Customer; onClose: () => void; canSeeCompany: boolean; mine: boolean; viewerId?: string; onEdit?: () => void; onDelete?: () => void }) {
   const extras = Object.entries(c.extraFields ?? {}).filter(([, v]) => v !== null && v !== '')
   const name = [c.firstName, c.midName, c.lastName].filter(Boolean).join(' ')
   // Same cards and grid as Edit Sale (user, 2026-12-15), read only
@@ -150,7 +150,9 @@ function SaleDetailModal({ c, onClose, canSeeCompany, mine, onEdit, onDelete }: 
           </SectionCard>
           <SectionCard title="Additional Information" icon={ICONS.notes} done={0} total={0} complete={false}>
             <div style={INFO_GRID}>
-              <DR label="Transferred From" value={c.transferredFrom} />
+              {/* A fronter sees who took their sale instead: the call started with them */}
+              {viewerId !== c.fronterId ? <DR label="Transferred From" value={transferredFrom(c)} />
+                : c.agentId !== c.fronterId && <DR label="Verifier" value={fullName(c.agent)} />}
               <DR label="Reason of Cancellation" value={c.reason} span={2} />
               {extras.map(([k, v]) => <DR key={k} label={k.replace(/_/g, ' ')} value={String(v)} />)}
             </div>
@@ -190,7 +192,7 @@ function SaleDetailModal({ c, onClose, canSeeCompany, mine, onEdit, onDelete }: 
  */
 export default function ReportsPage({ links = false }: { links?: boolean }) {
   const { user } = useAuth()
-  const mine = user?.role === Role.AGENT
+  const mine = user?.role === Role.AGENT, fronter = user?.agentType === FRONTER
   const TITLE = mine ? 'My Sales' : links ? 'Recording Links' : 'General Report'
   const canSeeAgent   = !!user && user.role !== Role.AGENT
   const canSeeCompany = isFinalApprover(user)
@@ -202,7 +204,7 @@ export default function ReportsPage({ links = false }: { links?: boolean }) {
   const LS_KEY = `reports_cols_v7_${user?.role ?? ''}`
 
   // Opens on This Week (user, 2026-11-14)
-  const base: Filters = { search: '', status: '', agentId: '', clientId: '', companyName: '', companyId: '', verticalType: '', link: '', ...periodDates('week')! }
+  const base: Filters = { search: '', status: '', agentId: '', clientId: '', companyName: '', companyId: '', verticalType: '', link: '', source: '', ...periodDates('week')! }
   const [period, setPeriod]   = useState<PeriodKey>('week')
   const [searchInput, setSearchInput] = useState('')
   const [filters, setFilters] = useState<Filters>(base)
@@ -259,7 +261,7 @@ export default function ReportsPage({ links = false }: { links?: boolean }) {
     if (dates) { setFilters(prev => ({ ...prev, ...dates })); setPage(1) }
   }
   const handleReset = () => { setFilters({ ...base, ...periodDates('week')! }); setPeriod('week'); setSearchInput(''); setPage(1) }
-  const dirty = period !== 'week' || filters.search || filters.status || filters.agentId || filters.clientId || filters.companyName || filters.companyId || filters.verticalType || filters.link
+  const dirty = period !== 'week' || filters.search || filters.status || filters.agentId || filters.clientId || filters.companyName || filters.companyId || filters.verticalType || filters.link || filters.source
 
   const handleExport = async () => {
     setExporting(true)
@@ -281,7 +283,7 @@ export default function ReportsPage({ links = false }: { links?: boolean }) {
       const st = headers.indexOf('Status')
       const agent = agents.find(a => a.id === f.agentId)
       const shownFilters = [
-        f.status && (STATUS_LABEL[f.status as CustomerStatus] ?? f.status), agent && fullName(agent),
+        f.status && (STATUS_LABEL[f.status as CustomerStatus] ?? f.status), f.source && SOURCES.find(s => s.value === f.source)?.label, agent && fullName(agent),
         f.verticalType, dids.find(d => d.id === f.clientId)?.didCode, owners.find(o => o[0] === f.companyId)?.[1], f.companyName, f.search && `"${f.search}"`,
       ].filter(Boolean)
       const wide: Record<string, number> = { Agent: 22, Address: 30, Comments: 30, 'QA Comments': 30, 'Rejection Reason': 26, Reason: 18, Company: 22, 'Recording Link': 60 }
@@ -333,9 +335,10 @@ export default function ReportsPage({ links = false }: { links?: boolean }) {
           {links && <PillSelect value={filters.link} onChange={v => setF('link', v)} dimValue="" minWidth={140} searchable={false}
             options={[{ value: '', label: 'All Links' }, { value: 'yes', label: 'With Link' }, { value: 'no', label: 'Without Link' }]} />}
           <PillSelect value={filters.status} onChange={v => setF('status', v)} dimValue="" minWidth={160} searchable
-            options={[{ value: '', label: 'All Statuses' }, ...STATUS_OPTIONS.filter(s => !links || LINK_STATUSES.includes(s)).map(s => ({ value: s, label: STATUS_LABEL[s] }))]} />
+            options={[{ value: '', label: 'All Statuses' }, ...STATUS_OPTIONS.filter(s => (links ? LINK_STATUSES.includes(s) : fronter ? s !== CustomerStatus.AGENT_REJECTED : !UNVERIFIED_STATUSES.includes(s))).map(s => ({ value: s, label: STATUS_LABEL[s] }))]} />
           <PillSelect value={filters.verticalType} onChange={v => setF('verticalType', v)} dimValue="" minWidth={130} searchable
             options={[{ value: '', label: 'All Verticals' }, ...verticals.map(v => ({ value: v.name, label: v.name }))]} />
+          {canSeeAgent && <PillSelect value={filters.source} onChange={v => setF('source', v)} dimValue="" minWidth={110} searchable={false} options={SOURCES} />}
           {canSeeAgent && (
             <PillSelect value={filters.agentId} onChange={v => setF('agentId', v)} dimValue="" minWidth={140} searchable
               options={[{ value: '', label: 'All Agents' }, ...agents.map(a => ({ value: a.id, label: fullName(a) }))]} />
@@ -372,7 +375,7 @@ export default function ReportsPage({ links = false }: { links?: boolean }) {
         {data && <Pager page={data.currentPage} lastPage={data.lastPage} perPage={data.perPage} total={data.total} shown={rows.length} noun="records" onPage={setPage} />}
       </PageShell>
 
-      {selected && <SaleDetailModal c={selected} onClose={() => setSelected(null)} canSeeCompany={canSeeCompany} mine={mine}
+      {selected && <SaleDetailModal c={selected} onClose={() => setSelected(null)} canSeeCompany={canSeeCompany} mine={mine} viewerId={user?.id}
         onEdit={canManage ? () => { setEditing(selected); setSelected(null) } : undefined}
         onDelete={canManage ? () => { setDeleting(selected); setSelected(null) } : undefined} />}
       {showSaleForm && (

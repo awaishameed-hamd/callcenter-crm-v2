@@ -1,5 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common'
-import { CustomerStatus, Role, fullName } from '@crm/shared'
+import { CustomerStatus, Role, UNVERIFIED_STATUSES, fullName } from '@crm/shared'
 import { PrismaService } from '../prisma/prisma.service'
 import { V, fail } from '../../common/utils/validate'
 import { BUSINESS_TZ, addDays, dayRangeUtc, todayIn } from '../../common/utils/time'
@@ -94,7 +94,7 @@ export class FinalBatchService {
     const rows = this.readRows(b.rows)
 
     const sales = await this.prisma.customer.findMany({
-      where:  { clientId: client.id },
+      where:  { clientId: client.id, status: { notIn: UNVERIFIED_STATUSES } },
       select: {
         id: true, firstName: true, midName: true, lastName: true, phone: true, status: true, createdAt: true,
         agent: { select: { displayName: true, firstName: true, midName: true, lastName: true } },

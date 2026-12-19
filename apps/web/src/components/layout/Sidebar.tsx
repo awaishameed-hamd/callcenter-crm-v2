@@ -4,7 +4,7 @@ import { useState, useRef, useCallback, useEffect, useLayoutEffect } from 'react
 import { createPortal } from 'react-dom'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
-import { Role } from '@crm/shared'
+import { Role, FRONTER } from '@crm/shared'
 import { useAuth } from '@/contexts/AuthContext'
 import api from '@/lib/api'
 import { getSocket } from '@/lib/socket'
@@ -187,7 +187,7 @@ function Badge({ n, active }: { n: number; active?: boolean }) {
     <span style={{
       minWidth: 18, height: 18, borderRadius: 9, padding: '0 5px',
       background: active ? C.teal : '#E53935', color: '#fff',
-      fontSize: 10.5, fontWeight: 700, lineHeight: 1,
+      fontFamily: "'Aptos', sans-serif", letterSpacing: 0, fontSize: 10.5, fontWeight: 700, lineHeight: 1,
       display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
     }}>{n > 99 ? '99+' : n}</span>
   )
@@ -282,16 +282,18 @@ export default function Sidebar({ collapsed, onToggle, compact = false }: Sideba
   }
 
   // ── Badges ──
-  const [counts, setCounts] = useState({ attApproval: 0, messages: 0, approvals: 0, invoicesDue: 0, waInbox: 0, general: 0 })
+  const [counts, setCounts] = useState({ attApproval: 0, messages: 0, approvals: 0, invoicesDue: 0, waInbox: 0, general: 0, fronted: 0 })
   const fetchCounts = useCallback(() => {
     if (!user) return
     // Approvals badge: the queue this user acts on (Manager Approval for QA/Floor managers,
     // Final Approval for directors and admins)
-    const queue = isFinalApprover(user) ? 'APPROVED' : isSaleReviewer(user) ? 'PENDING' : null
+    // New Sale badge, for verifiers: fronters' calls waiting
+    const fronted = user.role === Role.AGENT && user.agentType !== FRONTER
+    const queue = isFinalApprover(user) ? 'APPROVED' : isSaleReviewer(user) ? 'PENDING' : fronted ? 'WITH_VERIFIER' : null
     if (queue) {
       api.get('/customers/counts').then(r => {
         const d = r.data?.data ?? r.data
-        setCounts(c => ({ ...c, approvals: d?.[queue] ?? 0 }))
+        setCounts(c => ({ ...c, [fronted ? 'fronted' : 'approvals']: d?.[queue] ?? 0 }))
       }).catch(() => {})
     }
     // Invoices Due badge: clients whose billing period ended with sales still to invoice
@@ -452,6 +454,7 @@ export default function Sidebar({ collapsed, onToggle, compact = false }: Sideba
               <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
             </svg>
             New Sale
+            <Badge n={counts.fronted} />
           </button>
         </div>
       )}

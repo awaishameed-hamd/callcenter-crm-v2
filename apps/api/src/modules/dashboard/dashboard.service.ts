@@ -1,7 +1,8 @@
 import { Injectable } from '@nestjs/common'
 import { Prisma } from '@prisma/client'
-import { CustomerStatus, Role } from '@crm/shared'
+import { CustomerStatus, Role, UNVERIFIED_STATUSES } from '@crm/shared'
 import { PrismaService } from '../prisma/prisma.service'
+import { saleScope } from '../customers/customers.service'
 import {
   BUSINESS_TZ, PKT_TZ, todayIn, addDays, diffDays, weekStart, monthStart, monthEnd, addMonths,
   dayRangeUtc, parseYmd, zonedToUtc, dayShort, monthShort, isYmd,
@@ -11,7 +12,7 @@ type Actor = { id: string; role: Role }
 type Range = { gte: Date; lt: Date }
 
 const APPROVED: CustomerStatus[] = [CustomerStatus.APPROVED, CustomerStatus.FINAL_APPROVED]
-const REJECTED: CustomerStatus[] = [CustomerStatus.DISAPPROVED, CustomerStatus.FINAL_DISAPPROVED]
+const REJECTED: CustomerStatus[] = [CustomerStatus.DISAPPROVED, CustomerStatus.FINAL_DISAPPROVED, CustomerStatus.VERIFIER_REJECTED]   // the last one reaches a fronter's own dashboard only
 
 function bucket(status: string): 'approved' | 'rejected' | 'pending' {
   if (APPROVED.includes(status as CustomerStatus)) return 'approved'
@@ -34,16 +35,16 @@ export class DashboardService {
   }
 
   async stats(actor: Actor, period = 'weekly', fromDate?: string, toDate?: string) {
-    const scope: Prisma.CustomerWhereInput = actor.role === Role.AGENT ? { agentId: actor.id } : {}
     const range = this.periodRange(period, fromDate, toDate)
-    const where: Prisma.CustomerWhereInput = { ...scope, createdAt: range }
+    const where: Prisma.CustomerWhereInput = { ...saleScope(actor), createdAt: range }
 
     const byStatus = await this.prisma.customer.groupBy({ by: ['status'], where, _count: { _all: true } })
     const n = (s: CustomerStatus) => byStatus.find(r => r.status === s)?._count._all ?? 0
     const total    = byStatus.reduce((s, r) => s + r._count._all, 0)
     const approved = n(CustomerStatus.APPROVED) + n(CustomerStatus.FINAL_APPROVED)
-    const pending  = n(CustomerStatus.PENDING)
-    const rejected = n(CustomerStatus.DISAPPROVED) + n(CustomerStatus.FINAL_DISAPPROVED) + n(CustomerStatus.AGENT_REJECTED)
+    const pending  = n(CustomerStatus.PENDING) + n(CustomerStatus.WITH_VERIFIER)
+    const byAgent  = n(CustomerStatus.AGENT_REJECTED) + n(CustomerStatus.VERIFIER_REJECTED)
+    const rejected = n(CustomerStatus.DISAPPROVED) + n(CustomerStatus.FINAL_DISAPPROVED) + byAgent
 
     const [trend, hourlyTrend, leaderboard, saleTypePie, clientPie, monthlyTrend, cancellationPie, verticalPie, customTrend] = await Promise.all([
       this.dailyTrend(actor),
@@ -67,7 +68,7 @@ export class DashboardService {
         approvedByDirector: n(CustomerStatus.FINAL_APPROVED),
         pendingAtManager:   n(CustomerStatus.PENDING),
         pendingAtDirector:  n(CustomerStatus.APPROVED),
-        rejectedByAgent:    n(CustomerStatus.AGENT_REJECTED),
+        rejectedByAgent:    byAgent,
         rejectedByManager:  n(CustomerStatus.DISAPPROVED),
         rejectedByDirector: n(CustomerStatus.FINAL_DISAPPROVED),
       },
@@ -76,8 +77,10 @@ export class DashboardService {
     }
   }
 
+  /** saleScope for the raw queries. */
   private agentFilter(actor: Actor) {
-    return actor.role === Role.AGENT ? Prisma.sql`AND "agentId" = ${actor.id}` : Prisma.empty
+    const sentOn = Prisma.sql`status::text NOT IN (${Prisma.join(UNVERIFIED_STATUSES)})`
+    return actor.role === Role.AGENT ? Prisma.sql`AND ("fronterId" = ${actor.id} OR ("agentId" = ${actor.id} AND ${sentOn}))` : Prisma.sql`AND ${sentOn}`
   }
 
   /** The chosen dates on the chart: one day by hour, up to a month by day, longer by month. */
@@ -153,7 +156,7 @@ export class DashboardService {
   private async leaderboard(range: Range) {
     const rows = await this.prisma.customer.groupBy({
       by: ['agentId', 'status'],
-      where: { createdAt: range, agent: { role: Role.AGENT } },
+      where: { createdAt: range, agent: { role: Role.AGENT }, status: { notIn: UNVERIFIED_STATUSES } },
       _count: { _all: true },
     })
     const agg = new Map<string, { total: number; approvals: number }>()

@@ -16,6 +16,8 @@ export enum ManagerType {
 
 export const MANAGER_TYPES: string[] = [ManagerType.FLOOR, ManagerType.QA, ManagerType.HR, ManagerType.ACCOUNTANT]
 export const AGENT_TYPES = ['Closer', 'Verifier', 'Self Closer', 'Fronter']
+/** Starts calls and sends them to a verifier; every other agent type can complete one. */
+export const FRONTER = 'Fronter'
 /** Support staff designations (user, 2026-12-14) */
 export const SUPPORT_TYPES = ['Office Boy', 'Security Guard', 'Cook', 'Cleaner', 'Driver', 'Gardener', 'Maintenance']
 /** IT and director types (user, 2026-12-15); kept, like the support designations, in agentType */
@@ -58,7 +60,11 @@ export enum CustomerStatus {
   FINAL_APPROVED    = 'FINAL_APPROVED',
   FINAL_DISAPPROVED = 'FINAL_DISAPPROVED',
   AGENT_REJECTED    = 'AGENT_REJECTED',
+  WITH_VERIFIER     = 'WITH_VERIFIER',
+  VERIFIER_REJECTED = 'VERIFIER_REJECTED',
 }
+/** A fronter's sale no verifier has sent on: only fronters and verifiers see it, no report or count does (user, 2026-12-19). */
+export const UNVERIFIED_STATUSES = [CustomerStatus.WITH_VERIFIER, CustomerStatus.VERIFIER_REJECTED]
 
 // Verticals (and client/DID campaigns) are not fixed here: they live in the verticals table,
 // managed under Verticals by Admin and Director (see apps/api/src/modules/verticals).
