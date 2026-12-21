@@ -116,6 +116,8 @@ function SheetHome({ sheet, month, setMonth, canApprove, canSubmit, departments,
   const t = sheet?.totals
   // Under the cards (user, 2026-12-15): QA Dock, and net payable without the core management
   const qaCol = sheet?.columns?.find(c => /^qa\s*dock/i.test(c.name))
+  const bonusCol = sheet?.columns?.find(c => /^bonus$/i.test(c.name))
+  const bonusPeople = bonusCol ? (sheet?.lines ?? []).filter(l => !l.excluded && (l.items?.[bonusCol.id] ?? 0) > 0).length : 0
   const coreNet = (sheet?.lines ?? []).filter(l => !l.excluded && CORE_MANAGEMENT.includes(l.userCode)).reduce((s, l) => s + l.net, 0)
   const status = STATUS[sheet?.status] ?? STATUS.draft
   const draft = sheet?.status === 'draft'
@@ -132,8 +134,9 @@ function SheetHome({ sheet, month, setMonth, canApprove, canSubmit, departments,
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-      <Hero scene="payroll" height={140}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 20, flexWrap: 'wrap', minHeight: 52, marginBottom: 10 }}>
+      {/* Title a little lower and the banner shorter: less gap above the cards (user, 2026-12-21) */}
+      <Hero scene="payroll" height={124}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 20, flexWrap: 'wrap', minHeight: 52, marginTop: 12, marginBottom: 10 }}>
           <h1 style={{ margin: 0, fontFamily: "'Faster One', cursive", fontSize: 26, fontWeight: 400, textTransform: 'uppercase', color: TEAL, lineHeight: 1.15 }}>Payroll</h1>
           {/* The month's status as a stamp, like PAID on a payslip (user, 2026-12-19) */}
           {sheet && <span style={{ transform: 'rotate(-7deg)', border: `2.25px solid ${status.tone[0]}`, color: status.tone[0], borderRadius: 7, padding: '1px 11px', fontFamily: "'Rajdhani', sans-serif", fontSize: 18, fontWeight: 700, letterSpacing: '0.16em', lineHeight: 1.3, textTransform: 'uppercase', whiteSpace: 'nowrap', opacity: 0.8 }}>{status.label}</span>}
@@ -158,6 +161,7 @@ function SheetHome({ sheet, month, setMonth, canApprove, canSubmit, departments,
           <Kpi icon={ICON.people} label="Employees" value={t.employees} tone={[NAVY, '#E8EEF7']}
             note={sheet.lines.length > t.employees ? `${sheet.lines.length - t.employees} left out` : `${sheet.workingDays} working days`} />
           <Kpi icon={ICON.wallet} label="Gross salary" value={whole(t.gross)} tone={[TEAL, '#E0F2F4']} note={`Basic ${whole(t.basicForMonth)}`} />
+          <Kpi icon={ICON.gift} label="Bonus" value={whole(bonusCol ? t.items?.[bonusCol.id] ?? 0 : 0)} tone={['#6D28D9', '#EDE9FE']} note={bonusPeople ? `${bonusPeople} employee${bonusPeople === 1 ? '' : 's'}` : 'No bonus this month'} />
           <Kpi icon={ICON.minus} label="Deductions" value={whole(t.deductions)} tone={['#B91C1C', '#FDECEC']} note={`QA Dock ${whole(qaCol ? t.items?.[qaCol.id] ?? 0 : 0)}`} />
           <Kpi icon={ICON.check} label="Net payable" value={whole(t.net)} tone={['#15803D', '#DCF5E5']} note={`Ex Mgmt ${whole(t.net - coreNet)}`} hint="Net payable without core management (Hammad Tariq, Zulqarnain Haider, Muhammad Talha, Awais Hameed)" />
           <Kpi icon={ICON.cash} label="Paid" value={whole(t.paid)} tone={['#B7791F', '#FBF0D6']} note={t.toPay ? `${t.toPay} left, ${whole(t.left)}` : 'Everyone paid'} />
