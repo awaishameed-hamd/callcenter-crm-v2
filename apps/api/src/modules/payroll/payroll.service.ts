@@ -315,7 +315,8 @@ export class PayrollService {
     const month = this.month(m)
     const run = await this.prisma.payrollRun.findUnique({ where: { month }, include: { lines: true } })
     const payments = run ? await this.paymentsOf(run.id) : []
-    return run && run.status !== 'draft' ? this.frozen(run, payments) : this.live(month, run, payments)
+    const sheet = await (run && run.status !== 'draft' ? this.frozen(run, payments) : this.live(month, run, payments))
+    return { ...sheet, publishedAt: run?.publishedAt ?? null }
   }
 
   /** Payments made for a month, with who each one paid, its voucher and its slips. */
@@ -603,7 +604,8 @@ export class PayrollService {
   // ── Own pay slips (Profile) ────────────────────────────────────────────────
 
   /** A month shows on a person's profile once it is approved or they were paid for it, whichever comes first (user, 2026-12-17). */
-  private visibleTo = (userId: string): Prisma.PayrollRunWhereInput => ({ OR: [{ status: 'approved' }, { payments: { some: { people: { some: { userId } } } } }] })
+  /** A month's pay slips reach the staff only once it is published, not on approval or payment (user, 2026-12-21). */
+  private static PUBLISHED: Prisma.PayrollRunWhereInput = { publishedAt: { not: null } }
 
   /** One person's line of a month, with only what their slip needs: no one else's figures or payments. */
   private async ownSlip(userId: string, month: string) {
@@ -621,7 +623,7 @@ export class PayrollService {
   }
 
   async mySlips(userId: string) {
-    const runs = await this.prisma.payrollRun.findMany({ where: this.visibleTo(userId), orderBy: { month: 'desc' }, select: { month: true } })
+    const runs = await this.prisma.payrollRun.findMany({ where: PayrollService.PUBLISHED, orderBy: { month: 'desc' }, select: { month: true } })
     const out: Record<string, unknown>[] = []
     // shortcut: works each month's sheet out in full; fine for a few years of months, keep a per-person summary if it gets slow
     for (const r of runs) {
@@ -635,10 +637,19 @@ export class PayrollService {
 
   async mySlip(userId: string, m: string) {
     const month = this.month(m)
-    const run = await this.prisma.payrollRun.findFirst({ where: { month, ...this.visibleTo(userId) }, select: { id: true } })
+    const run = await this.prisma.payrollRun.findFirst({ where: { month, ...PayrollService.PUBLISHED }, select: { id: true } })
     const slip = run && await this.ownSlip(userId, month)
     if (!slip) throw new NotFoundException('No pay slip for that month yet.')
     return slip
+  }
+
+  /** Publish puts the month's pay slips on everyone's Profile; only an approved month, so the figures are final. Unpublish hides them again. */
+  async publish(m: string, on: boolean) {
+    const month = this.month(m)
+    const run = await this.prisma.payrollRun.findUnique({ where: { month }, select: { id: true, status: true } })
+    if (!run || (on && run.status !== 'approved')) fail(`Approve ${monthLabel(month)} payroll before publishing it.`)
+    await this.prisma.payrollRun.update({ where: { id: run!.id }, data: { publishedAt: on ? new Date() : null } })
+    return this.sheet(month)
   }
 
   // ── Approval ───────────────────────────────────────────────────────────────
@@ -681,7 +692,7 @@ export class PayrollService {
     if (run?.status !== 'submitted') fail('Only payroll waiting for approval can be sent back.')
     await this.prisma.$transaction([
       this.prisma.payrollLine.deleteMany({ where: { runId: run.id } }),
-      this.prisma.payrollRun.update({ where: { id: run.id }, data: { status: 'draft', returnNote: reason, settings: Prisma.DbNull, columns: Prisma.DbNull, totals: Prisma.DbNull } }),
+      this.prisma.payrollRun.update({ where: { id: run.id }, data: { status: 'draft', returnNote: reason, settings: Prisma.DbNull, columns: Prisma.DbNull, totals: Prisma.DbNull, publishedAt: null } }),
     ])
     await this.tell([run.submittedById !== actor.id ? run.submittedById : null], 'Payroll sent back', `${monthLabel(month)} payroll was sent back: ${reason}`, month)
     return this.sheet(month)
@@ -702,7 +713,7 @@ export class PayrollService {
     if (await this.prisma.payrollEntry.count({ where: arrears })) await this.assertDraft(arrears.month)
     await this.prisma.$transaction(async tx => {
       await tx.payrollRun.update({ where: { id: run.id }, data: {
-        status: 'draft', returnNote: 'Approval undone. Make the changes and send it again.', settings: Prisma.DbNull, columns: Prisma.DbNull, totals: Prisma.DbNull,
+        status: 'draft', returnNote: 'Approval undone. Make the changes and send it again.', settings: Prisma.DbNull, columns: Prisma.DbNull, totals: Prisma.DbNull, publishedAt: null,
         approvedById: null, approvedAt: null, voucherId: null,
       } })
       await tx.payrollLine.deleteMany({ where: { runId: run.id } })

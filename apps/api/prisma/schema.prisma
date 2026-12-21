@@ -1249,6 +1249,7 @@ model PayrollRun {
   approvedById  String?
   approvedAt    DateTime?
   voucherId     String? // the journal posted on approval
+  publishedAt   DateTime? // pay slips show on staff Profiles once set (user, 2026-12-21)
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 

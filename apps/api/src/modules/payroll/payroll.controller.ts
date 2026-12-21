@@ -53,6 +53,8 @@ export class PayrollController {
   @Post('runs/:month/send-back')            sendBack(@CurrentUser() u: any, @Param('month') month: string, @Body('note') note: unknown) { return this.payroll.sendBack(u, month, note) }
   @Post('runs/:month/undo-approval')        undoApproval(@CurrentUser() u: any, @Param('month') month: string) { return this.payroll.undoApproval(u, month) }
   @Post('runs/:month/approve')              approve(@CurrentUser() u: any, @Param('month') month: string) { return this.payroll.approve(u, month) }
+  @Post('runs/:month/publish')              publish(@Param('month') month: string) { return this.payroll.publish(month, true) }
+  @Post('runs/:month/unpublish')            unpublish(@Param('month') month: string) { return this.payroll.publish(month, false) }
   @Post('runs/:month/pay')                  pay(@CurrentUser() u: any, @Param('month') month: string, @Body() b: Record<string, any>) { return this.payroll.pay(u, month, b) }
 
   @Post('payments/:id/attachments')         attach(@CurrentUser() u: any, @Param('id') id: string, @Body('attachments') files: unknown) { return this.payroll.attach(u, id, files) }

@@ -107,7 +107,7 @@ export function Card({ title = null, sub = null, right = null, children, style =
 export function Kpi({ label, value, note = null, tone, hint = null }) {
   const [fg, bg] = tone
   return (
-    <div style={{ ...card, background: bg, padding: '14px 16px', fontFamily: F, minWidth: 0 }}>
+    <div style={{ ...card, background: bg, border: `1px solid ${fg}55`, padding: '14px 16px', fontFamily: F, minWidth: 0 }}>
       <div style={{ fontSize: 13, fontWeight: 700, color: '#64748B' }}>{label}</div>
       <div style={{ fontSize: 16, fontWeight: 900, color: NAVY, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{value}</div>
       {note && <div title={hint ?? (typeof note === 'string' ? note : undefined)} style={{ fontSize: 10.5, color: fg, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{note}</div>}

@@ -1,7 +1,7 @@
 'use client'
 
 // My Profile › Pay slips (user, 2026-12-17): the person's own months, newest first, five in view and the rest a scroll
-// away. A month shows once payroll is approved or they were paid for it, whichever comes first (the server decides).
+// away. A month shows once its payroll is published (the server decides).
 // A row opens the slip, the same one the payroll sheet prints, to download as a PDF.
 
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -50,7 +50,7 @@ export default function MyPayslips({ Card }: { Card: (p: CardProps) => React.Rea
 
   return (
     <>
-      <Card title="Pay slips" sub="Each month shows here once payroll is approved or you are paid" icon={DOC} right={filters} style={{ marginTop: 16 }}>
+      <Card title="Pay slips" icon={DOC} right={filters} style={{ marginTop: 16 }}>
         {rows === null ? <div style={{ fontSize: 13, color: P.textMuted }}>Loading…</div>
           : rows.length === 0 ? <div style={{ fontSize: 13, color: P.textMuted }}>No pay slips yet.</div>
           : (

@@ -125,10 +125,10 @@ function SheetHome({ sheet, month, setMonth, canApprove, canSubmit, departments,
   async function act(kind) {
     setBusy(true)
     try {
-      const path = { submit: 'submit', approve: 'approve', sendBack: 'send-back' }[kind]
+      const path = { submit: 'submit', approve: 'approve', sendBack: 'send-back', publish: 'publish', unpublish: 'unpublish' }[kind]
       onSheet(await post(`/payroll/runs/${month}/${path}`, kind === 'sendBack' ? { note: note.trim() } : undefined))
       setConfirm(null); setNote('')
-      flash({ submit: 'Sent to the director for approval.', approve: 'Approved. The salary journal is posted in Accounting.', sendBack: 'Sent back to the accountant.' }[kind])
+      flash({ submit: 'Sent to the director for approval.', approve: 'Approved. The salary journal is posted in Accounting.', sendBack: 'Sent back to the accountant.', publish: 'Published. Everyone sees their pay slip on their Profile.', unpublish: 'Unpublished. The pay slips are hidden from Profiles.' }[kind])
     } catch (e) { flash(errText(e), false) } finally { setBusy(false) }
   }
 
@@ -136,13 +136,18 @@ function SheetHome({ sheet, month, setMonth, canApprove, canSubmit, departments,
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       {/* Title a little lower and the banner shorter: less gap above the cards (user, 2026-12-21) */}
       <Hero scene="payroll" height={124}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 20, flexWrap: 'wrap', minHeight: 52, marginTop: 12, marginBottom: 10 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 20, flexWrap: 'wrap', minHeight: 52, marginTop: 24, marginBottom: 10 }}>
           <h1 style={{ margin: 0, fontFamily: "'Faster One', cursive", fontSize: 26, fontWeight: 400, textTransform: 'uppercase', color: TEAL, lineHeight: 1.15 }}>Payroll</h1>
           {/* The month's status as a stamp, like PAID on a payslip (user, 2026-12-19) */}
           {sheet && <span style={{ transform: 'rotate(-7deg)', border: `2.25px solid ${status.tone[0]}`, color: status.tone[0], borderRadius: 7, padding: '1px 11px', fontFamily: "'Rajdhani', sans-serif", fontSize: 18, fontWeight: 700, letterSpacing: '0.16em', lineHeight: 1.3, textTransform: 'uppercase', whiteSpace: 'nowrap', opacity: 0.8 }}>{status.label}</span>}
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', maxWidth: 640 }}>
           {draft && canSubmit && <Btn kind="teal" icon={ICON.send} onClick={() => setConfirm('submit')} disabled={!sheet.lines.length}>Submit for approval</Btn>}
+          {/* Pay slips reach Profiles only once published (user, 2026-12-21) */}
+          {sheet?.status === 'approved' && (
+            <Btn kind={sheet.publishedAt ? 'white' : 'teal'} icon={ICON.send} onClick={() => setConfirm(sheet.publishedAt ? 'unpublish' : 'publish')}
+              title={sheet.publishedAt ? `Published ${shortDate(sheet.publishedAt)}` : 'Put the pay slips on everyone\'s Profile'}>{sheet.publishedAt ? 'Unpublish' : 'Publish'}</Btn>
+          )}
           {/* Approving, sending back and undoing live in Approvals, General Approval (user, 2026-12-17) */}
           {(sheet?.status === 'submitted' || sheet?.status === 'approved') && canApprove && (
             <Link href={`${base}/approvals/general`} style={{ textDecoration: 'none' }}>
@@ -172,17 +177,19 @@ function SheetHome({ sheet, month, setMonth, canApprove, canSubmit, departments,
         <section style={{ ...card, padding: '14px 18px', borderLeft: `4px solid ${confirm === 'sendBack' ? '#DC2626' : TEAL}`, display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
           <div style={{ flex: 1, minWidth: 260, fontSize: 13, color: '#475569' }}>
             <div style={{ fontWeight: 800, color: NAVY, fontSize: 14, marginBottom: 2 }}>
-              {{ submit: `Submit ${sheet.label} for approval?`, approve: `Approve ${sheet.label}?`, sendBack: 'Send it back to the accountant?' }[confirm]}
+              {{ submit: `Submit ${sheet.label} for approval?`, approve: `Approve ${sheet.label}?`, sendBack: 'Send it back to the accountant?', publish: `Publish ${sheet.label} pay slips?`, unpublish: `Unpublish ${sheet.label} pay slips?` }[confirm]}
             </div>
             {confirm === 'submit' && `${t.employees} people, net payable ${whole(t.net)}. The figures freeze and go to the director.${sheet.salaryMissing.length ? ` ${sheet.salaryMissing.length} people have no basic salary.` : ''}`}
             {confirm === 'approve' && `Posts the salary journal to Accounting on ${shortDate(sheet.period.to)}: ${whole(t.net)} to Salaries Payable.`}
+            {confirm === 'publish' && `Everyone on this payroll sees their ${sheet.label} pay slip on their Profile.`}
+            {confirm === 'unpublish' && `The ${sheet.label} pay slips disappear from Profiles until you publish again.`}
             {confirm === 'sendBack' && (
               <input value={note} onChange={e => setNote(e.target.value)} autoFocus placeholder="What needs fixing? For example: check the bonus for the Auto team" style={{ ...inputCss, marginTop: 6 }} maxLength={500} />
             )}
           </div>
           <Btn onClick={() => { setConfirm(null); setNote('') }} disabled={busy}>Cancel</Btn>
-          <Btn kind={confirm === 'sendBack' ? 'red' : confirm === 'approve' ? 'green' : 'teal'} disabled={busy || (confirm === 'sendBack' && !note.trim())} onClick={() => act(confirm)}>
-            {busy ? 'Working…' : { submit: 'Submit', approve: 'Approve and post', sendBack: 'Send back' }[confirm]}
+          <Btn kind={confirm === 'sendBack' || confirm === 'unpublish' ? 'red' : confirm === 'approve' ? 'green' : 'teal'} disabled={busy || (confirm === 'sendBack' && !note.trim())} onClick={() => act(confirm)}>
+            {busy ? 'Working…' : { submit: 'Submit', approve: 'Approve and post', sendBack: 'Send back', publish: 'Publish', unpublish: 'Unpublish' }[confirm]}
           </Btn>
         </section>
       )}
