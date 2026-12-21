@@ -281,7 +281,7 @@ export default function DashboardPage() {
 
       <div className={`grid grid-cols-2 ${statCards.length > 4 ? 'xl:grid-cols-5' : 'xl:grid-cols-4'}`} style={{ gap: 10, marginBottom: 10 }}>
         {statCards.map((c, i) => (
-          <div key={i} style={{ background: `linear-gradient(135deg, ${c.fill} 0%, #fff 100%)`, border: `1px solid ${c.border}33`, borderRadius: 8, padding: 14, minHeight: 80, boxSizing: 'border-box', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', overflow: 'hidden' }}>
+          <div key={i} style={{ background: `linear-gradient(135deg, color-mix(in srgb, ${c.border} 17%, #fff) 0%, color-mix(in srgb, ${c.border} 7%, #fff) 100%)`, border: `1px solid ${c.border}55`, borderRadius: 8, padding: 14, minHeight: 80, boxSizing: 'border-box', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', overflow: 'hidden' }}>
             <div style={{ minWidth: 0 }}>
               <div style={{ fontSize: 9.5, color: P.textMuted, letterSpacing: '0.03em', fontWeight: 300, textTransform: 'uppercase', fontFamily: "'Ethnocentric Rg', sans-serif", whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{c.label}</div>
               {loading
