@@ -6,7 +6,6 @@
 // for the live example under Settings).
 
 import { P } from '@/lib/palette'
-import { CARD_LABEL } from '@/components/ui/PageChrome'
 import { F, NAVY, TEAL, whole, Chip } from '@/components/accounting/arShared'
 
 export { F, NAVY, TEAL, whole, Chip, P }
@@ -104,14 +103,14 @@ export function Card({ title = null, sub = null, right = null, children, style =
   )
 }
 
-// Tinted with its colour like the Dashboard's cards; no icon, a bigger heading, smaller figures (user, 2026-12-21)
+// The card's own fonts, no icon, a slightly bigger heading and smaller figures, on a flat fill of its light colour (user, 2026-12-21)
 export function Kpi({ label, value, note = null, tone, hint = null }) {
-  const [fg] = tone
+  const [fg, bg] = tone
   return (
-    <div style={{ background: `linear-gradient(135deg, color-mix(in srgb, ${fg} 17%, #fff) 0%, color-mix(in srgb, ${fg} 7%, #fff) 100%)`, border: `1px solid ${fg}55`, borderRadius: 12, padding: '14px 16px', fontFamily: F, minWidth: 0 }}>
-      <div style={{ ...CARD_LABEL, fontSize: 11 }}>{label}</div>
-      <div style={{ marginTop: 8, fontSize: 15, fontWeight: 800, color: fg, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{value}</div>
-      {note && <div title={hint ?? (typeof note === 'string' ? note : undefined)} style={{ marginTop: 3, fontSize: 10, fontWeight: 600, color: P.textMuted, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{note}</div>}
+    <div style={{ ...card, background: bg, padding: '14px 16px', fontFamily: F, minWidth: 0 }}>
+      <div style={{ fontSize: 13, fontWeight: 700, color: '#64748B' }}>{label}</div>
+      <div style={{ fontSize: 16, fontWeight: 900, color: NAVY, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{value}</div>
+      {note && <div title={hint ?? (typeof note === 'string' ? note : undefined)} style={{ fontSize: 10.5, color: fg, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{note}</div>}
     </div>
   )
 }
