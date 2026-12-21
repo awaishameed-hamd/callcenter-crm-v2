@@ -19,8 +19,8 @@ import { DocumentPanel, ReceivePaymentPanel, CreditMemoPanel, ApplyCreditPanel, 
 import { ServicesPanel } from './DimensionsTab'
 
 const SIDE = {
-  customer: { path: 'customers', title: 'Customers', who: 'customer', doc: 'invoice', docs: 'invoices', eyebrow: 'Accounts receivable' },
-  vendor:   { path: 'vendors',   title: 'Vendors',   who: 'vendor',   doc: 'bill',    docs: 'bills',    eyebrow: 'Accounts payable' },
+  customer: { path: 'customers', title: 'Customers', who: 'customer', doc: 'invoice', docs: 'invoices' },
+  vendor:   { path: 'vendors',   title: 'Vendors',   who: 'vendor',   doc: 'bill',    docs: 'bills' },
 }
 
 const I = {
@@ -208,7 +208,6 @@ function Overview({ S, isVendor, phone, parties, summary, docs, filter, setFilte
     <div>
       {/* ── Banner: the page's photo on the right, title and main actions on the left ── */}
       <Hero scene={S.path} height={phone ? 160 : 172} home>
-        <span style={{ display: 'inline-block', fontSize: 10.5, fontWeight: 800, letterSpacing: '0.14em', textTransform: 'uppercase', padding: '4px 10px', borderRadius: 20, background: '#E0F2F4', color: '#0E5F6E' }}>{S.eyebrow}</span>
         <h1 style={{ margin: '0 0 8px', minHeight: 52, display: 'flex', alignItems: 'center', fontFamily: "'Faster One', cursive", fontSize: 26, fontWeight: 400, textTransform: 'uppercase', color: TEAL, lineHeight: 1.15 }}>{S.title}</h1>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', maxWidth: 660 }}>
           {isVendor ? <>
