@@ -8,7 +8,7 @@ import { useState, useEffect, useCallback } from 'react'
 import api from './accApi'
 import DataTable from '@/components/ui/DataTable'
 import PillSelect from '@/components/ui/PillSelect'
-import { FilterBar, FilterSearch, FilterCount, PrimaryButton, PlusIcon } from '@/components/ui/PageChrome'
+import { FilterBar, FilterSearch, FilterCount, PrimaryButton, PlusIcon, pillBtn } from '@/components/ui/PageChrome'
 import { DeleteConfirm } from '@/components/ui/DeleteConfirm'
 import { RowMenu, useRowMenu } from '@/components/ui/RowMenu'
 import { P, Btn, Input, Select, Modal, AccHeader } from './shared'
@@ -373,7 +373,7 @@ export function DimensionsTab() {
     <div style={{ display: 'flex', gap: 2, background: '#fff', border: `1px solid ${P.border}`, borderRadius: 8, padding: 3 }}>
       {DIM_TABS.map(t => (
         <button key={t.key} type="button" onClick={() => setDim(t.key)}
-          style={{ background: dim === t.key ? P.navyGr : 'transparent', color: dim === t.key ? '#fff' : '#475569', border: 'none', padding: '5px 13px', borderRadius: 6, fontSize: 11, fontWeight: dim === t.key ? 600 : 400, cursor: 'pointer', whiteSpace: 'nowrap', transition: 'all 0.15s', fontFamily: "'Aptos', sans-serif" }}>
+          style={pillBtn(dim === t.key)}>
           {t.label}
         </button>
       ))}

@@ -9,7 +9,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import StyledSelect from '@/components/ui/StyledSelect'
 import { MoneyInput } from '@/components/ui/MoneyInput'
 import AttachBox, { attachments } from '@/components/accounting/AttachBox'
-import { FilterBar, FilterSearch, FilterCount, FilterButton } from '@/components/ui/PageChrome'
+import { FilterBar, FilterSearch, FilterCount, FilterButton, PILL_BOX, pillBtn } from '@/components/ui/PageChrome'
 import { TransactionsTab } from '@/components/accounting/TransactionsTab'
 import { DeleteConfirm } from '@/components/ui/DeleteConfirm'
 import { fileHref } from '@/lib/storage'
@@ -115,12 +115,12 @@ export function EntriesView({ sheet, month, items, preset, flash, onBack, onChan
   } }} />
   return (
     <Panel title="Fines & Bonuses" chip={monthLabel(form.month)} onClose={onBack} home={false}>
-      <div style={{ display: 'inline-flex', gap: 4, background: '#EEF3F6', borderRadius: 12, padding: 4, marginBottom: 16 }}>
+      <div style={{ ...PILL_BOX, display: 'inline-flex', marginBottom: 16 }}>
         {tabs.map(t => {
           const on = t.key === tabKey
           return (
             <button key={t.key} type="button" onClick={() => switchTab(t.key)}
-              style={{ padding: '8px 22px', borderRadius: 9, border: 'none', cursor: 'pointer', fontFamily: F, fontSize: 13, fontWeight: 800, background: on ? TEAL : 'transparent', color: on ? '#fff' : NAVY, boxShadow: on ? '0 2px 6px rgba(30,132,150,0.3)' : 'none' }}>
+              style={pillBtn(on)}>
               {t.label}
             </button>
           )

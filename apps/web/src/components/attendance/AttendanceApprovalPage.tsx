@@ -10,7 +10,7 @@ import { fullName } from '@crm/shared'
 import { staffRole, rolePill, hasHrDesk } from '@/lib/roles'
 import { useAuth } from '@/contexts/AuthContext'
 import PillSelect from '@/components/ui/PillSelect'
-import { FilterDate } from '@/components/ui/PageChrome'
+import { FilterDate, PILL_BOX, pillBtn } from '@/components/ui/PageChrome'
 import AttTabs from './AttTabs'
 import AttendanceApplicabilitySettings from '@/components/settings/AttendanceApplicabilitySettings'
 import { periodDates, pktToday, type PeriodKey } from '@/lib/format'
@@ -281,12 +281,12 @@ export default function AttendanceApprovalPage() {
           <div style={{ width: 1, height: 22, background: 'rgba(255,255,255,0.3)', flexShrink: 0, margin: '0 2px' }} />
 
           {/* Status pills */}
-          {STATUS_TABS.map(({ key, label }) => (
+          <div style={PILL_BOX}>{STATUS_TABS.map(({ key, label }) => (
             <button key={key} type="button" onClick={() => setStatusTab(key)}
-              style={{ flexShrink: 0, padding: '4px 12px', borderRadius: 40, border: 'none', cursor: 'pointer', fontSize: 12, fontWeight: 600, fontFamily: '"Aptos", sans-serif', transition: 'all .15s', whiteSpace: 'nowrap', background: statusTab === key ? P.navy : 'transparent', color: statusTab === key ? '#fff' : 'rgba(255,255,255,0.85)' }}>
+              style={pillBtn(statusTab === key)}>
               {label}
             </button>
-          ))}
+          ))}</div>
 
           {/* Separator */}
           <div style={{ width: 1, height: 22, background: 'rgba(255,255,255,0.3)', flexShrink: 0, margin: '0 2px' }} />
@@ -386,12 +386,12 @@ export default function AttendanceApprovalPage() {
         {/* Leave Filters */}
         <div style={{ flexShrink: 0, marginBottom: 16 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, background: P.teal, borderRadius: 40, padding: '5px 8px', flexWrap: 'wrap' }}>
-            {STATUS_TABS.map(({ key, label }) => (
+            <div style={PILL_BOX}>{STATUS_TABS.map(({ key, label }) => (
               <button key={key} type="button" onClick={() => setLeaveSTab(key)}
-                style={{ flexShrink: 0, padding: '4px 12px', borderRadius: 40, border: 'none', cursor: 'pointer', fontSize: 12, fontWeight: 600, fontFamily: '"Aptos", sans-serif', transition: 'all .15s', whiteSpace: 'nowrap', background: leaveSTab === key ? P.navy : 'transparent', color: leaveSTab === key ? '#fff' : 'rgba(255,255,255,0.85)' }}>
+                style={pillBtn(leaveSTab === key)}>
                 {label}
               </button>
-            ))}
+            ))}</div>
             <div style={{ width: 1, height: 22, background: 'rgba(255,255,255,0.3)', flexShrink: 0, margin: '0 2px' }} />
             <div style={{ position: 'relative', flex: 1, minWidth: 160, maxWidth: 220 }}>
               <svg style={{ position: 'absolute', left: 9, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }} width={12} height={12} fill="none" viewBox="0 0 24 24" stroke="rgba(255,255,255,0.8)" strokeWidth={2}>

@@ -1,4 +1,5 @@
 'use client'
+import { PILL_BOX, pillBtn } from '@/components/ui/PageChrome'
 
 import { useEffect, useMemo, useState } from 'react'
 import api from '@/lib/api'
@@ -208,9 +209,9 @@ export default function InvoiceFormPanel({ clientId: givenClient, lineId: givenL
           {!salesFixed && (
             <>
               <span style={{ flex: 1 }} />
-              <div style={{ display: 'flex', gap: 2, background: '#F1F5F9', borderRadius: 30, padding: 2 }}>
+              <div style={PILL_BOX}>
                 {([['all', 'All'], ['ticked', 'Ticked only']] as const).map(([k, l]) => (
-                  <button key={k} onClick={() => setShow(k)} style={{ padding: '3px 12px', borderRadius: 30, border: 'none', cursor: 'pointer', fontSize: 11.5, fontWeight: 700, fontFamily: F, background: show === k ? NAVY : 'transparent', color: show === k ? '#fff' : '#475569' }}>{l}</button>
+                  <button key={k} onClick={() => setShow(k)} style={pillBtn(show === k)}>{l}</button>
                 ))}
               </div>
             </>

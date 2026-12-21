@@ -38,14 +38,18 @@ export function PageHeader({ title, actions, children }: { title: React.ReactNod
 }
 
 /** What a report is grouped by: white pills in the page's header, sized as the Sales Dashboard's. */
+/** The Sales Dashboard's toggle look, used by every switch in the CRM (user, 2026-12-21). */
+export const PILL_BOX: React.CSSProperties = { display: 'flex', gap: 2, background: '#fff', border: `1px solid ${P.border}`, borderRadius: 8, padding: 3, flexShrink: 0 }
+export const pillBtn = (on: boolean): React.CSSProperties => ({ background: on ? P.navy : 'transparent', color: on ? '#fff' : P.slate, border: 'none', padding: '5px 13px', borderRadius: 6, fontSize: 11, fontWeight: on ? 600 : 400, cursor: 'pointer', whiteSpace: 'nowrap', transition: 'all 0.15s', fontFamily: FONT })
+
 export function HeadPills<T extends string>({ value, onChange, options }: { value: T; onChange: (v: T) => void; options: readonly (readonly [T, string])[] }) {
   return (
-    <div style={{ display: 'flex', gap: 2, background: '#fff', border: `1px solid ${P.border}`, borderRadius: 8, padding: 3 }}>
+    <div style={PILL_BOX}>
       {options.map(([key, label]) => {
         const on = key === value
         return (
           <button key={key} type="button" aria-pressed={on} onClick={() => onChange(key)}
-            style={{ background: on ? P.navy : 'transparent', color: on ? '#fff' : P.slate, border: 'none', padding: '5px 13px', borderRadius: 6, fontSize: 11, fontWeight: on ? 600 : 400, cursor: 'pointer', whiteSpace: 'nowrap', transition: 'all 0.15s', fontFamily: FONT }}>
+            style={pillBtn(on)}>
             {label}
           </button>
         )
@@ -72,21 +76,7 @@ export function FilterPills<T extends string>({ value, onChange, options }: {
   value: T; onChange: (v: T) => void; options: readonly (readonly [T, string])[] | { value: T; label: string }[]
 }) {
   const list = (options as any[]).map(o => (Array.isArray(o) ? { value: o[0], label: o[1] } : o)) as { value: T; label: string }[]
-  return (
-    <>
-      {list.map(o => (
-        <button key={o.value} type="button" onClick={() => onChange(o.value)}
-          style={{
-            flexShrink: 0, padding: '4px 12px', borderRadius: 40, border: 'none', cursor: 'pointer',
-            fontSize: 12, fontWeight: 600, fontFamily: FONT, transition: 'all .15s', whiteSpace: 'nowrap',
-            background: value === o.value ? P.navy : 'transparent',
-            color: value === o.value ? '#fff' : 'rgba(255,255,255,0.85)',
-          }}>
-          {o.label}
-        </button>
-      ))}
-    </>
-  )
+  return <HeadPills value={value} onChange={onChange} options={list.map(o => [o.value, o.label] as const)} />   // the same white toggle inside the teal bar
 }
 
 /** Translucent search box for the filter bar. Calls onEnter when Enter is pressed, if given. */

@@ -5,7 +5,7 @@ import { CustomerStatus, CANCEL_REASONS } from '@crm/shared'
 import Toast from '@/components/ui/Toast'
 import DateInput from '@/components/ui/DateInput'
 import StyledSelect from '@/components/ui/StyledSelect'
-import { PageTitle } from '@/components/ui/PageChrome'
+import { PageTitle, pillBtn } from '@/components/ui/PageChrome'
 import { useAuth } from '@/contexts/AuthContext'
 import { useLayout } from '@/components/layout/AppLayout'
 import { useAutoRefresh } from '@/hooks/useAutoRefresh'
@@ -282,7 +282,7 @@ export default function ApprovalsPage() {
             const color = tabColor(tab.key)
             return (
               <button key={tab.key || 'all'} onClick={() => handleTab(tab.key)}
-                style={{ flexShrink: 0, paddingTop: 5, paddingBottom: 5, paddingLeft: 14, paddingRight: cnt > 0 ? 4 : 14, borderRadius: 6, cursor: 'pointer', fontFamily: FONT, fontSize: 12, fontWeight: active ? 700 : 500, transition: 'all .15s', border: 'none', background: active ? color : 'transparent', color: active ? '#fff' : '#5C5C5C', whiteSpace: 'nowrap', display: 'flex', alignItems: 'stretch', gap: 5 }}>
+                style={{ ...pillBtn(active), display: 'flex', alignItems: 'stretch', gap: 5, paddingRight: cnt > 0 ? 4 : 13 }}>
                 <span style={{ display: 'flex', alignItems: 'center' }}>{tab.label}</span>
                 {cnt > 0 && (
                   <span style={{ background: active ? 'rgba(255,255,255,0.25)' : color, color: '#fff', fontSize: 10, fontWeight: 700, padding: '0 6px', borderRadius: 3, lineHeight: 1, display: 'flex', alignItems: 'center' }}>

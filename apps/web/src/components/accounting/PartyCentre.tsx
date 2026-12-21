@@ -11,7 +11,7 @@ import StyledSelect from '@/components/ui/StyledSelect'
 import { usePhone } from '@/hooks/useMediaQuery'
 import { pencilBtn, pencilIcon } from '@/components/invoices/invoiceShared'
 import { P } from '@/lib/palette'
-import { FilterBar, FilterSearch, FilterPills } from '@/components/ui/PageChrome'
+import { FilterBar, FilterSearch, FilterPills, PILL_BOX, pillBtn } from '@/components/ui/PageChrome'
 import { Hero } from './scenes'
 import { AccHeader } from './shared'
 import { NAVY, TEAL, F, fmtDate, get, post, del, errText, money, whole, termsLabel, TypeChip, TYPE_LABEL, StatusChip, Chip, Panel, Field, useAccounts, PartyModal } from './arShared'
@@ -391,9 +391,9 @@ function Account({ S, isVendor, phone, detail, party, tab, setTab, onBack, onEdi
       {/* ── Transactions and statement ── */}
       <Card style={{ marginTop: 16 }}
         title={
-          <span style={{ display: 'inline-flex', gap: 4, background: '#F1F4F8', borderRadius: 12, padding: 3 }}>
+          <span style={{ ...PILL_BOX, display: 'inline-flex' }}>
             {[['transactions', `Transactions (${detail.transactions.length})`], ['statement', 'Statement']].map(([k, l]) => (
-              <button key={k} onClick={() => setTab(k)} style={{ padding: '6px 14px', borderRadius: 9, border: 'none', background: tab === k ? '#fff' : 'transparent', boxShadow: tab === k ? '0 1px 4px rgba(19,46,87,0.12)' : 'none', color: tab === k ? NAVY : '#64748B', fontSize: 12.5, fontWeight: 700, cursor: 'pointer', fontFamily: F }}>{l}</button>
+              <button key={k} onClick={() => setTab(k)} style={pillBtn(tab === k)}>{l}</button>
             ))}
           </span>
         }>

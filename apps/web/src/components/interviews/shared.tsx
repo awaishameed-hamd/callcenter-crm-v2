@@ -1,4 +1,5 @@
 'use client'
+import { pillBtn } from '@/components/ui/PageChrome'
 
 // Types, labels and small pieces shared by the HR > Interviews screens. The look is the rest of
 // the CRM's: Attendance Report cards (slate header band, uppercase labels, solid status pills),
@@ -217,8 +218,7 @@ export function Segmented<T extends string>({ value, onChange, options, colors }
         const on = v === value, c = colors?.[v] ?? P.navy
         return (
           <button key={v} type="button" onClick={() => onChange(v)}
-            style={{ padding: '5px 13px', borderRadius: 6, border: 0, cursor: 'pointer', fontSize: 11, fontWeight: on ? 700 : 500, fontFamily: FONT, whiteSpace: 'nowrap', transition: 'all .15s',
-              background: on ? c : 'transparent', color: on ? '#fff' : P.slate }}>
+            style={{ ...pillBtn(on), background: on ? c : 'transparent' }}>
             {label}
           </button>
         )

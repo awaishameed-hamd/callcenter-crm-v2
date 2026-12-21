@@ -6,7 +6,7 @@ import { uploadFile } from '@/lib/storage'
 import { P } from '@/lib/palette'
 import PillSelect from '@/components/ui/PillSelect'
 import DataTable from '@/components/ui/DataTable'
-import { FilterBar, FilterPills } from '@/components/ui/PageChrome'
+import { FilterBar, FilterPills, PILL_BOX, pillBtn } from '@/components/ui/PageChrome'
 import InvoiceFormPanel from '@/components/invoices/InvoiceFormPanel'
 import { useAutoRefresh } from '@/hooks/useAutoRefresh'
 import { usePhone } from '@/hooks/useMediaQuery'
@@ -324,14 +324,9 @@ export default function InvoicingPage() {
 
               {/* Tabs + period filter + actions */}
               <div style={{ display: 'flex', alignItems: 'center', gap: 6, background: P.teal, borderRadius: 40, padding: '5px 8px', marginBottom: 14, flexWrap: 'nowrap', overflowX: 'auto' }}>
-                {([['history', 'Account History'], ['invoices', `Invoices (${ledger.invoices.length})`], ['payments', `Payments (${ledger.payments.length})`], ['sales', `Sales (${sales.length})`]] as const).map(([k, l]) => (
-                  <button key={k} onClick={() => setTab(k)} style={{
-                    flexShrink: 0, padding: '4px 12px', borderRadius: 40, border: 'none', cursor: 'pointer',
-                    fontSize: 12, fontWeight: 600, fontFamily: F, whiteSpace: 'nowrap',
-                    background: tab === k ? NAVY : 'transparent',
-                    color: tab === k ? '#fff' : 'rgba(255,255,255,0.85)',
-                  }}>{l}</button>
-                ))}
+                <div style={PILL_BOX}>{([['history', 'Account History'], ['invoices', `Invoices (${ledger.invoices.length})`], ['payments', `Payments (${ledger.payments.length})`], ['sales', `Sales (${sales.length})`]] as const).map(([k, l]) => (
+                  <button key={k} onClick={() => setTab(k)} style={pillBtn(tab === k)}>{l}</button>
+                ))}</div>
 
                 <div style={{ width: 1, height: 22, background: 'rgba(255,255,255,0.3)', flexShrink: 0, margin: '0 2px' }} />
 
@@ -510,10 +505,10 @@ export default function InvoicingPage() {
                 const rows = salesFilter === 'all' ? sales : sales.filter(s => s.billing === salesFilter)
                 return (
                   <>
-                    <div style={{ display: 'flex', gap: 6, marginBottom: 10, flexWrap: 'wrap' }}>
+                    <div style={{ ...PILL_BOX, display: 'inline-flex', marginBottom: 10, flexWrap: 'wrap' }}>
                       {([['all', 'All'], ['NOT_INVOICED', 'Not invoiced'], ['ON_DRAFT', 'On a draft'], ['INVOICED', 'Invoiced']] as const).map(([k, l]) => (
                         <button key={k} onClick={() => setSalesFilter(k)}
-                          style={{ padding: '4px 12px', borderRadius: 30, border: `1px solid ${salesFilter === k ? NAVY : P.border}`, cursor: 'pointer', fontSize: 12, fontWeight: 700, fontFamily: F, background: salesFilter === k ? NAVY : '#fff', color: salesFilter === k ? '#fff' : '#475569' }}>
+                          style={pillBtn(salesFilter === k)}>
                           {l} <span style={{ opacity: 0.7 }}>{counts[k]}</span>
                         </button>
                       ))}
