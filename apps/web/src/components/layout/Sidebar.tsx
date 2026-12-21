@@ -66,7 +66,7 @@ function navFor(user: NonNullable<ReturnType<typeof useAuth>['user']>): NavItem[
   const b = `/${user.role.toLowerCase()}`
   switch (user.role) {
     case Role.ADMIN: return [
-      it('dashboard', 'Sales Dashboard', `${b}/dashboard`), it('board', 'Live Board', `${b}/live-board`),
+      it('dashboard', 'Sales', `${b}/dashboard`), it('board', 'Live Board', `${b}/live-board`),
       it('team', 'My Team', `${b}/users`),
       it('clients', 'Clients', `${b}/clients`),
       it('approvals', 'Sales Approval', `${b}/approvals`),
@@ -88,7 +88,7 @@ function navFor(user: NonNullable<ReturnType<typeof useAuth>['user']>): NavItem[
       it('profile', 'Profile', `${b}/profile`),
     ]
     case Role.DIRECTOR: return [
-      it('dashboard', 'Sales Dashboard', `${b}/dashboard`), it('board', 'Live Board', `${b}/live-board`),
+      it('dashboard', 'Sales', `${b}/dashboard`), it('board', 'Live Board', `${b}/live-board`),
       it('team', 'My Team', `${b}/users`),
       it('clients', 'Clients', `${b}/clients`),
       it('approvals', 'Sales Approval', `${b}/approvals`),
@@ -123,7 +123,7 @@ function navFor(user: NonNullable<ReturnType<typeof useAuth>['user']>): NavItem[
         it('profile', 'Profile', `${b}/profile`),
       ]
       if (isAccountant(user)) return [
-        it('dashboard', 'Sales Dashboard', `${b}/dashboard`), it('board', 'Live Board', `${b}/live-board`),
+        it('dashboard', 'Sales', `${b}/dashboard`), it('board', 'Live Board', `${b}/live-board`),
         it('team', 'My Team', `${b}/team`),
         it('reports', 'General Report', `${b}/reports`), it('repAgents', 'Agent Wise', `${b}/reports/agents`, 'team'), it('repDids', 'DID Wise', `${b}/reports/dids`, 'clients'), it('recLinks', 'Recording Links', `${b}/reports/recordings`),
         it('empPerf', 'Performance', `${b}/performance`, 'performance'),
@@ -133,7 +133,7 @@ function navFor(user: NonNullable<ReturnType<typeof useAuth>['user']>): NavItem[
         it('profile', 'Profile', `${b}/profile`),
       ]
       return [
-        it('dashboard', 'Sales Dashboard', `${b}/dashboard`), it('board', 'Live Board', `${b}/live-board`),
+        it('dashboard', 'Sales', `${b}/dashboard`), it('board', 'Live Board', `${b}/live-board`),
         it('team', 'My Team', `${b}/team`),
         it('approvals', 'Approvals', `${b}/approvals`),
         it('reports', 'General Report', `${b}/reports`), it('repAgents', 'Agent Wise', `${b}/reports/agents`, 'team'), it('repDids', 'DID Wise', `${b}/reports/dids`, 'clients'), it('recLinks', 'Recording Links', `${b}/reports/recordings`),
@@ -152,7 +152,7 @@ function navFor(user: NonNullable<ReturnType<typeof useAuth>['user']>): NavItem[
       it('profile', 'Profile', `${b}/profile`),
     ]
     default: return [
-      it('dashboard', 'Sales Dashboard', `${b}/dashboard`),
+      it('dashboard', 'Dashboard', `${b}/dashboard`),
       // New Sale is the quick button above the nav (argroup's "+ New Task" spot)
       it('mySales', 'My Sales', `${b}/my-sales`),
       it('performance', 'Performance', `${b}/performance`),
@@ -169,6 +169,7 @@ const ATTENDANCE_KEYS = ['attApproval', 'myAtt', 'myLeaves', 'attReport', 'daily
 // Items that sit under one heading on the sidebar and open in a flyout, in the order listed
 // (Invoicing & Payments: Clients Ledgers on top, user 2026-11-16). The heading shows the badge named.
 const GROUPS = [
+  { id: 'dash', label: 'Dashboard', icon: 'dashboard', keys: ['dashboard', 'board'], badge: '' },   // Sales and Live Board under one heading (user, 2026-12-21)
   { id: 'approvals', label: 'Approvals', icon: 'approvals', keys: ['approvals', 'genApprovals'], badge: 'approvalsAll' },
   { id: 'salesReport', label: 'Sales Report', icon: 'reports', keys: ['reports', 'repAgents', 'repDids', 'repLines', 'recLinks', 'revenue'], badge: '' },
   { id: 'attendance', label: 'Attendance', icon: 'myAtt', keys: ATTENDANCE_KEYS, badge: 'attApproval' },
@@ -344,8 +345,8 @@ export default function Sidebar({ collapsed, onToggle, compact = false }: Sideba
   const placed = new Set<string>()
   for (const item of navItems) {
     const g = groupOf(item.key)
-    // A manager has Sales Approval alone: it stays a plain Approvals link
-    if (g && (g.id !== 'approvals' || groupItems(g.id).length > 1)) {
+    // A manager has Sales Approval alone: it stays a plain Approvals link; an agent's lone Dashboard the same
+    if (g && ((g.id !== 'approvals' && g.id !== 'dash') || groupItems(g.id).length > 1)) {
       if (!placed.has(g.id)) { entries.push({ group: g.id }); placed.add(g.id) }
       continue
     }
