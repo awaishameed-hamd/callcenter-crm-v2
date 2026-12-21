@@ -28,7 +28,7 @@ export const readOnlyStyle: React.CSSProperties = { ...iStyle, background: '#F8F
 export const labelStyle: React.CSSProperties = {
   display: 'block', fontSize: 11, fontWeight: 700, color: P.textMuted, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 5,
 }
-export const roleName = (r: string) => (r === 'SUPPORT' ? 'Support Staff' : r === 'IT' ? 'IT Manager' : r.charAt(0) + r.slice(1).toLowerCase())
+export const roleName = (r: string) => (r === 'SUPPORT' ? 'Support Staff' : r === 'IT' ? 'IT Team' : r.charAt(0) + r.slice(1).toLowerCase())
 
 export function formatCNIC(raw: string) {
   const d = raw.replace(/\D/g, '').slice(0, 13)

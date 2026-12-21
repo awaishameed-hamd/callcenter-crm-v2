@@ -125,8 +125,9 @@ try {
   await db.attendance.delete({ where: { id: att.id } })
   const other = { ...at, companyName: 'No such line' }
   check('Live Board: line and client filters are for the director and admin only', (await reports.board(admin, other)).pending === 0 && (await reports.board(qa, other)).pending === b1.pending)
-  const on = (await dash.stats(qa, 'daily')).online
-  check('Logged in now: for managers and above, never an agent', on.total === 4 && on.agents === 2 && on.managers === 1 && on.others === 1 && (await dash.stats(v1, 'daily')).online === null, on)
+  const on = (await dash.stats(admin, 'daily')).online, theirs = (await dash.stats(qa, 'daily')).online
+  check('Logged in now: the admin with the directors, never for an agent', on.total === 4 && on.agents === 2 && on.managers === 1 && on.directors === 1 && (await dash.stats(v1, 'daily')).online === null, on)
+  check('Logged in now: a manager does not see the directors', theirs.total === 3 && theirs.directors === null, theirs)
   const one = await wise({ agentId: v1.id })
   check('Agent Wise for one verifier works with a fronter\'s sale', one.rows.length === 1 && one.rows[0].sent === one.total.sent)
   await sales.approve(qa, a, {})

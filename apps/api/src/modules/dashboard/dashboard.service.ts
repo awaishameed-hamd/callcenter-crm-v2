@@ -58,7 +58,7 @@ export class DashboardService {
       this.cancellationPie(where),
       this.verticalPie(where),
       period === 'custom' && isYmd(fromDate) && isYmd(toDate) ? this.customTrend(actor, fromDate, toDate) : null,
-      actor.role === Role.AGENT ? null : this.online(),
+      actor.role === Role.AGENT ? null : this.online(actor.role === Role.MANAGER),
     ])
     const day = period === 'custom' && isYmd(fromDate) ? fromDate : todayIn(BUSINESS_TZ), shift = await shiftOn(this.prisma, day)
 
@@ -82,12 +82,15 @@ export class DashboardService {
     }
   }
 
-  /** Everyone with the CRM open right now, signed in: one person counts once, however many tabs (user, 2026-12-19). */
-  private async online() {
+  /**
+   * Everyone with the CRM open right now, signed in: one person counts once, however many tabs (user, 2026-12-19).
+   * The IT team counts with the agents and the admin with the directors; a manager's count leaves the directors out (user, 2026-12-21).
+   */
+  private async online(forManager: boolean) {
     const rows = await this.prisma.user.groupBy({ by: ['role'], where: { id: { in: this.presence.ids() } }, _count: { _all: true } })
     const n = (...roles: Role[]) => rows.filter(r => roles.includes(r.role as Role)).reduce((t, r) => t + r._count._all, 0)
-    const total = rows.reduce((t, r) => t + r._count._all, 0), agents = n(Role.AGENT), managers = n(Role.MANAGER)
-    return { total, agents, managers, others: total - agents - managers }
+    const agents = n(Role.AGENT, Role.IT), managers = n(Role.MANAGER), directors = n(Role.DIRECTOR, Role.ADMIN)
+    return forManager ? { total: agents + managers, agents, managers, directors: null } : { total: agents + managers + directors, agents, managers, directors }
   }
 
   /** saleScope for the raw queries. */

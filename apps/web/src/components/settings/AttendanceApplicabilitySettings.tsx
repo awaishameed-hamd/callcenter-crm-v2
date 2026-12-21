@@ -12,7 +12,7 @@ const typeOf = (u: UserEntry) => u.managerType ?? u.agentType ?? ROLE_LABEL[u.ro
 
 const ROLE_ORDER = ['ADMIN', 'DIRECTOR', 'MANAGER', 'IT', 'AGENT']
 const ROLE_LABEL: Record<string, string> = {
-  ADMIN: 'Admin', DIRECTOR: 'Director', MANAGER: 'Manager', IT: 'IT Manager', AGENT: 'Agent',
+  ADMIN: 'Admin', DIRECTOR: 'Director', MANAGER: 'Manager', IT: 'IT Team', AGENT: 'Agent',
 }
 
 interface UserEntry {

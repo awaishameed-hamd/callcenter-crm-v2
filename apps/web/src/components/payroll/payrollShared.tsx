@@ -53,7 +53,7 @@ export const MONEY_INFO = ['paid', 'balance', 'per_day', 'total_package']
 /** A built-in column's name: as renamed in Settings, else its own. */
 export const colName = (settings, key, fallback) => settings?.labels?.[key] || fallback
 export const METHOD_LABEL = { manual: 'Entered each month', fixed: 'Fixed amount', percent_basic: 'Percent of basic', percent_gross: 'Percent of gross' }
-export const ROLE_OPTS = [['AGENT', 'Agents'], ['MANAGER', 'Managers'], ['DIRECTOR', 'Directors'], ['ADMIN', 'Admin'], ['IT', 'IT Manager'], ['SUPPORT', 'Support Staff']]
+export const ROLE_OPTS = [['AGENT', 'Agents'], ['MANAGER', 'Managers'], ['DIRECTOR', 'Directors'], ['ADMIN', 'Admin'], ['IT', 'IT Team'], ['SUPPORT', 'Support Staff']]
 export const STATUS = {
   draft:     { label: 'Draft', tone: ['#475569', '#F1F5F9'] },
   submitted: { label: 'Waiting for director', tone: ['#92400E', '#FEF3C7'] },

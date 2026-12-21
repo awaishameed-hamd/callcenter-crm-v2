@@ -28,7 +28,7 @@ interface DashboardData {
   saleTypePie: Slice[]; clientPie: Slice[]; cancellationPie: Slice[]; verticalPie: Slice[]
   monthlyTrend: { month: string; submissions: number; approvals: number }[]
   customTrend: { by: 'hour' | 'day' | 'month'; data: object[] } | null
-  online: { total: number; agents: number; managers: number; others: number } | null   // managers and above
+  online: { total: number; agents: number; managers: number; directors: number | null } | null   // managers and above; directors not for managers
   shift: string   // "7 PM to 4 AM PKT"
 }
 
@@ -228,7 +228,7 @@ export default function DashboardPage() {
   const online = d?.online
   const statCards = [
     ...(user && [Role.ADMIN, Role.DIRECTOR, Role.MANAGER].includes(user.role as Role) ? [{ label: 'LOGGED IN', value: online?.total ?? 0, border: P.forest, fill: '#E6F0E6', text: P.forest, hint: 'On the CRM right now' as string | null,
-      breakdown: [{ label: 'Agents', value: online?.agents ?? 0 }, { label: 'Managers', value: online?.managers ?? 0 }, { label: 'Others', value: online?.others ?? 0 }] as { label: string; value: number }[] | null }] : []),
+      breakdown: [{ label: 'Agents', value: online?.agents ?? 0 }, { label: 'Managers', value: online?.managers ?? 0 }, ...(online?.directors != null ? [{ label: 'Directors', value: online.directors }] : [])] as { label: string; value: number }[] | null }] : []),
     { label: 'TOTAL CUSTOMERS', value: stats.total, border: P.navy, fill: P.fillNavy, text: P.navy, hint: null as string | null, breakdown: null as { label: string; value: number }[] | null },
     { label: 'APPROVED', value: stats.approved, border: P.teal, fill: P.fillTeal, text: P.teal, hint: `${rate.rate}% approval rate`,
       // Director approvals are part of the manager's (every sale passes the manager first), so these

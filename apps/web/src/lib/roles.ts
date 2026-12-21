@@ -22,12 +22,12 @@ export function roleHome(u: U) {
   return isHrManager(u) ? '/manager/team' : `${roleBase(u)}/dashboard`
 }
 
-export const ROLE_NAME: Record<string, string> = { ADMIN: 'Admin', DIRECTOR: 'Director', MANAGER: 'Manager', AGENT: 'Agent', SUPPORT: 'Support staff', IT: 'IT Manager' }
+export const ROLE_NAME: Record<string, string> = { ADMIN: 'Admin', DIRECTOR: 'Director', MANAGER: 'Manager', AGENT: 'Agent', SUPPORT: 'Support staff', IT: 'IT Team' }
 
 /** Call-center role with its manager or agent type, e.g. "Manager (HR Manager)", "Agent (Closer)". */
 export function staffRole(role?: string | null, type?: string | null) {
   const name = ROLE_NAME[String(role ?? '')] ?? String(role ?? '')
-  return type && type !== name ? `${name} (${type})` : name   // IT Manager, not "IT Manager (IT Manager)"
+  return type && type !== name ? `${name} (${type})` : name   // IT Team, not "IT Team (IT Team)"
 }
 
 const ROLE_PILL: Record<string, { bg: string; color: string }> = {
@@ -54,7 +54,7 @@ export function roleLabel(u: U) {
   if (!u) return ''
   if (isHrManager(u)) return 'HR Manager'
   if (isAccountant(u)) return 'Accountant'
-  return ({ ADMIN: 'Administrator', DIRECTOR: 'Director', MANAGER: 'Manager', AGENT: 'Sales Agent', SUPPORT: 'Support Staff', IT: 'IT Manager' } as Record<string, string>)[String(u.role)] ?? String(u.role)
+  return ({ ADMIN: 'Administrator', DIRECTOR: 'Director', MANAGER: 'Manager', AGENT: 'Sales Agent', SUPPORT: 'Support Staff', IT: 'IT Team' } as Record<string, string>)[String(u.role)] ?? String(u.role)
 }
 
 /** Manager sub-type restrictions carried over from the Laravel routes. */

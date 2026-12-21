@@ -21,7 +21,7 @@ export const FRONTER = 'Fronter'
 /** Support staff designations (user, 2026-12-14) */
 export const SUPPORT_TYPES = ['Office Boy', 'Security Guard', 'Cook', 'Cleaner', 'Driver', 'Gardener', 'Maintenance']
 /** IT and director types (user, 2026-12-15); kept, like the support designations, in agentType */
-export const IT_TYPES = ['IT Manager']
+export const IT_TYPES = ['IT Team']   // was IT Manager (user, 2026-12-21)
 export const DIRECTOR_TYPES = ['CEO', 'Executive Director', 'Non Executive Director']
 export const DEPARTMENTS = ['Medicare', 'Final Expense', 'Auto', 'Management']
 

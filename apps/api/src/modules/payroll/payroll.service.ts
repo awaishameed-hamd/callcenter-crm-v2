@@ -20,7 +20,7 @@ const ROLE_ORDER = STAFF_ROLES as string[]
 // A sheet line in the shared staff order: an agent's designation is their agent type
 const staffKey = (l: { role: string; designation: string; userCode: string; name: string }) => ({ role: l.role, agentType: l.role === 'AGENT' ? l.designation : null, userCode: l.userCode, displayName: l.name })
 const ARREARS_ITEM = 'payroll_item_arrears'
-const ROLE_LABEL: Record<string, string> = { ADMIN: 'Admin', DIRECTOR: 'Director', MANAGER: 'Manager', AGENT: 'Agent', SUPPORT: 'Support Staff', IT: 'IT Manager' }
+const ROLE_LABEL: Record<string, string> = { ADMIN: 'Admin', DIRECTOR: 'Director', MANAGER: 'Manager', AGENT: 'Agent', SUPPORT: 'Support Staff', IT: 'IT Team' }
 // Default chart of accounts: agents are a direct cost, everyone else an admin expense
 const ACCOUNTS = { agent: 'Agent Salaries', staff: 'Staff Salaries', payable: 'Salaries Payable' }
 /** The salary journal's own lines (user, 2026-12-18): staff = Management on the profile, agent = everyone else. */
