@@ -143,8 +143,8 @@ function SheetHome({ sheet, month, setMonth, canApprove, canSubmit, departments,
         </div>
         <div style={{ display: 'flex', gap: 8 }}>   {/* one row, never two (user, 2026-12-21) */}
           {draft && canSubmit && <Btn kind="teal" icon={ICON.send} onClick={() => setConfirm('submit')} disabled={!sheet.lines.length}>Submit for approval</Btn>}
-          {/* Pay slips reach Profiles only once published (user, 2026-12-21) */}
-          {sheet?.status === 'approved' && (
+          {/* Pay slips reach Profiles only once published, after the month's end, approved or not (user, 2026-12-21) */}
+          {sheet?.ended && (
             <Btn kind={sheet.publishedAt ? 'white' : 'teal'} icon={ICON.send} onClick={() => setConfirm(sheet.publishedAt ? 'unpublish' : 'publish')}
               title={sheet.publishedAt ? `Published ${shortDate(sheet.publishedAt)}` : 'Put the pay slips on everyone\'s Profile'}>{sheet.publishedAt ? 'Unpublish' : 'Publish'}</Btn>
           )}
