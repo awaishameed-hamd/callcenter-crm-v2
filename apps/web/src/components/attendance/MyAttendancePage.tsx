@@ -1,5 +1,4 @@
 ﻿'use client'
-import { PILL_BOX, pillBtn } from '@/components/ui/PageChrome'
 
 import { useState, useEffect, useMemo } from 'react'
 import api from '@/lib/api'
@@ -313,9 +312,15 @@ export default function MyAttendancePage() {
             options={availableYears.map(y => ({ value: String(y), label: String(y) }))} />
           <div style={{ width: 1, height: 22, background: 'rgba(255,255,255,0.3)', flexShrink: 0, margin: '0 2px' }} />
           {/* List / Calendar toggle */}
-          <div style={PILL_BOX}>
+          <div style={{ display: 'flex', gap: 2, background: 'rgba(255,255,255,0.15)', borderRadius: 30, padding: 3 }}>
             {(['list', 'calendar'] as const).map(v => (
-              <button key={v} onClick={() => setView(v)} style={pillBtn(view === v)}>
+              <button key={v} onClick={() => setView(v)} style={{
+                padding: '3px 14px', borderRadius: 30, border: 'none', cursor: 'pointer',
+                fontSize: 12, fontWeight: 700, fontFamily: '"Aptos", sans-serif',
+                background: view === v ? '#fff' : 'transparent',
+                color: view === v ? P.teal : '#fff',
+                transition: 'all .15s',
+              }}>
                 {v === 'list' ? 'List' : 'Calendar'}
               </button>
             ))}

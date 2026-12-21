@@ -1,5 +1,4 @@
 'use client'
-import { PILL_BOX, pillBtn } from '@/components/ui/PageChrome'
 
 // Batch final approval from the client's sheet: pick the client, choose the filled template (or
 // the client's own report), and the sheet shows here row by row, each matched to our sales on
@@ -273,14 +272,14 @@ export default function BatchApprove({ onClose, onChanged }: { onClose: () => vo
             <StyledSelect compact value={String(map.date)} onChange={v => setMap({ ...map, date: Number(v) })} options={colOptions(true)} />
           </BarField>
           {preview && (
-            <div style={{ ...PILL_BOX, marginLeft: 'auto' }}>
+            <div style={{ marginLeft: 'auto', display: 'flex', gap: 2, background: P.teal, borderRadius: 40, padding: 3 }}>
               {GROUPS.filter(g => g.key === 'all' || counts[g.key] > 0).map(g => {
                 const on = filter === g.key
                 return (
                   <button key={g.key} onClick={() => setFilter(g.key)}
-                    style={{ ...pillBtn(on), display: 'flex', alignItems: 'center', gap: 6 }}>
+                    style={{ padding: '4px 11px', borderRadius: 40, border: 'none', cursor: 'pointer', fontFamily: FONT, fontSize: 12, fontWeight: on ? 700 : 600, background: on ? (g.key === 'all' ? P.navy : g.color) : 'transparent', color: on ? '#fff' : 'rgba(255,255,255,0.88)', display: 'flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' }}>
                     {g.label}
-                    <span style={{ background: on ? 'rgba(255,255,255,0.25)' : g.key === 'all' ? P.navy : g.color, color: '#fff', fontSize: 10, fontWeight: 800, padding: '1px 7px', borderRadius: 20 }}>{counts[g.key]}</span>
+                    <span style={{ background: on ? 'rgba(255,255,255,0.25)' : '#fff', color: on ? '#fff' : g.key === 'all' ? P.navy : g.color, fontSize: 10, fontWeight: 800, padding: '1px 7px', borderRadius: 20 }}>{counts[g.key]}</span>
                   </button>
                 )
               })}

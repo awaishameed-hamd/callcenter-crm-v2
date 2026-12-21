@@ -76,7 +76,21 @@ export function FilterPills<T extends string>({ value, onChange, options }: {
   value: T; onChange: (v: T) => void; options: readonly (readonly [T, string])[] | { value: T; label: string }[]
 }) {
   const list = (options as any[]).map(o => (Array.isArray(o) ? { value: o[0], label: o[1] } : o)) as { value: T; label: string }[]
-  return <HeadPills value={value} onChange={onChange} options={list.map(o => [o.value, o.label] as const)} />   // the same white toggle inside the teal bar
+  return (
+    <>
+      {list.map(o => (
+        <button key={o.value} type="button" onClick={() => onChange(o.value)}
+          style={{
+            flexShrink: 0, padding: '4px 12px', borderRadius: 40, border: 'none', cursor: 'pointer',
+            fontSize: 12, fontWeight: 600, fontFamily: FONT, transition: 'all .15s', whiteSpace: 'nowrap',
+            background: value === o.value ? P.navy : 'transparent',
+            color: value === o.value ? '#fff' : 'rgba(255,255,255,0.85)',
+          }}>
+          {o.label}
+        </button>
+      ))}
+    </>
+  )
 }
 
 /** Translucent search box for the filter bar. Calls onEnter when Enter is pressed, if given. */

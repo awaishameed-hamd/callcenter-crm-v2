@@ -324,9 +324,14 @@ export default function InvoicingPage() {
 
               {/* Tabs + period filter + actions */}
               <div style={{ display: 'flex', alignItems: 'center', gap: 6, background: P.teal, borderRadius: 40, padding: '5px 8px', marginBottom: 14, flexWrap: 'nowrap', overflowX: 'auto' }}>
-                <div style={PILL_BOX}>{([['history', 'Account History'], ['invoices', `Invoices (${ledger.invoices.length})`], ['payments', `Payments (${ledger.payments.length})`], ['sales', `Sales (${sales.length})`]] as const).map(([k, l]) => (
-                  <button key={k} onClick={() => setTab(k)} style={pillBtn(tab === k)}>{l}</button>
-                ))}</div>
+                {([['history', 'Account History'], ['invoices', `Invoices (${ledger.invoices.length})`], ['payments', `Payments (${ledger.payments.length})`], ['sales', `Sales (${sales.length})`]] as const).map(([k, l]) => (
+                  <button key={k} onClick={() => setTab(k)} style={{
+                    flexShrink: 0, padding: '4px 12px', borderRadius: 40, border: 'none', cursor: 'pointer',
+                    fontSize: 12, fontWeight: 600, fontFamily: F, whiteSpace: 'nowrap',
+                    background: tab === k ? NAVY : 'transparent',
+                    color: tab === k ? '#fff' : 'rgba(255,255,255,0.85)',
+                  }}>{l}</button>
+                ))}
 
                 <div style={{ width: 1, height: 22, background: 'rgba(255,255,255,0.3)', flexShrink: 0, margin: '0 2px' }} />
 

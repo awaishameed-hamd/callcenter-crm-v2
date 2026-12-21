@@ -13,7 +13,7 @@ import { formatTime12h } from '@/lib/utils'
 import { fullName } from '@crm/shared'
 import { pktToday, addDaysStr, periodDates } from '@/lib/format'
 import { staffRole, rolePill, isHrManager, canManageAttendance } from '@/lib/roles'
-import { FilterDate, PILL_BOX, pillBtn } from '@/components/ui/PageChrome'
+import { FilterDate } from '@/components/ui/PageChrome'
 import { errText } from '@/components/accounting/arShared'
 
 const MONTH_NAMES = ['January','February','March','April','May','June','July','August','September','October','November','December']
@@ -655,8 +655,14 @@ export default function AttendanceReportPage() {
     return filtered.filter(s => s.userName.toLowerCase().includes(q) || staffRole(s.userRole, s.userType).toLowerCase().includes(q))
   }, [records, search, statusFilter])
 
-  const modePill = (label: string, active: boolean, onClick: () => void) => (
-    <button onClick={onClick} style={pillBtn(active)}>
+  const pillBtn = (label: string, active: boolean, onClick: () => void) => (
+    <button onClick={onClick} style={{
+      flexShrink: 0, padding: '4px 14px', borderRadius: 40, border: 'none', cursor: 'pointer',
+      fontSize: 12, fontWeight: 700, fontFamily: '"Aptos", sans-serif',
+      transition: 'all .15s', whiteSpace: 'nowrap',
+      background: active ? P.navy : 'transparent',
+      color: active ? '#fff' : 'rgba(255,255,255,0.85)',
+    }}>
       {label}
     </button>
   )
@@ -688,20 +694,23 @@ export default function AttendanceReportPage() {
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, background: P.teal, borderRadius: 40, padding: '5px 8px' }}>
 
           {/* View mode toggle */}
-          <div style={PILL_BOX}>
-            {modePill('Monthly',  viewMode === 'monthly', () => setViewMode('monthly'))}
-            {modePill('Custom Dates', viewMode === 'custom', () => setViewMode('custom'))}
-          </div>
+          {pillBtn('Monthly',  viewMode === 'monthly', () => setViewMode('monthly'))}
+          {pillBtn('Custom Dates', viewMode === 'custom', () => setViewMode('custom'))}
 
           {/* Separator */}
           <div style={{ width: 1, height: 22, background: 'rgba(255,255,255,0.3)', flexShrink: 0, margin: '0 2px' }} />
 
           {/* Status filter pills */}
-          <div style={PILL_BOX}>{(['all', 'active', 'inactive'] as const).map(v => (
-            <button key={v} onClick={() => setStatusFilter(v)} style={pillBtn(statusFilter === v)}>
+          {(['all', 'active', 'inactive'] as const).map(v => (
+            <button key={v} onClick={() => setStatusFilter(v)} style={{
+              flexShrink: 0, padding: '4px 12px', borderRadius: 40, border: 'none', cursor: 'pointer',
+              fontSize: 12, fontWeight: 600, fontFamily: '"Aptos", sans-serif', whiteSpace: 'nowrap',
+              background: statusFilter === v ? P.navy : 'transparent',
+              color: statusFilter === v ? '#fff' : 'rgba(255,255,255,0.85)',
+            }}>
               {v.charAt(0).toUpperCase() + v.slice(1)}
             </button>
-          ))}</div>
+          ))}
 
           {/* Separator */}
           <div style={{ width: 1, height: 22, background: 'rgba(255,255,255,0.3)', flexShrink: 0, margin: '0 2px' }} />
