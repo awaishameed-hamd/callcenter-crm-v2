@@ -141,7 +141,7 @@ function SheetHome({ sheet, month, setMonth, canApprove, canSubmit, departments,
           {/* The month's status as a stamp, like PAID on a payslip (user, 2026-12-19) */}
           {sheet && <span style={{ transform: 'rotate(-7deg)', border: `2.25px solid ${status.tone[0]}`, color: status.tone[0], borderRadius: 7, padding: '1px 11px', fontFamily: "'Rajdhani', sans-serif", fontSize: 18, fontWeight: 700, letterSpacing: '0.16em', lineHeight: 1.3, textTransform: 'uppercase', whiteSpace: 'nowrap', opacity: 0.8 }}>{status.label}</span>}
         </div>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', maxWidth: 640 }}>
+        <div style={{ display: 'flex', gap: 8 }}>   {/* one row, never two (user, 2026-12-21) */}
           {draft && canSubmit && <Btn kind="teal" icon={ICON.send} onClick={() => setConfirm('submit')} disabled={!sheet.lines.length}>Submit for approval</Btn>}
           {/* Pay slips reach Profiles only once published (user, 2026-12-21) */}
           {sheet?.status === 'approved' && (
