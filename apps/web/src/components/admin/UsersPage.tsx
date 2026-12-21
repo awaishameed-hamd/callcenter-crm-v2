@@ -446,7 +446,7 @@ export default function UsersPage() {
       case 'department': return <span style={{ fontSize: 12, color: P.slate }}>{u.department ?? 'N/A'}</span>
       case 'contact': return <span style={{ fontSize: 12, color: P.slate }}>{u.email ?? u.phone ?? 'N/A'}</span>
       case 'joined': return <span style={{ fontSize: 12, color: P.slate }}>{fmtDay(u.dateOfJoining?.slice(0, 10) ?? u.createdAt)}</span>
-      case 'salary': return <span style={{ fontSize: 12, fontWeight: 600, color: u.basicSalary ? '#AA7F56' : '#9CA3AF' }}>{fmtPKR(u.basicSalary)}</span>
+      case 'salary': return <span style={{ fontSize: 12, fontWeight: 600, color: '#000' }}>{fmtPKR(u.basicSalary)}</span>
       case 'status': return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
           {inactive ? (
