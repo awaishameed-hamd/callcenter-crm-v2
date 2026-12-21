@@ -38,6 +38,11 @@ export function PageHeader({ title, actions, children }: { title: React.ReactNod
 }
 
 /** What a report is grouped by: white pills in the page's header, sized as the Sales Dashboard's. */
+/** A number card's text, as on the Sales Dashboard: heading on top, then the number, then a note (user, 2026-12-21). */
+export const CARD_LABEL: React.CSSProperties = { fontSize: 9.5, color: P.textMuted, letterSpacing: '0.03em', fontWeight: 300, textTransform: 'uppercase', fontFamily: "'Ethnocentric Rg', sans-serif", whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }
+export const CARD_VALUE: React.CSSProperties = { fontSize: 24, fontWeight: 700, marginTop: 9, lineHeight: 1 }
+export const CARD_NOTE: React.CSSProperties = { fontSize: 11, color: P.textMuted, marginTop: 4 }
+
 /** The Sales Dashboard's toggle look, used by every switch in the CRM (user, 2026-12-21). */
 export const PILL_BOX: React.CSSProperties = { display: 'flex', gap: 2, background: '#fff', border: `1px solid ${P.border}`, borderRadius: 8, padding: 3, flexShrink: 0 }
 export const pillBtn = (on: boolean): React.CSSProperties => ({ background: on ? P.navy : 'transparent', color: on ? '#fff' : P.slate, border: 'none', padding: '5px 13px', borderRadius: 6, fontSize: 11, fontWeight: on ? 600 : 400, cursor: 'pointer', whiteSpace: 'nowrap', transition: 'all 0.15s', fontFamily: FONT })

@@ -10,7 +10,7 @@ import { P } from '@/lib/palette'
 import { businessToday } from '@/lib/format'
 import { useAutoRefresh } from '@/hooks/useAutoRefresh'
 import DateInput from '@/components/ui/DateInput'
-import { PrimaryButton, SecondaryButton } from '@/components/ui/PageChrome'
+import { PrimaryButton, SecondaryButton, CARD_LABEL, CARD_VALUE, CARD_NOTE } from '@/components/ui/PageChrome'
 import { Modal, inputCls, labelStyle } from '@/components/admin/userFormUi'
 import DataTable from '@/components/ui/DataTable'
 import MoodCat from './MoodCat'
@@ -261,10 +261,10 @@ export default function PerformanceView({ agentId, start, onBack }: { agentId?: 
 
           <div className="grid grid-cols-2" style={{ gap: 10 }}>
             {([['Submitted', m.submitted, P.navy, P.fillNavy], ['Approved', m.approved, P.teal, P.fillTeal], ['Pending', m.pending, '#B27A08', P.fillGold], ['Rejected', m.rejected, P.brick, P.fillBrick]] as const).map(([label, value, ink, fill]) => (
-              <div key={label} style={{ background: fill, border: `1px solid ${ink}26`, borderRadius: 8, padding: '12px 14px' }}>
-                <div style={{ fontSize: 9.5, color: P.slate, letterSpacing: '0.03em', fontWeight: 300, textTransform: 'uppercase', fontFamily: "'Ethnocentric Rg', sans-serif" }}>{label}</div>
-                <div style={{ fontSize: 24, fontWeight: 700, color: ink, marginTop: 8, lineHeight: 1 }}>{value}</div>
-                <div style={{ fontSize: 10.5, color: P.textMuted, marginTop: 5 }}>{label === 'Submitted' ? (m.key === 'custom' ? span(m) : PILLS[m.key]) : `${m.submitted ? Math.round((value / m.submitted) * 100) : 0}% of submitted`}</div>
+              <div key={label} style={{ background: fill, border: `1px solid ${ink}26`, borderRadius: 8, padding: 14 }}>
+                <div style={CARD_LABEL}>{label}</div>
+                <div style={{ ...CARD_VALUE, color: ink }}>{value}</div>
+                <div style={CARD_NOTE}>{label === 'Submitted' ? (m.key === 'custom' ? span(m) : PILLS[m.key]) : `${m.submitted ? Math.round((value / m.submitted) * 100) : 0}% of submitted`}</div>
               </div>
             ))}
           </div>

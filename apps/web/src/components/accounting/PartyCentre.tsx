@@ -11,7 +11,7 @@ import StyledSelect from '@/components/ui/StyledSelect'
 import { usePhone } from '@/hooks/useMediaQuery'
 import { pencilBtn, pencilIcon } from '@/components/invoices/invoiceShared'
 import { P } from '@/lib/palette'
-import { FilterBar, FilterSearch, FilterPills, PILL_BOX, pillBtn } from '@/components/ui/PageChrome'
+import { FilterBar, FilterSearch, FilterPills, PILL_BOX, pillBtn, CARD_LABEL, CARD_VALUE } from '@/components/ui/PageChrome'
 import { Hero } from './scenes'
 import { AccHeader } from './shared'
 import { NAVY, TEAL, F, fmtDate, get, post, del, errText, money, whole, termsLabel, TypeChip, TYPE_LABEL, StatusChip, Chip, Panel, Field, useAccounts, PartyModal } from './arShared'
@@ -92,9 +92,9 @@ function Kpi({ icon, label, value, note, tone, active, onClick }) {
       onMouseLeave={e => { e.currentTarget.style.transform = 'none'; e.currentTarget.style.boxShadow = card.boxShadow }}>
       <span style={{ width: 42, height: 42, borderRadius: 12, background: bg, color: fg, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}><Ico d={icon} size={21} /></span>
       <span style={{ minWidth: 0 }}>
-        <span style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#64748B' }}>{label}</span>
-        <span style={{ display: 'block', fontSize: 17, fontWeight: 900, color: NAVY, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{value}</span>
-        {note && <span style={{ display: 'block', fontSize: 11, color: fg, fontWeight: 600 }}>{note}</span>}
+        <span style={{ display: 'block', ...CARD_LABEL }}>{label}</span>
+        <span style={{ display: 'block', ...CARD_VALUE, color: NAVY, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{value}</span>
+        {note && <span style={{ display: 'block', fontSize: 11, marginTop: 4, color: fg, fontWeight: 600 }}>{note}</span>}
       </span>
     </button>
   )
@@ -297,13 +297,13 @@ function Overview({ S, isVendor, phone, parties, summary, docs, filter, setFilte
             <span aria-hidden style={{ position: 'absolute', right: -30, top: -30, width: 130, height: 130, borderRadius: '50%', background: 'rgba(255,255,255,0.08)' }} />
             <span aria-hidden style={{ position: 'absolute', right: 40, bottom: -50, width: 100, height: 100, borderRadius: '50%', background: 'rgba(255,255,255,0.06)' }} />
             {isVendor ? <>
-              <p style={{ margin: 0, fontSize: 11.5, fontWeight: 700, opacity: 0.8 }}>Ready to pay</p>
-              <p style={{ margin: '4px 0 2px', fontSize: 24, fontWeight: 900 }}>{whole(allOpen.amount)}</p>
+              <p style={{ margin: 0, ...CARD_LABEL, color: 'inherit', opacity: 0.85 }}>Ready to pay</p>
+              <p style={{ margin: '0 0 4px', ...CARD_VALUE }}>{whole(allOpen.amount)}</p>
               <p style={{ margin: '0 0 14px', fontSize: 12, opacity: 0.85 }}>{allOpen.count} open bills, {v('overdue').count} of them overdue</p>
               <button style={heroBtn} onClick={() => onPanel({ kind: 'pay', vendor: null })}><Ico d={I.cash} size={16} />Pay bills</button>
             </> : <>
-              <p style={{ margin: 0, fontSize: 11.5, fontWeight: 700, opacity: 0.8 }}>Waiting to be banked</p>
-              <p style={{ margin: '4px 0 2px', fontSize: 24, fontWeight: 900 }}>{whole(v('undeposited').amount)}</p>
+              <p style={{ margin: 0, ...CARD_LABEL, color: 'inherit', opacity: 0.85 }}>Waiting to be banked</p>
+              <p style={{ margin: '0 0 4px', ...CARD_VALUE }}>{whole(v('undeposited').amount)}</p>
               <p style={{ margin: '0 0 14px', fontSize: 12, opacity: 0.85 }}>{v('undeposited').count} payments in Undeposited Funds</p>
               <button style={heroBtn} onClick={() => onPanel({ kind: 'deposit' })}><Ico d={I.bank} size={16} />Make a deposit</button>
             </>}

@@ -7,7 +7,7 @@ import PillSelect from '@/components/ui/PillSelect'
 import { useColumnWidths } from '@/components/ui/useColumnWidths'
 import { useVerticals } from '@/lib/verticals'
 import MultiSelect from '@/components/ui/MultiSelect'
-import { HEAD_BTN } from '@/components/ui/PageChrome'
+import { HEAD_BTN, CARD_LABEL, CARD_VALUE } from '@/components/ui/PageChrome'
 import { useAuth } from '@/contexts/AuthContext'
 import AttTabs from './AttTabs'
 import { WorkingDaysSettings, workingDaysRules, workingDaysKey } from '@/components/settings/AttendanceSettings'
@@ -202,9 +202,9 @@ export default function WorkingDaysPage() {
           { label: 'Holidays', val: summary.holidays, border: '#1565C0', fill: '#BDDAF8', textColor: '#111827' },
           { label: 'Total',    val: summary.total,    border: P.teal,    fill: '#C8E9EE', textColor: '#111827' },
         ].map(({ label, val, border, fill, textColor }) => (
-          <div key={label} style={{ flex: 1, minWidth: 100, background: fill, border: `1px solid ${border}30`, borderRadius: 10, padding: '11px 14px' }}>
-            <p style={{ margin: 0, fontSize: 20, fontWeight: 900, color: textColor, fontFamily: '"Aptos", sans-serif' }}>{val ?? 0}</p>
-            <p style={{ margin: '2px 0 0', fontSize: 10, fontWeight: 300, fontFamily: "'Ethnocentric Rg', sans-serif", color: '#64748B' }}>{label}</p>
+          <div key={label} style={{ flex: 1, minWidth: 100, background: fill, border: `1px solid ${border}30`, borderRadius: 10, padding: 14 }}>
+            <p style={{ margin: 0, ...CARD_LABEL }}>{label}</p>
+            <p style={{ margin: 0, ...CARD_VALUE, color: textColor }}>{val ?? 0}</p>
           </div>
         ))}
       </div>

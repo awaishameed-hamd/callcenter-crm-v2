@@ -1,4 +1,5 @@
 'use client'
+import { CARD_LABEL, CARD_VALUE } from '@/components/ui/PageChrome'
 
 import { useState, useEffect, useCallback } from 'react'
 import api from '@/lib/api'
@@ -127,9 +128,9 @@ export default function MyLeavesPage() {
       {/* Stat cards */}
       <div style={{ display: 'flex', gap: 12, marginBottom: 16 }}>
         {STAT_CARDS.map(c => (
-          <div key={c.label} style={{ flex: 1, minWidth: 100, background: c.fill, border: `1px solid ${c.border}30`, borderRadius: 10, padding: '11px 14px' }}>
-            <p style={{ margin: 0, fontSize: 20, fontWeight: 900, color: c.text, fontFamily: '"Aptos", sans-serif' }}>{c.value}</p>
-            <p style={{ margin: '2px 0 0', fontSize: 10, fontWeight: 300, fontFamily: "'Ethnocentric Rg', sans-serif", color: '#64748B' }}>{c.label}</p>
+          <div key={c.label} style={{ flex: 1, minWidth: 100, background: c.fill, border: `1px solid ${c.border}30`, borderRadius: 10, padding: 14 }}>
+            <p style={{ margin: 0, ...CARD_LABEL }}>{c.label}</p>
+            <p style={{ margin: 0, ...CARD_VALUE, color: c.text }}>{c.value}</p>
           </div>
         ))}
       </div>

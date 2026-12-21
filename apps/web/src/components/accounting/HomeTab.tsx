@@ -1,5 +1,6 @@
 // @ts-nocheck
 'use client'
+import { CARD_LABEL, CARD_VALUE } from '@/components/ui/PageChrome'
 
 // Home: the welcome banner with shortcuts into every module, then the business at a glance
 // (GET /accounting/dashboard): this month against last, a year of income and expenses, what
@@ -177,9 +178,9 @@ function Kpi({ label, value, current, previous, goodUp = true, icon, tone, note 
     <div style={{ background: '#fff', borderRadius: 14, border: `1px solid ${P.border}`, boxShadow: '0 1px 6px rgba(19,46,87,0.05)', padding: '14px 16px', display: 'flex', gap: 14, alignItems: 'center', fontFamily: F }}>
       <div style={{ width: 46, height: 46, borderRadius: 13, background: tone[1], color: tone[0], display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}><Icon d={icon} size={22} /></div>
       <div style={{ minWidth: 0 }}>
-        <div style={{ fontSize: 11.5, color: '#64748B', fontWeight: 600 }}>{label}</div>
-        <div style={{ fontSize: 20, fontWeight: 900, color: NAVY, whiteSpace: 'nowrap' }}>{value}</div>
-        <div style={{ fontSize: 11, fontWeight: 700, color: good === null ? '#94A3B8' : good ? '#16A34A' : '#DC2626' }}>
+        <div style={CARD_LABEL}>{label}</div>
+        <div style={{ ...CARD_VALUE, color: NAVY, whiteSpace: 'nowrap' }}>{value}</div>
+        <div style={{ fontSize: 11, marginTop: 4, fontWeight: 700, color: good === null ? '#94A3B8' : good ? '#16A34A' : '#DC2626' }}>
           {change === null ? note ?? 'Nothing to compare with last month' : `${up ? '▲' : '▼'} ${Math.abs(change).toFixed(1)}% vs same days last month`}
         </div>
       </div>

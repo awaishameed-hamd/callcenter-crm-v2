@@ -12,7 +12,7 @@ import { useAutoRefresh } from '@/hooks/useAutoRefresh'
 import Toast from '@/components/ui/Toast'
 import PillSelect from '@/components/ui/PillSelect'
 import DataTable from '@/components/ui/DataTable'
-import { PageShell, PageHeader, FilterBar, FilterSep, FilterSearch, FilterCount, PrimaryButton, SecondaryButton, HEAD_BTN } from '@/components/ui/PageChrome'
+import { PageShell, PageHeader, FilterBar, FilterSep, FilterSearch, FilterCount, PrimaryButton, SecondaryButton, HEAD_BTN, CARD_LABEL, CARD_VALUE } from '@/components/ui/PageChrome'
 import { Modal, iStyle, labelStyle } from '@/components/admin/userFormUi'
 import PerformanceView, { F, PeriodPills, Progress, STATUS, StatusChip, StatusNote, num, periodOf, rangeOf, type AgentRow, type Period, type Status, type View } from './PerformanceView'
 
@@ -94,17 +94,17 @@ export default function TeamPerformancePage() {
       </>} />
 
       <div className="grid grid-cols-2 lg:grid-cols-5" style={{ gap: 10, marginBottom: 10 }}>
-        <div style={{ background: P.fillNavy, border: `1px solid ${P.navy}26`, borderRadius: 8, padding: '11px 14px' }}>
-          <div style={{ fontSize: 11.5, fontWeight: 600, color: P.slate }}>Team Against Target</div>
-          <div style={{ marginTop: 5, fontSize: 22, fontWeight: 700, color: P.navy, lineHeight: 1 }}>{num(sum('achieved', aimed(team)))}<span style={{ fontSize: 13, fontWeight: 500, color: P.textMuted }}> / {num(sum('due', team))} due by now</span></div>
+        <div style={{ background: P.fillNavy, border: `1px solid ${P.navy}26`, borderRadius: 8, padding: 14 }}>
+          <div style={CARD_LABEL}>Team Against Target</div>
+          <div style={{ ...CARD_VALUE, color: P.navy }}>{num(sum('achieved', aimed(team)))}<span style={{ fontSize: 13, fontWeight: 500, color: P.textMuted }}> / {num(sum('due', team))} due by now</span></div>
         </div>
         {JUDGED.map(s => {
           const on = status === s
           return (
             <button key={s} type="button" aria-pressed={on} title={on ? 'Show everyone' : `Show only ${STATUS[s].label}`} onClick={() => setStatus(on ? '' : s)}
-              style={{ background: STATUS[s].fill, border: `1px solid ${on ? STATUS[s].ink : `${STATUS[s].ink}26`}`, borderRadius: 8, padding: '11px 14px', textAlign: 'left', cursor: 'pointer', fontFamily: F }}>
-              <div style={{ fontSize: 11.5, fontWeight: 600, color: P.slate }}>{STATUS[s].label}</div>
-              <div style={{ marginTop: 5, fontSize: 22, fontWeight: 700, color: STATUS[s].ink, lineHeight: 1 }}>{team.filter(r => r.p.status === s).length}</div>
+              style={{ background: STATUS[s].fill, border: `1px solid ${on ? STATUS[s].ink : `${STATUS[s].ink}26`}`, borderRadius: 8, padding: 14, textAlign: 'left', cursor: 'pointer', fontFamily: F }}>
+              <div style={CARD_LABEL}>{STATUS[s].label}</div>
+              <div style={{ ...CARD_VALUE, color: STATUS[s].ink }}>{team.filter(r => r.p.status === s).length}</div>
             </button>
           )
         })}

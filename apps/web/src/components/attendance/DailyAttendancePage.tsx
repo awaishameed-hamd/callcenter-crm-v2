@@ -1,4 +1,5 @@
 ﻿'use client'
+import { CARD_LABEL, CARD_VALUE } from '@/components/ui/PageChrome'
 
 import { useState, useEffect, useCallback, Fragment } from 'react'
 import api from '@/lib/api'
@@ -18,9 +19,9 @@ function todayStr() {
 // ── Stat card ──────────────────────────────────────────────────────────────────
 function StatCard({ label, value, border, fill, textColor }: { label: string; value: number; border: string; fill: string; textColor: string }) {
   return (
-    <div style={{ flex: 1, minWidth: 100, background: fill, border: `1px solid ${border}30`, borderRadius: 10, padding: '11px 14px' }}>
-      <p style={{ margin: 0, fontSize: 20, fontWeight: 900, color: textColor, fontFamily: '"Aptos", sans-serif' }}>{value ?? 0}</p>
-      <p style={{ margin: '2px 0 0', fontSize: 10, fontWeight: 300, fontFamily: "'Ethnocentric Rg', sans-serif", color: '#64748B' }}>{label}</p>
+    <div style={{ flex: 1, minWidth: 100, background: fill, border: `1px solid ${border}30`, borderRadius: 10, padding: 14 }}>
+      <p style={{ margin: 0, ...CARD_LABEL }}>{label}</p>
+      <p style={{ margin: 0, ...CARD_VALUE, color: textColor }}>{value ?? 0}</p>
     </div>
   )
 }

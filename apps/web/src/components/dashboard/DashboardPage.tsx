@@ -1,4 +1,5 @@
 'use client'
+import { CARD_LABEL, CARD_VALUE, CARD_NOTE } from '@/components/ui/PageChrome'
 
 import { useState, useEffect, useCallback } from 'react'
 import {
@@ -283,11 +284,11 @@ export default function DashboardPage() {
         {statCards.map((c, i) => (
           <div key={i} style={{ background: `linear-gradient(135deg, color-mix(in srgb, ${c.border} 17%, #fff) 0%, color-mix(in srgb, ${c.border} 7%, #fff) 100%)`, border: `1px solid ${c.border}55`, borderRadius: 8, padding: 14, minHeight: 80, boxSizing: 'border-box', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', overflow: 'hidden' }}>
             <div style={{ minWidth: 0 }}>
-              <div style={{ fontSize: 9.5, color: P.textMuted, letterSpacing: '0.03em', fontWeight: 300, textTransform: 'uppercase', fontFamily: "'Ethnocentric Rg', sans-serif", whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{c.label}</div>
+              <div style={CARD_LABEL}>{c.label}</div>
               {loading
                 ? <div style={{ width: 55, height: 24, background: P.border, borderRadius: 4, marginTop: 9 }} />
-                : <div style={{ fontSize: 24, fontWeight: 700, color: c.text, marginTop: 9, lineHeight: 1 }}>{c.value}</div>}
-              {c.hint && <div style={{ fontSize: 9, color: P.textMuted, marginTop: 2 }}>{c.hint}</div>}
+                : <div style={{ ...CARD_VALUE, color: c.text }}>{c.value}</div>}
+              {c.hint && <div style={CARD_NOTE}>{c.hint}</div>}
             </div>
             {c.breakdown && !loading && (
               <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 3, paddingTop: 6, flexShrink: 0 }}>

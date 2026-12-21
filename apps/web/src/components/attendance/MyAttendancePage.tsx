@@ -1,4 +1,5 @@
 ﻿'use client'
+import { CARD_LABEL, CARD_VALUE } from '@/components/ui/PageChrome'
 
 import { useState, useEffect, useMemo } from 'react'
 import api from '@/lib/api'
@@ -296,9 +297,9 @@ export default function MyAttendancePage() {
       {/* Stat cards */}
       <div style={{ display: 'flex', gap: 12, flexShrink: 0, marginBottom: 16 }}>
         {STAT_CARDS.filter(c => Number(c.val) > 0).map(({ label, val, border, fill }) => (
-          <div key={label} style={{ flex: 1, minWidth: 'max-content', background: fill, border: `1px solid ${border}30`, borderRadius: 10, padding: '11px 14px' }}>
-            <p style={{ margin: 0, fontSize: 20, fontWeight: 900, color: '#111827', fontFamily: '"Aptos", sans-serif' }}>{val ?? 0}</p>
-            <p style={{ margin: '2px 0 0', fontSize: 8.5, whiteSpace: 'nowrap', fontWeight: 300, fontFamily: "'Ethnocentric Rg', sans-serif", color: '#64748B' }}>{label}</p>
+          <div key={label} style={{ flex: 1, minWidth: 'max-content', background: fill, border: `1px solid ${border}30`, borderRadius: 10, padding: 14 }}>
+            <p style={{ margin: 0, ...CARD_LABEL }}>{label}</p>
+            <p style={{ margin: 0, ...CARD_VALUE, color: '#111827' }}>{val ?? 0}</p>
           </div>
         ))}
       </div>

@@ -10,7 +10,7 @@ import { fullName } from '@crm/shared'
 import { staffRole, rolePill, hasHrDesk } from '@/lib/roles'
 import { useAuth } from '@/contexts/AuthContext'
 import PillSelect from '@/components/ui/PillSelect'
-import { FilterDate } from '@/components/ui/PageChrome'
+import { FilterDate, CARD_LABEL, CARD_VALUE } from '@/components/ui/PageChrome'
 import AttTabs from './AttTabs'
 import AttendanceApplicabilitySettings from '@/components/settings/AttendanceApplicabilitySettings'
 import { periodDates, pktToday, type PeriodKey } from '@/lib/format'
@@ -25,9 +25,9 @@ const STATUS_TABS = [
 // ── Stat Card ─────────────────────────────────────────────────────────────────
 function StatCard({ label, value, border, fill, textColor }: { label: string; value: number; border: string; fill: string; textColor: string }) {
   return (
-    <div style={{ flex: 1, minWidth: 100, background: fill, border: `1px solid ${border}30`, borderRadius: 10, padding: '11px 14px' }}>
-      <p style={{ margin: 0, fontSize: 20, fontWeight: 900, color: textColor, fontFamily: '"Aptos", sans-serif' }}>{value ?? 0}</p>
-      <p style={{ margin: '2px 0 0', fontSize: 10, fontWeight: 300, fontFamily: "'Ethnocentric Rg', sans-serif", color: '#64748B' }}>{label}</p>
+    <div style={{ flex: 1, minWidth: 100, background: fill, border: `1px solid ${border}30`, borderRadius: 10, padding: 14 }}>
+      <p style={{ margin: 0, ...CARD_LABEL }}>{label}</p>
+      <p style={{ margin: 0, ...CARD_VALUE, color: textColor }}>{value ?? 0}</p>
     </div>
   )
 }

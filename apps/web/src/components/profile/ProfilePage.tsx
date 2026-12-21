@@ -10,7 +10,7 @@ import { useState, useEffect, useMemo, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { STANDARD_FIELD_KEYS, snakeToCamel } from '@crm/shared'
 import Toast from '@/components/ui/Toast'
-import { PageTitle } from '@/components/ui/PageChrome'
+import { PageTitle, CARD_LABEL, CARD_VALUE } from '@/components/ui/PageChrome'
 import { Modal, SectionCard, DynamicField, LockedValue, DisplayNameInput, iStyle, labelStyle, readOnlyStyle, roleName } from '@/components/admin/userFormUi'
 import { Hero } from '@/components/accounting/scenes'
 import { useAuth } from '@/contexts/AuthContext'
@@ -128,9 +128,9 @@ function Kpi({ icon, label, value, note, tone, onClick }: { icon: string; label:
       <span aria-hidden style={{ position: 'absolute', left: 0, top: 16, bottom: 16, width: 4, borderRadius: '0 4px 4px 0', background: fg }} />
       <span style={{ position: 'relative', width: 46, height: 46, borderRadius: 14, background: `linear-gradient(135deg, ${fg}, ${fg}C0)`, color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, boxShadow: `0 6px 14px ${fg}45` }}><Svg d={icon} size={22} /></span>
       <span style={{ position: 'relative', minWidth: 0 }}>
-        <span style={{ display: 'block', fontSize: 10.5, fontWeight: 700, color: '#8A97AB', letterSpacing: '0.08em', textTransform: 'uppercase' }}>{label}</span>
-        <span style={{ display: 'block', marginTop: 2, fontFamily: OUTFIT, fontSize: 21, fontWeight: 700, color: P.navy, letterSpacing: '-0.01em', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{value}</span>
-        {note && <span style={{ display: 'inline-block', marginTop: 4, padding: '2px 9px', borderRadius: 99, background: bg, color: fg, fontSize: 10.5, fontWeight: 700, maxWidth: '100%', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{note}</span>}
+        <span style={{ display: 'block', ...CARD_LABEL }}>{label}</span>
+        <span style={{ display: 'block', ...CARD_VALUE, color: P.navy, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{value}</span>
+        {note && <span style={{ display: 'inline-block', marginTop: 4, padding: '2px 9px', borderRadius: 99, background: bg, color: fg, fontSize: 11, fontWeight: 700, maxWidth: '100%', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{note}</span>}
       </span>
     </button>
   )

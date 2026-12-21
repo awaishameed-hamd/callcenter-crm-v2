@@ -1,4 +1,5 @@
 'use client'
+import { CARD_LABEL, CARD_VALUE } from '@/components/ui/PageChrome'
 
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import api from '@/lib/api'
@@ -47,9 +48,9 @@ function rangeDates(key: string): { from?: string; to?: string } {
 
 function StatCard({ label, value, border, fill }: { label: string; value: string | number; border: string; fill: string }) {
   return (
-    <div style={{ flex: 1, minWidth: 100, background: fill, border: `1px solid ${border}30`, borderRadius: 10, padding: '11px 14px' }}>
-      <p style={{ margin: 0, fontSize: 20, fontWeight: 900, color: '#111827', fontFamily: F }}>{value}</p>
-      <p style={{ margin: '2px 0 0', fontSize: 10, fontWeight: 300, fontFamily: "'Ethnocentric Rg', sans-serif", color: '#64748B' }}>{label}</p>
+    <div style={{ flex: 1, minWidth: 100, background: fill, border: `1px solid ${border}30`, borderRadius: 10, padding: 14 }}>
+      <p style={{ margin: 0, ...CARD_LABEL }}>{label}</p>
+      <p style={{ margin: 0, ...CARD_VALUE, color: '#111827' }}>{value}</p>
     </div>
   )
 }

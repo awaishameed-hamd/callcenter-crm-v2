@@ -120,7 +120,8 @@ export function Hero({ scene, height = 200, home = false, children, style = {} }
       <div aria-hidden style={{ position: 'absolute', top: -16, right: -24, bottom: 0, width: 'min(58%, 640px)', ...(Art ? {} : { background: `url(${photoUrl(scene)}) ${PHOTOS[scene].pos} / cover no-repeat` }), WebkitMaskImage: Art ? MELT_SOFT : MELT, maskImage: Art ? MELT_SOFT : MELT, WebkitMaskComposite: 'source-in', maskComposite: 'intersect' }}>
         {Art && <Art />}
       </div>
-      {home && <HomeButton style={{ position: 'absolute', top: 0, right: 0, zIndex: 2 }} />}
+      {/* In the title's 52px row (-16 is the page's top padding), level with the title like Home on the other Accounting screens */}
+      {home && <div style={{ position: 'absolute', top: -16, right: 0, height: 52, display: 'flex', alignItems: 'center', zIndex: 2 }}><HomeButton /></div>}
       {/* -16 cancels the page's top padding, as the picture does: the title's 52px row starts at the page top like every page's */}
       <div style={{ position: 'relative', marginTop: -16, padding: '0 4px 8px', color: NAVY }}>{children}</div>
     </div>
