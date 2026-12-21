@@ -4,7 +4,7 @@ import { CustomerStatus, Role, FRONTER, byStaffOrder, fullName } from '@crm/shar
 import { PrismaService } from '../prisma/prisma.service'
 import { clientSelect, saleScope } from '../customers/customers.service'
 import { V, pageArgs, toPage } from '../../common/utils/validate'
-import { BUSINESS_TZ, dayRangeUtc, fmtDateOnly, todayIn } from '../../common/utils/time'
+import { BUSINESS_TZ, dateOnly, dayRangeUtc, fmtDateOnly, todayIn } from '../../common/utils/time'
 import { searchFilter } from '../../common/crypto/crypto'
 
 type Actor = { id: string; role: Role }
@@ -74,6 +74,53 @@ export class ReportsService {
     return toPage(rows.map(r => this.mask(r, actor.role)), total, page, 20)
   }
 
+  /** Sales counted by person, line and status, each on the DID it was sent on. */
+  private async counted(actor: Actor, q: Record<string, string | undefined>) {
+    const [groups, lines] = await Promise.all([
+      this.prisma.customer.groupBy({ by: ['agentId', 'fronterId', 'clientId', 'saleDidCode', 'status'], where: this.where(actor, q), _count: { _all: true } }),
+      this.prisma.client.findMany({ select: { id: true, didCode: true, companyName: true, companyId: true, campaign: true, isActive: true, company: { select: { name: true } } } }),
+    ])
+    const line = new Map(lines.map(l => [l.id, l]))
+    const sales = groups.map(g => {
+      const l = g.clientId ? line.get(g.clientId) : undefined, status = g.status as CustomerStatus, n = g._count._all
+      return {
+        agentId: g.agentId, fronterId: g.fronterId, did: (FROZEN.includes(status) && g.saleDidCode) || l?.didCode || 'No DID', line: l?.companyName ?? 'No line', client: l?.company.name ?? null, vertical: l?.campaign ?? null,
+        sent: n, approved: APPROVED.includes(status) ? n : 0, pending: status === CustomerStatus.PENDING ? n : 0,
+      }
+    }).filter(s => !q.did || s.did === q.did)
+    return { sales, lines }
+  }
+
+  /**
+   * Live Board: every active agent who came in on the dates (marked present or late, or with a sale), best first. Approved and
+   * waiting sales count, rejected ones do not; a fronter's sale is on the fronter's and the verifier's bar, and once in the totals.
+   * A vertical shows its own people, and anyone else with a sale in it.
+   */
+  async board(actor: Actor, q: Record<string, string | undefined>) {
+    const from = V.date(q.dateFrom, 'Date from', { required: true })!, to = V.date(q.dateTo, 'Date to', { required: true })!
+    const { dateFrom, dateTo, verticalType, did, companyId, companyName } = q
+    const sales = (await this.counted(actor, { dateFrom, dateTo, verticalType, did, companyId, companyName })).sales.filter(s => s.approved + s.pending)
+    const tally = new Map<string, { approved: number; pending: number }>()
+    for (const s of sales) for (const id of s.fronterId ? [s.agentId, s.fronterId] : [s.agentId]) {
+      const t = tally.get(id) ?? { approved: 0, pending: 0 }
+      t.approved += s.approved; t.pending += s.pending; tally.set(id, t)
+    }
+    const people = await this.prisma.user.findMany({
+      where: {
+        role: Role.AGENT, isActive: true,
+        OR: [
+          { id: { in: [...tally.keys()] } },
+          { attendances: { some: { date: { gte: dateOnly(from), lte: dateOnly(to) }, status: { in: ['PRESENT', 'LATE'] } } }, ...(verticalType ? { department: verticalType } : {}) },
+        ],
+      },
+      select: { id: true, displayName: true, firstName: true, midName: true, lastName: true, avatar: true },
+    })
+    const rows = people.map(p => ({ id: p.id, name: fullName(p), avatar: p.avatar, approved: 0, pending: 0, ...tally.get(p.id) }))
+      .sort((a, b) => b.approved + b.pending - a.approved - a.pending || b.approved - a.approved || a.name.localeCompare(b.name))
+    const sum = (k: 'approved' | 'pending') => sales.reduce((t, s) => t + s[k], 0)
+    return { rows, approved: sum('approved'), pending: sum('pending') }
+  }
+
   /**
    * Agent Wise, DID Wise and Line Wise: the sales sent in the period and how many were approved. A sale counts on the DID
    * it was sent on (its frozen one once decided). Every working agent, DID or line is listed, with zeros when it had none.
@@ -83,18 +130,7 @@ export class ReportsService {
     const by = V.oneOf(q.by, 'Report', ['agent', 'did', 'line'] as const, { required: true })!
     const final = FINAL_ROLES.includes(actor.role)
     if (by === 'line' && !final) throw new ForbiddenException('Forbidden.')
-    const [groups, lines] = await Promise.all([
-      this.prisma.customer.groupBy({ by: ['agentId', 'fronterId', 'clientId', 'saleDidCode', 'status'], where: this.where(actor, q), _count: { _all: true } }),
-      this.prisma.client.findMany({ select: { id: true, didCode: true, companyName: true, companyId: true, campaign: true, isActive: true, company: { select: { name: true } } } }),
-    ])
-    const line = new Map(lines.map(l => [l.id, l]))
-    const sales = groups.map(g => {
-      const l = g.clientId ? line.get(g.clientId) : undefined, status = g.status as CustomerStatus
-      return {
-        agentId: g.agentId, fronterId: g.fronterId, did: (FROZEN.includes(status) && g.saleDidCode) || l?.didCode || 'No DID', line: l?.companyName ?? 'No line', client: l?.company.name ?? null, vertical: l?.campaign ?? null,
-        sent: g._count._all, approved: APPROVED.includes(status) ? g._count._all : 0,
-      }
-    }).filter(s => !q.did || s.did === q.did)
+    const { sales, lines } = await this.counted(actor, q)
     const inOrder = (a: string, b: string) => a.localeCompare(b, 'en', { numeric: true })
 
     if (by === 'agent') {

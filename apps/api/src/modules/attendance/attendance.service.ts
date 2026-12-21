@@ -7,6 +7,7 @@ import { Actor, attendanceRoles as policyAttendanceRoles, leaveRoles as policyLe
 import { dayTypeFor, partialHoliday } from '../../common/day-type'
 import { PKT_TZ, addDays, dateOnly, fmtDateOnly, todayIn } from '../../common/utils/time'
 import { fail } from '../../common/utils/validate'
+import { SHIFT_KEY, withShift } from '../../common/shift'
 
 /** Who may add or edit attendance, and how many days back (Daily Attendance › Attendance Time, admin). 0 = cannot. */
 export const EDIT_ROLES = ['ADMIN', 'DIRECTOR', 'HR_MANAGER', 'MANAGER'] as const
@@ -116,6 +117,7 @@ export class AttendanceService {
         return [r, { past, future }]
       })))
     }
+    if (key === SHIFT_KEY) value = withShift((await this.prisma.attendanceSetting.findUnique({ where: { key } }))?.value, value)
     settingsCache = null
 
     const result = await this.prisma.attendanceSetting.upsert({

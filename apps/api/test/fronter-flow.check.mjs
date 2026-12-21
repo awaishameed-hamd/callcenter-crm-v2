@@ -13,16 +13,16 @@ const { PerformanceService } = require('../dist/modules/performance/performance.
 const { VerticalsService } = require('../dist/modules/verticals/verticals.service.js')
 
 const db = applyEncryption(new PrismaClient())
-const sales = new CustomersService(db, new VerticalsService(db)), reports = new ReportsService(db), dash = new DashboardService(db), perf = new PerformanceService(db)
+const person = (where) => db.user.findFirstOrThrow({ where: { isActive: true, ...where }, select })
+const select = { id: true, role: true, managerType: true, agentType: true }
+const qa = await person({ role: 'MANAGER', managerType: 'QA Manager' }), admin = await person({ role: 'ADMIN' }), fronter = await person({ role: 'AGENT', agentType: 'Fronter' })
+const [v1, v2] = await db.user.findMany({ where: { role: 'AGENT', isActive: true, agentType: 'Verifier' }, select, take: 2 })
+const sales = new CustomersService(db, new VerticalsService(db)), reports = new ReportsService(db), dash = new DashboardService(db, { ids: () => [v1.id, fronter.id, qa.id, admin.id] }), perf = new PerformanceService(db)
 let pass = 0, fail = 0
 const check = (name, ok, extra = '') => { ok ? pass++ : fail++; console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${ok ? '' : '  ' + JSON.stringify(extra)?.slice(0, 400)}`) }
 const refused = async (f) => { try { await f(); return '' } catch (e) { return JSON.stringify(e.response ?? e.message) } }
-const select = { id: true, role: true, managerType: true, agentType: true }
-const person = (where) => db.user.findFirstOrThrow({ where: { isActive: true, ...where }, select })
-const qa = await person({ role: 'MANAGER', managerType: 'QA Manager' }), admin = await person({ role: 'ADMIN' }), fronter = await person({ role: 'AGENT', agentType: 'Fronter' })
-const [v1, v2] = await db.user.findMany({ where: { role: 'AGENT', isActive: true, agentType: 'Verifier' }, select, take: 2 })
 const line = await db.client.findFirstOrThrow({ where: { isActive: true, didCode: { not: null } } })
-const made = []
+const made = [], madeUsers = []
 const little = { firstName: 'Fronted', lastName: 'Call', phone: '5550109999', verticalType: line.campaign }
 const full = { ...little, clientId: line.id, age: 70, state: 'TX', dateOfBirth: '1955-01-01', address: '1 Main', city: 'Austin', postalCode: '73301', didComments: 'ready' }
 const send = async (b = little) => { const { customer } = await sales.create(fronter, b); made.push(customer.id); return customer.id }
@@ -107,6 +107,26 @@ try {
   check('Line Wise: each line with its client and DID', lr.codes.includes(line.didCode) && !!lr.client && lineRep.rows.reduce((t, r) => t + r.sent, 0) === all.total.sent, lr)
   const seen = JSON.stringify([await reports.summary(qa, { by: 'agent', cols: 'line' }), await reports.summary(qa, { by: 'did' })])
   check('a manager never gets a line or client name', !names.some(n => seen.includes(JSON.stringify(n))) && !/"client"|"codes"/.test(seen) && /forbidden/i.test(await refused(() => reports.summary(qa, { by: 'line' }))))
+
+  // Live Board
+  const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date()), at = { dateFrom: day, dateTo: day }, date = new Date(`${day}T00:00:00Z`)
+  const { id: _i, createdAt: _c, updatedAt: _u, email: _e, userCode: _k, ...base } = await db.user.findUniqueOrThrow({ where: { id: v1.id } })
+  const idle = await db.user.create({ data: { ...base, userCode: 'A09999', displayName: 'Board Check', cplTargets: base.cplTargets ?? undefined }, select: { id: true } }); madeUsers.push(idle.id)
+  const has = (b, id) => b.rows.find(r => r.id === id), n = (r) => r.approved + r.pending
+  const b1 = await reports.board(admin, at), counts = await db.customer.count({ where: { createdAt: { gte: new Date(Date.now() - 86_400_000) }, id: { in: [a, b, c, bots.id] }, status: 'PENDING' } })
+  check('Live Board: a fronted sale is on both bars and once in the total; rejected and unverified ones are nowhere', counts === 2 && n(has(b1, v1.id)) >= 2 && n(has(b1, fronter.id)) >= 1 && b1.rows.reduce((t, r) => t + n(r), 0) > b1.approved + b1.pending && !b1.rows.some(r => r.id === v2.id && n(r) > 0), b1)
+  check('Live Board: the best is on top', b1.rows.every((r, i) => !i || n(b1.rows[i - 1]) >= n(r)), b1.rows)
+  check('Live Board: someone who did not come in is not on it', !has(b1, idle.id))
+  const att = await db.attendance.create({ data: { userId: idle.id, date, status: 'LATE' } })
+  check('Live Board: someone who came in shows with no sales', n(has(await reports.board(qa, at), idle.id) ?? { approved: 9, pending: 9 }) === 0)
+  check('Live Board: not under another vertical', !has(await reports.board(qa, { ...at, verticalType: 'No such vertical' }), idle.id))
+  await db.attendance.update({ where: { id: att.id }, data: { status: 'ABSENT' } })
+  check('Live Board: absent is not there', !has(await reports.board(qa, at), idle.id))
+  await db.attendance.delete({ where: { id: att.id } })
+  const other = { ...at, companyName: 'No such line' }
+  check('Live Board: line and client filters are for the director and admin only', (await reports.board(admin, other)).pending === 0 && (await reports.board(qa, other)).pending === b1.pending)
+  const on = (await dash.stats(qa, 'daily')).online
+  check('Logged in now: for managers and above, never an agent', on.total === 4 && on.agents === 2 && on.managers === 1 && on.others === 1 && (await dash.stats(v1, 'daily')).online === null, on)
   const one = await wise({ agentId: v1.id })
   check('Agent Wise for one verifier works with a fronter\'s sale', one.rows.length === 1 && one.rows[0].sent === one.total.sent)
   await sales.approve(qa, a, {})
@@ -124,6 +144,7 @@ try {
   check('Excel names the fronter', /^Fronter \(.+\)$/.test(x.rows[0][x.headers.indexOf('Transferred From')]), x.rows[0])
 } finally {
   await db.customer.deleteMany({ where: { id: { in: made } } })
+  await db.user.deleteMany({ where: { id: { in: madeUsers } } })
   await db.$disconnect()
 }
 console.log(`${pass} passed, ${fail} failed`)

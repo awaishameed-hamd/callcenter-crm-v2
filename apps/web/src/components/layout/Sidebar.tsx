@@ -28,6 +28,7 @@ const C = {
 
 const ICONS: Record<string, string> = {
   dashboard:   'M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6',
+  board:       'M6 20.25h12m-7.5-3v3m3-3v3m-10.125-3h17.25c.621 0 1.125-.504 1.125-1.125V4.875c0-.621-.504-1.125-1.125-1.125H3.375c-.621 0-1.125.504-1.125 1.125v11.25c0 .621.504 1.125 1.125 1.125Z',
   team:        'M18 18.72a9.094 9.094 0 003.741-.479 3 3 0 00-4.682-2.72m.94 3.198l.001.031c0 .225-.012.447-.037.666A11.944 11.944 0 0112 21c-2.17 0-4.207-.576-5.963-1.584A6.062 6.062 0 016 18.719m12 0a5.971 5.971 0 00-.941-3.197m0 0A5.995 5.995 0 0012 12.75a5.995 5.995 0 00-5.058 2.772m0 0a3 3 0 00-4.681 2.72 8.986 8.986 0 003.74.477m.94-3.197a5.971 5.971 0 00-.94 3.197M15 6.75a3 3 0 11-6 0 3 3 0 016 0zm6 3a2.25 2.25 0 11-4.5 0 2.25 2.25 0 014.5 0zm-13.5 0a2.25 2.25 0 11-4.5 0 2.25 2.25 0 014.5 0z',
   clients:     'M2.25 21h19.5m-18-18v18m10.5-18v18m6-13.5V21M6.75 6.75h.75m-.75 3h.75m-.75 3h.75m3-6h.75m-.75 3h.75m-.75 3h.75M6.75 21v-3.375c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125V21M3 3h12m-.75 4.5H21m-3.75 3.75h.008v.008h-.008v-.008zm0 3h.008v.008h-.008v-.008zm0 3h.008v.008h-.008v-.008z',
   approvals:   'M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z',
@@ -65,7 +66,7 @@ function navFor(user: NonNullable<ReturnType<typeof useAuth>['user']>): NavItem[
   const b = `/${user.role.toLowerCase()}`
   switch (user.role) {
     case Role.ADMIN: return [
-      it('dashboard', 'Sales Dashboard', `${b}/dashboard`),
+      it('dashboard', 'Sales Dashboard', `${b}/dashboard`), it('board', 'Live Board', `${b}/live-board`),
       it('team', 'My Team', `${b}/users`),
       it('clients', 'Clients', `${b}/clients`),
       it('approvals', 'Sales Approval', `${b}/approvals`),
@@ -87,7 +88,7 @@ function navFor(user: NonNullable<ReturnType<typeof useAuth>['user']>): NavItem[
       it('profile', 'Profile', `${b}/profile`),
     ]
     case Role.DIRECTOR: return [
-      it('dashboard', 'Sales Dashboard', `${b}/dashboard`),
+      it('dashboard', 'Sales Dashboard', `${b}/dashboard`), it('board', 'Live Board', `${b}/live-board`),
       it('team', 'My Team', `${b}/users`),
       it('clients', 'Clients', `${b}/clients`),
       it('approvals', 'Sales Approval', `${b}/approvals`),
@@ -122,7 +123,7 @@ function navFor(user: NonNullable<ReturnType<typeof useAuth>['user']>): NavItem[
         it('profile', 'Profile', `${b}/profile`),
       ]
       if (isAccountant(user)) return [
-        it('dashboard', 'Sales Dashboard', `${b}/dashboard`),
+        it('dashboard', 'Sales Dashboard', `${b}/dashboard`), it('board', 'Live Board', `${b}/live-board`),
         it('team', 'My Team', `${b}/team`),
         it('reports', 'General Report', `${b}/reports`), it('repAgents', 'Agent Wise', `${b}/reports/agents`, 'team'), it('repDids', 'DID Wise', `${b}/reports/dids`, 'clients'), it('recLinks', 'Recording Links', `${b}/reports/recordings`),
         it('empPerf', 'Performance', `${b}/performance`, 'performance'),
@@ -132,7 +133,7 @@ function navFor(user: NonNullable<ReturnType<typeof useAuth>['user']>): NavItem[
         it('profile', 'Profile', `${b}/profile`),
       ]
       return [
-        it('dashboard', 'Sales Dashboard', `${b}/dashboard`),
+        it('dashboard', 'Sales Dashboard', `${b}/dashboard`), it('board', 'Live Board', `${b}/live-board`),
         it('team', 'My Team', `${b}/team`),
         it('approvals', 'Approvals', `${b}/approvals`),
         it('reports', 'General Report', `${b}/reports`), it('repAgents', 'Agent Wise', `${b}/reports/agents`, 'team'), it('repDids', 'DID Wise', `${b}/reports/dids`, 'clients'), it('recLinks', 'Recording Links', `${b}/reports/recordings`),

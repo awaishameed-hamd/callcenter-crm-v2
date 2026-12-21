@@ -1,6 +1,7 @@
 // The sums behind agents' performance (user, 2026-12-18). A month's CPL target is spread over its working days;
 // what an agent should have by now is compared with the approved CPL they have.
 import { addDays, monthEnd, weekStart } from '../../common/utils/time'
+import { DEFAULT_SHIFT, hourLabel } from '../../common/shift'
 
 export type ByMonth = Record<string, number | null>
 /** The value in force in a month: the latest one set in or before it, so past months keep the value they had. */
@@ -27,14 +28,12 @@ const dayTarget = (target: number, i: number, n: number) => Math.round(target * 
 /** A chart's point, a day or an hour; `over`: it has begun, so its sales count. */
 export interface Point { at: string; achieved: number; target: number; working: boolean; over: boolean }
 
-export const SHIFT_HOURS = 9   // 7 PM to 4 AM PKT, as on the dashboard
-/** One day hour by hour: the shift, and any other hour with sales. Hours are counted from 7 PM; `now`: the hour running. */
-export function hourly(target: number, sales: Map<number, number>, now: number): Point[] {
-  const hours = [...new Set([...Array(SHIFT_HOURS).keys(), ...sales.keys()])].sort((a, b) => a - b)
-  return hours.map(h => {
-    const clock = (19 + h + 24) % 24
-    return { at: `${clock % 12 || 12} ${clock < 12 ? 'AM' : 'PM'}`, achieved: sales.get(h) ?? 0, target: h >= 0 && h < SHIFT_HOURS ? dayTarget(target, h, SHIFT_HOURS) : 0, working: true, over: h <= now }
-  })
+/** One day hour by hour: the shift, and any other hour with sales. Hours are counted from the shift's start; `now`: the hour running. */
+export function hourly(target: number, sales: Map<number, number>, now: number, shift = DEFAULT_SHIFT): Point[] {
+  const hours = [...new Set([...Array(shift.hours).keys(), ...sales.keys()])].sort((a, b) => a - b)
+  return hours.map(h => ({
+    at: hourLabel((shift.start + h + 24) % 24), achieved: sales.get(h) ?? 0, target: h >= 0 && h < shift.hours ? dayTarget(target, h, shift.hours) : 0, working: true, over: h <= now,
+  }))
 }
 
 export function performance(o: {

@@ -5,6 +5,7 @@ import api from '@/lib/api'
 import { P } from '@/lib/palette'
 import { GRAD, Toggle } from '@/components/crm/shared'
 import { FilterBar, FilterPills } from '@/components/ui/PageChrome'
+import StyledSelect from '@/components/ui/StyledSelect'
 
 const NAVY = P.navy
 const TEAL = P.teal
@@ -285,6 +286,25 @@ function EditDaysCard({ initVal, icon, onSave }: { initVal?: string; icon: React
   )
 }
 
+// The hours the floor works. Saved by the day they start from, so the latest entry is the one in force
+const HOURS = Array.from({ length: 24 }, (_, h) => ({ value: String(h), label: `${h % 12 || 12} ${h < 12 ? 'AM' : 'PM'}` }))
+function ShiftCard({ initVal, icon, onSave }: { initVal?: string; icon: React.ReactNode; onSave: (key: string, value: string) => Promise<void> }) {
+  const now = (): string[] => { try { const s = JSON.parse(initVal ?? ''); return s[Object.keys(s).sort().pop()!].split('-') } catch { return ['19', '4'] } }
+  const [[start, end], setShift] = useState(now)
+  const [saving, setSaving] = useState(false)
+  async function save() { setSaving(true); try { await onSave('shift_hours', `${start}-${end}`) } finally { setSaving(false) } }
+  return (
+    <CardShell icon={icon} title="Shift Time" subtitle="The shift on the Sales Dashboard and Performance, and the hours a day's target is spread over" style={{ marginBottom: 22, overflow: 'visible' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', padding: '14px 20px', fontSize: 13, color: '#64748B' }}>
+        <span>From</span><div style={{ width: 130 }}><StyledSelect value={start} onChange={v => setShift([v, end])} options={HOURS} /></div>
+        <span>to</span><div style={{ width: 130 }}><StyledSelect value={end} onChange={v => setShift([start, v])} options={HOURS} /></div>
+        <button onClick={save} disabled={saving || now().join('-') === `${start}-${end}`} style={saveBtn(saving || now().join('-') === `${start}-${end}`)}>{saving ? 'Saving…' : 'Save'}</button>
+        <span style={{ fontSize: 12 }}>Pakistan time. Applies from today; earlier days keep their hours. Late marking follows the Login Time below.</span>
+      </div>
+    </CardShell>
+  )
+}
+
 function AttLoading() {
   return (
     <div style={{ ...ATT_CARD, padding: '48px 16px', textAlign: 'center' }}>
@@ -388,8 +408,8 @@ export default function AttendanceSettings() {
 
   async function handleSave(key: string, value: string) {
     try {
-      await api.patch(`/attendance/settings/${key}`, { value })
-      setSettings(prev => ({ ...prev, [key]: value }))
+      const { data } = await api.patch(`/attendance/settings/${key}`, { value })
+      setSettings(prev => ({ ...prev, [key]: (data.data ?? data)?.value ?? value }))   // as saved: the shift comes back with its earlier hours
       setToast({ msg: 'Setting saved successfully.', ok: true })
     } catch (e: any) {
       setToast({ msg: e?.response?.data?.message ?? 'Failed to save. Please try again.', ok: false })
@@ -429,6 +449,8 @@ export default function AttendanceSettings() {
   return (
     <div style={{ width: '100%' }}>
       {toast && <Toast msg={toast.msg} ok={toast.ok} onDone={() => setToast(null)} />}
+
+      <ShiftCard initVal={settings.shift_hours} icon={clockIcon} onSave={handleSave} />
 
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1px 1fr', gap: '0 28px', alignItems: 'start' }}>
 

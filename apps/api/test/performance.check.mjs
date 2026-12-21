@@ -34,4 +34,15 @@ assert.deepEqual(h.map(x => x.at), ['6 PM', '7 PM', '8 PM', '9 PM', '10 PM', '11
 assert.equal(h.reduce((t, x) => t + x.target, 0), 6)
 assert.deepEqual(h.filter(x => x.over).map(x => x.at), ['6 PM', '7 PM', '8 PM', '9 PM', '10 PM'])
 assert.deepEqual([h[0].achieved, h[1].achieved, h[10].achieved], [1, 2, 10])
+
+// The shift moved to 6 PM to 5 AM: 11 hours, the whole target spread over them, and a sale before it still shown
+const { withShift, shiftStart, shiftOn, hourLabel } = createRequire(import.meta.url)('../dist/common/shift.js')
+const longer = hourly(22, new Map([[0, 3], [-1, 1]]), 2, { start: 18, hours: 11 })
+assert.deepEqual([longer[0].at, longer[1].at, longer.at(-1).at, longer.length, longer.reduce((t, x) => t + x.target, 0)], ['5 PM', '6 PM', '4 AM', 12, 22])
+const saved = withShift('{"2026-01-01":"19-4"}', '18-5'), db = (value) => ({ attendanceSetting: { findUnique: async () => value && { value } } })
+assert.deepEqual([await shiftOn(db(saved), '2026-12-01'), await shiftOn(db(saved), '2099-01-01'), await shiftOn(db(null), '2026-12-01')], [{ start: 19, hours: 9 }, { start: 18, hours: 11 }, { start: 19, hours: 9 }])
+for (const bad of ['8-17', '9-18', '19-10', '19-19', '24-5', 'x', '']) assert.throws(() => withShift(undefined, bad), bad)
+for (const ok of ['10-9', '19-4', '0-8', '12-21']) withShift(undefined, ok)
+assert.deepEqual([shiftStart('2026-12-19', { start: 18, hours: 11 }).toISOString(), shiftStart('2026-12-31', { start: 1, hours: 8 }).toISOString()], ['2026-12-19T13:00:00.000Z', '2026-12-31T20:00:00.000Z'])
+assert.deepEqual([0, 12, 18, 28].map(hourLabel), ['12 AM', '12 PM', '6 PM', '4 AM'])
 console.log('PASS')

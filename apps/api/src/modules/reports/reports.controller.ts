@@ -19,6 +19,11 @@ export class ReportsController {
   @Get('summary')
   summary(@CurrentUser() actor: any, @Query() q: Record<string, string>) { return this.reports.summary(actor, q) }
 
+  /** The Live Board for the big screen: who is working and their sales. */
+  @Roles(Role.ADMIN, Role.DIRECTOR, Role.MANAGER)
+  @Get('board')
+  board(@CurrentUser() actor: any, @Query() q: Record<string, string>) { return this.reports.board(actor, q) }
+
   /** All sales matching the filters, not just one page; the browser turns them into the Excel file. */
   @Get('export')
   export(@CurrentUser() actor: any, @Query() q: Record<string, string>) { return this.reports.exportRows(actor, q) }

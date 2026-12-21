@@ -20,6 +20,10 @@ export class PresenceService {
     return false
   }
 
+  ids(): string[] {
+    return [...this.online.keys()]
+  }
+
   isOnline(userId: string): boolean {
     return this.online.has(userId)
   }

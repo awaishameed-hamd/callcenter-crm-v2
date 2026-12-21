@@ -3,9 +3,11 @@ import { Prisma } from '@prisma/client'
 import { CustomerStatus, Role, UNVERIFIED_STATUSES } from '@crm/shared'
 import { PrismaService } from '../prisma/prisma.service'
 import { saleScope } from '../customers/customers.service'
+import { PresenceService } from '../chat/presence.service'
+import { hourLabel, shiftOn, shiftStart } from '../../common/shift'
 import {
   BUSINESS_TZ, PKT_TZ, todayIn, addDays, diffDays, weekStart, monthStart, monthEnd, addMonths,
-  dayRangeUtc, parseYmd, zonedToUtc, dayShort, monthShort, isYmd,
+  dayRangeUtc, parseYmd, dayShort, monthShort, isYmd,
 } from '../../common/utils/time'
 
 type Actor = { id: string; role: Role }
@@ -22,7 +24,7 @@ function bucket(status: string): 'approved' | 'rejected' | 'pending' {
 
 @Injectable()
 export class DashboardService {
-  constructor(private prisma: PrismaService) {}
+  constructor(private prisma: PrismaService, private presence: PresenceService) {}
 
   /** Period boundaries on the US business day (see BUSINESS_TZ). Defaults to this week, as in Laravel. */
   private periodRange(period: string, from?: string, to?: string): Range {
@@ -46,7 +48,7 @@ export class DashboardService {
     const byAgent  = n(CustomerStatus.AGENT_REJECTED) + n(CustomerStatus.VERIFIER_REJECTED)
     const rejected = n(CustomerStatus.DISAPPROVED) + n(CustomerStatus.FINAL_DISAPPROVED) + byAgent
 
-    const [trend, hourlyTrend, leaderboard, saleTypePie, clientPie, monthlyTrend, cancellationPie, verticalPie, customTrend] = await Promise.all([
+    const [trend, hourlyTrend, leaderboard, saleTypePie, clientPie, monthlyTrend, cancellationPie, verticalPie, customTrend, online] = await Promise.all([
       this.dailyTrend(actor),
       this.hourlyTrend(actor),
       this.leaderboard(range),
@@ -56,7 +58,9 @@ export class DashboardService {
       this.cancellationPie(where),
       this.verticalPie(where),
       period === 'custom' && isYmd(fromDate) && isYmd(toDate) ? this.customTrend(actor, fromDate, toDate) : null,
+      actor.role === Role.AGENT ? null : this.online(),
     ])
+    const day = period === 'custom' && isYmd(fromDate) ? fromDate : todayIn(BUSINESS_TZ), shift = await shiftOn(this.prisma, day)
 
     // The cards split the total with no overlap: total = approved + pending + rejected. A sale the
     // director approved was approved by the manager first, so "by manager" counts every standing
@@ -73,8 +77,17 @@ export class DashboardService {
         rejectedByDirector: n(CustomerStatus.FINAL_DISAPPROVED),
       },
       approvalRate: { rate: total > 0 ? Math.round((approved / total) * 100) : 0, approved, pending, rejected, total },
-      trend, hourlyTrend, leaderboard, saleTypePie, clientPie, monthlyTrend, cancellationPie, verticalPie, customTrend,
+      trend, hourlyTrend, leaderboard, saleTypePie, clientPie, monthlyTrend, cancellationPie, verticalPie, customTrend, online,
+      shift: `${hourLabel(shift.start)} to ${hourLabel(shift.start + shift.hours)} PKT`,
     }
+  }
+
+  /** Everyone with the CRM open right now, signed in: one person counts once, however many tabs (user, 2026-12-19). */
+  private async online() {
+    const rows = await this.prisma.user.groupBy({ by: ['role'], where: { id: { in: this.presence.ids() } }, _count: { _all: true } })
+    const n = (...roles: Role[]) => rows.filter(r => roles.includes(r.role as Role)).reduce((t, r) => t + r._count._all, 0)
+    const total = rows.reduce((t, r) => t + r._count._all, 0), agents = n(Role.AGENT), managers = n(Role.MANAGER)
+    return { total, agents, managers, others: total - agents - managers }
   }
 
   /** saleScope for the raw queries. */
@@ -108,23 +121,19 @@ export class DashboardService {
     })
   }
 
-  /** Night shift 7 PM to 4 AM PKT of a business day, today's unless given. */
+  /** The shift of a business day, today's unless given, with the hour after it (its hours: Attendance Settings). */
   private async hourlyTrend(actor: Actor, day = todayIn(BUSINESS_TZ)) {
-    const { y, m, d } = parseYmd(day)
-    const start = zonedToUtc(y, m, d, 19, 0, 0, PKT_TZ)
-    const end   = new Date(start.getTime() + 10 * 3_600_000)
+    const shift = await shiftOn(this.prisma, day), start = shiftStart(day, shift)
+    const end   = new Date(start.getTime() + (shift.hours + 1) * 3_600_000)
     const rows = await this.prisma.$queryRaw<{ hr: number; status: string; cnt: number }[]>`
       SELECT EXTRACT(HOUR FROM ("createdAt" AT TIME ZONE 'UTC') AT TIME ZONE ${PKT_TZ})::int AS hr,
              status::text AS status, COUNT(*)::int AS cnt
       FROM customers
       WHERE "createdAt" >= ${start} AND "createdAt" < ${end} ${this.agentFilter(actor)}
       GROUP BY 1, 2`
-    const hours: [number, string][] = [
-      [19, '7 PM'], [20, '8 PM'], [21, '9 PM'], [22, '10 PM'], [23, '11 PM'],
-      [0, '12 AM'], [1, '1 AM'], [2, '2 AM'], [3, '3 AM'], [4, '4 AM'],
-    ]
-    return hours.map(([h, label]) => {
-      const t = { label, submissions: 0, approved: 0, rejected: 0, pending: 0 }
+    return Array.from({ length: shift.hours + 1 }, (_, i) => {
+      const h = (shift.start + i) % 24
+      const t = { label: hourLabel(h), submissions: 0, approved: 0, rejected: 0, pending: 0 }
       for (const r of rows.filter(r => r.hr === h)) { t.submissions += r.cnt; t[bucket(r.status)] += r.cnt }
       return t
     })

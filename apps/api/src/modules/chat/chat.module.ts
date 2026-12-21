@@ -13,6 +13,6 @@ import { NotificationsModule } from '../notifications/notifications.module'
   ],
   controllers: [ChatController],
   providers:   [ChatService, ChatGateway, PresenceService],
-  exports:     [ChatGateway],
+  exports:     [ChatGateway, PresenceService],
 })
 export class ChatModule {}

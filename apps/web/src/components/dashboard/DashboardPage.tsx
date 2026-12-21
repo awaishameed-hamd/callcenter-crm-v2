@@ -28,6 +28,8 @@ interface DashboardData {
   saleTypePie: Slice[]; clientPie: Slice[]; cancellationPie: Slice[]; verticalPie: Slice[]
   monthlyTrend: { month: string; submissions: number; approvals: number }[]
   customTrend: { by: 'hour' | 'day' | 'month'; data: object[] } | null
+  online: { total: number; agents: number; managers: number; others: number } | null   // managers and above
+  shift: string   // "7 PM to 4 AM PKT"
 }
 
 const PERIODS = [
@@ -223,7 +225,10 @@ export default function DashboardPage() {
   const today = businessToday()
   const fmtShort = (s: string) => new Date(`${s}T00:00:00Z`).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', timeZone: 'UTC' })
 
+  const online = d?.online
   const statCards = [
+    ...(user && [Role.ADMIN, Role.DIRECTOR, Role.MANAGER].includes(user.role as Role) ? [{ label: 'LOGGED IN', value: online?.total ?? 0, border: P.forest, fill: '#E6F0E6', text: P.forest, hint: 'On the CRM right now' as string | null,
+      breakdown: [{ label: 'Agents', value: online?.agents ?? 0 }, { label: 'Managers', value: online?.managers ?? 0 }, { label: 'Others', value: online?.others ?? 0 }] as { label: string; value: number }[] | null }] : []),
     { label: 'TOTAL CUSTOMERS', value: stats.total, border: P.navy, fill: P.fillNavy, text: P.navy, hint: null as string | null, breakdown: null as { label: string; value: number }[] | null },
     { label: 'APPROVED', value: stats.approved, border: P.teal, fill: P.fillTeal, text: P.teal, hint: `${rate.rate}% approval rate`,
       // Director approvals are part of the manager's (every sale passes the manager first), so these
@@ -239,10 +244,10 @@ export default function DashboardPage() {
   // 12), custom dates by hour, day or month depending on their length, otherwise the last 7 days. All share one look: navy bars and a gold approvals line.
   const by = d?.customTrend?.by ?? 'day', dates = fromDate === toDate ? fmtShort(fromDate || today) : `${fmtShort(fromDate || today)} to ${fmtShort(toDate || today)}`
   const perf = period === 'custom'
-    ? { title: `${by === 'hour' ? 'Hourly' : by === 'day' ? 'Daily' : 'Monthly'} Performance: Submissions and Approvals (${dates}${by === 'hour' ? ', 7 PM to 4 AM PKT' : ''})`,
+    ? { title: `${by === 'hour' ? 'Hourly' : by === 'day' ? 'Daily' : 'Monthly'} Performance: Submissions and Approvals (${dates}${by === 'hour' ? `, ${d?.shift ?? ''}` : ''})`,
         data: d?.customTrend?.data ?? [], x: by === 'hour' ? 'label' : by === 'day' ? 'full' : 'month', approvals: by === 'month' ? 'approvals' : 'approved', bar: 24 }
     : period === 'daily'
-    ? { title: "Hourly Performance: Today's Shift (7 PM to 4 AM PKT)", data: d?.hourlyTrend ?? [], x: 'label', approvals: 'approved', bar: 18 }
+    ? { title: `Hourly Performance: Today's Shift${d ? ` (${d.shift})` : ''}`, data: d?.hourlyTrend ?? [], x: 'label', approvals: 'approved', bar: 18 }
     : period === 'monthly'
       ? { title: 'Monthly Performance: Submissions and Approvals (Last 12 Months)', data: d?.monthlyTrend ?? [], x: 'month', approvals: 'approvals', bar: 24 }
       : { title: 'Daily Performance: Submissions and Approvals (Last 7 Days)', data: d?.trend ?? [], x: 'date', approvals: 'approved', bar: 24 }
@@ -274,7 +279,7 @@ export default function DashboardPage() {
 
       {error && <div style={{ background: '#FEE2E2', border: '1px solid #FCA5A5', borderRadius: 6, padding: '8px 12px', fontSize: 12, color: '#991B1B', marginBottom: 10 }}>{error}</div>}
 
-      <div className="grid grid-cols-2 xl:grid-cols-4" style={{ gap: 10, marginBottom: 10 }}>
+      <div className={`grid grid-cols-2 ${statCards.length > 4 ? 'xl:grid-cols-5' : 'xl:grid-cols-4'}`} style={{ gap: 10, marginBottom: 10 }}>
         {statCards.map((c, i) => (
           <div key={i} style={{ background: `linear-gradient(135deg, ${c.fill} 0%, #fff 100%)`, border: `1px solid ${c.border}33`, borderRadius: 8, padding: 14, minHeight: 80, boxSizing: 'border-box', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', overflow: 'hidden' }}>
             <div style={{ minWidth: 0 }}>
