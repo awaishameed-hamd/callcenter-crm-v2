@@ -136,7 +136,7 @@ export function EntriesView({ sheet, month, items, preset, flash, onBack, onChan
           )}
           <Field label="Employee"><StyledSelect value={form.userId} onChange={set('userId')} placeholder="Type a name or ID" options={people} /></Field>
           <Field label="Amount (PKR)">
-            <MoneyInput value={form.amount} onChange={v => set('amount')(v)} placeholder="0.00"
+            <MoneyInput whole value={form.amount} onChange={v => set('amount')(v)} placeholder="0"
               style={{ ...inputCss, fontWeight: 800, fontSize: 15, color: kind === 'deduction' ? '#B91C1C' : kind === 'earning' ? '#15803D' : NAVY }} />
           </Field>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 100px', gap: 10 }}>

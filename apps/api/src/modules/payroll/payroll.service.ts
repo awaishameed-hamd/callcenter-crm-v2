@@ -229,7 +229,7 @@ export class PayrollService {
     // Each person may carry their own month (user, 2026-12-17): one advance can be for November for one, December for another
     const people: { userId: string; amount: number; month: string }[] = Array.isArray(b.people)
       ? b.people.map((x: any) => ({ userId: String(x?.userId ?? ''), amount: r2(V.num(x?.amount, 'Amount', { required: true, min: 0.01 })!), month: x?.month ? this.month(x.month) : month }))
-      : [...new Set((Array.isArray(b.userIds) ? b.userIds : [b.userId]).map(String).filter(Boolean))].map(userId => ({ userId, amount: V.num(b.amount, 'Amount', { required: true, min: 0.01 })!, month }))
+      : [...new Set((Array.isArray(b.userIds) ? b.userIds : [b.userId]).map(String).filter(Boolean))].map(userId => ({ userId, amount: Math.round(V.num(b.amount, 'Amount', { required: true, min: 1 })!), month }))
     if (!people.length) fail('Pick an employee.')
     for (const m of new Set(people.map(p => p.month))) if (m !== month) await this.assertDraft(m)
     if (new Set(people.map(p => p.userId)).size !== people.length) fail('An employee is picked twice.')
@@ -282,7 +282,7 @@ export class PayrollService {
     const itemId = V.str(b.itemId, 'Type', { required: true })!
     const item = (await this.items()).find(i => i.id === itemId)
     if (!item?.isActive || item.kind === 'info') fail('Pick a type that is turned on.')
-    const amount = r2(V.num(b.amount, 'Amount', { required: true, min: 0.01 })!)
+    const amount = Math.round(V.num(b.amount, 'Amount', { required: true, min: 1 })!)   // whole rupees, like the sheet
     await this.prisma.payrollEntry.update({ where: { id }, data: { month, userId, itemId, amount, note: V.str(b.note, 'Note', { max: 255 }) ?? null } })
     return { ok: true }
   }
@@ -1005,7 +1005,7 @@ export class PayrollService {
       const l = lineOf.get(String(x?.userId))
       const left = l ? r2(l.balance + back(l.userId)) : 0
       if (!l || left <= 0) fail(`${l?.name ?? 'One of the employees picked'} has nothing left to be paid for ${label}.`)
-      const amount = r2(V.num(x.amount, `Amount for ${l.name}`, { required: true, min: 0.01 })!)
+      const amount = Math.round(V.num(x.amount, `Amount for ${l.name}`, { required: true, min: 1 })!)   // whole rupees, like the sheet
       if (amount > left + 0.01) fail(`${l.name} is owed ${rs(left)} for ${label}, less than ${rs(amount)}.`)
       return { userId: l.userId, name: l.name, amount }
     })

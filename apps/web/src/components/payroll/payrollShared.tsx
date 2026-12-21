@@ -6,9 +6,11 @@
 // for the live example under Settings).
 
 import { P } from '@/lib/palette'
-import { F, NAVY, TEAL, whole, Chip } from '@/components/accounting/arShared'
+import { F, NAVY, TEAL, Chip } from '@/components/accounting/arShared'
 
-export { F, NAVY, TEAL, whole, Chip, P }
+export { F, NAVY, TEAL, Chip, P }
+/** Payroll is whole rupees: PKR 1,000, never .00 (user, 2026-12-21) */
+export const whole = (v) => `PKR ${Math.round(Number(v || 0)).toLocaleString('en-US')}`
 
 export const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 export const monthLabel = (m) => (m ? `${MONTHS[Number(m.slice(5)) - 1]} ${m.slice(0, 4)}` : '')

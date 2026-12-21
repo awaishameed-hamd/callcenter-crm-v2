@@ -368,7 +368,7 @@ export function JournalPreview({ month, onDirty = null }) {
     setSaving(true)
     try { load(await put(`/payroll/runs/${month}/journal`, body)); setErr('') } catch (e) { setErr(errText(e)) } finally { setSaving(false) }
   }
-  const fmt = v => Number(v || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  const fmt = v => Math.round(Number(v || 0)).toLocaleString('en-US')   // whole rupees
   const th = { padding: '9px 12px', fontSize: 10.5, fontWeight: 800, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#64748B', background: '#F3F6F9', textAlign: 'center' }
   const td = { padding: '7px 10px', fontSize: 13, color: NAVY, borderTop: '1px solid #EEF2F6' }
   const num = { ...td, textAlign: 'right', fontVariantNumeric: 'tabular-nums', fontWeight: 600, whiteSpace: 'nowrap' }
@@ -400,7 +400,7 @@ export function JournalPreview({ month, onDirty = null }) {
               {['debit', 'credit'].map(side => (
                 <td key={side} style={num}>
                   {l.locked ? fmt(l[side])
-                    : <MoneyInput value={l[side]} placeholder="0.00" onChange={v => set(i, { [side]: v, ...(Number(v) ? { [side === 'debit' ? 'credit' : 'debit']: '' } : {}) })} style={{ ...box, textAlign: 'right', fontWeight: 600 }} />}
+                    : <MoneyInput whole value={l[side]} placeholder="0" onChange={v => set(i, { [side]: v, ...(Number(v) ? { [side === 'debit' ? 'credit' : 'debit']: '' } : {}) })} style={{ ...box, textAlign: 'right', fontWeight: 600 }} />}
                 </td>
               ))}
             </tr>
