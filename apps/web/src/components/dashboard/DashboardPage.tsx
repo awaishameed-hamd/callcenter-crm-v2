@@ -262,7 +262,7 @@ export default function DashboardPage() {
   return (
     <div style={{ background: P.bgMain, minHeight: '100vh', padding: '0 18px 14px', boxSizing: 'border-box', fontFamily: F }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', minHeight: 52, marginBottom: 8, flexWrap: 'wrap', gap: 8 }}>
-        <div style={{ fontSize: 29, color: P.teal, fontFamily: "'Faster One', cursive", textTransform: 'uppercase', display: 'inline-block', letterSpacing: '0.01em', lineHeight: 1.15 }}>Dashboard</div>
+        <div style={{ fontSize: 26, color: P.teal, fontFamily: "'Faster One', cursive", textTransform: 'uppercase', display: 'inline-block', letterSpacing: '0.01em', lineHeight: 1.15 }}>Dashboard</div>
         <div style={{ display: 'flex', gap: 2, background: '#fff', border: `1px solid ${P.border}`, borderRadius: 8, padding: 3 }}>
           {PERIODS.map(p => (
             <button key={p.key}

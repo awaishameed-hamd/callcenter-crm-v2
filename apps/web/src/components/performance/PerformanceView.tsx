@@ -219,7 +219,7 @@ export default function PerformanceView({ agentId, start, onBack }: { agentId?: 
     <div style={{ background: P.bgMain, minHeight: '100vh', padding: '0 18px 18px', boxSizing: 'border-box', fontFamily: F }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', minHeight: 52, marginBottom: 8, flexWrap: 'wrap', gap: 8 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-          <div style={{ fontSize: 29, color: P.teal, fontFamily: "'Faster One', cursive", textTransform: 'uppercase', letterSpacing: '0.01em', lineHeight: 1.15 }}>Performance</div>
+          <div style={{ fontSize: 26, color: P.teal, fontFamily: "'Faster One', cursive", textTransform: 'uppercase', letterSpacing: '0.01em', lineHeight: 1.15 }}>Performance</div>
           {onBack && d && <span style={{ fontSize: 14, color: P.slate }}><b style={{ color: P.navy }}>{d.agent.name}</b>{d.agent.department ? `, ${d.agent.department}` : ''}</span>}
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>

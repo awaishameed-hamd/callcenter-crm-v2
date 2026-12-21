@@ -325,7 +325,7 @@ export function HomeTab({ onNavigate }) {
 
       {/* ── Welcome on the desk scene, with the module pills ── */}
       <Hero scene="desk" height={240}>
-        <h1 style={{ margin: 0, fontFamily: "'Faster One', cursive", fontSize: 29, fontWeight: 400, textTransform: 'uppercase', color: TEAL, lineHeight: 1.15 }}>
+        <h1 style={{ margin: 0, minHeight: 52, display: 'flex', alignItems: 'center', fontFamily: "'Faster One', cursive", fontSize: 26, fontWeight: 400, textTransform: 'uppercase', color: TEAL, lineHeight: 1.15 }}>
           Welcome, {firstName}!
         </h1>
         <p style={{ margin: '2px 0 0', fontSize: 12, color: P.muted }}>

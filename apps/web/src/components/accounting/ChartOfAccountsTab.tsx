@@ -609,7 +609,7 @@ export function CoaTab() {
   return (
     <div>
       {msg && (
-        <div className="mb-3 px-4 py-2.5 rounded-lg text-xs font-bold"
+        <div className="mb-4 px-4 py-2.5 rounded-lg text-xs font-bold"
           style={{ background: msg.type === 'ok' ? '#E8F5E9' : '#FFEBEE', color: msg.type === 'ok' ? '#2E7D32' : P.red, border: `1px solid ${msg.type === 'ok' ? '#A5D6A7' : '#FFCDD2'}` }}>
           {msg.text}
           <button className="ml-3 opacity-60 hover:opacity-100" onClick={() => setMsg(null)}>×</button>

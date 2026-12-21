@@ -202,11 +202,11 @@ export default function WhatsAppInboxPage({ embedded = false, initialTab = null 
         ) : <>
         {/* Banner like Accounting Home, with WhatsApp's greens (user, 2026-12-05) */}
         <Hero scene="whatsapp" height={180} home={embedded} style={{ marginBottom: 6 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, minHeight: 52 }}>
             <span style={{ width: 36, height: 36, borderRadius: '50%', background: `linear-gradient(135deg, ${WA.green}, ${WA.mid})`, display: 'grid', placeItems: 'center', flexShrink: 0 }}>
               <WaGlyph size={20} />
             </span>
-            <h1 style={{ margin: 0, fontFamily: "'Faster One', cursive", fontSize: 29, fontWeight: 400, textTransform: 'uppercase', color: P.teal, lineHeight: 1.15 }}>WhatsApp Inbox</h1>
+            <h1 style={{ margin: 0, fontFamily: "'Faster One', cursive", fontSize: 26, fontWeight: 400, textTransform: 'uppercase', color: P.teal, lineHeight: 1.15 }}>WhatsApp Inbox</h1>
           </div>
           {wa && (
             <p style={{ margin: '6px 0 0', display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: P.textMuted, fontFamily: F }}>

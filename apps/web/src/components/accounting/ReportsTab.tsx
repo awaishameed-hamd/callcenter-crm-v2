@@ -686,7 +686,7 @@ export function ReportsTab({ initialReport }) {
       {/* No subtitle (user, 2026-12-05): title, then the report pills, one row per group */}
       <Hero scene="reports" height={150} home style={{ margin: '0 0 6px' }}>
         <div className="flex flex-col items-start gap-2" style={{ maxWidth: 760 }}>
-          <h1 style={{ margin: '0 0 2px', fontFamily: "'Faster One', cursive", fontSize: 26, fontWeight: 400, textTransform: 'uppercase', color: P.tealGr, lineHeight: 1.15 }}>Reports</h1>
+          <h1 style={{ margin: 0, minHeight: 52, display: 'flex', alignItems: 'center', fontFamily: "'Faster One', cursive", fontSize: 26, fontWeight: 400, textTransform: 'uppercase', color: P.tealGr, lineHeight: 1.15 }}>Reports</h1>
           {REPORT_GROUPS.map(g => (
             <div key={g.title} className="flex flex-wrap items-center gap-1.5">
               <span style={{ width: 150, fontSize: 10, fontWeight: 900, letterSpacing: '0.1em', textTransform: 'uppercase', color: P.navyGr, opacity: 0.7 }}>{g.title}</span>

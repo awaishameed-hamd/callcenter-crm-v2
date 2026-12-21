@@ -296,8 +296,8 @@ export default function ProfilePage() {
   // ── Banner: the photo on the right, name and main actions on the left ─────
   const banner = (
     <Hero scene="profile" height={compact ? 160 : 170}>
-      {/* -32px cancels the page's and the banner's top padding: the title sits in the 52px header row like every other page's */}
-      <div style={{ display: 'flex', alignItems: 'center', minHeight: 52, margin: '-32px 0 8px' }}><PageTitle>My Profile</PageTitle></div>
+      {/* The banner starts its content at the page top: the title sits in the 52px header row like every other page's */}
+      <div style={{ display: 'flex', alignItems: 'center', minHeight: 52, margin: '0 0 8px' }}><PageTitle>My Profile</PageTitle></div>
 
       {/* Photo beside name, chips and buttons (one block), so the bigger photo does not push the cards down */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 16, maxWidth: 680 }}>

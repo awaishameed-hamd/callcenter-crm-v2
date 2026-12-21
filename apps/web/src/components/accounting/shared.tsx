@@ -537,7 +537,8 @@ export const ACCOUNT_TYPE_OPTS = [
  */
 export function AccHeader({ title, note = null, actions = null, onBack = null, backLabel = 'Back' }) {
   return (
-    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', minHeight: 52, marginBottom: 8, flexWrap: 'wrap', gap: 12 }}>
+    // -16 cancels AccountingPage's pt-4, as the banner does, so the title sits at the same height as on every page
+    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', minHeight: 52, margin: '-16px 0 8px', flexWrap: 'wrap', gap: 12 }}>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 12, flexWrap: 'wrap', minWidth: 0 }}>
         <PageTitle>{title}</PageTitle>
         {note && <span style={{ fontSize: 12.5, color: '#64748B' }}>{note}</span>}
