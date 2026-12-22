@@ -66,7 +66,8 @@ export function HeadPills<T extends string>({ value, onChange, options }: { valu
 /** The teal rounded bar that holds every filter on a page. */
 export function FilterBar({ children, style }: { children: React.ReactNode; style?: React.CSSProperties }) {
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 6, background: P.teal, borderRadius: 40, padding: '5px 8px', flexWrap: 'wrap', marginBottom: 8, ...style }}>
+    // One row, never two: when space runs out the pills give up width and cut their text with "…" (user, 2026-12-22)
+    <div style={{ display: 'flex', alignItems: 'center', gap: 6, background: P.teal, borderRadius: 40, padding: '5px 8px', flexWrap: 'nowrap', marginBottom: 8, ...style }}>
       {children}
     </div>
   )
@@ -119,7 +120,7 @@ export function FilterSearch({ value, onChange, onEnter, placeholder = 'Search..
 export function FilterDate({ value, onChange, title }: { value: string; onChange: (v: string) => void; title?: string }) {
   return (
     <input type="date" value={value} title={title} onChange={e => onChange(e.target.value)}
-      style={{ flexShrink: 0, padding: '4px 10px', borderRadius: 30, border: 'none', cursor: 'pointer', fontSize: 12, fontWeight: 600, fontFamily: FONT, background: value ? P.navy : 'rgba(255,255,255,0.18)', color: '#fff', outline: 'none', colorScheme: 'dark' }} />
+      style={{ flexShrink: 0, width: 108, boxSizing: 'border-box', padding: '4px 8px', borderRadius: 30, border: 'none', cursor: 'pointer', fontSize: 11, fontWeight: 600, fontFamily: FONT, background: value ? P.navy : 'rgba(255,255,255,0.18)', color: '#fff', outline: 'none', colorScheme: 'dark' }} />
   )
 }
 

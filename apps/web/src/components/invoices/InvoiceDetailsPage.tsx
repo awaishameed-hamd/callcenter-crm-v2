@@ -270,7 +270,7 @@ export default function InvoiceDetailsPage() {
 
           {/* Status buckets + date range + search */}
           <div style={{ flexShrink: 0, marginBottom: 16 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, background: P.teal, borderRadius: 40, padding: '5px 8px', flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, background: P.teal, borderRadius: 40, padding: '5px 8px', flexWrap: 'nowrap' }}>
               {/* One dropdown instead of five pills, so the bar stays readable.
                   The count rides in the option text, which is where it was doing
                   its job anyway. */}

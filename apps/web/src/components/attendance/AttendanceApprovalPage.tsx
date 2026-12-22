@@ -266,7 +266,7 @@ export default function AttendanceApprovalPage() {
 
       {/* Filters */}
       <div style={{ flexShrink: 0, marginBottom: 16 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, background: P.teal, borderRadius: 40, padding: '5px 8px', flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, background: P.teal, borderRadius: 40, padding: '5px 8px', flexWrap: 'nowrap' }}>
 
           {/* Date */}
           <PillSelect value={period} onChange={v => pickPeriod(v as PeriodKey)} dimValue="today" minWidth={140} searchable={false} options={PERIODS} />
@@ -385,7 +385,7 @@ export default function AttendanceApprovalPage() {
 
         {/* Leave Filters */}
         <div style={{ flexShrink: 0, marginBottom: 16 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, background: P.teal, borderRadius: 40, padding: '5px 8px', flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, background: P.teal, borderRadius: 40, padding: '5px 8px', flexWrap: 'nowrap' }}>
             {STATUS_TABS.map(({ key, label }) => (
               <button key={key} type="button" onClick={() => setLeaveSTab(key)}
                 style={{ flexShrink: 0, padding: '4px 12px', borderRadius: 40, border: 'none', cursor: 'pointer', fontSize: 12, fontWeight: 600, fontFamily: '"Aptos", sans-serif', transition: 'all .15s', whiteSpace: 'nowrap', background: leaveSTab === key ? P.navy : 'transparent', color: leaveSTab === key ? '#fff' : 'rgba(255,255,255,0.85)' }}>

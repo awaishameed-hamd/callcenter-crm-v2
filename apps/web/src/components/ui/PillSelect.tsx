@@ -45,16 +45,16 @@ export default function PillSelect({ value, onChange, options, minWidth = 150, d
   const pick = (v: string) => { onChange(v); setOpen(false) }
 
   return (
-    <div ref={ref} style={{ position: 'relative', flexShrink: 0 }}>
+    <div ref={ref} style={{ position: 'relative', flexShrink: 1, minWidth: 64 }}>
       <button onClick={() => setOpen(o => !o)}
         style={{
-          display: 'flex', alignItems: 'center', gap: 6, padding: '4px 12px', borderRadius: 40,
+          display: 'flex', alignItems: 'center', gap: 6, padding: '4px 12px', borderRadius: 40, maxWidth: '100%', boxSizing: 'border-box',
           border: 'none', cursor: 'pointer', fontSize: 12, fontWeight: 600,
           fontFamily: F, color: '#fff', whiteSpace: 'nowrap',
           background: dimValue !== undefined && value === dimValue ? 'rgba(255,255,255,0.18)' : NAVY,
           ...triggerStyle,
         }}>
-        <span style={{ flex: 1, textAlign: 'inherit', overflow: 'hidden', textOverflow: 'ellipsis' }}>{label ? `${label}: ` : ''}{sel?.label}</span>
+        <span style={{ flex: 1, minWidth: 0, textAlign: 'inherit', overflow: 'hidden', textOverflow: 'ellipsis' }} title={sel?.label}>{label ? `${label}: ` : ''}{sel?.label}</span>
         <svg width={11} height={11} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5} style={{ flexShrink: 0 }}>
           <path strokeLinecap="round" strokeLinejoin="round" d={open ? 'M18 15l-6-6-6 6' : 'M6 9l6 6 6-6'} />
         </svg>
