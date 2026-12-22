@@ -15,6 +15,7 @@ export class InterviewsController {
 
   @Get()          list(@CurrentUser() u: any, @Query() q: Record<string, any>) { return this.interviews.list(u, q) }
   @Get('stats')   stats(@CurrentUser() u: any) { return this.interviews.stats(u) }
+  @Get('dashboard') dashboard(@CurrentUser() u: any, @Query() q: Record<string, any>) { return this.interviews.dashboard(u, q) }
   @Get('meta')    meta(@CurrentUser() u: any) { return this.interviews.meta(u) }
   @Get('reminders') reminders(@CurrentUser() u: any) { return this.interviews.pendingReminders(u) }
 
@@ -32,6 +33,7 @@ export class InterviewsController {
   @Post(':id/email')       email(@CurrentUser() u: any, @Param('id') id: string) { return this.interviews.resendEmail(u, id) }
   @Post(':id/notes')       note(@CurrentUser() u: any, @Param('id') id: string, @Body() b: Record<string, any>) { return this.interviews.addNote(u, id, b) }
   @Put(':id/evaluation')   evaluate(@CurrentUser() u: any, @Param('id') id: string, @Body() b: Record<string, any>) { return this.interviews.evaluate(u, id, b) }
+  @Post(':id/converted')   converted(@CurrentUser() u: any, @Param('id') id: string, @Body() b: Record<string, any>) { return this.interviews.converted(u, id, b) }
   @Post(':id/reminder-ack') ack(@CurrentUser() u: any, @Param('id') id: string, @Body() b: Record<string, any>) { return this.interviews.ackReminder(u, id, b) }
 }
 

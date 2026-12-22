@@ -83,12 +83,12 @@ function toForm(u?: User): { form: Form; extra: Form } {
 // Shown in the Account block instead of their User Form section
 const ACCOUNT_FIELD_KEYS = new Set(['department', 'email'])
 
-function UserForm({ initial, allowedRoles, onSubmit, onCancel, loading, errors }: {
-  initial?: User; allowedRoles: Role[]; onSubmit: (payload: Record<string, unknown>) => void; onCancel: () => void; loading: boolean; errors: Record<string, string[]>
+function UserForm({ initial, prefill, allowedRoles, onSubmit, onCancel, loading, errors }: {
+  initial?: User; prefill?: Form; allowedRoles: Role[]; onSubmit: (payload: Record<string, unknown>) => void; onCancel: () => void; loading: boolean; errors: Record<string, string[]>
 }) {
   const isEdit = !!initial
   const init = useMemo(() => toForm(initial), [initial])
-  const [form, setForm]   = useState<Form>({ ...init.form, role: init.form.role || allowedRoles[0] || '' })
+  const [form, setForm]   = useState<Form>({ ...init.form, ...prefill, role: init.form.role || prefill?.role || allowedRoles[0] || '' })
   const [extra, setExtra] = useState<Form>(init.extra)
   const [fields, setFields] = useState<FormField[]>([])
   const [codeLoading, setCodeLoading] = useState(false)
@@ -328,6 +328,8 @@ export default function UsersPage() {
   const [search, setSearch]   = useKept('q', '')
   const [loading, setLoading] = useState(true)
   const [showCreate, setShowCreate] = useState(false)
+  // Opened from an interview's Make Employee: the candidate's details, and the interview to link the profile to
+  const [fromIv, setFromIv] = useState<{ id: string; prefill: Form } | null>(null)
   const [editUser, setEditUser]     = useState<User | null>(null)
   const [disableUser, setDisableUser] = useState<User | null>(null)
   const [disableDate, setDisableDate] = useState('')
@@ -347,6 +349,24 @@ export default function UsersPage() {
     try { localStorage.removeItem('mv_users_role'); localStorage.removeItem('mv_users_status') } catch { /* ignore */ }
   }, [])
   useEffect(() => { lsSet(LS_COLS, visibleCols) }, [visibleCols])
+
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get('fromInterview')
+    if (!id) return
+    window.history.replaceState(null, '', window.location.pathname)
+    apiGet<{ candidate: Record<string, any> }>(`/interviews/${id}`).then(({ candidate: c }) => {
+      const words = String(c.fullName ?? '').trim().split(/\s+/)
+      const day = (v?: string | null) => (v ? String(v).slice(0, 10) : '')
+      const prefill: Form = {
+        displayName: c.fullName ?? '', first_name: words[0] ?? '', last_name: words.length > 1 ? words[words.length - 1] : '', mid_name: words.slice(1, -1).join(' '),
+        father_name: c.fatherName ?? '', email: c.email ?? '', phone: c.phone ?? '', cnic: c.cnic ?? '', date_of_birth: day(c.dateOfBirth),
+        date_of_joining: day(c.availableFrom) || businessToday(), current_address: c.address ?? '', permanent_address: c.address ?? '',
+        experience: c.experienceYears !== null && c.experienceYears !== undefined ? String(Number(c.experienceYears)) : '',
+        ...(allowedRoles.includes(Role.AGENT) ? { role: Role.AGENT } : {}),
+      }
+      setFromIv({ id, prefill }); setShowCreate(true)
+    }).catch(e => setToast({ message: errMsg(e, 'Could not read the interview.'), type: 'error' }))
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const fetchUsers = useCallback(async (silent = false) => {
     if (!silent) setLoading(true)
@@ -378,9 +398,12 @@ export default function UsersPage() {
     setBusy(true); setFormErrors({})
     try {
       if (editUser) await apiPut(`/users/${editUser.id}`, payload)
-      else await apiPost('/users', payload)
-      setToast({ message: editUser ? 'User updated successfully.' : 'User created successfully.', type: 'success' })
-      setEditUser(null); setShowCreate(false)
+      else {
+        const made = await apiPost<{ id: string }>('/users', payload)
+        if (fromIv) await apiPost(`/interviews/${fromIv.id}/converted`, { userId: made.id }).catch(() => {})
+      }
+      setToast({ message: editUser ? 'User updated successfully.' : fromIv ? 'Employee profile made and linked to the interview.' : 'User created successfully.', type: 'success' })
+      setEditUser(null); setShowCreate(false); setFromIv(null)
       fetchUsers()
     } catch (e) {
       setFormErrors(errFields(e))
@@ -489,8 +512,8 @@ export default function UsersPage() {
         </Modal>
       )}
       {showCreate && (
-        <Modal title="Create New User" onClose={() => { setShowCreate(false); setFormErrors({}) }}>
-          <UserForm allowedRoles={allowedRoles} onSubmit={save} onCancel={() => { setShowCreate(false); setFormErrors({}) }} loading={busy} errors={formErrors} />
+        <Modal title={fromIv ? `New Employee: ${fromIv.prefill.displayName}` : 'Create New User'} onClose={() => { setShowCreate(false); setFromIv(null); setFormErrors({}) }}>
+          <UserForm prefill={fromIv?.prefill} allowedRoles={allowedRoles} onSubmit={save} onCancel={() => { setShowCreate(false); setFromIv(null); setFormErrors({}) }} loading={busy} errors={formErrors} />
         </Modal>
       )}
       {editUser && (

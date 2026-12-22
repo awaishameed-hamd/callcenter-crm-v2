@@ -35,7 +35,7 @@ export default function AccountingPage() {
         {tab === 'vendors'         && <PartyCentre key={`v${n}`} side="vendor" initialPanel={intent} onLeave={back} />}
         {tab === 'coa'             && <CoaTab />}
         {tab === 'classifications' && <ClassificationsTab />}
-        {tab === 'transactions'    && <TransactionsTab key={`t${n}`} {...(intent === 'credit' ? { screen: intent } : intent ? { initialFormType: intent } : {})} onClose={() => navigate('home')} />}
+        {tab === 'transactions'    && <TransactionsTab key={`t${n}`} {...(intent === 'credit' || intent === 'writeoff' ? { screen: intent } : intent ? { initialFormType: intent } : {})} onClose={() => navigate('home')} />}
         {tab === 'gl'              && <GLTab key={`g${n}`} initial={intent} />}
         {tab === 'tb'              && <TBTab />}
         {tab === 'reports'         && <ReportsTab key={`r${n}`} initialReport={intent} />}

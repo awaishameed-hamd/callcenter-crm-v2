@@ -1,5 +1,5 @@
 'use client'
-import { pillBtn } from '@/components/ui/PageChrome'
+import { pillBtn, PageTitle, HEAD_BTN } from '@/components/ui/PageChrome'
 
 // Types, labels and small pieces shared by the HR > Interviews screens. The look is the rest of
 // the CRM's: Attendance Report cards (slate header band, uppercase labels, solid status pills),
@@ -248,6 +248,34 @@ export const labelStyle: React.CSSProperties = { fontSize: 11, fontWeight: 700, 
 export function SectionTag({ children }: { children: React.ReactNode }) {
   return <span style={{ display: 'inline-block', padding: '5px 12px', background: P.navy, borderRadius: 8, fontFamily: FONT, fontSize: 12, fontWeight: 700, color: P.gold, letterSpacing: '0.07em', textTransform: 'uppercase' }}>{children}</span>
 }
+
+/** Head of a screen opened inside Interviews (a form, an interview): title, pills, actions and a Back that closes it. */
+export function ScreenHead({ title, sub, pills, actions, onBack }: { title: React.ReactNode; sub?: React.ReactNode; pills?: React.ReactNode; actions?: React.ReactNode; onBack: () => void }) {
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 12, minHeight: 52, marginBottom: 8 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flex: 1, minWidth: 0, overflow: 'hidden' }}>
+        <PageTitle>{title}</PageTitle>
+        {sub && <span style={{ fontSize: 12.5, color: P.textMuted, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', fontFamily: FONT }}>{sub}</span>}
+        {pills}
+      </div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+        {actions}
+        <button type="button" onClick={onBack} title="Back to the list"
+          style={{ display: 'inline-flex', alignItems: 'center', gap: 6, ...HEAD_BTN, fontFamily: FONT, border: '1px solid #DCE2EA', background: '#fff', color: P.navy, cursor: 'pointer', whiteSpace: 'nowrap', boxShadow: '0 2px 8px rgba(19,46,87,0.10)' }}>
+          <svg width={14} height={14} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}><path strokeLinecap="round" strokeLinejoin="round" d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18" /></svg>
+          Back
+        </button>
+      </div>
+    </div>
+  )
+}
+
+/** A light pill for a screen head: position, time, status. */
+export function HeadPill({ bg = '#EEF2F6', text = P.navy, children }: { bg?: string; text?: string; children: React.ReactNode }) {
+  return <span style={{ fontSize: 11.5, padding: '3px 10px', borderRadius: 9999, background: bg, color: text, fontWeight: 700, fontFamily: FONT, whiteSpace: 'nowrap', flexShrink: 0 }}>{children}</span>
+}
+
+export const SCREEN_CARD: React.CSSProperties = { background: '#fff', border: `1px solid ${P.border}`, borderRadius: 12, padding: '14px 18px', boxShadow: '0 2px 12px rgba(0,0,0,0.04)' }
 
 /** Small label over a value, for read-only details. */
 export function Detail({ label, children, span = 1 }: { label: string; children?: React.ReactNode; span?: number }) {

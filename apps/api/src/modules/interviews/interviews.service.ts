@@ -1,4 +1,5 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common'
+import { Cron } from '@nestjs/schedule'
 import { Prisma } from '@prisma/client'
 import { randomUUID } from 'crypto'
 import { PrismaService } from '../prisma/prisma.service'
@@ -18,6 +19,8 @@ export const KINDS    = ['SCHEDULED', 'WALK_IN'] as const
 export const STATUSES = ['SCHEDULED', 'ARRIVED', 'COMPLETED', 'NO_SHOW', 'CANCELLED'] as const
 export const RESULTS  = ['PENDING', 'SELECTED', 'REJECTED', 'ON_HOLD'] as const
 export const MODES    = ['In person', 'Phone', 'Video'] as const
+/** A candidate left waiting (arrived, or interviewed with no result) this many days is rejected automatically (user, 2026-12-23) */
+export const AUTO_REJECT_DAYS = 15
 export const QUESTION_TYPES = ['text', 'textarea', 'rating', 'yesno', 'choice', 'number'] as const
 const GENDERS  = ['Male', 'Female', 'Other']
 const CV_KEY_RE = /^cv\/[0-9a-f-]{36}(\.[a-z0-9]{1,8})?$/
@@ -156,6 +159,8 @@ export class InterviewsService {
     else if (view === 'cancelled') where.status = 'CANCELLED'
     else if (view === 'walk_in') where.kind = 'WALK_IN'
     if (q.result && RESULTS.includes(q.result)) where.result = q.result
+    if (q.kind && KINDS.includes(q.kind)) where.kind = q.kind
+    if (q.interviewerId) where.interviewerId = String(q.interviewerId)
     if (isYmd(q.from) || isYmd(q.to)) {
       const range = dayRangeUtc(isYmd(q.from) ? q.from : '2000-01-01', addDays(isYmd(q.to) ? q.to : '2100-01-01', 1), PKT_TZ)
       where.AND = [{ OR: [{ scheduledAt: range }, { scheduledAt: null, createdAt: range }] }]
@@ -192,6 +197,94 @@ export class InterviewsService {
       this.prisma.interview.count({ where: { status: 'NO_SHOW', updatedAt: month } }),
     ])
     return { today: todayCount, upcoming, awaiting, completedThisMonth: completed, selectedThisMonth: selected, noShowsThisMonth: noShows }
+  }
+
+  /**
+   * The HR dashboard (user, 2026-12-23): what is on today, and how HR did over the period: interviews booked and held,
+   * selection and no-show rates, days to a decision, by day, interviewer, source and position. Default: this month.
+   */
+  async dashboard(actor: Actor, q: Record<string, any>) {
+    assertHrDesk(actor)
+    const t = todayIn(PKT_TZ)
+    const from = isYmd(q.from) ? q.from : monthStart(t), to = isYmd(q.to) ? q.to : t
+    const range = dayRangeUtc(from, addDays(to, 1), PKT_TZ)
+    const today = dayRangeUtc(t, addDays(t, 1), PKT_TZ)
+    const [todayCount, waiting, upcoming, rows] = await Promise.all([
+      this.prisma.interview.count({ where: { OR: [{ scheduledAt: today }, { kind: 'WALK_IN', createdAt: today }], status: { not: 'CANCELLED' } } }),
+      this.prisma.interview.count({ where: { status: 'ARRIVED' } }),
+      this.prisma.interview.count({ where: { status: 'SCHEDULED', scheduledAt: { gte: new Date() } } }),
+      // shortcut: reads the period's interviews into memory; fine for a few thousand a month, aggregate in SQL beyond that
+      this.prisma.interview.findMany({
+        where: { OR: [{ createdAt: range }, { completedAt: range }, { scheduledAt: range }] },
+        select: { kind: true, status: true, result: true, position: true, createdAt: true, completedAt: true, scheduledAt: true, interviewer: PERSON, candidate: { select: { source: true } } },
+      }),
+    ])
+    const inR = (d: Date | null) => !!d && d >= range.gte && d < range.lt
+    const day = (d: Date) => todayIn(PKT_TZ, d)
+    const booked = rows.filter(r => inR(r.createdAt))
+    const held = rows.filter(r => r.status === 'COMPLETED' && inR(r.completedAt))
+    const decided = held.filter(r => r.result !== 'PENDING')
+    const due = rows.filter(r => r.kind === 'SCHEDULED' && inR(r.scheduledAt) && ['COMPLETED', 'ARRIVED', 'NO_SHOW'].includes(r.status))
+    const count = (list: typeof rows, k: string) => list.filter(r => r.result === k).length
+    const days: { date: string; booked: number; held: number; selected: number }[] = []
+    for (let d = from; d <= to && days.length < 400; d = addDays(d, 1)) days.push({ date: d, booked: 0, held: 0, selected: 0 })
+    const at = new Map(days.map(x => [x.date, x]))
+    for (const r of booked) { const x = at.get(day(r.createdAt)); if (x) x.booked++ }
+    for (const r of held) { const x = at.get(day(r.completedAt!)); if (x) { x.held++; if (r.result === 'SELECTED') x.selected++ } }
+    const group = (list: typeof rows, key: (r: (typeof rows)[number]) => string) => {
+      const m = new Map<string, { name: string; total: number; selected: number }>()
+      for (const r of list) { const k = key(r) || 'Not set'; const g = m.get(k) ?? { name: k, total: 0, selected: 0 }; g.total++; if (r.result === 'SELECTED') g.selected++; m.set(k, g) }
+      return [...m.values()].sort((a, b) => b.total - a.total).slice(0, 8)
+    }
+    const interviewers = new Map<string, { id: string; name: string; total: number; selected: number }>()
+    for (const r of held) {
+      const id = r.interviewer?.id ?? '', g = interviewers.get(id) ?? { id, name: r.interviewer?.displayName ?? 'Not set', total: 0, selected: 0 }
+      g.total++; if (r.result === 'SELECTED') g.selected++; interviewers.set(id, g)
+    }
+    const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0)
+    return {
+      from, to, autoRejectDays: AUTO_REJECT_DAYS,
+      today: todayCount, waiting, upcoming,
+      booked: booked.length, walkIns: booked.filter(r => r.kind === 'WALK_IN').length, held: held.length,
+      selected: count(held, 'SELECTED'), rejected: count(held, 'REJECTED'), onHold: count(held, 'ON_HOLD'), undecided: count(held, 'PENDING'),
+      noShows: due.filter(r => r.status === 'NO_SHOW').length,
+      selectionRate: pct(count(held, 'SELECTED'), decided.length), noShowRate: pct(due.filter(r => r.status === 'NO_SHOW').length, due.length),
+      daysToDecision: decided.length ? Math.round((decided.reduce((s, r) => s + (r.completedAt!.getTime() - r.createdAt.getTime()), 0) / decided.length / 86_400_000) * 10) / 10 : 0,
+      days, byInterviewer: [...interviewers.values()].sort((a, b) => b.total - a.total),
+      bySource: group(booked, r => r.candidate.source ?? ''), byPosition: group(booked, r => r.position),
+    }
+  }
+
+  /**
+   * Waiting too long (user, 2026-12-23): a candidate who arrived, or was interviewed without a result, and heard nothing
+   * for AUTO_REJECT_DAYS days is moved to Rejected, with a step in the trail saying so. Hourly, so a restart never skips it.
+   */
+  @Cron('0 7 * * * *')
+  async autoRejectStale() {
+    const cut = new Date(Date.now() - AUTO_REJECT_DAYS * 86_400_000)
+    const stale = await this.prisma.interview.findMany({
+      where: { result: 'PENDING', OR: [{ status: 'ARRIVED', OR: [{ arrivedAt: { lt: cut } }, { arrivedAt: null, createdAt: { lt: cut } }] }, { status: 'COMPLETED', completedAt: { lt: cut } }] },
+      select: { id: true }, take: 500,
+    })
+    if (!stale.length) return 0
+    const ids = stale.map(s => s.id), now = new Date()
+    await this.prisma.$transaction([
+      this.prisma.interview.updateMany({ where: { id: { in: ids }, status: 'COMPLETED' }, data: { result: 'REJECTED' } }),
+      this.prisma.interview.updateMany({ where: { id: { in: ids }, status: 'ARRIVED' }, data: { status: 'COMPLETED', result: 'REJECTED', completedAt: now } }),
+      this.prisma.interviewEvent.createMany({ data: ids.map(interviewId => ({ interviewId, type: 'AUTO_REJECTED', note: `No decision for ${AUTO_REJECT_DAYS} days, so moved to Rejected automatically.` })) }),
+    ])
+    this.logger.log(`Auto-rejected ${ids.length} interviews waiting over ${AUTO_REJECT_DAYS} days`)
+    return ids.length
+  }
+
+  /** The employee profile made from this interview (Users, filled from the candidate), kept in the trail as the link. */
+  async converted(actor: Actor, id: string, b: Record<string, any>) {
+    assertHrDesk(actor)
+    const iv = await this.load(id)
+    const user = await this.prisma.user.findUnique({ where: { id: V.str(b.userId, 'Employee', { required: true })! }, select: { id: true, userCode: true, displayName: true } })
+    if (!user) fail('Employee not found.')
+    await this.event(iv.id, 'CONVERTED', actor.id, `Employee profile ${user!.userCode} made from this interview.`, { userId: user!.id, userCode: user!.userCode, name: user!.displayName })
+    return this.get(actor, id)
   }
 
   /** Forms and staff for the schedule screen. */

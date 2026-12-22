@@ -7,12 +7,14 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { P } from '@/lib/palette'
 import { apiGet, apiPost, apiPut, errMsg } from '@/lib/api'
 import { fileHref } from '@/lib/storage'
+import { useRouter } from 'next/navigation'
+import { useAuth } from '@/contexts/AuthContext'
 import StyledSelect from '@/components/ui/StyledSelect'
 import { Svg, withAlpha, RAJDHANI } from '@/components/sales/saleUi'
 import CandidateModal from './CandidateModal'
 import ActionModal, { type Action } from './ActionModal'
 import {
-  FONT, SLATE, IC, STATUS, RESULT, Btn, Panel, Detail, Segmented, StatusPill, ResultPill, CopyBtn, WhatsAppIcon, ErrorBox, labelStyle,
+  FONT, SLATE, IC, STATUS, RESULT, Btn, Panel, ScreenHead, HeadPill, Detail, Segmented, StatusPill, ResultPill, CopyBtn, WhatsAppIcon, ErrorBox, labelStyle,
   fmtStamp, fmtDay, fmtTime, fmtDob, relTime, money, years, waNumber, useNow,
   type InterviewFull, type Meta, type FormFull, type Question, type Result, type InterviewEvent,
 } from './shared'
@@ -36,6 +38,8 @@ const EVENT: Record<string, { label: string; icon: string; color: string }> = {
   COMPLETED:         { label: 'Interview completed', icon: IC.star,     color: '#16A34A' },
   CANDIDATE_UPDATED: { label: 'Candidate details updated', icon: IC.user, color: SLATE },
   NOTE:              { label: 'Note',                icon: IC.note,     color: P.navy },
+  AUTO_REJECTED:     { label: 'Rejected automatically', icon: IC.x,     color: '#DC2626' },
+  CONVERTED:         { label: 'Made an employee',    icon: IC.user,     color: '#16A34A' },
 }
 
 function eventText(e: InterviewEvent) {
@@ -89,12 +93,14 @@ const notice: React.CSSProperties = { marginBottom: 10, padding: '9px 12px', bor
 
 // ── Drawer ──────────────────────────────────────────────────────────────────
 
-export default function InterviewDrawer({ id, meta, forms, onClose, onChanged, onOpen, notify }: {
+export default function InterviewDrawer({ id, meta, forms, onClose, onChanged, onOpen, onDuplicate, notify }: {
   id: string; meta: Meta | null; forms: FormFull[]
-  onClose: () => void; onChanged: () => void; onOpen: (id: string) => void
+  onClose: () => void; onChanged: () => void; onOpen: (id: string) => void; onDuplicate: (iv: InterviewFull) => void
   notify: (msg: string, type?: 'success' | 'error') => void
 }) {
   const now = useNow()
+  const router = useRouter()
+  const { user: me } = useAuth()
   const [iv, setIv] = useState<InterviewFull | null>(null)
   const [loadError, setLoadError] = useState('')
   const [modal, setModal] = useState<Action | 'candidate' | null>(null)
@@ -176,6 +182,14 @@ export default function InterviewDrawer({ id, meta, forms, onClose, onChanged, o
     finally { setBusy('') }
   }
 
+  // Make Employee (user, 2026-12-23): the staff form opens filled from the candidate; saving it links the profile here
+  const converted = iv?.events.find(e => e.type === 'CONVERTED')
+  const makeEmployee = () => {
+    if (!iv) return
+    const base = me?.role === 'ADMIN' ? '/admin/users' : me?.role === 'DIRECTOR' ? '/director/users' : '/manager/team'
+    router.push(`${base}?fromInterview=${iv.id}`)
+  }
+
   const st = iv?.status
   const done = st === 'COMPLETED'
   const readOnly = st === 'CANCELLED' || (done && !editingDone)
@@ -184,30 +198,21 @@ export default function InterviewDrawer({ id, meta, forms, onClose, onChanged, o
   const c = iv?.candidate
   const upcoming = st === 'SCHEDULED' && iv?.scheduledAt
 
+  if (iv && modal === 'candidate') return <CandidateModal mode="edit" meta={meta} interview={iv} onClose={() => setModal(null)} onSaved={x => after(x, 'Candidate updated')} />
+
   return (
     <>
-      <div onClick={close} style={{ position: 'fixed', inset: 0, zIndex: 1000, background: 'rgba(0,0,0,0.45)', backdropFilter: 'blur(2px)' }} />
-      <aside style={{ position: 'fixed', top: 0, right: 0, bottom: 0, zIndex: 1001, width: 'min(1240px, calc(100vw - 24px))', background: P.bgMain, display: 'flex', flexDirection: 'column', boxShadow: '0 20px 60px rgba(0,0,0,0.25)', fontFamily: FONT }}>
-        {/* Head: the Attendance Report detail header (slate band, name, light pills, Back) */}
-        <div style={{ background: SLATE, padding: '10px 20px', display: 'flex', alignItems: 'center', gap: 12, flexShrink: 0, minHeight: 52, boxSizing: 'border-box' }}>
-          <h2 style={{ margin: 0, fontFamily: FONT, fontSize: 22, fontWeight: 800, color: '#F1F5F9', letterSpacing: '0.04em', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>
-            {c?.fullName ?? (loadError ? 'Interview' : 'Loading...')}
-          </h2>
-          {iv && <>
-            <span style={headPill}>{iv.position}</span>
-            {iv.kind === 'WALK_IN' && <span style={headPill}>Walk-in</span>}
-            {iv.scheduledAt && <span style={headPill}>{fmtDay(iv.scheduledAt)}, {fmtTime(iv.scheduledAt)}{upcoming ? ` (${relTime(iv.scheduledAt, now)})` : ''}</span>}
-            <span style={{ ...headPill, background: STATUS[iv.status].bg, color: STATUS[iv.status].text }}>{STATUS[iv.status].label}</span>
-            {iv.result !== 'PENDING' && <span style={{ ...headPill, background: RESULT[iv.result].bg, color: RESULT[iv.result].text }}>{RESULT[iv.result].label}</span>}
-            {iv.rescheduleCount > 0 && <span style={{ ...headPill, border: '1px solid rgba(255,255,255,0.25)' }}>Rescheduled {iv.rescheduleCount}x</span>}
-          </>}
-          <button type="button" onClick={close}
-            style={{ marginLeft: 'auto', flexShrink: 0, cursor: 'pointer', color: '#E2E8F0', fontWeight: 700, background: 'rgba(255,255,255,0.15)', border: '1px solid rgba(255,255,255,0.3)', borderRadius: 8, padding: '4px 12px', fontSize: 12, fontFamily: FONT }}>
-            ← Back
-          </button>
-        </div>
+      <div style={{ fontFamily: FONT }}>
+        <ScreenHead onBack={close} title={c?.fullName ?? (loadError ? 'Interview' : 'Loading...')} pills={iv && <>
+          <HeadPill>{iv.position}</HeadPill>
+          {iv.kind === 'WALK_IN' && <HeadPill>Walk-in</HeadPill>}
+          {iv.scheduledAt && <HeadPill>{fmtDay(iv.scheduledAt)}, {fmtTime(iv.scheduledAt)}{upcoming ? ` (${relTime(iv.scheduledAt, now)})` : ''}</HeadPill>}
+          <HeadPill bg={STATUS[iv.status].bg} text={STATUS[iv.status].text}>{STATUS[iv.status].label}</HeadPill>
+          {iv.result !== 'PENDING' && <HeadPill bg={RESULT[iv.result].bg} text={RESULT[iv.result].text}>{RESULT[iv.result].label}</HeadPill>}
+          {iv.rescheduleCount > 0 && <HeadPill>Rescheduled {iv.rescheduleCount}x</HeadPill>}
+        </>} />
         {iv && (
-          <div style={{ background: '#fff', borderBottom: `1px solid ${P.border}`, padding: '8px 20px', flexShrink: 0 }}>
+          <div style={{ background: '#fff', border: `1px solid ${P.border}`, borderRadius: 12, padding: '8px 14px', marginBottom: 12 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
               {(st === 'SCHEDULED' || st === 'NO_SHOW') && <Btn small tone="success" icon={IC.check} disabled={!!busy} onClick={() => quick('arrived', {}, 'Marked as arrived')}>Mark Arrived</Btn>}
               {st !== 'COMPLETED' && <Btn small tone="ghost" icon={IC.refresh} onClick={() => setModal('reschedule')}>{st === 'NO_SHOW' || st === 'CANCELLED' ? 'Book Again' : 'Reschedule'}</Btn>}
@@ -216,6 +221,10 @@ export default function InterviewDrawer({ id, meta, forms, onClose, onChanged, o
               {st === 'SCHEDULED' && <Btn small tone="danger" icon={IC.x} onClick={() => setModal('noshow')}>No-show</Btn>}
               {st !== 'COMPLETED' && st !== 'CANCELLED' && <Btn small tone="danger" onClick={() => setModal('cancel')}>Cancel</Btn>}
               <span style={{ flex: 1 }} />
+              {iv.result === 'SELECTED' && (converted
+                ? <span style={{ fontSize: 12, fontWeight: 700, color: '#16A34A' }}>Employee {converted.data?.userCode}</span>
+                : <Btn small tone="success" icon={IC.user} onClick={makeEmployee} title="Open a new staff profile filled from this candidate">Make Employee</Btn>)}
+              <Btn small tone="ghost" icon={IC.copy} onClick={() => onDuplicate(iv)} title="A new interview with the same position, form and time, for another candidate">Duplicate</Btn>
               <Btn small tone="ghost" icon={IC.form} onClick={() => setModal('details')}>Edit Details</Btn>
               <Btn small tone="ghost" icon={IC.user} onClick={() => setModal('candidate')}>Edit Candidate</Btn>
               <Btn small tone="danger" icon={IC.trash} title="Delete interview" onClick={() => setModal('delete')} />
@@ -227,17 +236,17 @@ export default function InterviewDrawer({ id, meta, forms, onClose, onChanged, o
         {!iv && !loadError && <div style={{ padding: 40, textAlign: 'center', color: P.textMuted, fontSize: 13 }}>Loading...</div>}
 
         {iv && c && (
-          <div style={{ flex: 1, minHeight: 0, display: 'grid', gridTemplateColumns: '410px minmax(0, 1fr)', gap: 14, padding: 14 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12, paddingBottom: 24 }}>
             {/* Left: candidate, interview, trail */}
-            <div style={{ overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 12, paddingRight: 2 }}>
-              <Panel title="Candidate">
+            <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.6fr) minmax(0, 1fr)', gap: 12, alignItems: 'start' }}>
+              <Panel title="1. Candidate">
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 10, flexWrap: 'wrap' }}>
                   <a href={`tel:${c.phone}`} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '5px 10px', borderRadius: 8, background: withAlpha(P.teal, 0.1), color: P.teal, fontSize: 13, fontWeight: 700, textDecoration: 'none' }}><Svg d={IC.phone} size={13} />{c.phone}</a>
                   <CopyBtn text={c.phone} />
                   <a href={`https://wa.me/${waNumber(c.phone)}`} target="_blank" rel="noreferrer" title="WhatsApp" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 28, height: 28, borderRadius: 8, background: '#E7F8EE', color: '#16A34A' }}><WhatsAppIcon size={15} /></a>
                   {c.cvKey && <a href={fileHref(c.cvKey, { name: c.cvName ?? 'CV' })} target="_blank" rel="noreferrer" style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 6, padding: '5px 10px', borderRadius: 8, background: P.navy, color: '#fff', fontSize: 12, fontWeight: 700, textDecoration: 'none' }}><Svg d={IC.doc} size={13} />Open CV</a>}
                 </div>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '9px 12px' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '9px 12px' }}>
                   <Detail label="Father name">{c.fatherName}</Detail>
                   <Detail label="CNIC">{c.cnic}</Detail>
                   <Detail label="Email" span={2}>{c.email}</Detail>
@@ -260,7 +269,7 @@ export default function InterviewDrawer({ id, meta, forms, onClose, onChanged, o
                 </div>
               </Panel>
 
-              <Panel title="Interview">
+              <Panel title="2. Interview">
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '9px 12px' }}>
                   <Detail label={iv.kind === 'WALK_IN' ? 'Walked in' : 'Date and time'}>{iv.scheduledAt ? fmtStamp(iv.scheduledAt) : fmtStamp(iv.arrivedAt ?? iv.createdAt)}</Detail>
                   <Detail label="Duration">{`${iv.durationMin} minutes`}</Detail>
@@ -274,53 +283,12 @@ export default function InterviewDrawer({ id, meta, forms, onClose, onChanged, o
                 </div>
               </Panel>
 
-              {iv.history.length > 0 && (
-                <Panel title="Earlier interviews" badge={iv.history.length}>
-                  {iv.history.map(h => (
-                    <button key={h.id} type="button" onClick={() => onOpen(h.id)}
-                      style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 8, padding: '7px 0', border: 0, borderBottom: '1px solid #F1F5F9', background: 'transparent', cursor: 'pointer', textAlign: 'left', fontFamily: FONT }}>
-                      <span style={{ flex: 1, minWidth: 0 }}>
-                        <span style={{ display: 'block', fontSize: 13, fontWeight: 700, color: P.navy }}>{h.position}</span>
-                        <span style={{ fontSize: 11.5, color: P.textMuted }}>{fmtStamp(h.scheduledAt ?? h.createdAt)}</span>
-                      </span>
-                      <StatusPill s={h.status} /><ResultPill r={h.result} />
-                    </button>
-                  ))}
-                </Panel>
-              )}
-
-              <Panel title="Trail" badge={`${iv.events.length} step${iv.events.length === 1 ? '' : 's'}`}>
-                <div style={{ position: 'relative', paddingLeft: 4 }}>
-                  {iv.events.map((e, i) => {
-                    const m = EVENT[e.type] ?? { label: e.type, icon: IC.note, color: SLATE }
-                    const text = eventText(e)
-                    return (
-                      <div key={e.id} style={{ display: 'flex', gap: 10, position: 'relative', paddingBottom: i === iv.events.length - 1 ? 2 : 12 }}>
-                        {i < iv.events.length - 1 && <span style={{ position: 'absolute', left: 12, top: 26, bottom: 0, width: 2, background: P.border }} />}
-                        <span style={{ width: 26, height: 26, borderRadius: 99, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: m.color, color: '#fff', zIndex: 1 }}><Svg d={m.icon} size={13} /></span>
-                        <div style={{ minWidth: 0, flex: 1, paddingTop: 2 }}>
-                          <div style={{ display: 'flex', gap: 8, alignItems: 'baseline' }}>
-                            <span style={{ fontSize: 12.5, fontWeight: 700, color: m.color === SLATE ? P.navy : m.color }}>{m.label}</span>
-                            <span style={{ marginLeft: 'auto', fontSize: 11, color: P.textMuted, whiteSpace: 'nowrap' }}>{fmtStamp(e.createdAt)}</span>
-                          </div>
-                          {text && <div style={{ fontSize: 12, color: P.slate, marginTop: 1, lineHeight: 1.45, wordBreak: 'break-word' }}>{text}</div>}
-                          {e.actor && <div style={{ fontSize: 11, color: P.textMuted, marginTop: 1 }}>by {e.actor.displayName}</div>}
-                        </div>
-                      </div>
-                    )
-                  })}
-                </div>
-                <div style={{ display: 'flex', gap: 6, marginTop: 12 }}>
-                  <input className={cls} value={note} onChange={e => setNote(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') addNote() }} placeholder="Add a note to the trail" />
-                  <Btn small tone="navy" onClick={addNote} disabled={!note.trim() || busy === 'note'}>Add</Btn>
-                </div>
-              </Panel>
             </div>
 
             {/* Right: the interview form */}
             <section style={{ minHeight: 0, display: 'flex', flexDirection: 'column', background: '#fff', borderRadius: 12, border: `1px solid ${P.border}`, boxShadow: '0 2px 12px rgba(0,0,0,0.06)', overflow: 'hidden' }}>
               <header style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '7px 14px', background: SLATE, flexShrink: 0, flexWrap: 'wrap', minHeight: 36, boxSizing: 'border-box' }}>
-                <h3 style={{ margin: 0, fontFamily: FONT, fontSize: 13, fontWeight: 800, color: '#F1F5F9', letterSpacing: '0.06em', textTransform: 'uppercase' }}>Interview Form</h3>
+                <h3 style={{ margin: 0, fontFamily: FONT, fontSize: 13, fontWeight: 800, color: '#F1F5F9', letterSpacing: '0.06em', textTransform: 'uppercase' }}>3. Interview Form</h3>
                 {questions.length > 0 && <span style={{ fontSize: 11, padding: '2px 8px', borderRadius: 9999, background: 'rgba(255,255,255,0.18)', color: '#E2E8F0', fontWeight: 700 }}>{answeredCount} of {questions.length} answered{requiredLeft ? `, ${requiredLeft} required left` : ''}</span>}
                 <div style={{ width: 260, marginLeft: 'auto' }}>
                   <StyledSelect value={formId} disabled={readOnly} placeholder="Choose the interview form" onChange={v => { setFormId(v); setDirty(true) }}
@@ -329,7 +297,7 @@ export default function InterviewDrawer({ id, meta, forms, onClose, onChanged, o
               </header>
               {questions.length > 0 && <div style={{ height: 3, background: '#F1F5F9', flexShrink: 0 }}><div style={{ height: 3, width: `${(answeredCount / questions.length) * 100}%`, background: P.teal, transition: 'width .3s' }} /></div>}
 
-              <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '12px 16px' }}>
+              <div style={{ padding: '12px 16px' }}>
                 {st === 'CANCELLED' && <div style={{ ...notice, background: STATUS.CANCELLED.bg, color: STATUS.CANCELLED.text }}>This interview was cancelled. Use Book Again to give the candidate a new time.</div>}
                 {st === 'SCHEDULED' && <div style={{ ...notice, background: STATUS.SCHEDULED.bg, color: STATUS.SCHEDULED.text }}>The candidate has not arrived yet. Mark them as arrived when they come in, then fill the form during the interview.</div>}
                 {done && !editingDone && <div style={{ ...notice, background: STATUS.COMPLETED.bg, color: STATUS.COMPLETED.text, display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -386,11 +354,54 @@ export default function InterviewDrawer({ id, meta, forms, onClose, onChanged, o
                 </footer>
               )}
             </section>
+
+            <div style={{ display: 'grid', gridTemplateColumns: iv.history.length ? 'minmax(0, 1.6fr) minmax(0, 1fr)' : 'minmax(0, 1fr)', gap: 12, alignItems: 'start' }}>
+              <Panel title="4. Trail" badge={`${iv.events.length} step${iv.events.length === 1 ? '' : 's'}`}>
+                <div style={{ position: 'relative', paddingLeft: 4 }}>
+                  {iv.events.map((e, i) => {
+                    const m = EVENT[e.type] ?? { label: e.type, icon: IC.note, color: SLATE }
+                    const text = eventText(e)
+                    return (
+                      <div key={e.id} style={{ display: 'flex', gap: 10, position: 'relative', paddingBottom: i === iv.events.length - 1 ? 2 : 12 }}>
+                        {i < iv.events.length - 1 && <span style={{ position: 'absolute', left: 12, top: 26, bottom: 0, width: 2, background: P.border }} />}
+                        <span style={{ width: 26, height: 26, borderRadius: 99, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: m.color, color: '#fff', zIndex: 1 }}><Svg d={m.icon} size={13} /></span>
+                        <div style={{ minWidth: 0, flex: 1, paddingTop: 2 }}>
+                          <div style={{ display: 'flex', gap: 8, alignItems: 'baseline' }}>
+                            <span style={{ fontSize: 12.5, fontWeight: 700, color: m.color === SLATE ? P.navy : m.color }}>{m.label}</span>
+                            <span style={{ marginLeft: 'auto', fontSize: 11, color: P.textMuted, whiteSpace: 'nowrap' }}>{fmtStamp(e.createdAt)}</span>
+                          </div>
+                          {text && <div style={{ fontSize: 12, color: P.slate, marginTop: 1, lineHeight: 1.45, wordBreak: 'break-word' }}>{text}</div>}
+                          {e.actor && <div style={{ fontSize: 11, color: P.textMuted, marginTop: 1 }}>by {e.actor.displayName}</div>}
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+                <div style={{ display: 'flex', gap: 6, marginTop: 12 }}>
+                  <input className={cls} value={note} onChange={e => setNote(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') addNote() }} placeholder="Add a note to the trail" />
+                  <Btn small tone="navy" onClick={addNote} disabled={!note.trim() || busy === 'note'}>Add</Btn>
+                </div>
+              </Panel>
+
+              {iv.history.length > 0 && (
+                <Panel title="Earlier interviews" badge={iv.history.length}>
+                  {iv.history.map(h => (
+                    <button key={h.id} type="button" onClick={() => onOpen(h.id)}
+                      style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 8, padding: '7px 0', border: 0, borderBottom: '1px solid #F1F5F9', background: 'transparent', cursor: 'pointer', textAlign: 'left', fontFamily: FONT }}>
+                      <span style={{ flex: 1, minWidth: 0 }}>
+                        <span style={{ display: 'block', fontSize: 13, fontWeight: 700, color: P.navy }}>{h.position}</span>
+                        <span style={{ fontSize: 11.5, color: P.textMuted }}>{fmtStamp(h.scheduledAt ?? h.createdAt)}</span>
+                      </span>
+                      <StatusPill s={h.status} /><ResultPill r={h.result} />
+                    </button>
+                  ))}
+                </Panel>
+              )}
+            </div>
           </div>
         )}
-      </aside>
+      </div>
 
-      {iv && modal === 'candidate' && <CandidateModal mode="edit" meta={meta} interview={iv} onClose={() => setModal(null)} onSaved={x => after(x, 'Candidate updated')} />}
       {iv && modal && modal !== 'candidate' && (
         <ActionModal action={modal} iv={iv} meta={meta} onClose={() => setModal(null)}
           onDone={x => after(x, { reschedule: 'Interview rescheduled', cancel: 'Interview cancelled', noshow: 'Marked as no-show', details: 'Details saved', delete: '' }[modal])}
