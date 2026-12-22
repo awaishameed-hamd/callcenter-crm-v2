@@ -17,6 +17,8 @@ const PHOTOS = {
   reports:   { id: 'photo-1781246435700-afec19012b45', pos: 'center 60%' }, // laptop with charts on a desk by a sunny window (reports)
   profile:   { src: '/scenes/profile-desk.jpg', pos: 'right top' },         // white desk: plant, notebook, laptop, pen, cup (My Profile; picked by the user)
   payroll:   { src: '/scenes/payroll-desk.jpg', pos: 'right 60%' },      // oak desk: cheque book, cash, paid salary slip, calculator (Payroll; picked by the user)
+  // "My Resume" clipboard, pen and laptop on marble (Interviews). The clipboard is on the picture's left, so it fades over a shorter stretch
+  interviews: { id: 'photo-1586281380349-632531db7ed4', pos: 'center 40%', melt: 'linear-gradient(90deg, transparent 0%, #000 32%), linear-gradient(180deg, #000 45%, rgba(0,0,0,0.8) 60%, rgba(0,0,0,0.5) 74%, rgba(0,0,0,0.22) 86%, rgba(0,0,0,0.06) 95%, transparent 100%)' },
 }
 
 // WhatsApp's logo mark (Simple Icons, CC0) on a 24 by 24 grid
@@ -117,7 +119,7 @@ export function Hero({ scene, height = 200, home = false, children, style = {} }
   return (
     <div style={{ position: 'relative', minHeight: height, ...style }}>
       {/* -16/-24 cancel AccountingPage's pt-4/px-6 so the picture starts right in the page's top-right corner */}
-      <div aria-hidden style={{ position: 'absolute', top: -16, right: -24, bottom: 0, width: 'min(58%, 640px)', ...(Art ? {} : { background: `url(${photoUrl(scene)}) ${PHOTOS[scene].pos} / cover no-repeat` }), WebkitMaskImage: Art ? MELT_SOFT : MELT, maskImage: Art ? MELT_SOFT : MELT, WebkitMaskComposite: 'source-in', maskComposite: 'intersect' }}>
+      <div aria-hidden style={{ position: 'absolute', top: -16, right: -24, bottom: 0, width: 'min(58%, 640px)', ...(Art ? {} : { background: `url(${photoUrl(scene)}) ${PHOTOS[scene].pos} / cover no-repeat` }), WebkitMaskImage: Art ? MELT_SOFT : PHOTOS[scene].melt ?? MELT, maskImage: Art ? MELT_SOFT : PHOTOS[scene].melt ?? MELT, WebkitMaskComposite: 'source-in', maskComposite: 'intersect' }}>
         {Art && <Art />}
       </div>
       {/* In the title's 52px row (-16 is the page's top padding), level with the title like Home on the other Accounting screens */}

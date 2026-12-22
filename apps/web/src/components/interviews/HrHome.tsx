@@ -95,7 +95,7 @@ export default function HrHome({ dash, today, waiting, go, onOpen }: {
 
   return (
     <div className="px-6 pt-4 pb-6" style={{ fontFamily: FONT, display: 'flex', flexDirection: 'column', gap: 14 }}>
-      <Hero scene="customers" height={210}>
+      <Hero scene="interviews" height={210}>
         <div style={{ display: 'flex', alignItems: 'center', minHeight: 52 }}>
           <h1 style={{ margin: 0, fontFamily: "'Faster One', cursive", fontSize: 26, fontWeight: 400, textTransform: 'uppercase', color: P.teal, lineHeight: 1.15 }}>Interviews</h1>
           <span style={{ marginLeft: 'auto' }}><BackButton clear /></span>
