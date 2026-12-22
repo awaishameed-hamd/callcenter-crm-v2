@@ -12,7 +12,7 @@ import { FONT, RESULT, Panel, todayPkt } from './shared'
 
 export interface Dash {
   from: string; to: string; autoRejectDays: number
-  today: number; waiting: number; upcoming: number
+  today: number; waiting: number; upcoming: number; toDecide: number; onHoldNow: number
   booked: number; walkIns: number; held: number; selected: number; rejected: number; onHold: number; undecided: number
   noShows: number; selectionRate: number; noShowRate: number; daysToDecision: number
   days: { date: string; booked: number; held: number; selected: number }[]
@@ -43,18 +43,18 @@ function Card({ label, value, note, color, onClick }: { label: string; value: Re
   )
 }
 
-const th: React.CSSProperties = { textAlign: 'center', fontSize: 11, fontWeight: 700, color: P.textMuted, textTransform: 'uppercase', letterSpacing: '0.05em', padding: '6px 8px', borderBottom: `1px solid ${P.border}` }
-const td: React.CSSProperties = { fontSize: 12.5, color: P.navy, padding: '0 8px', borderBottom: '1px solid #F1F5F9', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }
+const th: React.CSSProperties = { textAlign: 'center', fontSize: 11, fontWeight: 700, color: P.teal, textTransform: 'uppercase', letterSpacing: '0.05em', padding: '6px 8px', borderBottom: `1px solid ${P.border}` }
+const td: React.CSSProperties = { fontSize: 12.5, color: P.navy, padding: '0 8px', borderBottom: '1px solid #E5F3F5', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }
 
 function Table({ rows, nameLabel, onRow }: { rows: { name: string; total: number; selected: number }[]; nameLabel: string; onRow?: (i: number) => void }) {
-  if (!rows.length) return <div style={{ padding: '18px 4px', fontSize: 12.5, color: P.textMuted, textAlign: 'center' }}>Nothing in this period.</div>
+  if (!rows.length) return <div style={{ padding: '18px 4px', fontSize: 12.5, color: P.teal, textAlign: 'center' }}>Nothing in this period.</div>
   return (
     <table style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed', fontFamily: FONT }}>
       <thead><tr><th style={{ ...th, width: 34 }}>#</th><th style={{ ...th, textAlign: 'left' }}>{nameLabel}</th><th style={{ ...th, width: 70 }}>Total</th><th style={{ ...th, width: 76 }}>Selected</th><th style={{ ...th, width: 64 }}>Rate</th></tr></thead>
       <tbody>
         {rows.map((r, i) => (
           <tr key={r.name + i} onClick={onRow ? () => onRow(i) : undefined} style={{ cursor: onRow ? 'pointer' : 'default' }} title={onRow ? 'Open these interviews' : undefined}>
-            <td style={{ ...td, textAlign: 'center', color: P.textMuted }}>{i + 1}</td>
+            <td style={{ ...td, textAlign: 'center', color: P.teal }}>{i + 1}</td>
             <td style={{ ...td, fontWeight: 700 }}>{r.name}</td>
             <td style={{ ...td, textAlign: 'center' }}>{r.total}</td>
             <td style={{ ...td, textAlign: 'center', color: '#16A34A', fontWeight: 700 }}>{r.selected}</td>
@@ -114,7 +114,7 @@ export default function InterviewsDashboard({ onDrill, notify }: { onDrill: (d: 
               ))}
             </div>
           )}
-          {d && d.days.length > 0 && <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: P.textMuted, marginTop: 4 }}><span>{d.days[0].date}</span><span>{d.days[d.days.length - 1].date}</span></div>}
+          {d && d.days.length > 0 && <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: P.teal, marginTop: 4 }}><span>{d.days[0].date}</span><span>{d.days[d.days.length - 1].date}</span></div>}
         </Panel>
         <Panel title="Results of interviews held">
           {d && (['SELECTED', 'ON_HOLD', 'REJECTED', 'PENDING'] as const).map(k => {
@@ -123,7 +123,7 @@ export default function InterviewsDashboard({ onDrill, notify }: { onDrill: (d: 
               <div key={k} onClick={() => onDrill({ view: 'completed', result: k, ...inPeriod })} title="Open these interviews"
                 style={{ display: 'grid', gridTemplateColumns: '96px minmax(0, 1fr) 40px', alignItems: 'center', gap: 8, height: 33, cursor: 'pointer' }}>
                 <span style={{ fontSize: 12.5, fontWeight: 700, color: P.navy }}>{RESULT[k].label}</span>
-                <span style={{ height: 8, background: '#F1F5F9', borderRadius: 4, overflow: 'hidden' }}><span style={{ display: 'block', height: 8, width: `${decided ? (n / decided) * 100 : 0}%`, background: RESULT[k].color, borderRadius: 4 }} /></span>
+                <span style={{ height: 8, background: '#E5F3F5', borderRadius: 4, overflow: 'hidden' }}><span style={{ display: 'block', height: 8, width: `${decided ? (n / decided) * 100 : 0}%`, background: RESULT[k].color, borderRadius: 4 }} /></span>
                 <span style={{ fontSize: 12.5, fontWeight: 700, color: P.navy, textAlign: 'right' }}>{n}</span>
               </div>
             )

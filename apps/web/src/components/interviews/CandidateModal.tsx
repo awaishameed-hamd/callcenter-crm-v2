@@ -73,10 +73,10 @@ export default function CandidateModal({ mode, meta, interview, copyFrom, onClos
   const fileRef = useRef<HTMLInputElement>(null)
 
   const forms = meta?.forms ?? []
-  const firstWalkIn = forms.find(f => f.kind === 'WALK_IN')
-  const [formId, setFormId] = useState(copyFrom?.formId ?? (mode === 'walkin' ? firstWalkIn?.id ?? '' : ''))
+  const firstWalkIn = forms[0]   // one form for walk-in and scheduled (user, 2026-12-23)
+  const [formId, setFormId] = useState(copyFrom?.formId ?? firstWalkIn?.id ?? '')
   const posFromForm = (id: string) => (forms.find(f => f.id === id)?.name ?? '').replace(/^Walk-in\s+/i, '')
-  const [position, setPosition] = useState(() => copyFrom?.position ?? (mode === 'walkin' && firstWalkIn ? posFromForm(firstWalkIn.id) : ''))
+  const [position, setPosition] = useState(() => copyFrom?.position ?? (firstWalkIn ? posFromForm(firstWalkIn.id) : ''))
   const [date, setDate] = useState(todayPkt())
   const [time, setTime] = useState(() => {
     if (copyFrom?.scheduledAt) return pktParts(copyFrom.scheduledAt).time.slice(0, 5)
@@ -143,7 +143,7 @@ export default function CandidateModal({ mode, meta, interview, copyFrom, onClos
           <Section n={1} title={mode === 'walkin' ? 'The interview, starting now' : 'When and for what'}>
             <div style={grid(4)}>
               <Field label="Interview form"><StyledSelect value={formId} onChange={chooseForm} placeholder="Choose a form"
-                options={[...forms].sort((a, b) => (a.kind === (mode === 'walkin' ? 'WALK_IN' : 'SCHEDULED') ? -1 : 1) - (b.kind === (mode === 'walkin' ? 'WALK_IN' : 'SCHEDULED') ? -1 : 1)).map(f => ({ value: f.id, label: f.kind === 'WALK_IN' ? `${f.name} (walk-in)` : f.name }))} /></Field>
+                options={forms.map(f => ({ value: f.id, label: f.name }))} /></Field>
               <Field label="Position" required><input className={cls} value={position} onChange={e => setPosition(e.target.value)} placeholder="e.g. Medicare Agent" /></Field>
               <Field label="Interviewer"><StyledSelect value={interviewerId} onChange={setInterviewerId} placeholder="Who takes it" options={interviewers} /></Field>
               <Field label="Mode"><Segmented value={ivMode} onChange={setIvMode} options={(meta?.modes ?? ['In person', 'Phone', 'Video']).map(m => [m, m] as [string, string])} /></Field>
@@ -215,7 +215,7 @@ export default function CandidateModal({ mode, meta, interview, copyFrom, onClos
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, borderTop: `1px solid ${P.border}`, paddingTop: 12 }}>
           {mode === 'schedule' && (
-            <label style={{ marginRight: 'auto', display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, fontWeight: 600, color: c.email.trim() ? P.navy : '#9CA3AF', cursor: c.email.trim() ? 'pointer' : 'default' }}>
+            <label style={{ marginRight: 'auto', display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, fontWeight: 600, color: c.email.trim() ? P.navy : '#7F9BB8', cursor: c.email.trim() ? 'pointer' : 'default' }}>
               <input type="checkbox" checked={sendEmail && !!c.email.trim()} disabled={!c.email.trim()} onChange={e => setSendEmail(e.target.checked)} style={{ accentColor: P.teal, width: 15, height: 15 }} />
               {c.email.trim() ? `Email the invitation to ${c.email.trim()}` : 'Add an email to send the invitation'}
             </label>

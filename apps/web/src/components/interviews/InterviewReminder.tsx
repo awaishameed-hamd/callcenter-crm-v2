@@ -52,7 +52,7 @@ export default function InterviewReminder() {
     setBusy('')
   }
   function open(r: Reminder) {
-    const page = `${roleBase(user)}/interviews`
+    const page = `${roleBase(user)}/hr`
     if (window.location.pathname === page) window.dispatchEvent(new CustomEvent(OPEN_INTERVIEW_EVENT, { detail: r.id }))
     else router.push(`${page}?id=${r.id}`)
   }
@@ -83,7 +83,7 @@ export default function InterviewReminder() {
                 <a href={`tel:${r.candidate.phone}`} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '5px 10px', borderRadius: 8, background: withAlpha(P.teal, 0.1), color: P.teal, fontSize: 13, fontWeight: 700, textDecoration: 'none' }}><Svg d={IC.phone} size={13} />{r.candidate.phone}</a>
                 <CopyBtn text={r.candidate.phone} />
                 <a href={`https://wa.me/${waNumber(r.candidate.phone)}`} target="_blank" rel="noreferrer" title="WhatsApp" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 28, height: 28, borderRadius: 8, background: '#E7F8EE', color: '#16A34A' }}><WhatsAppIcon size={15} /></a>
-                {r.candidate.altPhone && <span style={{ fontSize: 11.5, color: P.textMuted, marginLeft: 4 }}>Alt: {r.candidate.altPhone}</span>}
+                {r.candidate.altPhone && <span style={{ fontSize: 11.5, color: P.teal, marginLeft: 4 }}>Alt: {r.candidate.altPhone}</span>}
               </div>
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 10 }}>
                 <Btn onClick={() => open(r)}>Open Interview</Btn>

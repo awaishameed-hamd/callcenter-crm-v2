@@ -209,10 +209,12 @@ export class InterviewsService {
     const from = isYmd(q.from) ? q.from : monthStart(t), to = isYmd(q.to) ? q.to : t
     const range = dayRangeUtc(from, addDays(to, 1), PKT_TZ)
     const today = dayRangeUtc(t, addDays(t, 1), PKT_TZ)
-    const [todayCount, waiting, upcoming, rows] = await Promise.all([
+    const [todayCount, waiting, upcoming, toDecide, onHoldNow, rows] = await Promise.all([
       this.prisma.interview.count({ where: { OR: [{ scheduledAt: today }, { kind: 'WALK_IN', createdAt: today }], status: { not: 'CANCELLED' } } }),
       this.prisma.interview.count({ where: { status: 'ARRIVED' } }),
       this.prisma.interview.count({ where: { status: 'SCHEDULED', scheduledAt: { gte: new Date() } } }),
+      this.prisma.interview.count({ where: { status: 'COMPLETED', result: 'PENDING' } }),
+      this.prisma.interview.count({ where: { result: 'ON_HOLD' } }),
       // shortcut: reads the period's interviews into memory; fine for a few thousand a month, aggregate in SQL beyond that
       this.prisma.interview.findMany({
         where: { OR: [{ createdAt: range }, { completedAt: range }, { scheduledAt: range }] },
@@ -244,7 +246,7 @@ export class InterviewsService {
     const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0)
     return {
       from, to, autoRejectDays: AUTO_REJECT_DAYS,
-      today: todayCount, waiting, upcoming,
+      today: todayCount, waiting, upcoming, toDecide, onHoldNow,
       booked: booked.length, walkIns: booked.filter(r => r.kind === 'WALK_IN').length, held: held.length,
       selected: count(held, 'SELECTED'), rejected: count(held, 'REJECTED'), onHold: count(held, 'ON_HOLD'), undecided: count(held, 'PENDING'),
       noShows: due.filter(r => r.status === 'NO_SHOW').length,
@@ -291,7 +293,7 @@ export class InterviewsService {
   async meta(actor: Actor) {
     assertHrDesk(actor)
     const [forms, interviewers] = await Promise.all([
-      this.prisma.interviewForm.findMany({ where: { isActive: true }, orderBy: [{ kind: 'desc' }, { sortOrder: 'asc' }], select: { id: true, name: true, kind: true, description: true } }),
+      this.prisma.interviewForm.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }], select: { id: true, name: true, kind: true, description: true } }),
       this.prisma.user.findMany({ where: { isActive: true, role: { in: ['ADMIN', 'DIRECTOR', 'MANAGER'] } }, select: { id: true, displayName: true, role: true, managerType: true } }),
     ])
     return { forms, interviewers: interviewers.sort(byDisplayName), modes: MODES }
@@ -542,7 +544,8 @@ export class InterviewsService {
 
   async listForms(actor: Actor) {
     assertHrDesk(actor)
-    const forms = await this.prisma.interviewForm.findMany({ orderBy: [{ kind: 'desc' }, { sortOrder: 'asc' }, { name: 'asc' }], include: { _count: { select: { interviews: true } } } })
+    // One kind of form for walk-in and scheduled interviews alike (user, 2026-12-23); the kind column is kept, not shown
+    const forms = await this.prisma.interviewForm.findMany({ orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }], include: { _count: { select: { interviews: true } } } })
     return forms.map(({ _count, ...f }) => ({ ...f, used: _count.interviews }))
   }
 

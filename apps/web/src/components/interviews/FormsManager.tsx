@@ -14,8 +14,8 @@ import { FONT, SLATE, IC, QTYPE_LABEL, Btn, Segmented, ErrorBox, Pill, SectionTa
 // Attendance Report card with its slate header band
 const card: React.CSSProperties = { background: '#fff', borderRadius: 12, border: `1px solid ${P.border}`, boxShadow: '0 2px 12px rgba(0,0,0,0.06)', display: 'flex', flexDirection: 'column', minHeight: 0, overflow: 'hidden' }
 const bandStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 10, padding: '8px 14px', background: SLATE, flexShrink: 0, minHeight: 40, boxSizing: 'border-box' }
-const bandTitle: React.CSSProperties = { margin: 0, fontFamily: FONT, fontSize: 13, fontWeight: 800, color: '#F1F5F9', letterSpacing: '0.06em', textTransform: 'uppercase', whiteSpace: 'nowrap' }
-const bandPill: React.CSSProperties = { fontSize: 11, padding: '2px 8px', borderRadius: 9999, background: 'rgba(255,255,255,0.18)', color: '#E2E8F0', fontWeight: 700, fontFamily: FONT, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: 260 }
+const bandTitle: React.CSSProperties = { margin: 0, fontFamily: FONT, fontSize: 13, fontWeight: 800, color: '#fff', letterSpacing: '0.06em', textTransform: 'uppercase', whiteSpace: 'nowrap' }
+const bandPill: React.CSSProperties = { fontSize: 11, padding: '2px 8px', borderRadius: 9999, background: 'rgba(255,255,255,0.18)', color: '#fff', fontWeight: 700, fontFamily: FONT, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: 260 }
 
 const cls = 'w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[13px] text-gray-800 placeholder-gray-400 outline-none transition focus:bg-white focus:border-teal-500 focus:ring-2 focus:ring-teal-500/20'
 
@@ -24,22 +24,19 @@ const blank = (): Draft => ({ id: null, name: '', kind: 'SCHEDULED', description
 const toDraft = (f: FormFull): Draft => ({ id: f.id, name: f.name, kind: f.kind, description: f.description ?? '', isActive: f.isActive, questions: f.questions.map(q => ({ ...q, optionsText: (q.options ?? []).join(', ') })) })
 
 export default function FormsManager({ forms, reload, notify }: { forms: FormFull[]; reload: () => Promise<unknown>; notify: (m: string, t?: 'success' | 'error') => void }) {
-  // The list shows scheduled forms first, so open the top one
-  const first = forms.find(f => f.kind === 'SCHEDULED') ?? forms[0]
-  const [selId, setSelId] = useState<string | null>(first?.id ?? null)
-  const [draft, setDraft] = useState<Draft | null>(first ? toDraft(first) : null)
+  // The list first; a form opens full width
+  const [selId, setSelId] = useState<string | null>(null)
+  const [draft, setDraft] = useState<Draft | null>(null)
+  const [ctx, setCtx] = useState<{ x: number; y: number; f: FormFull } | null>(null)
   const [dirty, setDirty] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-
-  useEffect(() => {
-    if (!draft && first) { setSelId(first.id); setDraft(toDraft(first)) }
-  }, [forms]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const open = (f: FormFull | null, discard = false) => {
     if (dirty && !discard && !confirm('Discard the changes to this form?')) return
     setSelId(f?.id ?? null); setDraft(f ? toDraft(f) : blank()); setDirty(false); setError('')
   }
+  const back = () => { if (dirty && !confirm('Discard the changes to this form?')) return; setSelId(null); setDraft(null); setDirty(false); setError('') }
   const edit = (patch: Partial<Draft>) => { setDraft(d => d && { ...d, ...patch }); setDirty(true) }
   const editQ = (i: number, patch: Partial<Draft['questions'][number]>) => edit({ questions: draft!.questions.map((q, j) => j === i ? { ...q, ...patch } : q) })
   const moveQ = (i: number, by: number) => { const qs = [...draft!.questions]; const [q] = qs.splice(i, 1); qs.splice(i + by, 0, q); edit({ questions: qs }) }
@@ -58,10 +55,9 @@ export default function FormsManager({ forms, reload, notify }: { forms: FormFul
     finally { setBusy(false) }
   }
 
-  async function duplicate() {
-    if (!draft?.id) return
+  async function duplicate(id: string) {
     setBusy(true)
-    try { const f = await apiPost<FormFull>(`/interview-forms/${draft.id}/duplicate`); await reload(); setSelId(f.id); setDraft(toDraft({ ...f, used: 0 })); setDirty(false); notify('Copy created') }
+    try { const f = await apiPost<FormFull>(`/interview-forms/${id}/duplicate`); await reload(); setSelId(f.id); setDraft(toDraft({ ...f, used: 0 })); setDirty(false); notify('Copy created') }
     catch (e) { notify(errMsg(e, 'Could not copy the form.'), 'error') }
     finally { setBusy(false) }
   }
@@ -80,61 +76,64 @@ export default function FormsManager({ forms, reload, notify }: { forms: FormFul
     finally { setBusy(false) }
   }
 
-  const groups: [Kind, string][] = [['SCHEDULED', 'Scheduled interviews'], ['WALK_IN', 'Walk-in interviews']]
+  const thS: React.CSSProperties = { textAlign: 'center', background: P.gold, color: P.navy, fontSize: 11, fontWeight: 700, letterSpacing: '0.07em', textTransform: 'uppercase', padding: '7px 10px' }
+  const tdS: React.CSSProperties = { fontSize: 12.5, color: P.navy, padding: '0 10px', borderBottom: `1px solid ${P.border}`, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }
 
-  return (
-    <div style={{ display: 'grid', gridTemplateColumns: '300px minmax(0, 1fr)', gap: 14, height: 'calc(100vh - 128px)', minHeight: 460 }}>
-      {/* List */}
-      <aside style={card}>
-        <div style={bandStyle}>
-          <h3 style={bandTitle}>Interview Forms</h3>
-          <span style={bandPill}>{forms.length}</span>
-          <div style={{ marginLeft: 'auto' }}><Btn small tone="light" icon={IC.plus} onClick={() => open(null)}>New Form</Btn></div>
-        </div>
-        <div style={{ overflowY: 'auto', flex: 1, padding: '10px 8px' }}>
-          {groups.map(([kind, label]) => (
-            <div key={kind} style={{ marginBottom: 8 }}>
-              <div style={{ padding: '0 4px 6px' }}><SectionTag>{label}</SectionTag></div>
-              {forms.filter(f => f.kind === kind).map(f => {
-                const on = f.id === selId
-                return (
-                  <button key={f.id} type="button" onClick={() => open(f)}
-                    style={{ width: '100%', textAlign: 'left', display: 'flex', alignItems: 'center', gap: 10, padding: '7px 10px', marginBottom: 2, borderRadius: 8, border: 0, cursor: 'pointer', fontFamily: FONT,
-                      background: on ? 'rgba(242,172,24,0.26)' : 'transparent', opacity: f.isActive ? 1 : 0.55, transition: 'background .15s' }}
-                    onMouseEnter={e => { if (!on) e.currentTarget.style.background = 'rgba(30,132,150,0.08)' }}
-                    onMouseLeave={e => { if (!on) e.currentTarget.style.background = 'transparent' }}>
-                    <span style={{ color: on ? P.teal : P.iconMuted, display: 'flex', flexShrink: 0 }}><Svg d={kind === 'WALK_IN' ? IC.walk : IC.form} size={16} /></span>
-                    <span style={{ minWidth: 0, flex: 1 }}>
-                      <span style={{ display: 'block', fontSize: 13, fontWeight: 700, color: P.navy, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{f.name}</span>
-                      <span style={{ fontSize: 11.5, color: P.textMuted }}>{f.questions.length} questions{f.used ? `, used ${f.used}x` : ''}{f.isActive ? '' : ', off'}</span>
-                    </span>
-                  </button>
-                )
-              })}
-              {!forms.some(f => f.kind === kind) && <div style={{ padding: '4px 10px 8px', fontSize: 12, color: '#94A3B8' }}>No forms yet</div>}
-            </div>
+  if (!draft) return (
+    <div style={card}>
+      <div style={bandStyle}>
+        <h3 style={bandTitle}>Interview Forms</h3>
+        <span style={bandPill}>{forms.length}</span>
+        <span style={{ marginLeft: 12, fontSize: 12, color: '#CFE3F0' }}>The same form serves walk-in and scheduled interviews. Right-click a form to duplicate it.</span>
+        <div style={{ marginLeft: 'auto' }}><Btn small tone="light" icon={IC.plus} onClick={() => open(null)}>New Form</Btn></div>
+      </div>
+      <table style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed', fontFamily: FONT }}>
+        <thead><tr>
+          <th style={{ ...thS, width: 44 }}>#</th><th style={{ ...thS, textAlign: 'left' }}>Form</th><th style={{ ...thS, textAlign: 'left' }}>Who it is for</th>
+          <th style={{ ...thS, width: 100 }}>Questions</th><th style={{ ...thS, width: 110 }}>Interviews</th><th style={{ ...thS, width: 100 }}>Status</th>
+        </tr></thead>
+        <tbody>
+          {forms.length === 0 && <tr><td colSpan={6} style={{ ...tdS, textAlign: 'center', height: 60, color: P.teal }}>No forms yet. Click New Form to make the first one.</td></tr>}
+          {forms.map((x, i) => (
+            <tr key={x.id} onClick={() => open(x)} onContextMenu={e => { e.preventDefault(); setCtx({ x: e.clientX, y: e.clientY, f: x }) }}
+              title="Click to open, right-click to duplicate" style={{ cursor: 'pointer', background: i % 2 ? '#F7FBFC' : '#fff', opacity: x.isActive ? 1 : 0.6 }}>
+              <td style={{ ...tdS, textAlign: 'center', color: P.teal, fontWeight: 700 }}>{i + 1}</td>
+              <td style={{ ...tdS, fontWeight: 700 }}>{x.name}</td>
+              <td style={tdS}>{x.description ?? ''}</td>
+              <td style={{ ...tdS, textAlign: 'center' }}>{x.questions.length}</td>
+              <td style={{ ...tdS, textAlign: 'center' }}>{x.used}</td>
+              <td style={{ ...tdS, textAlign: 'center' }}><Pill bg={x.isActive ? '#D1FAE5' : '#FBE7DA'} text={x.isActive ? '#065F46' : '#8A3A10'}>{x.isActive ? 'In use' : 'Turned off'}</Pill></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {ctx && <>
+        <div style={{ position: 'fixed', inset: 0, zIndex: 1200 }} onClick={() => setCtx(null)} onContextMenu={e => { e.preventDefault(); setCtx(null) }} />
+        <div style={{ position: 'fixed', left: ctx.x, top: ctx.y, zIndex: 1201, background: '#fff', border: `1px solid ${P.border}`, borderRadius: 8, boxShadow: '0 10px 30px rgba(0,0,0,0.15)', padding: 4, minWidth: 160, fontFamily: FONT }}>
+          {([['Open', () => open(ctx.f)], ['Duplicate', () => duplicate(ctx.f.id)]] as [string, () => void][]).map(([label, act]) => (
+            <button key={label} type="button" onClick={() => { setCtx(null); act() }}
+              style={{ display: 'block', width: '100%', textAlign: 'left', padding: '7px 12px', border: 0, background: 'transparent', borderRadius: 6, fontSize: 12.5, fontWeight: 700, color: P.navy, cursor: 'pointer', fontFamily: FONT }}
+              onMouseEnter={e => (e.currentTarget.style.background = P.fillTeal)} onMouseLeave={e => (e.currentTarget.style.background = 'transparent')}>{label}</button>
           ))}
         </div>
-      </aside>
+      </>}
+    </div>
+  )
 
-      {/* Editor */}
-      <section style={card}>
-        {!draft ? (
-          <div style={{ margin: 'auto', color: P.textMuted, fontSize: 13 }}>Choose a form on the left, or create a new one.</div>
-        ) : <>
+  return (
+    <div style={{ ...card, minHeight: 460 }}>
           <div style={bandStyle}>
             <h3 style={bandTitle}>{draft.id ? 'Edit Form' : 'New Form'}</h3>
             {draft.id && <span style={bandPill}>{draft.name}</span>}
-            {draft.id && !draft.isActive && <Pill bg="#F3F4F6" text="#4B5563">Turned off</Pill>}
+            {draft.id && !draft.isActive && <Pill bg="#FBE7DA" text="#8A3A10">Turned off</Pill>}
             <span style={{ flex: 1 }} />
-            {draft.id && <Btn small tone="light" icon={IC.copy} onClick={duplicate} disabled={busy}>Duplicate</Btn>}
             {draft.id && <Btn small tone="danger" icon={IC.trash} onClick={remove} disabled={busy}>{(forms.find(f => f.id === draft.id)?.used ?? 0) ? 'Turn Off' : 'Delete'}</Btn>}
+            <Btn small tone="light" onClick={back}>All Forms</Btn>
           </div>
           <div style={{ padding: '12px 18px', borderBottom: `1px solid ${P.border}`, flexShrink: 0 }}>
             <ErrorBox text={error} />
-            <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.2fr) auto minmax(0, 1.6fr) auto', gap: 14, alignItems: 'end' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.2fr) minmax(0, 1.6fr) auto', gap: 14, alignItems: 'end' }}>
               <Field label="Form name" required><input className={cls} value={draft.name} onChange={e => edit({ name: e.target.value })} placeholder="e.g. Medicare Agent" /></Field>
-              <Field label="Type"><Segmented value={draft.kind} onChange={v => edit({ kind: v })} options={[['SCHEDULED', 'Scheduled'], ['WALK_IN', 'Walk-in']]} /></Field>
               <Field label="Description"><input className={cls} value={draft.description} onChange={e => edit({ description: e.target.value })} placeholder="Who this form is for" /></Field>
               <label style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 12.5, fontWeight: 700, color: P.navy, cursor: 'pointer', paddingBottom: 7, whiteSpace: 'nowrap' }}>
                 <input type="checkbox" checked={draft.isActive} onChange={e => edit({ isActive: e.target.checked })} style={{ accentColor: P.teal, width: 15, height: 15 }} /> In use
@@ -148,7 +147,7 @@ export default function FormsManager({ forms, reload, notify }: { forms: FormFul
               <span style={{ textAlign: 'center' }}>#</span><span>Question</span><span>Answer type</span><span>Required</span><span />
             </div>
             {draft.questions.map((q, i) => (
-              <div key={i} style={{ padding: '7px 10px', marginBottom: 5, borderRadius: 8, border: '1.5px solid #E2E8F0', background: i % 2 ? '#F8FAFC' : '#fff' }}>
+              <div key={i} style={{ padding: '7px 10px', marginBottom: 5, borderRadius: 8, border: '1.5px solid #D7E6EA', background: i % 2 ? '#F7FBFC' : '#fff' }}>
                 <div style={{ display: 'grid', gridTemplateColumns: '28px minmax(0, 1fr) 170px 86px 88px', gap: 10, alignItems: 'center' }}>
                   <span style={{ fontSize: 13, fontWeight: 800, color: P.teal, textAlign: 'center' }}>{i + 1}</span>
                   <input className={cls} value={q.label} onChange={e => editQ(i, { label: e.target.value })} placeholder="Type the question" />
@@ -184,14 +183,12 @@ export default function FormsManager({ forms, reload, notify }: { forms: FormFul
           </div>
 
           <footer style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 18px', borderTop: `1px solid ${P.border}`, background: '#FAFBFC', flexShrink: 0 }}>
-            <span style={{ flex: 1, fontSize: 12.5, color: P.textMuted }}>
+            <span style={{ flex: 1, fontSize: 12.5, color: P.teal }}>
               {dirty ? 'Unsaved changes' : (forms.find(f => f.id === draft.id)?.used ?? 0) ? 'Interviews already done keep the questions they were asked.' : `${draft.questions.length} question${draft.questions.length === 1 ? '' : 's'}`}
             </span>
             {dirty && <Btn onClick={() => open(forms.find(f => f.id === draft.id) ?? null, true)}>Discard</Btn>}
             <Btn tone="primary" icon={IC.check} onClick={save} disabled={busy || !dirty}>{busy ? 'Saving...' : 'Save Form'}</Btn>
           </footer>
-        </>}
-      </section>
     </div>
   )
 }

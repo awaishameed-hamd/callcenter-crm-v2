@@ -57,7 +57,7 @@ function Chip({ on, onClick, children, color = P.teal, disabled }: { on: boolean
   return (
     <button type="button" onClick={onClick} disabled={disabled}
       style={{ minWidth: 38, padding: '6px 14px', borderRadius: 8, fontSize: 12, fontWeight: 700, fontFamily: FONT, cursor: disabled ? 'default' : 'pointer', transition: 'all 0.15s',
-        border: `1.5px solid ${on ? color : P.border}`, background: on ? color : '#F8FAFC', color: on ? '#fff' : P.textMuted, boxShadow: on ? `0 2px 8px ${color}40` : 'none' }}>
+        border: `1.5px solid ${on ? color : P.border}`, background: on ? color : '#F7FBFC', color: on ? '#fff' : P.teal, boxShadow: on ? `0 2px 8px ${color}40` : 'none' }}>
       {children}
     </button>
   )
@@ -68,7 +68,7 @@ function Answer({ q, value, onChange, readOnly }: { q: Question; value: any; onC
     case 'rating': return (
       <div style={{ display: 'flex', gap: 6 }}>
         {[1, 2, 3, 4, 5].map(n => <Chip key={n} on={Number(value) === n} disabled={readOnly} onClick={() => onChange(Number(value) === n ? '' : n)} color={n <= 2 ? '#DC2626' : n === 3 ? '#D97706' : P.teal}>{n}</Chip>)}
-        <span style={{ alignSelf: 'center', fontSize: 11.5, color: P.textMuted, marginLeft: 4 }}>1 poor, 5 excellent</span>
+        <span style={{ alignSelf: 'center', fontSize: 11.5, color: P.teal, marginLeft: 4 }}>1 poor, 5 excellent</span>
       </div>
     )
     case 'yesno': return (
@@ -88,14 +88,14 @@ function Answer({ q, value, onChange, readOnly }: { q: Question; value: any; onC
 
 const answered = (v: any) => v !== undefined && v !== null && v !== ''
 
-const headPill: React.CSSProperties = { fontSize: 11, padding: '2px 8px', borderRadius: 9999, background: 'rgba(255,255,255,0.18)', color: '#E2E8F0', fontWeight: 700, fontFamily: FONT, whiteSpace: 'nowrap', flexShrink: 0 }
+const headPill: React.CSSProperties = { fontSize: 11, padding: '2px 8px', borderRadius: 9999, background: 'rgba(255,255,255,0.18)', color: '#fff', fontWeight: 700, fontFamily: FONT, whiteSpace: 'nowrap', flexShrink: 0 }
 const notice: React.CSSProperties = { marginBottom: 10, padding: '9px 12px', borderRadius: 8, fontSize: 12.5, fontWeight: 600 }
 
 // ── Drawer ──────────────────────────────────────────────────────────────────
 
-export default function InterviewDrawer({ id, meta, forms, onClose, onChanged, onOpen, onDuplicate, notify }: {
+export default function InterviewDrawer({ id, meta, forms, onClose, onChanged, onOpen, notify }: {
   id: string; meta: Meta | null; forms: FormFull[]
-  onClose: () => void; onChanged: () => void; onOpen: (id: string) => void; onDuplicate: (iv: InterviewFull) => void
+  onClose: () => void; onChanged: () => void; onOpen: (id: string) => void
   notify: (msg: string, type?: 'success' | 'error') => void
 }) {
   const now = useNow()
@@ -224,7 +224,6 @@ export default function InterviewDrawer({ id, meta, forms, onClose, onChanged, o
               {iv.result === 'SELECTED' && (converted
                 ? <span style={{ fontSize: 12, fontWeight: 700, color: '#16A34A' }}>Employee {converted.data?.userCode}</span>
                 : <Btn small tone="success" icon={IC.user} onClick={makeEmployee} title="Open a new staff profile filled from this candidate">Make Employee</Btn>)}
-              <Btn small tone="ghost" icon={IC.copy} onClick={() => onDuplicate(iv)} title="A new interview with the same position, form and time, for another candidate">Duplicate</Btn>
               <Btn small tone="ghost" icon={IC.form} onClick={() => setModal('details')}>Edit Details</Btn>
               <Btn small tone="ghost" icon={IC.user} onClick={() => setModal('candidate')}>Edit Candidate</Btn>
               <Btn small tone="danger" icon={IC.trash} title="Delete interview" onClick={() => setModal('delete')} />
@@ -233,7 +232,7 @@ export default function InterviewDrawer({ id, meta, forms, onClose, onChanged, o
         )}
 
         {loadError && <div style={{ padding: 20 }}><ErrorBox text={loadError} /></div>}
-        {!iv && !loadError && <div style={{ padding: 40, textAlign: 'center', color: P.textMuted, fontSize: 13 }}>Loading...</div>}
+        {!iv && !loadError && <div style={{ padding: 40, textAlign: 'center', color: P.teal, fontSize: 13 }}>Loading...</div>}
 
         {iv && c && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12, paddingBottom: 24 }}>
@@ -288,14 +287,14 @@ export default function InterviewDrawer({ id, meta, forms, onClose, onChanged, o
             {/* Right: the interview form */}
             <section style={{ minHeight: 0, display: 'flex', flexDirection: 'column', background: '#fff', borderRadius: 12, border: `1px solid ${P.border}`, boxShadow: '0 2px 12px rgba(0,0,0,0.06)', overflow: 'hidden' }}>
               <header style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '7px 14px', background: SLATE, flexShrink: 0, flexWrap: 'wrap', minHeight: 36, boxSizing: 'border-box' }}>
-                <h3 style={{ margin: 0, fontFamily: FONT, fontSize: 13, fontWeight: 800, color: '#F1F5F9', letterSpacing: '0.06em', textTransform: 'uppercase' }}>3. Interview Form</h3>
-                {questions.length > 0 && <span style={{ fontSize: 11, padding: '2px 8px', borderRadius: 9999, background: 'rgba(255,255,255,0.18)', color: '#E2E8F0', fontWeight: 700 }}>{answeredCount} of {questions.length} answered{requiredLeft ? `, ${requiredLeft} required left` : ''}</span>}
+                <h3 style={{ margin: 0, fontFamily: FONT, fontSize: 13, fontWeight: 800, color: '#fff', letterSpacing: '0.06em', textTransform: 'uppercase' }}>3. Interview Form</h3>
+                {questions.length > 0 && <span style={{ fontSize: 11, padding: '2px 8px', borderRadius: 9999, background: 'rgba(255,255,255,0.18)', color: '#fff', fontWeight: 700 }}>{answeredCount} of {questions.length} answered{requiredLeft ? `, ${requiredLeft} required left` : ''}</span>}
                 <div style={{ width: 260, marginLeft: 'auto' }}>
                   <StyledSelect value={formId} disabled={readOnly} placeholder="Choose the interview form" onChange={v => { setFormId(v); setDirty(true) }}
-                    options={forms.filter(f => f.isActive || f.id === formId).map(f => ({ value: f.id, label: f.kind === 'WALK_IN' ? `${f.name} (walk-in)` : f.name }))} />
+                    options={forms.filter(f => f.isActive || f.id === formId).map(f => ({ value: f.id, label: f.name }))} />
                 </div>
               </header>
-              {questions.length > 0 && <div style={{ height: 3, background: '#F1F5F9', flexShrink: 0 }}><div style={{ height: 3, width: `${(answeredCount / questions.length) * 100}%`, background: P.teal, transition: 'width .3s' }} /></div>}
+              {questions.length > 0 && <div style={{ height: 3, background: '#E5F3F5', flexShrink: 0 }}><div style={{ height: 3, width: `${(answeredCount / questions.length) * 100}%`, background: P.teal, transition: 'width .3s' }} /></div>}
 
               <div style={{ padding: '12px 16px' }}>
                 {st === 'CANCELLED' && <div style={{ ...notice, background: STATUS.CANCELLED.bg, color: STATUS.CANCELLED.text }}>This interview was cancelled. Use Book Again to give the candidate a new time.</div>}
@@ -303,9 +302,9 @@ export default function InterviewDrawer({ id, meta, forms, onClose, onChanged, o
                 {done && !editingDone && <div style={{ ...notice, background: STATUS.COMPLETED.bg, color: STATUS.COMPLETED.text, display: 'flex', alignItems: 'center', gap: 8 }}>
                   Completed on {fmtStamp(iv.completedAt)}. <button type="button" onClick={() => setEditingDone(true)} style={{ marginLeft: 'auto', border: 0, background: 'transparent', color: P.teal, fontWeight: 800, cursor: 'pointer', fontSize: 12.5 }}>Edit answers</button>
                 </div>}
-                {!formId && <div style={{ padding: '30px 10px', textAlign: 'center', color: P.textMuted, fontSize: 13 }}>Choose the interview form at the top right to see its questions.</div>}
+                {!formId && <div style={{ padding: '30px 10px', textAlign: 'center', color: P.teal, fontSize: 13 }}>Choose the interview form at the top right to see its questions.</div>}
                 {questions.map((q, i) => (
-                  <div key={q.id} style={{ padding: '10px 12px', borderRadius: 10, marginBottom: 8, border: answered(answers[q.id]) ? `1.5px solid ${P.teal}55` : '1.5px solid #E2E8F0', background: answered(answers[q.id]) ? P.fillTeal : '#F8FAFC' }}>
+                  <div key={q.id} style={{ padding: '10px 12px', borderRadius: 10, marginBottom: 8, border: answered(answers[q.id]) ? `1.5px solid ${P.teal}55` : '1.5px solid #D7E6EA', background: answered(answers[q.id]) ? P.fillTeal : '#F7FBFC' }}>
                     <div style={{ display: 'flex', gap: 8, marginBottom: 7 }}>
                       <span style={{ fontSize: 13, fontWeight: 800, color: P.teal, minWidth: 20 }}>{i + 1}.</span>
                       <span style={{ fontSize: 13, fontWeight: 700, color: P.navy, lineHeight: 1.4 }}>{q.label}{q.required && <span style={{ color: '#D62828' }}> *</span>}</span>
@@ -315,13 +314,13 @@ export default function InterviewDrawer({ id, meta, forms, onClose, onChanged, o
                 ))}
 
                 {formId && (
-                  <div style={{ marginTop: 6, padding: '12px 14px', borderRadius: 10, background: '#F8FAFC', border: `1.5px solid ${P.border}` }}>
+                  <div style={{ marginTop: 6, padding: '12px 14px', borderRadius: 10, background: '#F7FBFC', border: `1.5px solid ${P.border}` }}>
                     <div style={{ display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '10px 16px', alignItems: 'center' }}>
                       <span style={labelStyle}>Overall rating</span>
                       <div style={{ display: 'flex', gap: 2 }}>
                         {[1, 2, 3, 4, 5].map(n => (
                           <button key={n} type="button" disabled={readOnly} onClick={() => { setRating(rating === n ? '' : n); setDirty(true) }} title={`${n} of 5`}
-                            style={{ border: 0, background: 'transparent', padding: 1, cursor: readOnly ? 'default' : 'pointer', color: rating !== '' && n <= rating ? P.gold : '#D5DBE3' }}>
+                            style={{ border: 0, background: 'transparent', padding: 1, cursor: readOnly ? 'default' : 'pointer', color: rating !== '' && n <= rating ? P.gold : '#CFE0E6' }}>
                             <svg width={24} height={24} viewBox="0 0 24 24" fill="currentColor"><path d={IC.star} /></svg>
                           </button>
                         ))}
@@ -343,7 +342,7 @@ export default function InterviewDrawer({ id, meta, forms, onClose, onChanged, o
 
               {formId && !readOnly && (
                 <footer style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 16px', borderTop: `1px solid ${P.border}`, background: '#FAFBFC', flexShrink: 0 }}>
-                  <div style={{ flex: 1, minWidth: 0, fontSize: 12.5, color: evalError ? '#DC2626' : P.textMuted, fontWeight: evalError ? 600 : 400 }}>
+                  <div style={{ flex: 1, minWidth: 0, fontSize: 12.5, color: evalError ? '#DC2626' : P.teal, fontWeight: evalError ? 600 : 400 }}>
                     {evalError || (dirty ? 'Unsaved changes' : 'Save as you go; complete it with a result at the end.')}
                   </div>
                   {done && <Btn small onClick={() => take(iv)}>Discard</Btn>}
@@ -368,10 +367,10 @@ export default function InterviewDrawer({ id, meta, forms, onClose, onChanged, o
                         <div style={{ minWidth: 0, flex: 1, paddingTop: 2 }}>
                           <div style={{ display: 'flex', gap: 8, alignItems: 'baseline' }}>
                             <span style={{ fontSize: 12.5, fontWeight: 700, color: m.color === SLATE ? P.navy : m.color }}>{m.label}</span>
-                            <span style={{ marginLeft: 'auto', fontSize: 11, color: P.textMuted, whiteSpace: 'nowrap' }}>{fmtStamp(e.createdAt)}</span>
+                            <span style={{ marginLeft: 'auto', fontSize: 11, color: P.teal, whiteSpace: 'nowrap' }}>{fmtStamp(e.createdAt)}</span>
                           </div>
-                          {text && <div style={{ fontSize: 12, color: P.slate, marginTop: 1, lineHeight: 1.45, wordBreak: 'break-word' }}>{text}</div>}
-                          {e.actor && <div style={{ fontSize: 11, color: P.textMuted, marginTop: 1 }}>by {e.actor.displayName}</div>}
+                          {text && <div style={{ fontSize: 12, color: P.navy, marginTop: 1, lineHeight: 1.45, wordBreak: 'break-word' }}>{text}</div>}
+                          {e.actor && <div style={{ fontSize: 11, color: P.teal, marginTop: 1 }}>by {e.actor.displayName}</div>}
                         </div>
                       </div>
                     )
@@ -387,10 +386,10 @@ export default function InterviewDrawer({ id, meta, forms, onClose, onChanged, o
                 <Panel title="Earlier interviews" badge={iv.history.length}>
                   {iv.history.map(h => (
                     <button key={h.id} type="button" onClick={() => onOpen(h.id)}
-                      style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 8, padding: '7px 0', border: 0, borderBottom: '1px solid #F1F5F9', background: 'transparent', cursor: 'pointer', textAlign: 'left', fontFamily: FONT }}>
+                      style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 8, padding: '7px 0', border: 0, borderBottom: '1px solid #E5F3F5', background: 'transparent', cursor: 'pointer', textAlign: 'left', fontFamily: FONT }}>
                       <span style={{ flex: 1, minWidth: 0 }}>
                         <span style={{ display: 'block', fontSize: 13, fontWeight: 700, color: P.navy }}>{h.position}</span>
-                        <span style={{ fontSize: 11.5, color: P.textMuted }}>{fmtStamp(h.scheduledAt ?? h.createdAt)}</span>
+                        <span style={{ fontSize: 11.5, color: P.teal }}>{fmtStamp(h.scheduledAt ?? h.createdAt)}</span>
                       </span>
                       <StatusPill s={h.status} /><ResultPill r={h.result} />
                     </button>

@@ -11,7 +11,8 @@ import { Svg, RAJDHANI, popFill, POP_EYEBROW, POP_TITLE } from '@/components/sal
 
 export const FONT   = "'Aptos', sans-serif"
 /** Header band of the Attendance Report detail card */
-export const SLATE  = '#64748B'
+// Card and panel bands: navy, not grey (user, 2026-12-23: "no grey, follow my design language"); the name is kept for its callers
+export const SLATE  = '#132E57'
 export const TZ     = 'Asia/Karachi'
 /** The reminder popup asks an already open Interviews page to show one interview. */
 export const OPEN_INTERVIEW_EVENT = 'interviews:open'
@@ -63,10 +64,10 @@ export const STATUS: Record<Status, { label: string; bg: string; text: string; c
   ARRIVED:   { label: 'Waiting',   bg: '#FEF3C7', text: '#92400E', color: '#D97706' },
   COMPLETED: { label: 'Completed', bg: '#D1FAE5', text: '#065F46', color: '#16A34A' },
   NO_SHOW:   { label: 'No-show',   bg: '#FEE2E2', text: '#991B1B', color: '#DC2626' },
-  CANCELLED: { label: 'Cancelled', bg: '#F3F4F6', text: '#4B5563', color: '#64748B' },
+  CANCELLED: { label: 'Cancelled', bg: '#FBE7DA', text: '#8A3A10', color: '#C25A1F' },
 }
 export const RESULT: Record<Result, { label: string; bg: string; text: string; color: string }> = {
-  PENDING:  { label: 'Pending',  bg: '#F3F4F6', text: '#4B5563', color: '#64748B' },
+  PENDING:  { label: 'Pending',  bg: '#FAEFD0', text: '#8A5A00', color: '#B7791F' },
   SELECTED: { label: 'Selected', bg: '#D1FAE5', text: '#065F46', color: '#16A34A' },
   REJECTED: { label: 'Rejected', bg: '#FEE2E2', text: '#991B1B', color: '#DC2626' },
   ON_HOLD:  { label: 'On hold',  bg: '#EDE9FE', text: '#5B21B6', color: '#7C3AED' },
@@ -96,6 +97,9 @@ export const IC = {
   up:       'm4.5 15.75 7.5-7.5 7.5 7.5',
   down:     'm19.5 8.25-7.5 7.5-7.5-7.5',
   copy:     'M15.75 17.25v3.375c0 .621-.504 1.125-1.125 1.125h-9.75a1.125 1.125 0 0 1-1.125-1.125V7.875c0-.621.504-1.125 1.125-1.125H6.75a9.06 9.06 0 0 1 1.5.124m7.5 10.376h3.375c.621 0 1.125-.504 1.125-1.125V11.25c0-4.46-3.243-8.161-7.5-8.876a9.06 9.06 0 0 0-1.5-.124H9.375c-.621 0-1.125.504-1.125 1.125v3.5m7.5 10.375H9.375a1.125 1.125 0 0 1-1.125-1.125v-9.25m12 6.625v-1.875a3.375 3.375 0 0 0-3.375-3.375h-1.5a1.125 1.125 0 0 1-1.125-1.125v-1.5a3.375 3.375 0 0 0-3.375-3.375H9.75',
+  chart:    'M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 0 1 3 19.875v-6.75ZM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 0 1-1.125-1.125V8.625ZM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 0 1-1.125-1.125V4.125Z',
+  pause:    'M15.75 5.25v13.5m-7.5-13.5v13.5',
+  list:     'M8.25 6.75h12M8.25 12h12m-12 5.25h12M3.75 6.75h.007v.008H3.75V6.75Zm0 5.25h.007v.008H3.75V12Zm0 5.25h.007v.008H3.75v-.008Z',
   upload:   'M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5m-13.5-9L12 3m0 0 4.5 4.5M12 3v13.5',
 }
 
@@ -199,7 +203,7 @@ export function Btn({ children, onClick, tone = 'ghost', disabled, small, icon, 
     danger:  { background: '#fff', color: '#DC2626', border: '1px solid #FCA5A5' },
     ghost:   { background: '#fff', color: P.navy, border: `1px solid ${P.border}` },
     // on the slate header band
-    light:   { background: 'rgba(255,255,255,0.15)', color: '#E2E8F0', border: '1px solid rgba(255,255,255,0.3)' },
+    light:   { background: 'rgba(255,255,255,0.15)', color: '#fff', border: '1px solid rgba(255,255,255,0.3)' },
   }
   return (
     <button type={type} onClick={onClick} disabled={disabled} title={title}
@@ -232,8 +236,8 @@ export function Panel({ title, badge, action, children, style, bodyStyle }: { ti
   return (
     <section style={{ background: '#fff', borderRadius: 12, border: `1px solid ${P.border}`, boxShadow: '0 2px 12px rgba(0,0,0,0.06)', overflow: 'hidden', display: 'flex', flexDirection: 'column', minWidth: 0, flexShrink: 0, ...style }}>
       <header style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 14px', background: SLATE, flexShrink: 0, minHeight: 36, boxSizing: 'border-box' }}>
-        <h3 style={{ margin: 0, fontFamily: FONT, fontSize: 13, fontWeight: 800, color: '#F1F5F9', letterSpacing: '0.06em', textTransform: 'uppercase' }}>{title}</h3>
-        {badge !== undefined && badge !== null && <span style={{ fontSize: 11, padding: '2px 8px', borderRadius: 9999, background: 'rgba(255,255,255,0.18)', color: '#E2E8F0', fontWeight: 700, fontFamily: FONT }}>{badge}</span>}
+        <h3 style={{ margin: 0, fontFamily: FONT, fontSize: 13, fontWeight: 800, color: '#fff', letterSpacing: '0.06em', textTransform: 'uppercase' }}>{title}</h3>
+        {badge !== undefined && badge !== null && <span style={{ fontSize: 11, padding: '2px 8px', borderRadius: 9999, background: 'rgba(255,255,255,0.18)', color: '#fff', fontWeight: 700, fontFamily: FONT }}>{badge}</span>}
         {action && <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6 }}>{action}</div>}
       </header>
       <div style={{ padding: '12px 14px 14px', minHeight: 0, ...bodyStyle }}>{children}</div>
@@ -242,7 +246,7 @@ export function Panel({ title, badge, action, children, style, bodyStyle }: { ti
 }
 
 /** Uppercase label as in the Attendance Report dialogs. */
-export const labelStyle: React.CSSProperties = { fontSize: 11, fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: P.textMuted, fontFamily: FONT }
+export const labelStyle: React.CSSProperties = { fontSize: 11, fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: P.teal, fontFamily: FONT }
 
 /** Navy tag with gold text, the Attendance Report's month headings. */
 export function SectionTag({ children }: { children: React.ReactNode }) {
@@ -255,7 +259,7 @@ export function ScreenHead({ title, sub, pills, actions, onBack }: { title: Reac
     <div style={{ display: 'flex', alignItems: 'center', gap: 12, minHeight: 52, marginBottom: 8 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, flex: 1, minWidth: 0, overflow: 'hidden' }}>
         <PageTitle>{title}</PageTitle>
-        {sub && <span style={{ fontSize: 12.5, color: P.textMuted, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', fontFamily: FONT }}>{sub}</span>}
+        {sub && <span style={{ fontSize: 12.5, color: P.teal, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', fontFamily: FONT }}>{sub}</span>}
         {pills}
       </div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
@@ -271,11 +275,32 @@ export function ScreenHead({ title, sub, pills, actions, onBack }: { title: Reac
 }
 
 /** A light pill for a screen head: position, time, status. */
-export function HeadPill({ bg = '#EEF2F6', text = P.navy, children }: { bg?: string; text?: string; children: React.ReactNode }) {
+export function HeadPill({ bg = P.fillTeal, text = P.navy, children }: { bg?: string; text?: string; children: React.ReactNode }) {
   return <span style={{ fontSize: 11.5, padding: '3px 10px', borderRadius: 9999, background: bg, color: text, fontWeight: 700, fontFamily: FONT, whiteSpace: 'nowrap', flexShrink: 0 }}>{children}</span>
 }
 
 export const SCREEN_CARD: React.CSSProperties = { background: '#fff', border: `1px solid ${P.border}`, borderRadius: 12, padding: '14px 18px', boxShadow: '0 2px 12px rgba(0,0,0,0.04)' }
+
+// ── Where an interview stands (user, 2026-12-23): the list is grouped into stages, each with its own lanes ──
+export type Stage = 'desk' | 'scheduled' | 'decisions' | 'all'
+export const STAGES: [Stage, string][] = [['desk', "Today's Desk"], ['scheduled', 'Scheduled'], ['decisions', 'Decisions'], ['all', 'All Interviews']]
+export const LANES = {
+  today:     { label: 'Today',          stage: 'desk',      view: 'today',     result: '' },
+  waiting:   { label: 'Waiting now',    stage: 'desk',      view: 'awaiting',  result: '' },
+  upcoming:  { label: 'Upcoming',       stage: 'scheduled', view: 'upcoming',  result: '' },
+  no_show:   { label: 'No-show',        stage: 'scheduled', view: 'no_show',   result: '' },
+  cancelled: { label: 'Cancelled',      stage: 'scheduled', view: 'cancelled', result: '' },
+  decide:    { label: 'To decide',      stage: 'decisions', view: 'completed', result: 'PENDING' },
+  selected:  { label: 'Selected',       stage: 'decisions', view: 'completed', result: 'SELECTED' },
+  on_hold:   { label: 'On hold',        stage: 'decisions', view: 'completed', result: 'ON_HOLD' },
+  rejected:  { label: 'Rejected',       stage: 'decisions', view: 'completed', result: 'REJECTED' },
+  completed: { label: 'All completed',  stage: 'decisions', view: 'completed', result: '' },
+  all:       { label: 'All interviews', stage: 'all',       view: 'all',       result: '' },
+} as const
+export type Lane = keyof typeof LANES
+export const lanesOf = (s: Stage) => (Object.keys(LANES) as Lane[]).filter(k => LANES[k].stage === s)
+/** The lane for a view and result (a Dashboard figure), else All */
+export const laneFor = (view: string, result = '') => (Object.keys(LANES) as Lane[]).find(k => LANES[k].view === view && LANES[k].result === result) ?? 'all'
 
 /** Small label over a value, for read-only details. */
 export function Detail({ label, children, span = 1 }: { label: string; children?: React.ReactNode; span?: number }) {
@@ -283,7 +308,7 @@ export function Detail({ label, children, span = 1 }: { label: string; children?
   return (
     <div style={{ gridColumn: `span ${span}`, minWidth: 0 }}>
       <div style={labelStyle}>{label}</div>
-      <div style={{ fontSize: 13, fontWeight: 600, color: empty ? '#94A3B8' : P.navy, wordBreak: 'break-word', marginTop: 2, fontFamily: FONT }}>{empty ? 'Not entered' : children}</div>
+      <div style={{ fontSize: 13, fontWeight: 600, color: empty ? '#7F9BB8' : P.navy, wordBreak: 'break-word', marginTop: 2, fontFamily: FONT }}>{empty ? 'Not entered' : children}</div>
     </div>
   )
 }
@@ -293,7 +318,7 @@ export function CopyBtn({ text }: { text: string }) {
   const [done, setDone] = useState(false)
   return (
     <button type="button" title="Copy" onClick={e => { e.stopPropagation(); navigator.clipboard?.writeText(text).then(() => { setDone(true); setTimeout(() => setDone(false), 1200) }).catch(() => {}) }}
-      style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 22, height: 22, borderRadius: 6, border: `1px solid ${P.border}`, background: done ? '#ECFDF5' : '#fff', color: done ? '#16A34A' : P.textMuted, cursor: 'pointer', flexShrink: 0 }}>
+      style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 22, height: 22, borderRadius: 6, border: `1px solid ${P.border}`, background: done ? '#ECFDF5' : '#fff', color: done ? '#16A34A' : P.teal, cursor: 'pointer', flexShrink: 0 }}>
       {done ? <span style={{ fontSize: 11, fontWeight: 800 }}>✓</span> : <Svg d={IC.copy} size={12} />}
     </button>
   )
