@@ -43,8 +43,8 @@ export const TERMS = [
 export const termsLabel = (d) => TERMS.find(t => Number(t.value) === Number(d))?.label ?? `Net ${d}`
 export const METHODS = ['Bank transfer', 'Cash', 'Cheque', 'Wire', 'Card', 'Online'].map(m => ({ value: m, label: m }))
 
-export const TYPE_LABEL = { INV: 'Invoice', RP: 'Payment', BILL: 'Bill', BP: 'Bill payment', DEP: 'Deposit', JV: 'Journal', BRV: 'Bank receipt', CRV: 'Cash receipt', BPV: 'Bank payment', CPV: 'Cash payment', TRF: 'Transfer', CM: 'Credit memo', VC: 'Vendor credit' }
-const TYPE_TONE = { INV: ['#1E40AF', '#DBEAFE'], BILL: ['#92400E', '#FEF3C7'], RP: ['#166534', '#DCFCE7'], BP: ['#166534', '#DCFCE7'], DEP: ['#0E5F6E', '#E0F2F4'], CM: ['#6D28D9', '#EFE8FD'], VC: ['#6D28D9', '#EFE8FD'] }
+export const TYPE_LABEL = { INV: 'Invoice', RP: 'Payment', BILL: 'Bill', BP: 'Bill payment', DEP: 'Deposit', JV: 'Journal', BRV: 'Bank receipt', CRV: 'Cash receipt', BPV: 'Bank payment', CPV: 'Cash payment', TRF: 'Transfer', CM: 'Credit note', VC: 'Debit note', WO: 'Write-off' }
+const TYPE_TONE = { INV: ['#1E40AF', '#DBEAFE'], BILL: ['#92400E', '#FEF3C7'], RP: ['#166534', '#DCFCE7'], BP: ['#166534', '#DCFCE7'], DEP: ['#0E5F6E', '#E0F2F4'], CM: ['#6D28D9', '#EFE8FD'], VC: ['#6D28D9', '#EFE8FD'], WO: ['#B91C1C', '#FDECEC'] }
 export const STATUS_TONE = {
   Open: ['#1E40AF', '#DBEAFE'], Overdue: ['#B91C1C', '#FEE2E2'], 'Partially paid': ['#92400E', '#FEF3C7'],
   Paid: ['#166534', '#DCFCE7'], Voided: ['#64748B', '#F1F5F9'], Undeposited: ['#5B21B6', '#EDE9FE'],

@@ -41,7 +41,8 @@ export function PageHeader({ title, actions, children }: { title: React.ReactNod
 
 /** On a picture a header button is see-through, only its outline and words (user, 2026-12-23). */
 // A soft white glow keeps the words readable over a dark part of the picture without filling the button
-export const CLEAR_BTN: React.CSSProperties = { background: 'transparent', border: '1px solid rgba(19,46,87,0.35)', boxShadow: 'none', textShadow: '0 0 3px #fff, 0 0 6px #fff, 0 0 10px rgba(255,255,255,0.9)', filter: 'drop-shadow(0 0 2px rgba(255,255,255,0.9))' }
+// Still no fill, but plainly visible on any picture (user, 2026-12-23: could not see Back on Payroll): bigger bold navy words, a firm navy outline, a strong white halo
+export const CLEAR_BTN: React.CSSProperties = { background: 'transparent', border: '1.5px solid #132E57', color: '#132E57', boxShadow: '0 0 0 1px rgba(255,255,255,0.85), 0 0 10px rgba(255,255,255,0.9)', fontSize: 13, fontWeight: 800, textShadow: '0 0 2px #fff, 0 0 4px #fff, 0 0 8px #fff, 0 0 12px #fff', filter: 'drop-shadow(0 0 3px #fff)' }
 
 /** Back to the page you came from, filters and all (they live in its address); hidden on the first page of the tab.
  *  `clear`: on a picture. `force`: shown though the address did not change (an Accounting step). */

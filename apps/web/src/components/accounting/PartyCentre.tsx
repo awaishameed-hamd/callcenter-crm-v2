@@ -375,7 +375,7 @@ function Account({ S, isVendor, phone, detail, party, tab, setTab, onBack, onEdi
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <button style={lightBtn(false)} onClick={onNewDoc}><Ico d={I.doc} size={15} />{isVendor ? 'Enter bill' : 'New invoice'}</button>
-          <button style={lightBtn(false)} onClick={onCredit}><Ico d={I.tray} size={15} />{isVendor ? 'Vendor credit' : 'Credit memo'}</button>
+          <button style={lightBtn(false)} onClick={onCredit}><Ico d={I.tray} size={15} />{isVendor ? 'Debit note' : 'Credit note'}</button>
           <button style={lightBtn(true)} onClick={onSettle}><Ico d={I.cash} size={15} />{isVendor ? 'Pay bills' : 'Receive payment'}</button>
         </div>
       </div>
@@ -429,7 +429,7 @@ function Account({ S, isVendor, phone, detail, party, tab, setTab, onBack, onEdi
                 <div style={{ display: 'flex', gap: 4, justifyContent: 'flex-end' }}>
                   {r.open > 0 && <button style={small('#16a34a')} onClick={onSettle}>{isVendor ? 'Pay' : 'Receive'}</button>}
                   {r.unapplied > 0 && <button style={small('#7B2D8E')} onClick={() => onApply(r)}>Apply</button>}
-                  {['INV', 'BILL', 'RP', 'BP', 'DEP', 'CM', 'VC'].includes(r.type) && <button style={small('#94A3B8')} onClick={() => onVoid(r)} title="Void with a reversing entry">Void</button>}
+                  {['INV', 'BILL', 'RP', 'BP', 'DEP', 'CM', 'VC', 'WO'].includes(r.type) && <button style={small('#94A3B8')} onClick={() => onVoid(r)} title="Void with a reversing entry">Void</button>}
                 </div>
               ) },
             ]} />

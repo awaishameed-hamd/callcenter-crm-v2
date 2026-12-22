@@ -12,6 +12,7 @@ import { PKT_TZ, todayIn, dateOnly, fmtDateOnly, diffDays, parseYmd, addDays, ad
  *   Receive payment (RP)   Dr Undeposited Funds or a bank   Cr Accounts Receivable, applied to invoices
  *   Credit memo (CM)       Dr bad debts, sales returns or the income itself   Cr Accounts Receivable, applied to
  *                          invoices or kept as the customer's credit (user, 2026-12-19). Its paymentMethod holds the reason.
+ *   Bad debt write-off (WO) Dr Bad Debts   Cr Accounts Receivable, wholly on invoices (user, 2026-12-23)
  *   Bank deposit (DEP)     Dr bank   Cr Undeposited Funds (the payments it takes) and any other lines
  *   Bill (BILL)            Dr expense   Cr Accounts Payable              (accounting.service, form "bill")
  *   Bill payment (BP)      Dr Accounts Payable   Cr bank or cash, applied to bills
@@ -33,7 +34,7 @@ const EPS = 0.005
 const CURRENCIES = ['PKR', 'USD', 'GBP', 'EUR']
 
 const SIDES = {
-  customer: { doc: 'INV',  pay: 'RP', credits: ['RP', 'CM'], control: 'ar', partyTypes: ['customer', 'both'], docName: 'invoice', partyName: 'Customer' },
+  customer: { doc: 'INV',  pay: 'RP', credits: ['RP', 'CM', 'WO'], control: 'ar', partyTypes: ['customer', 'both'], docName: 'invoice', partyName: 'Customer' },
   vendor:   { doc: 'BILL', pay: 'BP', credits: ['BP', 'VC'], control: 'ap', partyTypes: ['supplier', 'both'], docName: 'bill',    partyName: 'Vendor' },
 } as const
 const sideOf = (type: string): Side => (type === 'BILL' || type === 'BP' || type === 'VC' ? 'vendor' : 'customer')
@@ -66,8 +67,9 @@ function shape(v: Doc, today: string, ufId: string | null) {
   const undeposited = !!ufId && v.paymentAccountId === ufId && !(v.deposit && v.deposit.status === 'posted')
   const status =
     v.status === 'reversed' ? 'Voided' :
-    isDoc ? (open <= EPS ? (paidBy.every(a => a.payment.voucherType === 'CM' || a.payment.voucherType === 'VC') ? 'Credited' : 'Paid') : overdue ? 'Overdue' : applied > EPS ? 'Partially paid' : 'Open') :
+    isDoc ? (open <= EPS ? (paidBy.every(a => a.payment.voucherType === 'WO') ? 'Written off' : paidBy.every(a => ['CM', 'VC', 'WO'].includes(a.payment.voucherType)) ? 'Credited' : 'Paid') : overdue ? 'Overdue' : applied > EPS ? 'Partially paid' : 'Open') :
     v.voucherType === 'RP' ? (undeposited ? 'Undeposited' : 'Deposited') :
+    v.voucherType === 'WO' ? 'Written off' :
     v.voucherType === 'CM' || v.voucherType === 'VC' ? (total - used <= EPS ? 'Applied' : used > EPS ? 'Partially applied' : 'Unapplied') :
     v.voucherType === 'BP' ? 'Paid' :
     v.voucherType === 'DEP' ? 'Deposited' : 'Posted'
@@ -389,7 +391,12 @@ export class ArApService {
     await this.partyOf(b.partyId, side)
     const paymentMethod = V.oneOf(b.reason, 'Reason', REASONS[side], { required: true })!
     const apps = this.readApps(b.applications)
-    const v = await this.acc.vouchersStore(actorId, { ...b, formType: side === 'vendor' ? 'vendor_credit' : 'credit_memo', paymentMethod }, { after: (tx, cm) => this.applyIn(tx, actorId, cm, apps) })
+    const writeOff = side === 'customer' && paymentMethod === 'Bad debt'
+    if (writeOff) {
+      const total = r2(sum((Array.isArray(b.lines) ? b.lines : []) as Record<string, unknown>[], l => Number(l.amount) || 0))
+      if (Math.abs(sum(apps, a => a.amount) - total) > EPS) fail('A write-off goes wholly on the invoices it writes off. Put the whole amount on them.')
+    }
+    const v = await this.acc.vouchersStore(actorId, { ...b, formType: side === 'vendor' ? 'vendor_credit' : writeOff ? 'write_off' : 'credit_memo', paymentMethod }, { after: (tx, cm) => this.applyIn(tx, actorId, cm, apps) })
     return { id: v.id, voucherNumber: v.voucherNumber }
   }
 

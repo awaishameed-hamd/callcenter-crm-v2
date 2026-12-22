@@ -36,7 +36,7 @@ export default function InboxRecord({ item, onClose, onSaved, onReopened }) {
   if (!view) return <div style={{ padding: 40, textAlign: 'center', color: P.textMuted, fontSize: 13 }}>Opening…</div>
   if (view.error) return <div style={{ padding: 40, textAlign: 'center', color: '#B91C1C', fontSize: 13 }}>{view.error}</div>
   if (view === 'reopen') {
-    const screen = { DEP: 'Deposit', BILL: 'Bill', CM: 'Credit Memo' }[voucher.voucherType] ?? 'Pay Bills'
+    const screen = { DEP: 'Deposit', BILL: 'Bill', CM: 'Credit Note', WO: 'Write-off' }[voucher.voucherType] ?? 'Pay Bills'
     return (
       <ConfirmPermanent title={`Edit ${screen} Entry`} label="Yes, Edit" name={`${voucher.voucherNumber}, recorded on ${screen}`} onClose={onClose}
         onConfirm={async () => onReopened(await post(`/inbox/${item.id}/reopen`))}>

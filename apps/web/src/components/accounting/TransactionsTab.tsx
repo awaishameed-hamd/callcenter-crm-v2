@@ -714,7 +714,8 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
     { key: 'pay',           label: 'Pay Bill',      screen: true },
     { key: 'invoice',       label: 'Sales Invoice', voucher: 'INV', payAccFilter: null,   party: 'customer', lines: 'revenue'  },
     { key: 'bill',          label: 'Bill',          screen: true },
-    { key: 'credit',        label: 'Credit Memo',   screen: true },
+    { key: 'credit',        label: 'Credit Note',   screen: true },
+    { key: 'writeoff',      label: 'Write-off',     screen: true },
   ]
 
   // From payroll only the three ways salaries are paid (user, 2026-12-14); a voucher being edited stays a voucher

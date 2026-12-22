@@ -14,7 +14,7 @@ type Editable = { id: string; voucherNumber: string; voucherType: string; date: 
 const ACCOUNT_TYPES = ['asset', 'liability', 'equity', 'revenue', 'expense']
 const CURRENCIES    = ['PKR', 'USD', 'GBP', 'EUR']
 const PARTY_TYPES   = ['customer', 'supplier', 'both']
-const FORM_TYPES    = ['expense', 'sales_receipt', 'invoice', 'credit_memo', 'vendor_credit', 'bill', 'bank_deposit', 'cheque', 'journal', 'transfer']
+const FORM_TYPES    = ['expense', 'sales_receipt', 'invoice', 'credit_memo', 'write_off', 'vendor_credit', 'bill', 'bank_deposit', 'cheque', 'journal', 'transfer']
 const NEEDS_PAYMENT_ACCOUNT = ['expense', 'sales_receipt', 'bank_deposit', 'cheque', 'transfer']
 /** Bank and cash accounts, the two ends of a transfer (Undeposited Funds is not one). */
 const isMoneyAccount = (a: { accountType: string; level3: string | null; level4: string | null }) =>
@@ -505,7 +505,7 @@ export class AccountingService {
     const rate = currency === 'PKR' ? 1 : exchangeRate
 
     // Invoices, credit memos and bills belong to a customer or vendor, in that party's currency; invoices and bills fall due by its terms
-    const creditMemo = form === 'credit_memo', vendorCredit = form === 'vendor_credit'
+    const creditMemo = form === 'credit_memo' || form === 'write_off', vendorCredit = form === 'vendor_credit'
     const docForm = form === 'invoice' || form === 'bill' || creditMemo || vendorCredit
     const docParty = docForm && partyId ? await this.prisma.accountingParty.findUnique({ where: { id: partyId } }) : null
     if (docForm && !docParty) fail(form === 'bill' || vendorCredit ? 'Vendor is required.' : 'Customer is required.')
@@ -596,6 +596,7 @@ export class AccountingService {
       const voucherType =
         form === 'invoice' ? 'INV' :
         form === 'bill'    ? 'BILL' :
+        form === 'write_off' ? 'WO' :
         creditMemo         ? 'CM' :
         vendorCredit       ? 'VC' :
         form === 'cheque'  ? 'CHQ' :
