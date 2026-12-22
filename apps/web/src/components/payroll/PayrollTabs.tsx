@@ -19,15 +19,16 @@ import {
   Card, Btn, Chip, Field, inputCss, MiniTable, td, card,
 } from './payrollShared'
 import { useKept } from '@/lib/drill'
+import { useAuth } from '@/contexts/AuthContext'
 
 // ── Fines & Bonuses ──────────────────────────────────────────────────────────
 
 /** The red delete popup for an entry. One booked with a voucher deletes it from Accounting too, with everyone on it. */
-export function EntryDelete({ entry: e, onClose, onDone }) {
+export function EntryDelete({ entry: e, onClose, onDone, base = '/payroll' }) {
   const others = e.sharedWith ?? 0
   return (
     <DeleteConfirm eyebrow="FINES & BONUSES" title={`Delete ${e.item.name}`} name={e.user.displayName} confirmLabel="Delete" onClose={onClose}
-      onConfirm={async () => { await del(`/payroll/entries/${e.id}`); onDone() }}>
+      onConfirm={async () => { await del(`${base}/entries/${e.id}`); onDone() }}>
       Delete <strong style={{ color: NAVY }}>{e.user.displayName}</strong>&apos;s {e.item.name} of PKR {amount(e.amount)} for {monthLabel(e.month)}?
       {e.voucher && <> It is deleted from Accounting too: voucher <strong style={{ color: '#B91C1C' }}>{e.voucher.voucherNumber}</strong> goes out of the books{others ? `, with the ${others} other ${others === 1 ? 'entry' : 'entries'} booked on it` : ''}.</>} This cannot be undone.
     </DeleteConfirm>
@@ -36,14 +37,23 @@ export function EntryDelete({ entry: e, onClose, onDone }) {
 
 // Three tabs (user, 2026-12-14): Advance (the Advance type only), Bonus (types added to salary), Fines (other types taken off)
 const ADVANCE = 'payroll_item_advance'
+// By the column's group (user, 2026-12-22): Arrears apart from bonuses, allowances on their own
 const ENTRY_TABS = [
   { key: 'advance', label: 'Advance', heading: 'Book an advance', none: 'advances', of: i => i.id === ADVANCE, pick: ADVANCE },
-  { key: 'bonus', label: 'Bonus', heading: 'Add a bonus', none: 'bonuses', of: i => i.kind === 'earning', pick: 'payroll_item_bonus' },
-  { key: 'fine', label: 'Fines', heading: 'Add a fine', none: 'fines', of: i => i.kind === 'deduction' && i.id !== ADVANCE, pick: 'payroll_item_fine' },
+  { key: 'bonus', label: 'Bonus', heading: 'Add a bonus', none: 'bonuses', of: i => i.kind === 'earning' && i.category === 'bonus', pick: 'payroll_item_bonus' },
+  { key: 'arrears', label: 'Arrears', heading: 'Add arrears', none: 'arrears', of: i => i.kind === 'earning' && i.category === 'arrears', pick: 'payroll_item_arrears' },
+  { key: 'allowance', label: 'Allowances', heading: 'Add to an allowance', none: 'allowance entries', of: i => i.kind === 'earning' && !['bonus', 'arrears'].includes(i.category), pick: '' },
+  { key: 'fine', label: 'Fines & Docks', heading: 'Add a fine or dock', none: 'fines or docks', of: i => i.kind === 'deduction' && i.id !== ADVANCE, pick: 'payroll_item_fine' },
 ]
+/** An entry that does not count yet, or was turned down. */
+const WAIT = { pending: ['Waiting for approval', ['#B45309', '#FEF3C7']], posting: ['Waiting for Accounting', ['#1D4ED8', '#DBEAFE']], rejected: ['Turned down', ['#B91C1C', '#FEE2E2']] }
 
-export function EntriesView({ sheet, month, items, preset, flash, onBack, onChanged }) {
-  const active = items.filter(i => i.isActive && i.kind !== 'info')
+/** desk: a manager's Fines & Bonuses, without the sheet: { people, items, base, books, title } from /payroll/desk. */
+export function EntriesView({ sheet, month, items, preset, flash, onBack, onChanged, desk = null }) {
+  const base = desk?.base ?? '/payroll'
+  const { user } = useAuth()
+  const approver = user?.role === 'ADMIN' || user?.role === 'DIRECTOR'
+  const active = desk ? desk.items : items.filter(i => i.isActive && i.kind !== 'info')
   const tabs = ENTRY_TABS.filter(t => active.some(t.of))
   const [tabKey, setTabKey] = useKept('entryTab', tabs[0]?.key ?? 'bonus')
   const tab = ENTRY_TABS.find(t => t.key === tabKey)
@@ -59,12 +69,14 @@ export function EntriesView({ sheet, month, items, preset, flash, onBack, onChan
   const [editingId, setEditingId] = useState(null)   // an entry loaded into the form
   const [editVoucher, setEditVoucher] = useState(null)   // one booked with a voucher is edited there, with its employees
   const set = (k) => (v) => setForm(f => ({ ...f, [k]: v }))
-  const load = useCallback(() => get('/payroll/entries', { month: form.month }).then(setList).catch(() => setList([])), [form.month])
+  const load = useCallback(() => get(`${base}/entries`, { month: form.month }).then(setList).catch(() => setList([])), [form.month, base])
   useEffect(() => { setList(null); load() }, [load])
 
-  const people = useMemo(() => sheet.lines.map(l => ({ value: l.userId, code: l.userCode, label: `${l.name}${l.department ? `, ${l.department}` : ''}` })), [sheet])
+  const people = useMemo(() => (desk ? desk.people : sheet.lines).map(l => ({ value: l.userId, code: l.userCode, label: `${l.name}${l.department ? `, ${l.department}` : ''}` })), [sheet, desk])
   const kind = active.find(i => i.id === form.itemId)?.kind
-  const changed = () => { load(); if (form.month === month) onChanged() }
+  const changed = () => { load(); if (form.month === month) onChanged?.() }
+  const saved = (r) => flash(r?.status === 'pending' ? 'Sent to General Approval. It counts once a director or admin approves it.'
+    : r?.status === 'posting' ? 'Sent to Accounting to book. It counts once booked.' : `Saved to ${monthLabel(form.month)}.`)
 
   const stopEdit = () => { setEditingId(null); setForm(f => ({ ...f, userId: '', amount: '', note: '' })) }
   async function startEdit(e) {
@@ -84,15 +96,16 @@ export function EntriesView({ sheet, month, items, preset, flash, onBack, onChan
     const entry = { month: form.month, itemId: form.itemId, userId: form.userId, amount: Number(form.amount), note: form.note.trim() || null }
     if (editingId) {
       setSaving(true)
-      try { await put(`/payroll/entries/${editingId}`, entry); flash(`Saved to ${monthLabel(form.month)}.`); stopEdit(); changed() }
+      try { saved(await put(`${base}/entries/${editingId}`, entry)); stopEdit(); changed() }
       catch (e) { flash(errText(e), false) } finally { setSaving(false) }
       return
     }
     // A column with its own GL (an advance to Advances to Employees) goes to Record Transaction first; the entry is
     // saved only with its voucher there, so Back or Cancel leaves nothing behind (user, 2026-12-14)
     const item = active.find(i => i.id === form.itemId)
-    const glId = item?.builtin ? sheet.settings?.rules?.[item.builtin]?.accountId : item?.accountId
-    if (glId) {
+    // Without Accounting (a manager) it is sent as is: the accountant books it from General Approval
+    const glId = desk ? null : item?.builtin ? sheet.settings?.rules?.[item.builtin]?.accountId : item?.accountId
+    if (glId && (!item.needsApproval || approver)) {   // a type needing approval is booked after it, from General Approval
       const who = sheet.lines.find(l => l.userId === form.userId)
       const what = `${item.name}, ${who?.name ?? 'employee'}`
       return setPaying({ entry: { month: entry.month, itemId: entry.itemId, note: entry.note }, itemName: item.name, people: [{ userId: entry.userId, amount: entry.amount }],
@@ -100,8 +113,7 @@ export function EntriesView({ sheet, month, items, preset, flash, onBack, onChan
     }
     setSaving(true)
     try {
-      await post('/payroll/entries', entry)
-      flash(`Saved to ${monthLabel(form.month)}.`)
+      saved(await post(`${base}/entries`, entry))
       setForm(f => ({ ...f, userId: '', amount: '', note: '' })); changed()
     } catch (e) { flash(errText(e), false) } finally { setSaving(false) }
   }
@@ -115,7 +127,7 @@ export function EntriesView({ sheet, month, items, preset, flash, onBack, onChan
     setForm(f => ({ ...f, userId: '', amount: '', note: '' })); changed()
   } }} />
   return (
-    <Panel title="Fines & Bonuses" chip={monthLabel(form.month)} onClose={onBack} home={false}>
+    <Panel title={desk?.title ?? 'Fines & Bonuses'} chip={monthLabel(form.month)} onClose={onBack} home={false}>
       <div style={{ ...PILL_BOX, display: 'inline-flex', marginBottom: 16 }}>
         {tabs.map(t => {
           const on = t.key === tabKey
@@ -147,8 +159,9 @@ export function EntriesView({ sheet, month, items, preset, flash, onBack, onChan
           <Field label="Note (optional)"><input value={form.note} onChange={e => set('note')(e.target.value)} placeholder="For example: QA score below target" style={inputCss} maxLength={200} /></Field>
           <Btn kind="teal" icon={editingId ? ICON.check : ICON.plus} onClick={save} disabled={saving} style={{ justifyContent: 'center', padding: '10px 16px' }}>{saving ? 'Saving…' : editingId ? 'Save changes' : 'Save'}</Btn>
           {editingId && <Btn onClick={stopEdit} style={{ justifyContent: 'center', padding: '8px 16px' }}>Cancel</Btn>}
-          {tab.key !== 'advance' && <div style={{ fontSize: 11, color: '#94A3B8' }}>A new type, like Provident Fund or EOBI, is added under Settings, Columns.</div>}
-          <div style={{ fontSize: 11, color: '#94A3B8' }}>The employee gets a notification when this is saved.</div>
+          {tab.key !== 'advance' && !desk && <div style={{ fontSize: 11, color: '#94A3B8' }}>A new type, like Provident Fund or EOBI, is added under Settings, Columns.</div>}
+          <div style={{ fontSize: 11, color: '#94A3B8' }}>{active.find(i => i.id === form.itemId)?.needsApproval
+            ? 'This type waits in General Approval; the employee is told once it is approved.' : 'The employee gets a notification when this is saved.'}</div>
         </div>
 
         <div style={{ minWidth: 0 }}>
@@ -163,9 +176,11 @@ export function EntriesView({ sheet, month, items, preset, flash, onBack, onChan
                 <td style={td({ textAlign: 'center', color: '#94A3B8', width: 44 })}>{i + 1}</td>
                 <td style={td()}>{e.user.userCode}</td>
                 <td style={td({ fontWeight: 700, color: NAVY })}>{e.user.displayName}</td>
-                <td style={td()}><Chip tone={e.item.kind === 'earning' ? EARN : DEDUCT}>{e.item.name}</Chip></td>
-                <td style={td({ color: '#64748B', whiteSpace: 'normal' })}>{e.note ?? ''}</td>
-                <td style={td({ textAlign: 'right', fontWeight: 800, color: e.item.kind === 'earning' ? '#15803D' : '#B91C1C' })}>{amount(e.amount)}</td>
+                <td style={td()}><Chip tone={e.item.kind === 'earning' ? EARN : DEDUCT}>{e.item.name}</Chip>{WAIT[e.status] && <> <Chip tone={WAIT[e.status][1]}>{WAIT[e.status][0]}</Chip></>}</td>
+                <td style={td({ color: '#64748B', maxWidth: 260, overflow: 'hidden', textOverflow: 'ellipsis' })} title={[e.note, e.decisionNote && `Reason: ${e.decisionNote}`].filter(Boolean).join('. ')}>
+                  {e.status === 'rejected' && e.decisionNote ? <span style={{ color: '#B91C1C' }}>{e.decisionNote}</span> : e.note ?? ''}
+                </td>
+                <td style={td({ textAlign: 'right', fontWeight: 800, color: WAIT[e.status] ? '#94A3B8' : e.item.kind === 'earning' ? '#15803D' : '#B91C1C', textDecoration: e.status === 'rejected' ? 'line-through' : undefined })}>{amount(e.amount)}</td>
               </tr>
             ))}
           </MiniTable>
@@ -183,7 +198,7 @@ export function EntriesView({ sheet, month, items, preset, flash, onBack, onChan
           </div>
         </>
       )}
-      {deleting && <EntryDelete entry={deleting} onClose={() => setDeleting(null)}
+      {deleting && <EntryDelete entry={deleting} base={base} onClose={() => setDeleting(null)}
         onDone={() => { if (editingId === deleting.id) stopEdit(); setDeleting(null); flash('Deleted.'); changed() }} />}
     </Panel>
   )

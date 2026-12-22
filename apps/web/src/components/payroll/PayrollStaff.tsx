@@ -120,15 +120,29 @@ export function StaffView({ sheet, month, line: l, flash, onBack, onChanged, onA
               <Title style={{ margin: 0 }}>Fines and bonuses</Title>
               {draft && <Btn icon={ICON.plus} style={{ padding: '5px 11px' }} onClick={() => onAddEntry(l.userId)}>Add</Btn>}
             </div>
-            {entries.length === 0 && <div style={{ fontSize: 12.5, color: '#94A3B8' }}>None this month.</div>}
+            {entries.length === 0 && !l.auto?.length && <div style={{ fontSize: 12.5, color: '#94A3B8' }}>None this month.</div>}
             {entries.map(e => (
               <div key={e.id} onContextMenu={draft ? ev => menu.open(ev, e) : undefined} title={draft ? ROW_HINT : undefined}
                 style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '7px 0', fontSize: 12.5, borderTop: `1px solid ${P.border}80`, cursor: draft ? 'context-menu' : 'default' }}>
                 <Chip tone={e.item.kind === 'earning' ? EARN : DEDUCT}>{e.item.name}</Chip>
-                <span style={{ flex: 1, color: '#64748B', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={e.note ?? ''}>{e.note ?? ''}</span>
-                <span style={{ fontWeight: 800, color: NAVY }}>{amount(e.amount)}</span>
+                <span style={{ flex: 1, color: '#64748B', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={e.note ?? ''}>
+                  {e.status !== 'approved' && <strong style={{ color: e.status === 'rejected' ? '#B91C1C' : '#B45309' }}>{e.status === 'pending' ? 'Waiting for approval' : e.status === 'posting' ? 'Waiting for Accounting' : 'Turned down'}{e.note ? ', ' : ''}</strong>}
+                  {e.note ?? ''}
+                </span>
+                <span style={{ fontWeight: 800, color: e.status === 'approved' ? NAVY : '#94A3B8' }}>{amount(e.amount)}</span>
               </div>
             ))}
+            {/* Added by the auto rules from their sales (user, 2026-12-22): not typed, so not edited here */}
+            {(l.auto ?? []).map(h => {
+              const col = sheet.columns.find(c => c.id === h.itemId)
+              return (
+                <div key={h.ruleId} title="Worked out by an auto rule" style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '7px 0', fontSize: 12.5, borderTop: `1px solid ${P.border}80` }}>
+                  <Chip tone={col?.kind === 'deduction' ? DEDUCT : EARN}>{col?.name ?? 'Auto'}</Chip>
+                  <span style={{ flex: 1, color: '#64748B', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}><strong style={{ color: NAVY }}>Auto, {h.name}:</strong> {h.note}</span>
+                  <span style={{ fontWeight: 800, color: NAVY }}>{amount(h.amount)}</span>
+                </div>
+              )
+            })}
           </div>
 
           {l.lateList.length > 0 && (

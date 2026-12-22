@@ -117,8 +117,10 @@ function SheetHome({ sheet, month, setMonth, canApprove, canSubmit, departments,
   const t = sheet?.totals
   // Under the cards (user, 2026-12-15): QA Dock, and net payable without the core management
   const qaCol = sheet?.columns?.find(c => /^qa\s*dock/i.test(c.name))
-  const bonusCol = sheet?.columns?.find(c => /^bonus$/i.test(c.name))
-  const bonusPeople = bonusCol ? (sheet?.lines ?? []).filter(l => !l.excluded && (l.items?.[bonusCol.id] ?? 0) > 0).length : 0
+  // Every bonus type (Performance, Attendance, Target...); a month sent before the groups is read by name
+  const bonusCols = (sheet?.columns ?? []).filter(c => c.kind === 'earning' && (c.category ? c.category === 'bonus' : /bonus/i.test(c.name)))
+  const bonusOf = (items) => bonusCols.reduce((s, c) => s + (items?.[c.id] ?? 0), 0)
+  const bonusPeople = (sheet?.lines ?? []).filter(l => !l.excluded && bonusOf(l.items) > 0).length
   const coreNet = (sheet?.lines ?? []).filter(l => !l.excluded && CORE_MANAGEMENT.includes(l.userCode)).reduce((s, l) => s + l.net, 0)
   const status = STATUS[sheet?.status] ?? STATUS.draft
   const draft = sheet?.status === 'draft'
@@ -168,7 +170,7 @@ function SheetHome({ sheet, month, setMonth, canApprove, canSubmit, departments,
           <Kpi label="Employees" value={t.employees} tone={[NAVY, '#E8EEF7']}
             note={sheet.lines.length > t.employees ? `${sheet.lines.length - t.employees} left out` : `${sheet.workingDays} working days`} />
           <Kpi label="Gross salary" value={whole(t.gross)} tone={[TEAL, '#E0F2F4']} note={`Basic ${whole(t.basicForMonth)}`} />
-          <Kpi label="Bonus" value={whole(bonusCol ? t.items?.[bonusCol.id] ?? 0 : 0)} tone={['#6D28D9', '#EDE9FE']} note={bonusPeople ? `${bonusPeople} employee${bonusPeople === 1 ? '' : 's'}` : 'No bonus this month'} />
+          <Kpi label="Bonus" value={whole(bonusOf(t.items))} tone={['#6D28D9', '#EDE9FE']} note={bonusPeople ? `${bonusPeople} employee${bonusPeople === 1 ? '' : 's'}` : 'No bonus this month'} />
           <Kpi label="Deductions" value={whole(t.deductions)} tone={['#B91C1C', '#FDECEC']} note={`QA Dock ${whole(qaCol ? t.items?.[qaCol.id] ?? 0 : 0)}`} />
           <Kpi label="Net payable" value={whole(t.net)} tone={['#15803D', '#DCF5E5']} note={`Ex Mgmt ${whole(t.net - coreNet)}`} hint="Net payable without core management (Hammad Tariq, Zulqarnain Haider, Muhammad Talha, Awais Hameed)" />
           <Kpi label="Paid" value={whole(t.paid)} tone={['#B7791F', '#FBF0D6']} note={t.toPay ? `${t.toPay} left, ${whole(t.left)}` : 'Everyone paid'} />

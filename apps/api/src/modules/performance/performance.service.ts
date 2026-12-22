@@ -8,8 +8,8 @@ import { BUSINESS_TZ, PKT_TZ, addDays, dateOnly, dayRangeUtc, diffDays, fmtDateO
 import { shiftOn, shiftStart, type Shift } from '../../common/shift'
 import { asOf, daysNeeded, hourly, noSales, performance, type ByMonth, type Counts } from './performance-calc'
 
-const RATE_KEY = 'performance.cpaToCpl'
-const DEFAULT_RATE = 10   // one CPA sale counts as 10 CPL until changed on the Performance page
+export const RATE_KEY = 'performance.cpaToCpl'
+export const DEFAULT_RATE = 10   // one CPA sale counts as 10 CPL until changed on the Performance page
 
 const AGENT = {
   id: true, userCode: true, role: true, displayName: true, firstName: true, midName: true, lastName: true,

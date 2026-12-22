@@ -14,6 +14,23 @@ export class MyPayslipsController {
   @Get(':month') one(@CurrentUser() u: any, @Param('month') month: string) { return this.payroll.mySlip(u.id, month) }
 }
 
+// Fines & Bonuses for managers, and the requests in General Approval (user, 2026-12-22). Who may do what is checked
+// in the service: floor managers bonuses, fines and docks; HR bonuses and docks; QA its QA docks; Accounting all.
+@UseGuards(JwtAuthGuard)
+@Controller('payroll/desk')
+export class PayrollDeskController {
+  constructor(private payroll: PayrollService) {}
+
+  @Get()                       desk(@CurrentUser() u: any) { return this.payroll.desk(u) }
+  @Get('entries')              entries(@CurrentUser() u: any, @Query('month') month: string) { return this.payroll.entries(u, month) }
+  @Post('entries')             add(@CurrentUser() u: any, @Body() b: Record<string, any>) { return this.payroll.addEntry(u, b) }
+  @Put('entries/:id')          update(@CurrentUser() u: any, @Param('id') id: string, @Body() b: Record<string, any>) { return this.payroll.updateEntry(u, id, b) }
+  @Delete('entries/:id')       remove(@CurrentUser() u: any, @Param('id') id: string) { return this.payroll.deleteEntry(u, id) }
+  @Get('requests')             requests(@CurrentUser() u: any) { return this.payroll.requests(u) }
+  @Post('requests/:id/approve') approve(@CurrentUser() u: any, @Param('id') id: string) { return this.payroll.decide(u, id, true, null) }
+  @Post('requests/:id/reject')  reject(@CurrentUser() u: any, @Param('id') id: string, @Body('note') note: unknown) { return this.payroll.decide(u, id, false, note) }
+}
+
 // Payroll: Accountant, Director and Admin, as Accounting. Approving or sending back is the director's (checked in the service).
 @UseGuards(JwtAuthGuard, AccountantGuard)
 @Controller('payroll')
@@ -28,10 +45,16 @@ export class PayrollController {
   @Put('items/:id')       updateItem(@Param('id') id: string, @Body() b: Record<string, any>) { return this.payroll.updateItem(id, b) }
   @Delete('items/:id')    deleteItem(@Param('id') id: string) { return this.payroll.deleteItem(id) }
 
-  @Get('entries')         entries(@Query('month') month: string) { return this.payroll.entries(month) }
+  @Get('entries')         entries(@CurrentUser() u: any, @Query('month') month: string) { return this.payroll.entries(u, month) }
   @Post('entries')        addEntry(@CurrentUser() u: any, @Body() b: Record<string, any>) { return this.payroll.addEntry(u, b) }
-  @Put('entries/:id')     updateEntry(@Param('id') id: string, @Body() b: Record<string, any>) { return this.payroll.updateEntry(id, b) }
-  @Delete('entries/:id')  deleteEntry(@Param('id') id: string) { return this.payroll.deleteEntry(id) }
+  @Put('entries/:id')     updateEntry(@CurrentUser() u: any, @Param('id') id: string, @Body() b: Record<string, any>) { return this.payroll.updateEntry(u, id, b) }
+  @Delete('entries/:id')  deleteEntry(@CurrentUser() u: any, @Param('id') id: string) { return this.payroll.deleteEntry(u, id) }
+
+  // Auto bonuses and deductions from sales (user, 2026-12-22)
+  @Get('rules')           rules() { return this.payroll.rules() }
+  @Post('rules')          createRule(@Body() b: Record<string, any>) { return this.payroll.createRule(b) }
+  @Put('rules/:id')       updateRule(@Param('id') id: string, @Body() b: Record<string, any>) { return this.payroll.updateRule(id, b) }
+  @Delete('rules/:id')    deleteRule(@Param('id') id: string) { return this.payroll.deleteRule(id) }
 
   @Get('history')         history() { return this.payroll.history() }
   @Get('staff')           staff() { return this.payroll.staff() }

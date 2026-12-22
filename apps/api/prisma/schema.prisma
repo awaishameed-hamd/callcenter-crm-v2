@@ -1204,6 +1204,8 @@ model PayrollItem {
   accountId String? // deduction posts here (e.g. Advances to Employees); null = reduces salary expense
   isActive  Boolean  @default(true)
   isSystem  Boolean  @default(false) // the five seeded columns (Arrears and Bonus are core: always on, never deleted)
+  category  String   @default("other") // bonus | arrears | fine | dock | advance | other: its Fines & Bonuses tab and who may enter it
+  needsApproval Boolean @default(false) // entries wait in General Approval for a director or admin before they count (user, 2026-12-22)
   deletedAt DateTime? // deleted in Settings while it had amounts: hidden and not counted, kept for past payrolls
   sortOrder Int      @default(0)
   createdAt DateTime @default(now())
@@ -1225,13 +1227,41 @@ model PayrollEntry {
   amount      Decimal     @db.Decimal(12, 2)
   note        String?
   voucherId   String? // the Accounting voucher it was booked with, from Record Transaction
+  // approved = counts on payroll; pending = waiting for a director or admin; posting = waiting for the accountant to
+  // book it in Accounting (its column has a GL and it was entered without Accounting); rejected = turned down
+  status      String      @default("approved")
+  decidedById String?
+  decidedAt   DateTime?
+  decisionNote String?
   createdById String
   createdAt   DateTime    @default(now())
 
   @@index([month])
   @@index([userId, month])
   @@index([voucherId])
+  @@index([status])
   @@map("payroll_entries")
+}
+
+// Automatic bonuses and deductions worked out from each agent's sales (user, 2026-12-22); see payroll-rules.ts
+model PayrollRule {
+  id         String   @id @default(cuid())
+  name       String
+  itemId     String // the salary column it adds to
+  agentTypes String[] @default([]) // Verifier, Fronter...; empty = every agent
+  period     String   @default("month") // month | day | days
+  days       Int? // block length when period = days
+  measure    String // target_pct | sales | over_target | short_target
+  min        Decimal? @db.Decimal(12, 2)
+  max        Decimal? @db.Decimal(12, 2)
+  amount     Decimal? @db.Decimal(12, 2)
+  per        String   @default("fixed") // fixed | per_sale | basic_rate
+  isActive   Boolean  @default(false)
+  sortOrder  Int      @default(0)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@map("payroll_rules")
 }
 
 // A month's payroll: draft (worked out live) -> submitted (frozen, waiting for the director) -> approved (posted)

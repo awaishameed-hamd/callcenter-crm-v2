@@ -14,6 +14,7 @@ import {
   Btn, Chip, Choice, MultiChips, Field, inputCss, MiniTable, td, card, Toggle, colName,
 } from './payrollShared'
 import { useKept } from '@/lib/drill'
+import { AutoRules } from './PayrollRules'
 
 export function SettingsView({ month, items, departments, flash, onBack, onChanged }) {
   const [part, setPart] = useKept('part', 'rules')
@@ -21,7 +22,7 @@ export function SettingsView({ month, items, departments, flash, onBack, onChang
     <Panel title="Payroll Settings" onClose={onBack} home={false}
       right={<div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
         <div style={{ display: 'flex', gap: 2, background: 'rgba(255,255,255,0.15)', borderRadius: 8, padding: 4 }}>{/* sized as the dashboard's pills (user, 2026-12-18) */}
-        {[['rules', 'Rules'], ['columns', 'Columns'], ['staff', 'Staff'], ['journal', 'Journal']].map(([k, l]) => (
+        {[['rules', 'Rules'], ['columns', 'Columns'], ['auto', 'Auto Rules'], ['staff', 'Staff'], ['journal', 'Journal']].map(([k, l]) => (
           <button key={k} onClick={() => setPart(k)} style={{ padding: '5px 13px', borderRadius: 6, border: 'none', cursor: 'pointer', fontSize: 11, fontWeight: part === k ? 600 : 400, whiteSpace: 'nowrap', fontFamily: F, background: part === k ? '#fff' : 'transparent', color: part === k ? NAVY : '#E2E8F0' }}>{l}</button>
         ))}
         </div>
@@ -29,6 +30,7 @@ export function SettingsView({ month, items, departments, flash, onBack, onChang
       {part === 'rules' ? <Rules month={month} flash={flash} onSaved={onChanged} />
         : part === 'staff' ? <StaffApplies flash={flash} onChanged={onChanged} />
         : part === 'journal' ? <JournalAccounts flash={flash} onChanged={onChanged} />
+        : part === 'auto' ? <AutoRules items={items} flash={flash} onChanged={onChanged} />
         : <Columns items={items} departments={departments} flash={flash} onChanged={onChanged} />}
     </Panel>
   )
@@ -300,8 +302,11 @@ function RuleCard({ icon, title, sub, accent, children }) {
 
 // ── Columns ──────────────────────────────────────────────────────────────────
 
-// Arrears and Bonus are core (always on the sheet), so they are not listed (user, 2026-12-12)
+// Arrears and Performance Bonus are core: always on the sheet, never deleted; listed so they can be renamed or set up (user, 2026-12-22)
 const CORE_ITEMS = ['payroll_item_arrears', 'payroll_item_bonus']
+/** The Fines & Bonuses tab a column sits under, which also decides which managers may enter it. */
+const GROUP_LABEL = { bonus: 'Bonus', arrears: 'Arrears', fine: 'Fine', dock: 'Dock', advance: 'Advance', other: 'Other' }
+const GROUPS = { earning: [['bonus', 'Bonus type'], ['other', 'Other earning']], deduction: [['fine', 'Fine'], ['dock', 'Dock'], ['other', 'Other deduction']] }
 /** Sheet columns that are not fines or bonuses; on or off lives in the payroll settings. */
 const BUILTINS = [
   ['travelling', 'Travelling allowance', 'earning', 'Amount from each profile'],
@@ -362,8 +367,8 @@ function Columns({ items, departments, flash, onChanged }) {
       on: settings?.columns?.[k] === 'on', builtin: true,
       onToggle: v => setBuiltin(k, v ? 'on' : 'off', label), onDelete: () => setBuiltin(k, 'removed', label),
     })),
-    ...items.filter(i => !CORE_ITEMS.includes(i.id) && !i.builtin).map(i => ({
-      key: i.id, label: i.name, kind: i.kind, sub: i.kind === 'info' ? INFO_LABEL[i.method] ?? i.method : how(i), on: i.isActive, item: i,
+    ...items.filter(i => !i.builtin).map(i => ({
+      key: i.id, label: i.name, kind: i.kind, sub: i.kind === 'info' ? INFO_LABEL[i.method] ?? i.method : how(i), on: i.isActive, item: i, core: CORE_ITEMS.includes(i.id),
       onToggle: v => toggleItem(i, v), onDelete: () => removeItem(i),
     })),
   ]
@@ -380,7 +385,7 @@ function Columns({ items, departments, flash, onChanged }) {
     <span style={{ display: 'inline-flex', gap: 6 }}>
       <Btn style={{ padding: '4px 11px' }} onClick={() => setEdit(c.item ?? { ...c.rule, builtin: c.key, name: c.label, kind: c.kind, sub: BUILTINS.find(([k]) => k === c.key)[3] })}>Edit</Btn>
       {/* Turn a column off before deleting it, so nothing on the sheet vanishes by accident */}
-      <Btn kind="red" style={{ padding: '4px 11px' }} disabled={c.on} title={c.on ? 'Turn it off first' : undefined} onClick={() => setRemoving(c.key)}>Delete</Btn>
+      <Btn kind="red" style={{ padding: '4px 11px' }} disabled={c.on || c.core} title={c.core ? 'A core column stays on the sheet' : c.on ? 'Turn it off first' : undefined} onClick={() => setRemoving(c.key)}>Delete</Btn>
     </span>
   )
   const nameCell = (c) => <td style={td({ fontWeight: 800, color: c.on ? NAVY : '#94A3B8' })}>{c.label}</td>
@@ -393,15 +398,16 @@ function Columns({ items, departments, flash, onChanged }) {
 
       <ColumnSection icon={ICON.cash} accent={['#1E8496', '#0E5F6E']} title="Salary Columns" sub="Added to or taken off each person's pay"
         add={<Btn kind="teal" icon={ICON.plus} onClick={() => setEdit({ kind: 'deduction' })}>Add salary column</Btn>}>
-        <MiniTable heads={['#', 'Column', 'Type', 'Amount', 'Applies to', 'On', '']}>
+        <MiniTable heads={['#', 'Column', 'Type', 'Group', 'Amount', 'Applies to', 'On', '']}>
           {salary.map((c, n) => (
             <tr key={c.key} style={{ background: n % 2 ? '#FAFCFC' : '#fff', color: c.on ? undefined : '#94A3B8' }}>
               <td style={td({ textAlign: 'center', color: '#94A3B8', width: 44 })}>{n + 1}</td>
               {nameCell(c)}
               <td style={td({ textAlign: 'center' })}><Chip tone={c.kind === 'earning' ? EARN : DEDUCT}>{c.kind === 'earning' ? 'Earning' : 'Deduction'}</Chip></td>
-              <td style={td()}>{c.sub}{c.item?.accountId || c.rule?.accountId ? <span style={{ color: '#94A3B8' }}>, own account</span> : ''}</td>
+              <td style={td({ textAlign: 'center' })}>{c.item ? GROUP_LABEL[c.item.category] ?? 'Other' : 'Other'}</td>
+              <td style={td()}>{c.sub}{c.item?.accountId || c.rule?.accountId ? <span style={{ color: '#94A3B8' }}>, own account</span> : ''}{c.item?.needsApproval ? <span style={{ color: '#B45309' }}>, needs approval</span> : ''}</td>
               <td style={td()}>{c.item ?? c.rule ? who(c.item ?? c.rule) : 'Everyone'}</td>
-              <td style={td({ textAlign: 'center' })}><Toggle checked={c.on} onChange={c.onToggle} /></td>
+              <td style={td({ textAlign: 'center' })}><Toggle checked={c.on} onChange={c.onToggle} disabled={c.core} /></td>
               <td style={td({ textAlign: 'right', whiteSpace: 'nowrap' })}>{actions(c)}</td>
             </tr>
           ))}
@@ -504,11 +510,14 @@ function ColumnForm({ item, departments, accounts, onBuiltin, onCancel, onSaved,
   const [f, setF] = useState({
     name: item.name ?? '', kind: item.kind ?? 'deduction', method: item.method ?? (builtin ? 'source' : isInfo ? 'sales_final_approved' : 'manual'), amount: item.amount != null ? String(Number(item.amount)) : '',
     roles: item.roles ?? [], departments: item.departments ?? [], accountId: item.accountId ?? '', isActive: item.isActive ?? true,
+    category: item.category ?? ((item.kind ?? 'deduction') === 'earning' ? 'bonus' : 'fine'), needsApproval: item.needsApproval ?? false,
   })
+  const fixedGroup = CORE_ITEMS.includes(item.id) || item.category === 'advance'
   const [saving, setSaving] = useState(false)
   const { verticals } = useVerticals()
   const campaigns = [...new Set([...verticals.filter(v => v.isActive && !v.isOther).map(v => v.name), 'Management', ...departments, ...f.departments])]
-  const set = (k) => (v) => setF(x => ({ ...x, [k]: v, ...(k === 'kind' && v === 'earning' && x.method === 'percent_gross' ? { method: 'manual' } : {}) }))
+  const set = (k) => (v) => setF(x => ({ ...x, [k]: v, ...(k === 'kind' && v === 'earning' && x.method === 'percent_gross' ? { method: 'manual' } : {}),
+    ...(k === 'kind' && v !== x.kind ? { category: v === 'earning' ? 'bonus' : 'fine' } : {}) }))
   const methods = builtin
     ? BUILTIN_METHODS[builtin]?.map(m => ({ value: m, label: m === 'source' ? SOURCE_LABEL[builtin] : METHOD_LABEL[m] })) ?? []
     : Object.entries(METHOD_LABEL).filter(([m]) => f.kind === 'deduction' || m !== 'percent_gross').map(([value, label]) => ({ value, label }))
@@ -573,6 +582,13 @@ function ColumnForm({ item, departments, accounts, onBuiltin, onCancel, onSaved,
             <Field label="It is" hint={builtin ? 'Set by where its amount comes from.' : locked ? 'Has amounts entered, so it stays as it is.' : null}>
               <StyledSelect value={f.kind} onChange={set('kind')} disabled={locked} options={[{ value: 'earning', label: 'Added to salary' }, { value: 'deduction', label: 'Taken off salary' }]} />
             </Field>
+            {!builtin && <Field label="Group" hint={fixedGroup ? 'Fixed for this column.' : 'Its Fines & Bonuses tab. Floor managers enter bonuses, fines and docks; HR bonuses and docks; Other is for Accounting.'}>
+              <StyledSelect value={f.category} onChange={set('category')} disabled={fixedGroup}
+                options={fixedGroup ? [{ value: f.category, label: GROUP_LABEL[f.category] }] : GROUPS[f.kind].map(([value, label]) => ({ value, label }))} />
+            </Field>}
+            {!builtin && <Field label="Needs approval" hint="On: an entry waits in General Approval for a director or admin, and counts once approved.">
+              <div style={{ height: 40, display: 'flex', alignItems: 'center' }}><Toggle checked={f.needsApproval} onChange={set('needsApproval')} /></div>
+            </Field>}
           </FormGroup>
           <FormGroup n={2} title="Amount">
             <Field label="Worked out as" hint={f.method === 'manual' ? 'Typed per person under Fines & Bonuses.' : f.method === 'source' ? `${item.sub}. Fines & Bonuses entries add to it.` : null}>

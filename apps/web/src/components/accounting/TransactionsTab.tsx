@@ -957,7 +957,8 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
       }
       // Payroll records it against the voucher: salaries paid, or a column (an advance) booked for each person
       const toPayroll = !link ? null : link.kind === 'salary' ? [`/payroll/runs/${payMonth}/pay`, { people, replaces: voucher?.id }]
-        : ['/payroll/entries', { people, month: payMonth, itemId: link.itemId, note: payroll?.entry?.note ?? recorded?.note ?? null, replaces: voucher?.id }]
+        : ['/payroll/entries', { people, month: payMonth, itemId: link.itemId, note: payroll?.entry?.note ?? recorded?.note ?? null, replaces: voucher?.id,
+            ...(payroll?.entry?.request ? { request: payroll.entry.request } : {}) }]   // a manager's request, booked from General Approval
       if (voucher && recorded?.kind) {   // an edited entry: checked, saved in place, then payroll replaces what it recorded
         if (toPayroll) await api.post(toPayroll[0], { ...toPayroll[1], voucher: payload, check: true })
         if (inbox) await api.post(`/inbox/${inbox.id}/record`, { kind: 'voucher', body: payload })

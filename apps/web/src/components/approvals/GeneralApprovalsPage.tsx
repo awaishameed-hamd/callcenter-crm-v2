@@ -15,24 +15,38 @@ import { F, NAVY, TEAL, P, whole, ICON, Icon, Kpi, Btn, Chip, inputCss, card } f
 import { JournalPreview } from '@/components/payroll/PayrollPage'
 import { useKept } from '@/lib/drill'
 import { BackButton } from '@/components/ui/PageChrome'
+import { TransactionsTab } from '@/components/accounting/TransactionsTab'
+import { monthLabel } from '@/components/payroll/payrollShared'
 
 const AMBER = ['#B45309', '#FEF3C7'], GREEN = ['#15803D', '#DCFCE7']
 const when = d => (d ? new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Karachi' }) : '')
 
 export default function GeneralApprovalsPage() {
   const { user } = useAuth()
+  const approver = user?.role === 'ADMIN' || user?.role === 'DIRECTOR'   // the accountant sees only what waits to be booked
   const [runs, setRuns] = useState(null)
+  const [reqs, setReqs] = useState([])
+  const [booking, setBooking] = useState(null)
+  const [rejecting, setRejecting] = useState(null)
   const [tab, setTab] = useKept('tab', 'waiting')
   const [open, setOpen] = useState(null)
   const [toast, setToast] = useState(null)
   const flash = (message, ok = true) => setToast({ message, type: ok ? 'success' : 'error' })
 
-  const load = useCallback(() => get('/payroll/history').then(setRuns).catch(e => flash(errText(e), false)), [])
+  const load = useCallback(() => {
+    (approver ? get('/payroll/history') : Promise.resolve([])).then(setRuns).catch(e => flash(errText(e), false))
+    get('/payroll/desk/requests').then(setReqs).catch(() => setReqs([]))
+  }, [approver])
+  async function approve(r) {
+    try { const x = await post(`/payroll/desk/requests/${r.id}/approve`); flash(x.status === 'posting' ? 'Approved. It now waits for Accounting to book it.' : 'Approved. It counts on payroll.'); load() }
+    catch (e) { flash(errText(e), false) }
+  }
   useEffect(() => { load() }, [load])
 
   const waiting = (runs ?? []).filter(r => r.status === 'submitted')
   const approved = (runs ?? []).filter(r => r.status === 'approved')
   const list = tab === 'waiting' ? waiting : approved
+  const shownReqs = tab === 'waiting' ? reqs : []
   const payrollHref = `/${String(user?.role ?? '').toLowerCase()}/payroll`
 
   return (
@@ -58,7 +72,9 @@ export default function GeneralApprovalsPage() {
           </div>
         </div>
 
-        {runs && list.length === 0 && (
+        {shownReqs.length > 0 && <EntryRequests list={shownReqs} approver={approver} onApprove={approve} onReject={setRejecting} onBook={setBooking} />}
+
+        {runs && list.length === 0 && shownReqs.length === 0 && (
           <div style={{ ...card, padding: '44px 20px', textAlign: 'center' }}>
             <div style={{ width: 54, height: 54, margin: '0 auto 12px', borderRadius: 16, display: 'grid', placeItems: 'center', background: GREEN[1], color: GREEN[0] }}><Icon d={ICON.check} size={28} /></div>
             <div style={{ fontSize: 15, fontWeight: 800, color: NAVY }}>{tab === 'waiting' ? 'All caught up' : 'Nothing approved yet'}</div>
@@ -71,6 +87,18 @@ export default function GeneralApprovalsPage() {
         </div>
       </div>
 
+      {rejecting && <RejectRequest r={rejecting} flash={flash} onClose={() => setRejecting(null)} onDone={() => { setRejecting(null); load() }} />}
+      {booking && (
+        <div className="fixed inset-0 z-50 overflow-y-auto" style={{ background: P.bgMain, padding: 20 }}>
+          <TransactionsTab home={false} onClose={() => setBooking(null)} payroll={{
+            entry: { month: booking.month, itemId: booking.item.id, note: booking.note, request: booking.id }, itemName: booking.item.name,
+            people: [{ userId: booking.user.id, amount: booking.amount }], glId: booking.gl, amount: booking.amount,
+            label: `${booking.item.name}, ${booking.user.displayName}`, description: `${booking.item.name}, ${booking.user.displayName}`,
+            memo: [`${booking.item.name}, ${booking.user.displayName}`, booking.note].filter(Boolean).join(', '), count: 1,
+            onDone: () => { setBooking(null); flash('Booked in Accounting. It counts on payroll.'); load() },
+          }} />
+        </div>
+      )}
       {open && <ReviewWindow r={open} payrollHref={payrollHref} flash={flash} onClose={() => setOpen(null)} onDone={() => { setOpen(null); load() }} />}
     </div>
   )
@@ -190,5 +218,41 @@ function ReviewWindow({ r, payrollHref, flash, onClose, onDone }) {
         </DeleteConfirm>
       )}
     </>
+  )
+}
+
+// Fines, bonuses and docks entered by managers that do not count yet (user, 2026-12-22): approve or turn down
+// (directors, admin), or book in Accounting when the column has its own account (the accountant, admin)
+function EntryRequests({ list, approver, onApprove, onReject, onBook }) {
+  return (
+    <div style={{ display: 'grid', gap: 6 }}>
+      <div style={{ fontSize: 12, fontWeight: 800, color: '#64748B', letterSpacing: '0.06em', textTransform: 'uppercase' }}>Fines, bonuses and docks</div>
+      {list.map((r, i) => (
+        <div key={r.id} style={{ background: '#F4FAFB', border: '1px solid #DCEDF0', borderRadius: 10, padding: '7px 14px', display: 'flex', alignItems: 'center', gap: 12, minHeight: 40 }}>
+          <span style={{ width: 26, height: 26, borderRadius: 8, display: 'grid', placeItems: 'center', background: '#fff', border: '1px solid #DCEDF0', fontSize: 12, fontWeight: 700, color: '#64748B', flexShrink: 0 }}>{i + 1}</span>
+          <Chip tone={r.item.kind === 'earning' ? GREEN : ['#B91C1C', '#FEE2E2']}>{r.item.name}</Chip>
+          <span style={{ fontSize: 13.5, fontWeight: 800, color: NAVY, whiteSpace: 'nowrap' }}>{r.user.displayName}</span>
+          <span style={{ flex: 1, minWidth: 0, fontSize: 12, color: '#64748B', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={r.note ?? ''}>
+            {monthLabel(r.month)}, by {r.createdBy || 'a manager'}{r.note ? `: ${r.note}` : ''}
+          </span>
+          <Chip tone={r.status === 'pending' ? AMBER : ['#1D4ED8', '#DBEAFE']}>{r.status === 'pending' ? 'Needs approval' : 'To book in Accounting'}</Chip>
+          <span style={{ minWidth: 90, textAlign: 'right', fontSize: 13.5, fontWeight: 800, color: NAVY, fontVariantNumeric: 'tabular-nums' }}>{whole(r.amount)}</span>
+          {r.status === 'pending' && approver && <Btn kind="teal" style={{ padding: '5px 12px' }} onClick={() => onApprove(r)}>Approve</Btn>}
+          {r.status === 'posting' && <Btn kind="teal" style={{ padding: '5px 12px' }} onClick={() => onBook(r)}>Book</Btn>}
+          <Btn kind="red" style={{ padding: '5px 12px' }} onClick={() => onReject(r)}>Turn down</Btn>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function RejectRequest({ r, flash, onClose, onDone }) {
+  const [note, setNote] = useState('')
+  return (
+    <DeleteConfirm eyebrow="GENERAL APPROVAL" title={`Turn down ${r.item.name}`} name={r.user.displayName} confirmLabel="Turn down" busyLabel="Turning down" disabled={!note.trim()} onClose={onClose}
+      onConfirm={async () => { await post(`/payroll/desk/requests/${r.id}/reject`, { note: note.trim() }); flash('Turned down. Whoever entered it is told why.'); onDone() }}>
+      Turn down <strong style={{ color: NAVY }}>{r.user.displayName}</strong>&apos;s {r.item.name} of {whole(r.amount)} for {monthLabel(r.month)}? It will not count on payroll.
+      <input value={note} onChange={e => setNote(e.target.value)} autoFocus placeholder="Why? For example: not earned this month" maxLength={255} style={{ ...inputCss, marginTop: 12, width: '100%' }} />
+    </DeleteConfirm>
   )
 }

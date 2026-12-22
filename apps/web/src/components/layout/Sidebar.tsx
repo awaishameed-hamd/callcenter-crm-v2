@@ -111,6 +111,7 @@ function navFor(user: NonNullable<ReturnType<typeof useAuth>['user']>): NavItem[
     case Role.MANAGER:
       if (isHrManager(user)) return [
         it('team', 'My Team', `${b}/team`),
+        it('fines', 'Fines & Bonuses', `${b}/fines`, 'payroll'),   // bonuses and docks (user, 2026-12-22)
         it('empPerf', 'Performance', `${b}/performance`, 'performance'),
         it('interviews', 'Interviews', `${b}/interviews`),
         it('workingDays', 'Manage Working Days', `${b}/attendance/working-days`),
@@ -127,6 +128,7 @@ function navFor(user: NonNullable<ReturnType<typeof useAuth>['user']>): NavItem[
         it('team', 'My Team', `${b}/team`),
         it('reports', 'General Report', `${b}/reports`), it('repAgents', 'Agent Wise', `${b}/reports/agents`, 'team'), it('repDids', 'DID Wise', `${b}/reports/dids`, 'clients'), it('recLinks', 'Recording Links', `${b}/reports/recordings`),
         it('empPerf', 'Performance', `${b}/performance`, 'performance'),
+        it('genApprovals', 'General Approval', `${b}/approvals/general`),   // fines and bonuses to book in Accounting (user, 2026-12-22)
         it('accounting', 'Accounting', `${b}/accounting`),
         it('payroll', 'Payroll', `${b}/payroll`),
         it('messages', 'Chats', `${b}/messages`),
@@ -136,6 +138,8 @@ function navFor(user: NonNullable<ReturnType<typeof useAuth>['user']>): NavItem[
         it('dashboard', 'Sales', `${b}/dashboard`), it('board', 'Live Board', `${b}/live-board`),
         it('team', 'My Team', `${b}/team`),
         it('approvals', 'Approvals', `${b}/approvals`),
+        // Floor managers: bonuses, fines and docks; the QA manager: QA docks only (user, 2026-12-22)
+        it('fines', user.managerType === 'QA Manager' ? 'QA Dock' : 'Fines & Bonuses', `${b}/fines`, 'payroll'),
         it('reports', 'General Report', `${b}/reports`), it('repAgents', 'Agent Wise', `${b}/reports/agents`, 'team'), it('repDids', 'DID Wise', `${b}/reports/dids`, 'clients'), it('recLinks', 'Recording Links', `${b}/reports/recordings`),
         it('empPerf', 'Performance', `${b}/performance`, 'performance'),
         it('myAtt', 'My Attendance', `${b}/attendance`),
@@ -305,12 +309,14 @@ export default function Sidebar({ collapsed, onToggle, compact = false }: Sideba
         setCounts(c => ({ ...c, invoicesDue: Array.isArray(d) ? d.length : 0 }))
       }).catch(() => {})
     }
-    // General Approval badge: payroll months waiting for the director (user, 2026-12-17)
-    if (isFinalApprover(user)) {
-      api.get('/payroll/history').then(r => {
-        const d = r.data?.data ?? r.data
-        setCounts(c => ({ ...c, general: Array.isArray(d) ? d.filter((x: any) => x.status === 'submitted').length : 0 }))
-      }).catch(() => {})
+    // General Approval badge: payroll months waiting for the director (user, 2026-12-17), and fines, bonuses and
+    // docks waiting for approval or for the accountant to book them (user, 2026-12-22)
+    if (isFinalApprover(user) || isAccountant(user)) {
+      Promise.all([
+        isFinalApprover(user) ? api.get('/payroll/history').then(r => r.data?.data ?? r.data).catch(() => []) : Promise.resolve([]),
+        api.get('/payroll/desk/requests').then(r => r.data?.data ?? r.data).catch(() => []),
+      ]).then(([runs, reqs]) => setCounts(c => ({ ...c,
+        general: (Array.isArray(runs) ? runs.filter((x: any) => x.status === 'submitted').length : 0) + (Array.isArray(reqs) ? reqs.length : 0) })))
     }
     // WhatsApp Inbox badge: receipts and instructions waiting for review
     if (isFinalApprover(user) || isAccountant(user)) {

@@ -66,7 +66,8 @@ export function managerRedirect(u: U, pathname: string): string | null {
   // Accountants have no attendance, leave or sale-approval duties in the call center.
   const notAccountant = ['/manager/attendance', '/manager/leaves', '/manager/approvals']
   const match = (list: string[]) => list.some(p => pathname === p || pathname.startsWith(p + '/'))
-  if (match(notAccountant) && isAccountant(u)) return '/manager/dashboard'
+  // General Approval is the accountant's too: fines and bonuses waiting to be booked (user, 2026-12-22)
+  if (match(notAccountant) && isAccountant(u) && !match(['/manager/approvals/general'])) return '/manager/dashboard'
   if (match(hrOnly) && !isHrManager(u)) return '/manager/dashboard'
   if (match(noHr) && isHrManager(u)) return '/manager/team'
   if (match(accountantOnly) && !isAccountant(u)) return isHrManager(u) ? '/manager/team' : '/manager/dashboard'
