@@ -106,10 +106,10 @@ export function Card({ title = null, sub = null, right = null, children, style =
 }
 
 // The card's own fonts, no icon, a slightly bigger heading and smaller figures, on a flat fill of its light colour (user, 2026-12-21)
-export function Kpi({ label, value, note = null, tone, hint = null }) {
+export function Kpi({ label, value, note = null, tone, hint = null, onClick = null }) {
   const [fg, bg] = tone
   return (
-    <div style={{ ...card, background: bg, border: `1px solid ${fg}55`, padding: '14px 16px', fontFamily: F, minWidth: 0 }}>
+    <div onClick={onClick ?? undefined} style={{ ...card, background: bg, border: `1px solid ${fg}55`, padding: '14px 16px', fontFamily: F, minWidth: 0, cursor: onClick ? 'pointer' : 'default' }}>
       <div style={{ fontSize: 13, fontWeight: 700, color: '#64748B' }}>{label}</div>
       <div style={{ fontSize: 16, fontWeight: 900, color: NAVY, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{value}</div>
       {note && <div title={hint ?? (typeof note === 'string' ? note : undefined)} style={{ fontSize: 10.5, color: fg, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{note}</div>}

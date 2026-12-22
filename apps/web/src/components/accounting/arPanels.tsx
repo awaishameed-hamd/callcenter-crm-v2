@@ -112,13 +112,13 @@ function RateField({ currency, rate, setRate }) {
 }
 
 /** A customer's open invoices with a tick and the amount put on each: Receive Payment and Credit Memo. One line a row. */
-function InvoicePicks({ list, currency, picked, toggle, toggleAll, amounts, setAmounts, label }) {
+function InvoicePicks({ list, currency, picked, toggle, toggleAll, amounts, setAmounts, label, docLabel = 'Invoice' }) {
   return (
     <div style={box}>
       <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 0, minWidth: 700 }}>
         <thead><tr>
           <th style={{ ...headCell, width: 36 }}><input type="checkbox" checked={list.every(d => picked[d.id])} onChange={toggleAll} style={check} title="Select all" /></th>
-          <th style={{ ...headCell, textAlign: 'left' }}>Invoice</th><th style={headCell}>Date</th><th style={headCell}>Due date</th><th style={headCell}>Status</th>
+          <th style={{ ...headCell, textAlign: 'left' }}>{docLabel}</th><th style={headCell}>Date</th><th style={headCell}>Due date</th><th style={headCell}>Status</th>
           <th style={headCell}>Original</th><th style={headCell}>Open balance</th><th style={{ ...headCell, width: 130 }}>{label}</th>
         </tr></thead>
         <tbody>
@@ -229,17 +229,27 @@ export function DocumentPanel({ side, parties, partyId: initialParty, accounts, 
 }
 
 // ── Credit Memo ───────────────────────────────────────────────────────────────
-const REVERSAL = 'Invoice reversal', NEW_CUSTOMER = 'new'
-const REASONS = ['Bad debt', 'Sales return', REVERSAL, 'Discount or allowance', 'Other'].map(r => ({ value: r, label: r }))
+const REVERSALS = ['Invoice reversal', 'Bill reversal'], NEW_CUSTOMER = 'new'
+const REASONS = {
+  customer: ['Bad debt', 'Sales return', 'Invoice reversal', 'Discount or allowance', 'Other'].map(r => ({ value: r, label: r })),
+  vendor:   ['Bill forgiven', 'Purchase return', 'Bill reversal', 'Discount received', 'Other'].map(r => ({ value: r, label: r })),
+}
+const SIDE_OPTIONS = [{ value: 'customer', label: 'A customer (on their invoices)' }, { value: 'vendor', label: 'A vendor (on their bills)' }]
 /**
  * Takes an amount off what a customer owes, as QuickBooks' Credit Memo, on its own voucher (CM) that says why
  * (user, 2026-12-19). The reason picks the account; ticking invoices fills the lines (a reversal copies the
  * invoice's own) until an amount is typed. What is not put on an invoice stays as the customer's credit.
  */
-export function CreditMemoPanel({ parties, partyId: initialParty, accounts, onClose, onSaved, inbox = null, pills = null }) {
+export function CreditMemoPanel({ parties, partyId: initialParty, accounts, onClose, onSaved, inbox = null, pills = null, side: firstSide = 'customer' }) {
+  // vendor: a vendor credit (VC) that takes an amount off bills, e.g. a bill the vendor forgives (user, 2026-12-23)
+  const [side, setSide] = useState(firstSide), vendor = side === 'vendor'
+  const [other, setOther] = useState(null)   // the other side's parties, once that side is picked
+  useEffect(() => { setOther(null); if (side !== firstSide) get(`/accounting/centre/${vendor ? 'vendors' : 'customers'}`).then(d => setOther(d.parties)).catch(() => {}) }, [side])
+  const list = side === firstSide ? parties : other ?? []
+  const who = vendor ? 'vendor' : 'customer', docWord = vendor ? 'bill' : 'invoice'
   const [partyId, setPartyId] = useState(initialParty ?? inbox?.partyId ?? '')
   const [added, setAdded] = useState([]), [adding, setAdding] = useState(false)
-  const customers = [...parties, ...added.filter(a => !parties.some(p => p.id === a.id))]
+  const customers = [...list, ...added.filter(a => !list.some(p => p.id === a.id))]
   const party = customers.find(p => p.id === partyId), currency = party?.currency ?? 'PKR'
   const [date, setDate] = useState(inbox?.date ?? todayPk()), [reason, setReason] = useState(''), [rate, setRate] = useState('')
   const [reference, setReference] = useState(inbox?.reference ?? ''), [memo, setMemo] = useState(inbox?.memo ?? '')
@@ -256,9 +266,9 @@ export function CreditMemoPanel({ parties, partyId: initialParty, accounts, onCl
   useEffect(() => {
     if (!partyId) return
     let on = true   // another customer picked meanwhile: this answer is dropped
-    get(`/accounting/open-items/customers/${partyId}`).then(d => on && setDocs(d.documents)).catch(() => on && setError('Could not load the open invoices.'))
+    get(`/accounting/open-items/${who}s/${partyId}`).then(d => on && setDocs(d.documents)).catch(() => on && setError(`Could not load the open ${docWord}s.`))
     return () => { on = false }
-  }, [partyId])
+  }, [partyId, side])
   useEffect(() => { if (party) savedRate(currency, date).then(r => setRate(p => p || r)) }, [party?.id, date])
 
   const filled = lines.filter(l => l.account_id || Number(l.amount))
@@ -266,27 +276,29 @@ export function CreditMemoPanel({ parties, partyId: initialParty, accounts, onCl
   useEffect(() => { setAmounts(spread(total, docs, picked)) }, [total, docs, picked])
   const applied = r2(docs.reduce((s, d) => s + (Number(amounts[d.id]) || 0), 0)), left = r2(total - applied)
 
-  const accountOf = (why) => (why === 'Bad debt' ? books?.badDebt.id : ['Sales return', 'Discount or allowance'].includes(why) ? books?.salesReturn.id : null) ?? ''
-  // Both accounts may have been made just now, after the chart was read
-  const made = books ? [books.badDebt, books.salesReturn].filter(a => !accounts.lineAccounts.some(x => x.id === a.id)).map(a => ({ id: a.id, account_code: a.accountCode, account_name: a.accountName })) : []
+  const accountOf = (why) => ({ 'Bad debt': books?.badDebt.id, 'Sales return': books?.salesReturn.id, 'Discount or allowance': books?.salesReturn.id,
+    'Bill forgiven': books?.writtenBack?.id, 'Discount received': books?.discountReceived?.id })[why] ?? ''
+  // These accounts may have been made just now, after the chart was read
+  const made = books ? Object.values(books).filter(Boolean).filter(a => !accounts.lineAccounts.some(x => x.id === a.id)).map(a => ({ id: a.id, account_code: a.accountCode, account_name: a.accountName })) : []
 
   const auto = useRef(0), turn = useRef(0)   // the total the ticks filled in; the latest fill wins
   const ours = total === auto.current        // no amount typed since, so the ticks may fill the lines again
   async function fill(p, why) {
     const on = docs.filter(d => p[d.id]), mine = ++turn.current
     let next
-    if (why === REVERSAL && on.length) {
+    if (REVERSALS.includes(why) && on.length) {
       try {
         const vs = await Promise.all(on.map(d => get(`/accounting/vouchers/${d.id}`)))
         if (mine !== turn.current) return
         next = vs.flatMap(v => v.lines.map(l => ({
-          ...blank(), account_id: l.accountId, amount: String(Number(v.currency === 'PKR' ? l.creditPkr : l.foreignCredit) || ''), description: l.description || `Reversal of ${v.voucherNumber}`,
+          // An invoice's own lines are its credits (income); a bill's are its debits (expenses)
+          ...blank(), account_id: l.accountId, amount: String(Number(vendor ? (v.currency === 'PKR' ? l.debitPkr : l.foreignDebit) : (v.currency === 'PKR' ? l.creditPkr : l.foreignCredit)) || ''), description: l.description || `Reversal of ${v.voucherNumber}`,
           cost_centre_id: l.costCentreId ?? '', project_id: l.projectId ?? '', location_id: l.locationId ?? '', party_id: l.partyId ?? '', service_id: l.serviceId ?? '',
         })).filter(l => l.amount))
         if (currency !== 'PKR') setRate(String(on[0].exchangeRate))   // the invoice's own rate, so no exchange difference
-      } catch (e) { setError(errText(e, 'Could not read the invoice.')); return }
+      } catch (e) { setError(errText(e, `Could not read the ${docWord}.`)); return }
     } else {
-      const first = reason === REVERSAL ? blank() : lines[0] ?? blank()
+      const first = REVERSALS.includes(reason) ? blank() : lines[0] ?? blank()
       next = [{ ...first, account_id: why === reason && first.account_id ? first.account_id : accountOf(why), amount: on.length ? String(r2(on.reduce((s, d) => s + d.open, 0))) : '' }, blank()]
     }
     auto.current = r2(next.reduce((s, l) => s + (Number(l.amount) || 0), 0))
@@ -299,6 +311,11 @@ export function CreditMemoPanel({ parties, partyId: initialParty, accounts, onCl
     const from = accountOf(reason), to = accountOf(why)
     if (to) setLines(ls => ls.map(l => (Number(l.amount) && (!l.account_id || l.account_id === from) ? { ...l, account_id: to } : l)))
   }
+  function pickSide(s) {
+    if (s === side) return
+    setSide(s); setPartyId(''); setAdded([]); setDocs([]); setPicked({}); setReason(''); setRate('')
+    turn.current++; auto.current = 0; if (ours) setLines([blank(), blank()])
+  }
   function pickParty(id) {
     if (id === NEW_CUSTOMER) { setAdding(true); return }
     if (id === partyId) return
@@ -307,15 +324,15 @@ export function CreditMemoPanel({ parties, partyId: initialParty, accounts, onCl
   }
 
   async function save() {
-    if (!party) { setError('Choose a customer.'); return }
+    if (!party) { setError(`Choose a ${who}.`); return }
     if (!reason) { setError('Choose the reason.'); return }
     if (!filled.length || filled.some(l => !l.account_id || !(Number(l.amount) > 0))) { setError('Every line needs an account and an amount.'); return }
-    if (left < -0.001) { setError('More is put on invoices than the credit memo is for.'); return }
+    if (left < -0.001) { setError(`More is put on ${docWord}s than the credit is for.`); return }
     if (currency !== 'PKR' && !(Number(rate) > 0)) { setError('Enter the exchange rate.'); return }
     setSaving(true); setError('')
     try {
       onSaved(await saveVia(inbox, 'credit-memo', '/accounting/credit-memos', {
-        partyId, date, reason, currency, exchangeRate: currency === 'PKR' ? undefined : Number(rate),
+        side, partyId, date, reason, currency, exchangeRate: currency === 'PKR' ? undefined : Number(rate),
         referenceNumber: reference || undefined, memo: memo || undefined,
         lines: filled.map(lineBody), applications: applications(amounts), attachments: attachments(files),
       }))
@@ -323,22 +340,23 @@ export function CreditMemoPanel({ parties, partyId: initialParty, accounts, onCl
   }
 
   return (
-    <Panel title="Credit Memo" chip={party ? `${party.name} · ${currency}` : 'CM'} onClose={onClose}
+    <Panel title="Credit Memo" chip={party ? `${party.name} · ${currency}` : vendor ? 'VC' : 'CM'} onClose={onClose}
       right={<span style={{ fontWeight: 900, color: '#F1F5F9', fontSize: 15 }}>{money(total, currency)}</span>}>
       <HeadFields inbox={inbox} pills={pills} attach={<AttachBox files={files} setFiles={setFiles} />}>
-        <Field label="Customer" required>
-          <StyledSelect value={partyId} onChange={pickParty} placeholder="Choose a customer"
-            options={[...customers.filter(p => p.isActive !== false).map(p => ({ value: p.id, label: `${p.name}  (${p.currency})` })), { value: NEW_CUSTOMER, label: '+ Add new customer' }]} />
+        <Field label="Credit for" required><StyledSelect value={side} onChange={pickSide} options={SIDE_OPTIONS} /></Field>
+        <Field label={vendor ? 'Vendor' : 'Customer'} required>
+          <StyledSelect value={partyId} onChange={pickParty} placeholder={`Choose a ${who}`}
+            options={[...customers.filter(p => p.isActive !== false).map(p => ({ value: p.id, label: `${p.name}  (${p.currency})` })), { value: NEW_CUSTOMER, label: `+ Add new ${who}` }]} />
         </Field>
         <Field label="Date" required><input type="date" value={date} onChange={e => setDate(e.target.value)} style={inputStyle} /></Field>
-        <Field label="Reason" required><StyledSelect value={reason} onChange={pickReason} placeholder="Why is it credited?" options={REASONS} /></Field>
+        <Field label="Reason" required><StyledSelect value={reason} onChange={pickReason} placeholder="Why is it credited?" options={REASONS[side]} /></Field>
         <Field label="Reference"><input value={reference} onChange={e => setReference(e.target.value)} placeholder="Optional" style={inputStyle} /></Field>
         <RateField currency={currency} rate={rate} setRate={setRate} />
       </HeadFields>
 
-      <div style={{ ...sectionTitle, marginTop: 0 }}>1. INVOICES THIS CREDIT IS FOR</div>
-      {!party ? empty('Choose a customer to see their open invoices.') : !docs.length ? empty('No open invoices. The whole amount stays as credit for future invoices.') : (
-        <InvoicePicks list={docs} currency={currency} picked={picked} amounts={amounts} setAmounts={setAmounts} label="Credit"
+      <div style={{ ...sectionTitle, marginTop: 0 }}>1. {vendor ? 'BILLS' : 'INVOICES'} THIS CREDIT IS FOR</div>
+      {!party ? empty(`Choose a ${who} to see their open ${docWord}s.`) : !docs.length ? empty(`No open ${docWord}s. The whole amount stays as credit for future ${docWord}s.`) : (
+        <InvoicePicks list={docs} currency={currency} picked={picked} amounts={amounts} setAmounts={setAmounts} label="Credit" docLabel={vendor ? 'Bill' : 'Invoice'}
           toggle={id => pick({ ...picked, [id]: !picked[id] })}
           toggleAll={() => pick(Object.fromEntries(docs.map(d => [d.id, !docs.every(x => picked[x.id])])))} />
       )}
@@ -350,18 +368,18 @@ export function CreditMemoPanel({ parties, partyId: initialParty, accounts, onCl
       <LineItemsTable lines={lines} setLines={setLines} accounts={[...accounts.lineAccounts, ...made]} parties={payees}
         showCostCentre={cols.costCentre} showProject={cols.project} showLocation={cols.location} showPayee={cols.payee}
         costCentres={costCentres} projects={projects} locations={locations} services={services}
-        showService showBillable={false} payeeSide="customer" amountLabel={`Amount (${currency})`} />
+        showService showBillable={false} payeeSide={who} amountLabel={`Amount (${currency})`} />
 
       <Footer memo={memo} setMemo={setMemo}>
         <Totals rows={[
-          ['Credit memo total', money(total, currency)],
+          [vendor ? 'Vendor credit total' : 'Credit memo total', money(total, currency)],
           currency !== 'PKR' && Number(rate) > 0 && ['In rupees', money(total * Number(rate))],
-          ['Put on invoices', money(applied, currency), '#16a34a'],
-          ['Left as customer credit', money(left, currency), left < -0.001 ? '#D62828' : left > 0.001 ? '#5B21B6' : '#16a34a', true],
+          [`Put on ${docWord}s`, money(applied, currency), '#16a34a'],
+          [`Left as ${who} credit`, money(left, currency), left < -0.001 ? '#D62828' : left > 0.001 ? '#5B21B6' : '#16a34a', true],
         ]} />
-        <Actions onClose={onClose} onSave={save} saving={saving} disabled={!total || left < -0.001} label="Save credit memo" error={error} />
+        <Actions onClose={onClose} onSave={save} saving={saving} disabled={!total || left < -0.001} label={vendor ? 'Save vendor credit' : 'Save credit memo'} error={error} />
       </Footer>
-      {adding && <PartyModal side="customer" onClose={() => setAdding(false)} onSaved={p => { setAdding(false); setAdded(a => [...a, p]); pickParty(p.id) }} />}
+      {adding && <PartyModal side={who} onClose={() => setAdding(false)} onSaved={p => { setAdding(false); setAdded(a => [...a, p]); pickParty(p.id) }} />}
     </Panel>
   )
 }

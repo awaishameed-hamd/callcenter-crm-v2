@@ -31,14 +31,14 @@ function moodOf(p: Period): keyof typeof MOOD {
 export default function MoodCat({ p }: { p: Period }) {
   const key = moodOf(p), m = MOOD[key]
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, alignSelf: 'stretch', justifyContent: 'center', width: 178, boxSizing: 'border-box', padding: '8px 10px 10px', borderRadius: 8, background: m.fill, transition: 'background .3s' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, alignSelf: 'stretch', justifyContent: 'center', width: 170, boxSizing: 'border-box', padding: '4px 10px 5px', borderRadius: 8, background: m.fill, transition: 'background .3s' }}>
       <style>{`
         @keyframes mvHop { 0%, 100% { transform: translateY(0) } 50% { transform: translateY(-5px) } }
         @keyframes mvIn { from { transform: scale(.9) } }
         .mv-cat { animation: mvIn .3s ease-out } .mv-cat.happy { animation: mvIn .3s ease-out, mvHop 1.4s .3s ease-in-out infinite }
         @media (prefers-reduced-motion: reduce) { .mv-cat, .mv-cat.happy { animation: none } }
       `}</style>
-      <img key={key} src={`/performance/${key}.webp`} alt="" width={140} height={157} className={`mv-cat${m.happy ? ' happy' : ''}`} style={{ display: 'block' }} />
+      <img key={key} src={`/performance/${key}.webp`} alt="" width={132} height={148} className={`mv-cat${m.happy ? ' happy' : ''}`} style={{ display: 'block' }} />
       <span style={{ fontSize: 14, fontWeight: 700, color: m.ink, whiteSpace: 'nowrap' }}>{key === 'crushing' && p.achieved >= p.target ? 'Target smashed' : m.text}</span>
     </div>
   )

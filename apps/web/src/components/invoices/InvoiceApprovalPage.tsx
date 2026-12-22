@@ -88,13 +88,13 @@ export default function InvoiceApprovalPage() {
       ) : (
         <>
           <div style={{ display: 'flex', gap: 12, flexShrink: 0, marginBottom: 16 }}>
-            <StatCard label="Invoices Due"       value={due.length}       border="#DC2626" fill="#FECACA" />
-            <StatCard label="Sales To Invoice"   value={dueSales}         border="#1565C0" fill="#BDDAF8" />
-            <StatCard label="Value To Invoice"   value={money(dueValue)}  border="#16A34A" fill="#BBF0D6" />
-            <StatCard label="Drafts"             value={drafts.length}    border="#64748B" fill="#D4DAE3" />
+            <StatCard label="Invoices Due"       value={due.length}       border="#DC2626" fill="#FECACA" onClick={() => document.getElementById('inv-due')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} />
+            <StatCard label="Sales To Invoice"   value={dueSales}         border="#1565C0" fill="#BDDAF8" onClick={() => document.getElementById('inv-due')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} />
+            <StatCard label="Value To Invoice"   value={money(dueValue)}  border="#16A34A" fill="#BBF0D6" onClick={() => document.getElementById('inv-due')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} />
+            <StatCard label="Drafts"             value={drafts.length}    border="#64748B" fill="#D4DAE3" onClick={() => document.getElementById('inv-drafts')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} />
           </div>
 
-          <p style={sectionTitle}>Billing periods ended, not invoiced yet</p>
+          <p id="inv-due" style={sectionTitle}>Billing periods ended, not invoiced yet</p>
           <div style={{ marginBottom: 20 }}>
             <DataTable
               id="invoicesDue" minWidth={900} rows={due} loading={loading} skeletonRows={3}
@@ -121,7 +121,7 @@ export default function InvoiceApprovalPage() {
             />
           </div>
 
-          <p style={sectionTitle}>Drafts</p>
+          <p id="inv-drafts" style={sectionTitle}>Drafts</p>
           <DataTable
             id="invoiceDrafts" minWidth={900} rows={drafts} loading={loading} skeletonRows={2}
             rowKey={(r: any) => r.id}

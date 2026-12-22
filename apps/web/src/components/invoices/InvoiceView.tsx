@@ -335,7 +335,7 @@ export default function InvoiceView({ inv: initialInv, onClose, onDeleted, onEdi
           </div>
 
           <div style={{ padding: '24px 36px' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontFamily: F }}>
+            <table className="mv-doc" style={{ width: '100%', borderCollapse: 'collapse', fontFamily: F }}>
               <thead>
                 <tr style={{ borderBottom: `2px solid ${NAVY}` }}>
                   <th style={th}>DESCRIPTION</th>
@@ -375,7 +375,7 @@ export default function InvoiceView({ inv: initialInv, onClose, onDeleted, onEdi
             {(inv.allocations ?? []).length > 0 && (
               <div style={{ marginTop: 28 }}>
                 <div style={{ fontSize: 9, fontWeight: 900, letterSpacing: '0.14em', color: '#94A3B8', fontFamily: F, marginBottom: 8 }}>PAYMENTS RECEIVED</div>
-                <table style={{ width: '100%', borderCollapse: 'collapse', fontFamily: F }}>
+                <table className="mv-doc" style={{ width: '100%', borderCollapse: 'collapse', fontFamily: F }}>
                   <tbody>
                     {inv.allocations.map((a: any) => (
                       <tr key={a.id} style={{ borderBottom: `1px solid ${P.gridLine}` }}>
@@ -408,7 +408,7 @@ export default function InvoiceView({ inv: initialInv, onClose, onDeleted, onEdi
                   <span style={{ fontSize: 11.5, color: '#64748B', fontFamily: F }}>{items.length} sale{items.length === 1 ? '' : 's'}</span>
                 </div>
                 <div style={{ border: `1px solid ${P.border}`, borderRadius: 10, overflow: 'hidden' }}>
-                  <table style={{ width: '100%', borderCollapse: 'collapse', fontFamily: F }}>
+                  <table className="mv-doc" style={{ width: '100%', borderCollapse: 'collapse', fontFamily: F }}>
                     <thead>
                       <tr style={{ background: NAVY }}>
                         {['#', 'Customer', 'Phone', 'Sale Date', 'State', 'Vertical', 'Rate'].map((h, i) => (

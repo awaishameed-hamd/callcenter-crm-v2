@@ -131,9 +131,10 @@ export const btn = (bg: string, color = '#fff'): React.CSSProperties => ({
 export type Invoice = any
 
 // ─── Stat card (same design as Attendance Approval) ───────────────────────────
-export function StatCard({ label, value, border, fill }: { label: string; value: string | number; border: string; fill: string }) {
+export function StatCard({ label, value, border, fill, on, onClick }: { label: string; value: string | number; border: string; fill: string; on?: boolean; onClick?: () => void }) {
   return (
-    <div style={{ flex: 1, minWidth: 100, background: fill, border: `1px solid ${border}30`, borderRadius: 10, padding: 14 }}>
+    <div onClick={onClick} title={onClick ? `Show ${label.toLowerCase()}` : undefined}
+      style={{ flex: 1, minWidth: 100, background: fill, border: on ? `2px solid ${border}` : `1px solid ${border}30`, borderRadius: 10, padding: on ? 13 : 14, cursor: onClick ? 'pointer' : 'default' }}>
       <p style={{ margin: 0, ...CARD_LABEL }}>{label}</p>
       <p style={{ margin: 0, ...CARD_VALUE, color: '#111827' }}>{value}</p>
     </div>

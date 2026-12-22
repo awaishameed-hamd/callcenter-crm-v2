@@ -12,6 +12,10 @@ export const RAJDHANI  = "'Rajdhani', sans-serif"
 /** Bebas Neue ships one weight only; this stops the browser faking a bold (which blurs it) */
 export const CRISP = { fontWeight: 400, fontSynthesis: 'none', WebkitFontSmoothing: 'antialiased' } as const
 export const ETHNO     = "'Ethnocentric Rg', sans-serif"
+/** Popup headers (user, 2026-12-23): solid teal, red only for a delete or rejection; Aptos words */
+export const popFill = (c?: string) => (c && /^#(DC2626|B91C1C)$/i.test(c) ? '#DC2626' : '#1E8496')
+export const POP_EYEBROW = { fontFamily: FONT, fontWeight: 600, fontSize: 10.5, letterSpacing: '0.08em', textTransform: 'uppercase', opacity: 0.9 } as const
+export const POP_TITLE = { fontFamily: FONT, fontSize: 18, fontWeight: 700, lineHeight: 1.15 } as const
 export const inputCls  = 'w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-gray-800 placeholder-gray-400 outline-none transition focus:bg-white focus:border-teal-500 focus:ring-2 focus:ring-teal-500/20'
 
 /** A one-line field's size where boxes sit in cards that must not grow when editing starts. */

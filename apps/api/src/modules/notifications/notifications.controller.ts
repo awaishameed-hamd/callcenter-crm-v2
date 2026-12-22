@@ -1,4 +1,4 @@
-import { Controller, Get, Patch, Delete, Param, Query, UseGuards } from '@nestjs/common'
+import { Body, Controller, Get, Patch, Post, Delete, Param, Query, UseGuards } from '@nestjs/common'
 import { NotificationsService } from './notifications.service'
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard'
 import { CurrentUser } from '../../common/decorators/current-user.decorator'
@@ -14,6 +14,17 @@ export class NotificationsController {
     @Query('unread') unread?: string,
   ) {
     return this.notificationsService.findForUser(user.id, unread === 'true')
+  }
+
+  // Announcements: who can be reached, and the send (managers and above, never IT; checked in the service)
+  @Get('broadcast/people')
+  people(@CurrentUser() user: { id: string; role: string }) {
+    return this.notificationsService.broadcastPeople(user)
+  }
+
+  @Post('broadcast')
+  broadcast(@CurrentUser() user: { id: string; role: string }, @Body() b: Record<string, unknown>) {
+    return this.notificationsService.broadcast(user, b)
   }
 
   @Get('unread-count')

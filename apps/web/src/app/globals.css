@@ -219,8 +219,14 @@ thead th { text-align: center !important; }
    nothing to refresh there and sat on top of Save & Close. */
 body[data-recording] .app-refresh-btn { display: none !important; }
 
-/* Figures and names that open what is behind them (user, 2026-12-22) */
-.mv-drill { cursor: pointer; text-decoration: underline dotted; text-decoration-color: rgba(100, 116, 139, 0.55); text-underline-offset: 3px; }
-.mv-drill:hover { text-decoration: underline solid; text-decoration-color: currentColor; }
+/* One row height in every table (user, 2026-12-23): 33px, the height most tables already had. Printed documents
+   (.mv-doc: invoice, payslip), rows holding a form field and a lone wide cell (the empty or loading message) keep their own. */
+table:not(.mv-doc) > tbody > tr:not(:has(input, textarea, select)):not(:only-child:has(> td[colspan])) > td {
+  height: 33px !important; box-sizing: border-box; padding-top: 4px !important; padding-bottom: 4px !important;
+}
+
+/* Figures and names that open what is behind them (user, 2026-12-22): they look exactly as before,
+   only the hand cursor shows they open (user, 2026-12-23: no dotted line, popups too) */
+.mv-drill, .mv-drill:hover { cursor: pointer; text-decoration: none; }
 .mv-pick { cursor: pointer; border-radius: 4px; transition: background .15s; }
 .mv-pick:hover { background: rgba(30, 132, 150, 0.08); }

@@ -14,7 +14,7 @@ type Editable = { id: string; voucherNumber: string; voucherType: string; date: 
 const ACCOUNT_TYPES = ['asset', 'liability', 'equity', 'revenue', 'expense']
 const CURRENCIES    = ['PKR', 'USD', 'GBP', 'EUR']
 const PARTY_TYPES   = ['customer', 'supplier', 'both']
-const FORM_TYPES    = ['expense', 'sales_receipt', 'invoice', 'credit_memo', 'bill', 'bank_deposit', 'cheque', 'journal', 'transfer']
+const FORM_TYPES    = ['expense', 'sales_receipt', 'invoice', 'credit_memo', 'vendor_credit', 'bill', 'bank_deposit', 'cheque', 'journal', 'transfer']
 const NEEDS_PAYMENT_ACCOUNT = ['expense', 'sales_receipt', 'bank_deposit', 'cheque', 'transfer']
 /** Bank and cash accounts, the two ends of a transfer (Undeposited Funds is not one). */
 const isMoneyAccount = (a: { accountType: string; level3: string | null; level4: string | null }) =>
@@ -50,6 +50,9 @@ export const SYSTEM_ACCOUNTS = {
   // What a credit memo is charged to, by its reason (user, 2026-12-19). Returns sit with the income they take away from.
   badDebt:     { code: '595000009', name: 'Bad Debts',                   l1: 'Expenses', l2: 'Administrative Expenses', l3: 'Other Administrative Expenses', type: 'expense', match: 'bad debt' },
   salesReturn: { code: '461000007', name: 'Sales Returns & Allowances', l1: 'Revenue',  l2: 'Operating Revenue',       l3: 'Services Income',               type: 'revenue', match: 'sales return' },
+  // What a vendor credit is booked to (user, 2026-12-23): a bill the vendor forgives, or a discount they give
+  writtenBack:      { code: '463000002', name: 'Liabilities Written Back', l1: 'Revenue', l2: 'Other Income', l3: 'Other Income', type: 'revenue', match: 'written back' },
+  discountReceived: { code: '463000003', name: 'Discount Received',        l1: 'Revenue', l2: 'Other Income', l3: 'Other Income', type: 'revenue', match: 'discount received' },
 } as const
 
 @Injectable()
@@ -502,12 +505,12 @@ export class AccountingService {
     const rate = currency === 'PKR' ? 1 : exchangeRate
 
     // Invoices, credit memos and bills belong to a customer or vendor, in that party's currency; invoices and bills fall due by its terms
-    const creditMemo = form === 'credit_memo'
-    const docForm = form === 'invoice' || form === 'bill' || creditMemo
+    const creditMemo = form === 'credit_memo', vendorCredit = form === 'vendor_credit'
+    const docForm = form === 'invoice' || form === 'bill' || creditMemo || vendorCredit
     const docParty = docForm && partyId ? await this.prisma.accountingParty.findUnique({ where: { id: partyId } }) : null
-    if (docForm && !docParty) fail(form === 'bill' ? 'Vendor is required.' : 'Customer is required.')
+    if (docForm && !docParty) fail(form === 'bill' || vendorCredit ? 'Vendor is required.' : 'Customer is required.')
     if (docParty && docParty.currency !== currency) fail(`${docParty.name} deals in ${docParty.currency}. Use ${docParty.currency} for this ${form.replace('_', ' ')}.`)
-    const dueDate = docParty && !creditMemo ? (V.date(b.dueDate, 'Due date') ?? addDays(date, docParty.termsDays)) : null
+    const dueDate = docParty && !creditMemo && !vendorCredit ? (V.date(b.dueDate, 'Due date') ?? addDays(date, docParty.termsDays)) : null
     if (dueDate && dueDate < date) fail('Due date cannot be before the date.')
 
     if (!Array.isArray(b.lines) || b.lines.length === 0) fail('At least one line is required.')
@@ -580,7 +583,7 @@ export class AccountingService {
     const isReceipt = form === 'sales_receipt' || form === 'bank_deposit'
 
     const arAccountId = form === 'invoice' || creditMemo ? (await this.systemAccount('ar')).id : null
-    const apAccountId = form === 'bill' ? (await this.systemAccount('ap')).id : null
+    const apAccountId = form === 'bill' || vendorCredit ? (await this.systemAccount('ap')).id : null
 
     const cashBackAmount = V.num(b.cashBackAmount, 'Cash back amount', { min: 0 }) ?? 0
     const cashBackAccountId = V.str(b.cashBackAccountId, 'Cash back account') ?? null
@@ -594,6 +597,7 @@ export class AccountingService {
         form === 'invoice' ? 'INV' :
         form === 'bill'    ? 'BILL' :
         creditMemo         ? 'CM' :
+        vendorCredit       ? 'VC' :
         form === 'cheque'  ? 'CHQ' :
         form === 'transfer' ? 'TRF' : this.detectType(paymentAccount!, isReceipt)
       const voucherNumber = await numberFor(tx, voucherType, year)
@@ -615,6 +619,10 @@ export class AccountingService {
         // An invoice the other way round: the lines (bad debts, returns, the income itself) are debited and the customer owes less
         for (const l of lines) out.push({ accountId: l.accountId!, debitPkr: pk(l.amount), creditPkr: 0, ...foreign(l.amount, 0), ...lineDims(l), description: l.description ?? `${paymentMethod ?? 'Credit memo'}, ${docParty!.name}` })
         out.push({ accountId: arAccountId!, debitPkr: 0, creditPkr: totalPkr, ...foreign(0, total), description: `${paymentMethod ?? 'Credit memo'}, ${voucherNumber}`, partyId })
+      } else if (vendorCredit) {
+        // A bill the other way round: the vendor is owed less, and the lines (written back, discount, the expense) are credited
+        out.push({ accountId: apAccountId!, debitPkr: totalPkr, creditPkr: 0, ...foreign(total, 0), description: `${paymentMethod ?? 'Vendor credit'}, ${voucherNumber}`, partyId })
+        for (const l of lines) out.push({ accountId: l.accountId!, debitPkr: 0, creditPkr: pk(l.amount), ...foreign(0, l.amount), ...lineDims(l), description: l.description ?? `${paymentMethod ?? 'Vendor credit'}, ${docParty!.name}` })
       } else if (form === 'bill') {
         for (const l of lines) out.push({ accountId: l.accountId!, debitPkr: pk(l.amount), creditPkr: 0, ...foreign(l.amount, 0), ...lineDims(l) })
         out.push({ accountId: apAccountId!, debitPkr: 0, creditPkr: totalPkr, ...foreign(0, total), description: `Bill ${voucherNumber}`, partyId })

@@ -19,9 +19,9 @@ function todayStr() {
 }
 
 // ── Stat card ──────────────────────────────────────────────────────────────────
-function StatCard({ label, value, border, fill, textColor }: { label: string; value: number; border: string; fill: string; textColor: string }) {
+function StatCard({ label, value, border, fill, textColor, on, onClick }: { label: string; value: number; border: string; fill: string; textColor: string; on?: boolean; onClick?: () => void }) {
   return (
-    <div style={{ flex: 1, minWidth: 100, background: fill, border: `1px solid ${border}30`, borderRadius: 10, padding: 14 }}>
+    <div onClick={onClick} title={`Show ${label.toLowerCase()}`} style={{ flex: 1, minWidth: 100, background: fill, border: on ? `2px solid ${border}` : `1px solid ${border}30`, padding: on ? 13 : 14, borderRadius: 10, cursor: 'pointer' }}>
       <p style={{ margin: 0, ...CARD_LABEL }}>{label}</p>
       <p style={{ margin: 0, ...CARD_VALUE, color: textColor }}>{value ?? 0}</p>
     </div>
@@ -124,6 +124,8 @@ export default function DailyAttendancePage() {
   // Attendance Time (office times, weekends, editing days) moved here from CRM Management, admin only
   const [view,    setView]    = useKept<'daily' | 'time'>('view', 'daily')
   const [date,    setDate]    = useKept('date', todayStr())
+  const [show,    setShow]    = useKept('show', '')   // the card picked: only those people in the list
+  const pick = (k: string) => setShow(s => (s === k ? '' : k))
   const [data,    setData]    = useState<any>(null)
   const [loading, setLoading] = useState(true)
 
@@ -177,12 +179,12 @@ export default function DailyAttendancePage() {
 
       {/* Stat cards */}
       <div style={{ display: 'flex', gap: 12, flexShrink: 0, marginBottom: 16 }}>
-        <StatCard label="Total"   value={summary.total}   border="#0891B2" fill="#A5D8DD" textColor="#111827" />
-        <StatCard label="Present" value={summary.present} border="#16A34A" fill="#BBF0D6" textColor="#111827" />
-        <StatCard label="Pending" value={summary.pending} border="#4F46E5" fill="#C7D2FE" textColor="#111827" />
-        <StatCard label="Absent"  value={summary.absent}  border="#DC2626" fill="#FECACA" textColor="#111827" />
-        <StatCard label="Leave"   value={summary.leave}   border="#1565C0" fill="#BDDAF8" textColor="#111827" />
-        <StatCard label="Late"    value={summary.late}    border="#64748B" fill="#D4DAE3" textColor="#111827" />
+        <StatCard label="Total"   value={summary.total}   border="#0891B2" fill="#A5D8DD" textColor="#111827" on={!show} onClick={() => setShow('')} />
+        <StatCard label="Present" value={summary.present} border="#16A34A" fill="#BBF0D6" textColor="#111827" on={show === 'present'} onClick={() => pick('present')} />
+        <StatCard label="Pending" value={summary.pending} border="#4F46E5" fill="#C7D2FE" textColor="#111827" on={show === 'pending'} onClick={() => pick('pending')} />
+        <StatCard label="Absent"  value={summary.absent}  border="#DC2626" fill="#FECACA" textColor="#111827" on={show === 'absent'} onClick={() => pick('absent')} />
+        <StatCard label="Leave"   value={summary.leave}   border="#1565C0" fill="#BDDAF8" textColor="#111827" on={show === 'leave'} onClick={() => pick('leave')} />
+        <StatCard label="Late"    value={summary.late}    border="#64748B" fill="#D4DAE3" textColor="#111827" on={show === 'late'} onClick={() => pick('late')} />
       </div>
 
       {/* Filter bar */}
@@ -218,7 +220,8 @@ export default function DailyAttendancePage() {
           </div>
         ) : (
           <>
-            <AttendanceTable present={present} pending={pending} absent={absent} leave={leave} />
+            <AttendanceTable present={!show || show === 'present' ? present : show === 'late' ? present.filter((u: any) => u.isLate) : []}
+              pending={!show || show === 'pending' ? pending : []} absent={!show || show === 'absent' ? absent : []} leave={!show || show === 'leave' ? leave : []} />
             {present.length === 0 && pending.length === 0 && absent.length === 0 && leave.length === 0 && (
               <div style={{ background: '#fff', borderRadius: 12, padding: '48px 16px', textAlign: 'center', color: '#94A3B8', fontSize: 13, fontFamily: '"Aptos", sans-serif', boxShadow: '0 1px 4px rgba(0,0,0,0.08)' }}>
                 {data.isWorkingDay ? 'No attendance data recorded for this date yet.' : 'This date is not configured as a working day.'}

@@ -6,7 +6,7 @@
 import { useState } from 'react'
 import { errMsg } from '@/lib/api'
 import { P } from '@/lib/palette'
-import { FONT, BEBAS, CRISP, RAJDHANI, ETHNO, withAlpha } from '@/components/sales/saleUi'
+import { FONT, RAJDHANI, popFill, POP_EYEBROW, POP_TITLE } from '@/components/sales/saleUi'
 
 export const dialogBtn = (bg: string, color = '#fff', border?: string): React.CSSProperties => ({
   padding: '6px 13px', borderRadius: 8, border: border ? `1px solid ${border}` : 0, background: bg, color, cursor: 'pointer', whiteSpace: 'nowrap',
@@ -19,16 +19,16 @@ const GREEN_BTN = 'linear-gradient(135deg, #16A34A 0%, #15803D 100%)'
 export function DialogHead({ color, eyebrow, title, sub, onClose, right }: { color: string; eyebrow: string; title: string; sub: string; onClose: () => void; right?: React.ReactNode }) {
   return (
     <div style={{ display: 'flex', alignItems: 'center', padding: '11px 20px', color: '#fff', flexShrink: 0,
-      background: `linear-gradient(90deg, ${color} 0%, ${color} 30%, ${withAlpha(color, 0.78)} 55%, ${withAlpha(color, 0.45)} 78%, ${withAlpha(color, 0.18)} 100%)` }}>
+      background: popFill(color) }}>
       <div style={{ flex: 1, minWidth: 0 }}>
-        <p style={{ margin: 0, fontFamily: ETHNO, fontWeight: 300, fontSize: 10, letterSpacing: '0.05em', opacity: 0.9 }}>{eyebrow}</p>
+        <p style={{ margin: 0, ...POP_EYEBROW }}>{eyebrow}</p>
         <p style={{ margin: '3px 0 0', display: 'flex', alignItems: 'baseline', gap: 10, minWidth: 0 }}>
-          <span style={{ fontFamily: BEBAS, ...CRISP, fontSize: 22, letterSpacing: '0.05em', lineHeight: 1.05 }}>{title}</span>
+          <span style={{ ...POP_TITLE }}>{title}</span>
           <span style={{ fontSize: 12, opacity: 0.9, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{sub}</span>
         </p>
       </div>
       {right && <div style={{ flexShrink: 0, marginRight: 12 }}>{right}</div>}
-      <button type="button" onClick={onClose} aria-label="Close" style={{ background: 'none', border: 'none', cursor: 'pointer', color: P.navy, fontSize: 20, fontWeight: 700, lineHeight: 1 }}>×</button>
+      <button type="button" onClick={onClose} aria-label="Close" style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#fff', fontSize: 20, fontWeight: 700, lineHeight: 1 }}>×</button>
     </div>
   )
 }

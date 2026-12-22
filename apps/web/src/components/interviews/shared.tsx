@@ -7,7 +7,7 @@ import { pillBtn } from '@/components/ui/PageChrome'
 
 import { useEffect, useState } from 'react'
 import { P } from '@/lib/palette'
-import { Svg, withAlpha, RAJDHANI, BEBAS, CRISP, ETHNO } from '@/components/sales/saleUi'
+import { Svg, RAJDHANI, popFill, POP_EYEBROW, POP_TITLE } from '@/components/sales/saleUi'
 
 export const FONT   = "'Aptos', sans-serif"
 /** Header band of the Attendance Report detail card */
@@ -165,15 +165,15 @@ export function ModalHead({ title, sub, onClose, tone = 'teal', caption = 'HR IN
   const hc = TONE[tone]
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '11px 20px', color: '#fff', flexShrink: 0,
-      background: `linear-gradient(90deg, ${hc} 0%, ${hc} 30%, ${withAlpha(hc, 0.78)} 55%, ${withAlpha(hc, 0.45)} 78%, ${withAlpha(hc, 0.18)} 100%)` }}>
+      background: popFill(hc) }}>
       <div style={{ minWidth: 0, flex: 1 }}>
-        <p style={{ margin: 0, fontFamily: ETHNO, fontWeight: 300, fontSize: 10, letterSpacing: '0.05em', opacity: 0.9 }}>{caption}</p>
+        <p style={{ margin: 0, ...POP_EYEBROW }}>{caption}</p>
         <p style={{ margin: '3px 0 0', display: 'flex', alignItems: 'baseline', gap: 10, minWidth: 0 }}>
-          <span style={{ fontFamily: BEBAS, ...CRISP, fontSize: 22, letterSpacing: '0.05em', lineHeight: 1.05, whiteSpace: 'nowrap' }}>{title}</span>
+          <span style={{ ...POP_TITLE, whiteSpace: 'nowrap' }}>{title}</span>
           {sub && <span style={{ fontSize: 12, opacity: 0.9, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{sub}</span>}
         </p>
       </div>
-      <button type="button" onClick={onClose} aria-label="Close" style={{ background: 'none', border: 'none', cursor: 'pointer', color: P.navy, fontSize: 20, lineHeight: 1, fontWeight: 700, padding: '0 2px' }}>×</button>
+      <button type="button" onClick={onClose} aria-label="Close" style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#fff', fontSize: 20, lineHeight: 1, fontWeight: 700, padding: '0 2px' }}>×</button>
     </div>
   )
 }

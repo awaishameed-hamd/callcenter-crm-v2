@@ -143,7 +143,7 @@ function SheetHome({ sheet, month, setMonth, canApprove, canSubmit, departments,
           <h1 style={{ margin: 0, fontFamily: "'Faster One', cursive", fontSize: 26, fontWeight: 400, textTransform: 'uppercase', color: TEAL, lineHeight: 1.15 }}>Payroll</h1>
           {/* The month's status as a stamp, like PAID on a payslip (user, 2026-12-19) */}
           {sheet && <span style={{ transform: 'rotate(-7deg)', border: `2.25px solid ${status.tone[0]}`, color: status.tone[0], borderRadius: 7, padding: '1px 11px', fontFamily: "'Rajdhani', sans-serif", fontSize: 18, fontWeight: 700, letterSpacing: '0.16em', lineHeight: 1.3, textTransform: 'uppercase', whiteSpace: 'nowrap', opacity: 0.8 }}>{status.label}</span>}
-          <span style={{ marginLeft: 'auto' }}><BackButton /></span>
+          <span style={{ marginLeft: 'auto' }}><BackButton clear /></span>
         </div>
         <div style={{ display: 'flex', gap: 8 }}>   {/* one row, never two (user, 2026-12-21) */}
           {draft && canSubmit && <Btn kind="teal" icon={ICON.send} onClick={() => setConfirm('submit')} disabled={!sheet.lines.length}>Submit for approval</Btn>}
@@ -167,13 +167,13 @@ function SheetHome({ sheet, month, setMonth, canApprove, canSubmit, departments,
 
       {sheet && (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 12 }}>
-          <Kpi label="Employees" value={t.employees} tone={[NAVY, '#E8EEF7']}
+          <Kpi onClick={() => document.getElementById('payroll-sheet-top')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} label="Employees" value={t.employees} tone={[NAVY, '#E8EEF7']}
             note={sheet.lines.length > t.employees ? `${sheet.lines.length - t.employees} left out` : `${sheet.workingDays} working days`} />
-          <Kpi label="Gross salary" value={whole(t.gross)} tone={[TEAL, '#E0F2F4']} note={`Basic ${whole(t.basicForMonth)}`} />
-          <Kpi label="Bonus" value={whole(bonusOf(t.items))} tone={['#6D28D9', '#EDE9FE']} note={bonusPeople ? `${bonusPeople} employee${bonusPeople === 1 ? '' : 's'}` : 'No bonus this month'} />
-          <Kpi label="Deductions" value={whole(t.deductions)} tone={['#B91C1C', '#FDECEC']} note={`QA Dock ${whole(qaCol ? t.items?.[qaCol.id] ?? 0 : 0)}`} />
-          <Kpi label="Net payable" value={whole(t.net)} tone={['#15803D', '#DCF5E5']} note={`Ex Mgmt ${whole(t.net - coreNet)}`} hint="Net payable without core management (Hammad Tariq, Zulqarnain Haider, Muhammad Talha, Awais Hameed)" />
-          <Kpi label="Paid" value={whole(t.paid)} tone={['#B7791F', '#FBF0D6']} note={t.toPay ? `${t.toPay} left, ${whole(t.left)}` : 'Everyone paid'} />
+          <Kpi onClick={() => document.getElementById('payroll-sheet-top')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} label="Gross salary" value={whole(t.gross)} tone={[TEAL, '#E0F2F4']} note={`Basic ${whole(t.basicForMonth)}`} />
+          <Kpi onClick={() => go('entries')} label="Bonus" value={whole(bonusOf(t.items))} tone={['#6D28D9', '#EDE9FE']} note={bonusPeople ? `${bonusPeople} employee${bonusPeople === 1 ? '' : 's'}` : 'No bonus this month'} />
+          <Kpi onClick={() => go('entries')} label="Deductions" value={whole(t.deductions)} tone={['#B91C1C', '#FDECEC']} note={`QA Dock ${whole(qaCol ? t.items?.[qaCol.id] ?? 0 : 0)}`} />
+          <Kpi onClick={() => document.getElementById('payroll-sheet-top')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} label="Net payable" value={whole(t.net)} tone={['#15803D', '#DCF5E5']} note={`Ex Mgmt ${whole(t.net - coreNet)}`} hint="Net payable without core management (Hammad Tariq, Zulqarnain Haider, Muhammad Talha, Awais Hameed)" />
+          <Kpi onClick={() => go('payments')} label="Paid" value={whole(t.paid)} tone={['#B7791F', '#FBF0D6']} note={t.toPay ? `${t.toPay} left, ${whole(t.left)}` : 'Everyone paid'} />
         </div>
       )}
 
@@ -298,7 +298,7 @@ function Sheet({ sheet, month, setMonth, departments, onRow, onVoucher }) {
   const foot = { padding: '8px 12px', fontSize: 12, fontWeight: 800, color: '#0E5F6E', borderTop: `2px solid ${TEAL}`, background: '#E0F2F4', whiteSpace: 'nowrap', position: 'sticky', bottom: 0 }
 
   return (
-    <div>
+    <div id="payroll-sheet-top">
       <FilterBar style={{ marginBottom: 8 }}>
         <PillSelect value={month.slice(5)} onChange={v => setMonth(`${month.slice(0, 4)}-${v}`)} options={monthOptions} minWidth={120} />
         <PillSelect value={month.slice(0, 4)} onChange={v => setMonth(`${v}-${month.slice(5)}`)} options={yearOptions(month)} minWidth={84} />

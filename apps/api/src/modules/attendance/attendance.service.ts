@@ -1,4 +1,4 @@
-import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common'
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common'
 import { PrismaService } from '../prisma/prisma.service'
 import { AttendanceStatus, DayType, Role } from '@prisma/client'
 import { ManagerType, byStaffOrder, fullName } from '@crm/shared'
@@ -670,9 +670,21 @@ export class AttendanceService {
     if (d < addDays(todayIn(PKT_TZ), -days)) fail(`You can add or edit attendance up to ${days} days back.`)
   }
 
+  /** Weekends and holidays come from Working Days and payroll reads them: attendance on such a day is not added or
+   *  edited (user, 2026-12-23). The day is made a working day there first. */
+  private async assertWorkingDay(userId: string, date: Date) {
+    const [wd, u] = await Promise.all([
+      this.prisma.workingDay.findUnique({ where: { date } }),
+      this.prisma.user.findUnique({ where: { id: userId }, select: { department: true } }),
+    ])
+    const t = dayTypeFor(wd, date.getUTCDay(), u?.department)
+    if (t !== DayType.WORKING_DAY) throw new BadRequestException(`This day is a ${t === DayType.HOLIDAY ? 'holiday' : 'weekend'} in Working Days. Make it a working day there first, then change the attendance.`)
+  }
+
   async createAttendance(userId: string, date: string, dto: UpdateAttendanceDto, actor: Actor) {
     await this.assertManages(actor, userId)
     await this.assertEditWindow(actor, date)
+    await this.assertWorkingDay(userId, dateOnly(date))
     const existing = await this.prisma.attendance.findFirst({ where: { userId, date: new Date(date) } })
     if (existing) return this.updateAttendance(existing.id, dto, actor)
 
@@ -688,6 +700,7 @@ export class AttendanceService {
 
     await this.assertManages(actor, att.userId)
     await this.assertEditWindow(actor, att.date)
+    await this.assertWorkingDay(att.userId, att.date)
 
     const data: any = { editedById: actor.id }
     if (dto.status !== undefined)      data.status      = dto.status

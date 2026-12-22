@@ -1,5 +1,6 @@
 'use client'
-import { CARD_LABEL, CARD_VALUE } from '@/components/ui/PageChrome'
+import { CARD_LABEL, CARD_VALUE, BackButton } from '@/components/ui/PageChrome'
+import { useKept } from '@/lib/drill'
 
 import { useState, useEffect, useCallback } from 'react'
 import api from '@/lib/api'
@@ -32,6 +33,7 @@ function todayStr() {
 
 export default function MyLeavesPage() {
   const [leaves,   setLeaves]   = useState<any[]>([])
+  const [only,     setOnly]     = useKept('only', '')   // the card picked
   const [loading,  setLoading]  = useState(true)
   const [showForm, setShowForm] = useState(false)
   const [saving,   setSaving]   = useState(false)
@@ -82,10 +84,10 @@ export default function MyLeavesPage() {
   }
 
   const STAT_CARDS = [
-    { label: 'Total',    value: summary.total,    border: '#0891B2', fill: '#A5D8DD', text: '#111827' },
-    { label: 'Pending',  value: summary.pending,  border: '#1565C0', fill: '#BDDAF8', text: '#111827' },
-    { label: 'Approved', value: summary.approved, border: '#16A34A', fill: '#BBF0D6', text: '#111827' },
-    { label: 'Rejected', value: summary.rejected, border: '#DC2626', fill: '#FECACA', text: '#111827' },
+    { label: 'Total',    value: summary.total,    border: '#0891B2', fill: '#A5D8DD', text: '#111827', key: '' },
+    { label: 'Pending',  value: summary.pending,  border: '#1565C0', fill: '#BDDAF8', text: '#111827', key: 'pending' },
+    { label: 'Approved', value: summary.approved, border: '#16A34A', fill: '#BBF0D6', text: '#111827', key: 'approved' },
+    { label: 'Rejected', value: summary.rejected, border: '#DC2626', fill: '#FECACA', text: '#111827', key: 'rejected' },
   ]
 
   return (
@@ -109,6 +111,7 @@ export default function MyLeavesPage() {
           My Leaves
         </h1>
         <div style={{ flex: 1 }} />
+        <BackButton />
         <button
           onClick={() => setShowForm(true)}
           style={{
@@ -128,7 +131,8 @@ export default function MyLeavesPage() {
       {/* Stat cards */}
       <div style={{ display: 'flex', gap: 12, marginBottom: 16 }}>
         {STAT_CARDS.map(c => (
-          <div key={c.label} style={{ flex: 1, minWidth: 100, background: c.fill, border: `1px solid ${c.border}30`, borderRadius: 10, padding: 14 }}>
+          <div key={c.label} onClick={() => setOnly(only === c.key ? '' : c.key)} title={`Show ${c.label.toLowerCase()}`}
+            style={{ flex: 1, minWidth: 100, background: c.fill, border: only === c.key ? `2px solid ${c.border}` : `1px solid ${c.border}30`, borderRadius: 10, padding: only === c.key ? 13 : 14, cursor: 'pointer' }}>
             <p style={{ margin: 0, ...CARD_LABEL }}>{c.label}</p>
             <p style={{ margin: 0, ...CARD_VALUE, color: c.text }}>{c.value}</p>
           </div>
@@ -136,7 +140,7 @@ export default function MyLeavesPage() {
       </div>
 
       <DataTable
-        id="myLeaves" minWidth={860} rows={leaves} loading={loading}
+        id="myLeaves" minWidth={860} rows={only ? leaves.filter(l => l.status === only) : leaves} loading={loading}
         rowKey={(l: any) => l.id}
         emptyText='No leave applications yet. Click "Apply for Leave" to submit one.'
         columns={[

@@ -6,7 +6,7 @@ import { useLayout } from '@/components/layout/AppLayout'
 import { apiGet } from '@/lib/api'
 import { P } from '@/lib/palette'
 import type { Client } from '@/types'
-import { FONT, BEBAS, CRISP, RAJDHANI, ETHNO, withAlpha } from '../saleUi'
+import { FONT, BEBAS, CRISP, RAJDHANI, ETHNO, withAlpha, popFill, POP_EYEBROW, POP_TITLE } from '../saleUi'
 
 export const GREEN = '#16A34A'
 export const RED   = '#DC2626'
@@ -152,9 +152,9 @@ export function Confirm({ tone, title, children, busy, okLabel, onOk, onCancel }
   return (
     <div style={{ position: 'fixed', inset: 0, zIndex: 70, background: 'rgba(0,0,0,0.4)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16, fontFamily: FONT }}>
       <div style={{ background: '#fff', borderRadius: 16, width: '100%', maxWidth: 440, overflow: 'hidden', boxShadow: '0 30px 60px -20px rgba(19,46,87,0.45)' }}>
-        <div style={{ padding: '11px 20px', color: '#fff', background: `linear-gradient(90deg, ${tone} 0%, ${tone} 30%, ${withAlpha(tone, 0.78)} 55%, ${withAlpha(tone, 0.45)} 78%, ${withAlpha(tone, 0.18)} 100%)` }}>
-          <p style={{ margin: 0, fontFamily: ETHNO, fontWeight: 300, fontSize: 10, letterSpacing: '0.05em', opacity: 0.9 }}>FINAL APPROVAL</p>
-          <p style={{ margin: '3px 0 0', fontFamily: BEBAS, ...CRISP, fontSize: 22, letterSpacing: '0.05em', lineHeight: 1.05 }}>{title}</p>
+        <div style={{ padding: '11px 20px', color: '#fff', background: popFill(tone) }}>
+          <p style={{ margin: 0, ...POP_EYEBROW }}>FINAL APPROVAL</p>
+          <p style={{ margin: '3px 0 0', ...POP_TITLE }}>{title}</p>
         </div>
         <div style={{ padding: '16px 20px', fontSize: 13, color: P.slate, lineHeight: 1.55 }}>{children}</div>
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, padding: '0 20px 16px' }}>

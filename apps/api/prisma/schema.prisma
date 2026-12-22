@@ -770,7 +770,7 @@ model VoucherSequence {
 model Voucher {
   id                 String               @id @default(cuid())
   voucherNumber      String               @unique
-  voucherType        String // BPV CPV BRV CRV JV SR INV BILL CHQ, RP (payment received), BP (bill payment), DEP (bank deposit), TRF (transfer), CM (credit memo, paymentMethod holds its reason)
+  voucherType        String // BPV CPV BRV CRV JV SR INV BILL CHQ, RP (payment received), BP (bill payment), DEP (bank deposit), TRF (transfer), CM (credit memo, paymentMethod holds its reason), VC (vendor credit, same)
   date               DateTime             @db.Date
   /// Invoices and bills: when they fall due (open balance = total - applications from posted payments)
   dueDate            DateTime?            @db.Date

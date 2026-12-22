@@ -10,7 +10,7 @@ import { useState, useEffect, useMemo, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { STANDARD_FIELD_KEYS, snakeToCamel } from '@crm/shared'
 import Toast from '@/components/ui/Toast'
-import { PageTitle, CARD_LABEL, CARD_VALUE } from '@/components/ui/PageChrome'
+import { PageTitle, CARD_LABEL, CARD_VALUE, BackButton } from '@/components/ui/PageChrome'
 import { Modal, SectionCard, DynamicField, LockedValue, DisplayNameInput, iStyle, labelStyle, readOnlyStyle, roleName } from '@/components/admin/userFormUi'
 import { Hero } from '@/components/accounting/scenes'
 import { useAuth } from '@/contexts/AuthContext'
@@ -341,7 +341,7 @@ export default function ProfilePage({ userId }: { userId?: string } = {}) {
   const banner = (
     <Hero scene="profile" height={compact ? 160 : 170}>
       {/* The banner starts its content at the page top: the title sits in the 52px header row like every other page's */}
-      <div style={{ display: 'flex', alignItems: 'center', minHeight: 52, margin: '0 0 8px' }}><PageTitle>{other ? 'Profile' : 'My Profile'}</PageTitle></div>
+      <div style={{ display: 'flex', alignItems: 'center', minHeight: 52, margin: '0 0 8px' }}><PageTitle>{other ? 'Profile' : 'My Profile'}</PageTitle><span style={{ marginLeft: 'auto', position: 'relative', zIndex: 2 }}><BackButton clear /></span></div>
 
       {/* Photo beside name, chips and buttons (one block), so the bigger photo does not push the cards down */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 16, maxWidth: 680 }}>
@@ -385,7 +385,8 @@ export default function ProfilePage({ userId }: { userId?: string } = {}) {
   // ── Figure cards ──────────────────────────────────────────────────────────
   const kpis = (
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 14, marginTop: 14, position: 'relative' }}>
-      {salary.length > 0 && <Kpi icon={ICONS.cash} label="Monthly salary" value={salaryTotal ? pkr(salaryTotal) : 'Not set'} note={salaryTotal ? 'Basic plus allowances' : 'HR adds it'} tone={[P.teal, '#E0F2F4']} />}
+      {salary.length > 0 && <Kpi icon={ICONS.cash} label="Monthly salary" value={salaryTotal ? pkr(salaryTotal) : 'Not set'} note={salaryTotal ? 'Basic plus allowances' : 'HR adds it'} tone={[P.teal, '#E0F2F4']}
+        onClick={other ? undefined : () => document.getElementById('my-payslips')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} />}
       <Kpi icon={BRIEFCASE} label={labelOf('department', 'Department')} value={val('department') || 'Not set'} note={roleType ?? roleLabel(profile)} tone={[P.navy, '#E3E9F3']} />
       {profile.role === 'AGENT' && <Kpi icon={CHECK} label="Monthly target" value={cplTarget(profile) ? `${cplTarget(profile)} CPL` : 'Not set'} note={other ? 'Set by HR' : 'Open Performance'} tone={['#15803D', '#DCF5E5']} onClick={other ? undefined : () => router.push('/agent/performance')} />}
       <Kpi icon={CLOCK} label="With us" value={tenure(profile.dateOfJoining) ?? 'Not set'} note={joined ? `Joined ${joined}` : undefined} tone={['#B7791F', '#FBF0D6']} />
@@ -645,7 +646,7 @@ export default function ProfilePage({ userId }: { userId?: string } = {}) {
           </div>
         </div>
         {salaryCard}
-        {!other && <MyPayslips Card={Card} />}
+        {!other && <div id="my-payslips"><MyPayslips Card={Card} /></div>}
       </div>
     </>
   )

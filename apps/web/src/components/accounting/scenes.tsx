@@ -5,8 +5,8 @@
 // Free Unsplash photos (unsplash.com/license), loaded from Unsplash's image CDN at the size the banner needs.
 // User rules (2026-12-05): no people in any photo, and nothing about goods: this is a services business.
 
-import { goAccounting } from '@/lib/accountingNav'
-import { HEAD_BTN } from '@/components/ui/PageChrome'
+import { goAccounting, useAccountingNav } from '@/lib/accountingNav'
+import { HEAD_BTN, BackButton, CLEAR_BTN } from '@/components/ui/PageChrome'
 
 const NAVY = '#132E57'
 
@@ -96,11 +96,11 @@ const MELT_SOFT = 'linear-gradient(90deg, transparent 0%, #000 70%), linear-grad
 
 export const photoUrl = (scene, w = 1800) => PHOTOS[scene].src ?? `https://images.unsplash.com/${PHOTOS[scene].id}?auto=format&fit=crop&w=${w}&q=75`
 
-/** White pill that takes you back to the accounting home from any screen. */
-export function HomeButton({ style = {} }) {
+/** White pill that takes you back to the accounting home from any screen; `clear` on a picture. */
+export function HomeButton({ style = {}, clear = false }) {
   return (
     <button type="button" onClick={() => goAccounting('home')} title="Accounting home"
-      style={{ display: 'inline-flex', alignItems: 'center', gap: 6, ...HEAD_BTN, border: '1px solid #DCE2EA', background: '#fff', color: NAVY, fontFamily: "'Aptos', sans-serif", cursor: 'pointer', whiteSpace: 'nowrap', boxShadow: '0 2px 8px rgba(19,46,87,0.10)', ...style }}>
+      style={{ display: 'inline-flex', alignItems: 'center', gap: 6, ...HEAD_BTN, border: '1px solid #DCE2EA', background: '#fff', color: NAVY, fontFamily: "'Aptos', sans-serif", cursor: 'pointer', whiteSpace: 'nowrap', boxShadow: '0 2px 8px rgba(19,46,87,0.10)', ...(clear ? CLEAR_BTN : {}), ...style }}>
       <svg width={14} height={14} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M2.25 12l8.954-8.955a1.126 1.126 0 011.591 0L21.75 12M4.5 9.75v10.125c0 .621.504 1.125 1.125 1.125H9.75v-4.875c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125V21h4.125c.621 0 1.125-.504 1.125-1.125V9.75M8.25 21h8.25" /></svg>
       Home
     </button>
@@ -121,9 +121,19 @@ export function Hero({ scene, height = 200, home = false, children, style = {} }
         {Art && <Art />}
       </div>
       {/* In the title's 52px row (-16 is the page's top padding), level with the title like Home on the other Accounting screens */}
-      {home && <div style={{ position: 'absolute', top: -16, right: 0, height: 52, display: 'flex', alignItems: 'center', zIndex: 2 }}><HomeButton /></div>}
+
       {/* -16 cancels the page's top padding, as the picture does: the title's 52px row starts at the page top like every page's */}
-      <div style={{ position: 'relative', marginTop: -16, padding: '0 4px 8px', color: NAVY }}>{children}</div>
+      <div style={{ position: 'relative', marginTop: -16, padding: '0 4px 8px', color: NAVY }}>
+        {/* Back and Home in the title's own 52px row, so they line up with it on every screen (on Customers they sat above it, cut off) */}
+        {home && <div style={{ position: 'absolute', top: 0, right: 0, height: 52, display: 'flex', alignItems: 'center', gap: 8, zIndex: 2 }}><AccountingBack clear /><HomeButton clear /></div>}
+        {children}
+      </div>
     </div>
   )
+}
+
+/** Back on an Accounting screen: the Accounting step before, or the page before Accounting. */
+export function AccountingBack({ clear = false }) {
+  const { depth } = useAccountingNav()
+  return <BackButton clear={clear} force={depth > 0} />
 }

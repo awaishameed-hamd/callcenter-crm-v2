@@ -14,6 +14,10 @@ import { PrimaryButton, SecondaryButton, CARD_LABEL, CARD_VALUE, CARD_NOTE } fro
 import { Modal, inputCls, labelStyle } from '@/components/admin/userFormUi'
 import DataTable from '@/components/ui/DataTable'
 import MoodCat from './MoodCat'
+import Link from 'next/link'
+import { useRouter } from 'next/navigation'
+import { useAuth } from '@/contexts/AuthContext'
+import { ALL_APPROVED, ALL_REJECTED, SalesLink, salesUrl } from '@/lib/drill'
 
 export const F = "'Aptos', sans-serif"
 export type Status = 'EXCELLENT' | 'GOOD' | 'MODERATE' | 'POOR' | 'STARTED' | 'OFF' | 'NONE'
@@ -191,6 +195,9 @@ export const StatusNote = () => (
 
 export default function PerformanceView({ agentId, start, onBack }: { agentId?: string; start?: View; onBack?: () => void }) {
   const [view, setView] = useState<View>(start ?? { key: 'month' })
+  const { user } = useAuth(), router = useRouter()
+  // The sales behind a figure: this person's, submitted in these days, as the figures count them
+  const sales = (from: string, to: string, status = '') => salesUrl(user, { dateFrom: from, dateTo: to, agentId: agentId ?? user?.id, status })
   const { from, to } = rangeOf(view)
   const [d, setD] = useState<Detail | null>(null)
   const [error, setError] = useState('')
@@ -233,7 +240,7 @@ export default function PerformanceView({ agentId, start, onBack }: { agentId?: 
 
       {d && m && <>
         <div className="grid grid-cols-1 lg:grid-cols-[1.7fr_1fr]" style={{ gap: 10, marginBottom: 10 }}>
-          <div style={{ ...card, display: 'flex', alignItems: 'center', gap: 22, padding: '16px 20px', flexWrap: 'wrap' }}>
+          <div style={{ ...card, display: 'flex', alignItems: 'center', gap: 22, padding: '8px 20px', flexWrap: 'wrap' }}>
             {/* The mood follows the chosen pill: fine today can still be poor for the month */}
             <MoodCat p={m} />
             <Ring p={m} />
@@ -260,19 +267,19 @@ export default function PerformanceView({ agentId, start, onBack }: { agentId?: 
           </div>
 
           <div className="grid grid-cols-2" style={{ gap: 10 }}>
-            {([['Submitted', m.submitted, P.navy, P.fillNavy], ['Approved', m.approved, P.teal, P.fillTeal], ['Pending', m.pending, '#B27A08', P.fillGold], ['Rejected', m.rejected, P.brick, P.fillBrick]] as const).map(([label, value, ink, fill]) => (
-              <div key={label} style={{ background: fill, border: `1px solid ${ink}26`, borderRadius: 8, padding: 14 }}>
+            {([['Submitted', m.submitted, P.navy, P.fillNavy, ''], ['Approved', m.approved, P.teal, P.fillTeal, ALL_APPROVED], ['Pending', m.pending, '#B27A08', P.fillGold, 'PENDING'], ['Rejected', m.rejected, P.brick, P.fillBrick, ALL_REJECTED]] as const).map(([label, value, ink, fill, status]) => (
+              <Link key={label} href={sales(m.from, m.to, status)} title="Open these sales" style={{ display: 'block', background: fill, border: `1px solid ${ink}26`, borderRadius: 8, padding: 14, color: 'inherit', textDecoration: 'none' }}>
                 <div style={CARD_LABEL}>{label}</div>
                 <div style={{ ...CARD_VALUE, color: ink }}>{value}</div>
                 <div style={CARD_NOTE}>{label === 'Submitted' ? (m.key === 'custom' ? span(m) : PILLS[m.key]) : `${m.submitted ? Math.round((value / m.submitted) * 100) : 0}% of submitted`}</div>
-              </div>
+              </Link>
             ))}
           </div>
         </div>
 
         {cards.length > 0 && <div className="grid grid-cols-2 xl:grid-cols-4" style={{ gap: 10, marginBottom: 10 }}>
           {cards.map(p => (
-            <div key={p.key} style={card}>
+            <div key={p.key} onClick={() => setView({ key: p.key })} title={`Show ${PILLS[p.key]}`} style={{ ...card, cursor: 'pointer' }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, minHeight: 20, flexWrap: 'wrap' }}>
                 <span style={cardTitle}>{PILLS[p.key]}</span><StatusChip status={p.status} />
               </div>
@@ -294,7 +301,8 @@ export default function PerformanceView({ agentId, start, onBack }: { agentId?: 
           <div style={card}>
             <div style={{ ...cardTitle, marginBottom: 8 }}>Expected and Actual CPL, {stretch}</div>
             <ResponsiveContainer width="100%" height={200}>
-              <ComposedChart data={running} margin={{ top: 6, right: 8, left: -22, bottom: 0 }}>
+              <ComposedChart data={running} margin={{ top: 6, right: 8, left: -22, bottom: 0 }} style={{ cursor: 'pointer' }}
+                onClick={(s: any) => { const at = s?.activeLabel; if (at) router.push(sales(m.from, byHour ? m.to : String(at), ALL_APPROVED)) }}>
                 <CartesianGrid strokeDasharray="3 3" stroke={P.gridLine} vertical={false} />
                 <XAxis dataKey="at" tickFormatter={tick} {...axis} />
                 <YAxis {...scale} />
@@ -320,7 +328,8 @@ export default function PerformanceView({ agentId, start, onBack }: { agentId?: 
                 <XAxis dataKey="at" tickFormatter={tick} {...axis} />
                 <YAxis {...scale} />
                 <Tooltip content={<BarTip />} cursor={{ fill: '#F4F7FA' }} />
-                <Bar dataKey="top" maxBarSize={byHour || m.key === 'week' ? 34 : 18} isAnimationActive={false} shape={<DayBar numbers={bars.length <= 24} />} />
+                <Bar dataKey="top" maxBarSize={byHour || m.key === 'week' ? 34 : 18} isAnimationActive={false} shape={<DayBar numbers={bars.length <= 24} />} style={{ cursor: 'pointer' }}
+                  onClick={(b: any) => { const at = byHour ? m.from : b?.payload?.at ?? b?.at; if (at) router.push(sales(at, at, ALL_APPROVED)) }} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -332,8 +341,8 @@ export default function PerformanceView({ agentId, start, onBack }: { agentId?: 
           { key: 'workingDays', label: 'Working Days', width: 110, align: 'center' },
           { key: 'target', label: 'Target CPL', width: 100, align: 'center', render: w => num(w.target) },
           { key: 'due', label: 'Due by Now', width: 100, align: 'center', render: w => num(w.due) },
-          { key: 'submitted', label: 'Submitted', width: 95, align: 'center' },
-          { key: 'approved', label: 'Approved', width: 95, align: 'center' },
+          { key: 'submitted', label: 'Submitted', width: 95, align: 'center', render: w => <SalesLink n={w.submitted} href={sales(w.from, w.to)} /> },
+          { key: 'approved', label: 'Approved', width: 95, align: 'center', render: w => <SalesLink n={w.approved} href={sales(w.from, w.to, ALL_APPROVED)} /> },
           { key: 'achieved', label: 'Approved CPL', width: 110, align: 'center', render: w => <b>{num(w.achieved)}</b> },
           { key: 'pct', label: 'Achieved', width: 90, align: 'center', render: w => (w.due ? `${w.pct}%` : '') },
           { key: 'status', label: 'Status', width: 110, align: 'center', render: w => (w.from > businessToday() ? '' : <StatusChip status={w.status} />) },

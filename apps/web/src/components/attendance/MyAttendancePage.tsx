@@ -1,5 +1,6 @@
 ﻿'use client'
-import { CARD_LABEL, CARD_VALUE } from '@/components/ui/PageChrome'
+import { CARD_LABEL, CARD_VALUE, BackButton } from '@/components/ui/PageChrome'
+import { useKept } from '@/lib/drill'
 
 import { useState, useEffect, useMemo } from 'react'
 import api from '@/lib/api'
@@ -225,9 +226,10 @@ export default function MyAttendancePage() {
   const nowYear  = now.getFullYear()
   const nowMonth = now.getMonth() + 1
 
-  const [month,    setMonth]    = useState(nowMonth)
-  const [year,     setYear]     = useState(nowYear)
-  const [view,     setView]     = useState<'list' | 'calendar'>('list')
+  const [month,    setMonth]    = useKept('month', nowMonth)
+  const [year,     setYear]     = useKept('year', nowYear)
+  const [view,     setView]     = useKept<'list' | 'calendar'>('view', 'list')
+  const [only,     setOnly]     = useKept('only', '')   // the card picked: those days only
   const [calendar, setCalendar] = useState<any[]>([])
   const [summary,  setSummary]  = useState<any>({})
   const [loading,  setLoading]  = useState(true)
@@ -268,16 +270,19 @@ export default function MyAttendancePage() {
   const totalDays = new Date(year, month, 0).getDate()
 
   const STAT_CARDS = [
-    { label: 'Total Days',   val: totalDays,             border: P.navy,    fill: '#C7D2FE' },
-    { label: 'Working Days', val: summary.working_days,  border: '#0891B2', fill: '#A5D8DD' },
-    { label: 'Present',      val: summary.present,       border: '#16A34A', fill: '#BBF0D6' },
-    { label: 'Absent',       val: summary.absent,        border: '#DC2626', fill: '#FECACA' },
-    { label: 'Late',         val: summary.late ?? 0,     border: '#64748B', fill: '#D4DAE3' },
-    { label: 'Leave',        val: summary.leave,         border: '#1565C0', fill: '#BDDAF8' },
-    { label: 'Holidays',     val: summary.holiday ?? 0,  border: '#6A1B9A', fill: '#EBDDF1' },
-    { label: 'Weekends',     val: summary.weekend,       border: '#64748B', fill: '#E2E8F0' },
-    { label: 'Not Joined',   val: summary.not_joined ?? 0, border: '#B45309', fill: '#FEF3C7' },
+    { label: 'Total Days',   val: totalDays,             border: P.navy,    fill: '#C7D2FE', key: '' },
+    { label: 'Working Days', val: summary.working_days,  border: '#0891B2', fill: '#A5D8DD', key: 'working' },
+    { label: 'Present',      val: summary.present,       border: '#16A34A', fill: '#BBF0D6', key: 'present' },
+    { label: 'Absent',       val: summary.absent,        border: '#DC2626', fill: '#FECACA', key: 'absent' },
+    { label: 'Late',         val: summary.late ?? 0,     border: '#64748B', fill: '#D4DAE3', key: 'late' },
+    { label: 'Leave',        val: summary.leave,         border: '#1565C0', fill: '#BDDAF8', key: 'leave' },
+    { label: 'Holidays',     val: summary.holiday ?? 0,  border: '#6A1B9A', fill: '#EBDDF1', key: 'holiday' },
+    { label: 'Weekends',     val: summary.weekend,       border: '#64748B', fill: '#E2E8F0', key: 'weekend' },
+    { label: 'Not Joined',   val: summary.not_joined ?? 0, border: '#B45309', fill: '#FEF3C7', key: 'not_joined' },
   ]
+  const OFF = ['weekend', 'holiday', 'not_joined', 'upcoming']
+  const days = !only ? calendar : calendar.filter(r => only === 'working' ? !OFF.includes(r.status)
+    : only === 'present' ? r.status === 'present' || r.status === 'late' : r.status === only)
 
   const tdBase: React.CSSProperties = {
     padding: '6px 12px', borderBottom: '1px solid #F1F5F9',
@@ -292,12 +297,14 @@ export default function MyAttendancePage() {
         <h1 style={{ fontFamily: "'Faster One', cursive", textTransform: 'uppercase', fontSize: 26, display: 'inline-block', color: '#1E8496', margin: 0 }}>
           My Attendance
         </h1>
+        <span style={{ marginLeft: 'auto' }}><BackButton /></span>
       </div>
 
       {/* Stat cards */}
       <div style={{ display: 'flex', gap: 12, flexShrink: 0, marginBottom: 16 }}>
-        {STAT_CARDS.filter(c => Number(c.val) > 0).map(({ label, val, border, fill }) => (
-          <div key={label} style={{ flex: 1, minWidth: 'max-content', background: fill, border: `1px solid ${border}30`, borderRadius: 10, padding: 14 }}>
+        {STAT_CARDS.filter(c => Number(c.val) > 0).map(({ label, val, border, fill, key }) => (
+          <div key={label} onClick={() => { setOnly(only === key ? '' : key); setView('list') }} title={`Show ${label.toLowerCase()}`}
+            style={{ flex: 1, minWidth: 'max-content', background: fill, border: only === key ? `2px solid ${border}` : `1px solid ${border}30`, borderRadius: 10, padding: only === key ? 13 : 14, cursor: 'pointer' }}>
             <p style={{ margin: 0, ...CARD_LABEL }}>{label}</p>
             <p style={{ margin: 0, ...CARD_VALUE, color: '#111827' }}>{val ?? 0}</p>
           </div>
@@ -358,9 +365,9 @@ export default function MyAttendancePage() {
                       ))}
                     </tr>
                   ))
-                  : calendar.length === 0
+                  : days.length === 0
                     ? <tr><td colSpan={6} style={{ padding: '48px 16px', textAlign: 'center', color: '#94A3B8', fontSize: 13 }}>No records found.</td></tr>
-                    : calendar.map((row, idx) => {
+                    : days.map((row, idx) => {
                       const isWeekend   = row.status === 'weekend'
                       const isUpcoming  = row.status === 'upcoming'
                       const isNotJoined = row.status === 'not_joined'

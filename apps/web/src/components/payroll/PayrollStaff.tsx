@@ -288,7 +288,7 @@ export function Slip({ sheet, l }) {
 
         {/* Earnings and deductions */}
         <div style={{ border: `1px solid ${LINE}`, borderRadius: 12, overflow: 'hidden' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed' }}>
+          <table className="mv-doc" style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed' }}>
             <colgroup><col /><col style={{ width: 118 }} /><col /><col style={{ width: 118 }} /></colgroup>
             <thead><tr>
               <th style={head}>Earnings</th><th style={head}>Amount</th>

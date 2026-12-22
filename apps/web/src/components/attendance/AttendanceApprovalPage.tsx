@@ -25,9 +25,9 @@ const STATUS_TABS = [
 ]
 
 // ── Stat Card ─────────────────────────────────────────────────────────────────
-function StatCard({ label, value, border, fill, textColor }: { label: string; value: number; border: string; fill: string; textColor: string }) {
+function StatCard({ label, value, border, fill, textColor, on, onClick }: { label: string; value: number; border: string; fill: string; textColor: string; on?: boolean; onClick?: () => void }) {
   return (
-    <div style={{ flex: 1, minWidth: 100, background: fill, border: `1px solid ${border}30`, borderRadius: 10, padding: 14 }}>
+    <div onClick={onClick} title={`Show ${label.toLowerCase()}`} style={{ flex: 1, minWidth: 100, background: fill, border: on ? `2px solid ${border}` : `1px solid ${border}30`, padding: on ? 13 : 14, borderRadius: 10, cursor: 'pointer' }}>
       <p style={{ margin: 0, ...CARD_LABEL }}>{label}</p>
       <p style={{ margin: 0, ...CARD_VALUE, color: textColor }}>{value ?? 0}</p>
     </div>
@@ -152,7 +152,8 @@ export default function AttendanceApprovalPage() {
   // Client-side filter
   const filtered = useMemo(() => {
     let list = records
-    if (statusTab !== 'all') list = list.filter(r => r.approvalStatus === statusTab)
+    if (statusTab === 'late') list = list.filter(r => r.isLate)   // the Late card
+    else if (statusTab !== 'all') list = list.filter(r => r.approvalStatus === statusTab)
     if (search.trim()) {
       const q = search.toLowerCase()
       list = list.filter(r => r.userName?.toLowerCase().includes(q))
@@ -260,11 +261,11 @@ export default function AttendanceApprovalPage() {
 
       {/* Stat cards */}
       <div style={{ display: 'flex', gap: 12, flexShrink: 0, marginBottom: 16 }}>
-        <StatCard label="Total Records" value={summary.total}    border="#0891B2" fill="#A5D8DD" textColor="#111827" />
-        <StatCard label="Pending"       value={summary.pending}  border="#1565C0" fill="#BDDAF8" textColor="#111827" />
-        <StatCard label="Late"          value={summary.late}     border="#64748B" fill="#D4DAE3" textColor="#111827" />
-        <StatCard label="Approved"      value={summary.approved} border="#16A34A" fill="#BBF0D6" textColor="#111827" />
-        <StatCard label="Rejected"      value={summary.rejected} border="#DC2626" fill="#FECACA" textColor="#111827" />
+        <StatCard label="Total Records" value={summary.total}    border="#0891B2" fill="#A5D8DD" textColor="#111827" on={statusTab === 'all'} onClick={() => setStatusTab('all')} />
+        <StatCard label="Pending"       value={summary.pending}  border="#1565C0" fill="#BDDAF8" textColor="#111827" on={statusTab === 'pending'} onClick={() => setStatusTab('pending')} />
+        <StatCard label="Late"          value={summary.late}     border="#64748B" fill="#D4DAE3" textColor="#111827" on={statusTab === 'late'} onClick={() => setStatusTab('late')} />
+        <StatCard label="Approved"      value={summary.approved} border="#16A34A" fill="#BBF0D6" textColor="#111827" on={statusTab === 'approved'} onClick={() => setStatusTab('approved')} />
+        <StatCard label="Rejected"      value={summary.rejected} border="#DC2626" fill="#FECACA" textColor="#111827" on={statusTab === 'rejected'} onClick={() => setStatusTab('rejected')} />
       </div>
 
       {/* Filters */}
@@ -380,10 +381,10 @@ export default function AttendanceApprovalPage() {
 
         {/* Leave Stat cards */}
         <div style={{ display: 'flex', gap: 12, flexShrink: 0, marginBottom: 16 }}>
-          <StatCard label="Total"    value={leaveSummary.total}    border="#0891B2" fill="#A5D8DD" textColor="#111827" />
-          <StatCard label="Pending"  value={leaveSummary.pending}  border="#1565C0" fill="#BDDAF8" textColor="#111827" />
-          <StatCard label="Approved" value={leaveSummary.approved} border="#16A34A" fill="#BBF0D6" textColor="#111827" />
-          <StatCard label="Rejected" value={leaveSummary.rejected} border="#DC2626" fill="#FECACA" textColor="#111827" />
+          <StatCard label="Total"    value={leaveSummary.total}    border="#0891B2" fill="#A5D8DD" textColor="#111827" on={leaveSTab === 'all'} onClick={() => setLeaveSTab('all')} />
+          <StatCard label="Pending"  value={leaveSummary.pending}  border="#1565C0" fill="#BDDAF8" textColor="#111827" on={leaveSTab === 'pending'} onClick={() => setLeaveSTab('pending')} />
+          <StatCard label="Approved" value={leaveSummary.approved} border="#16A34A" fill="#BBF0D6" textColor="#111827" on={leaveSTab === 'approved'} onClick={() => setLeaveSTab('approved')} />
+          <StatCard label="Rejected" value={leaveSummary.rejected} border="#DC2626" fill="#FECACA" textColor="#111827" on={leaveSTab === 'rejected'} onClick={() => setLeaveSTab('rejected')} />
         </div>
 
         {/* Leave Filters */}

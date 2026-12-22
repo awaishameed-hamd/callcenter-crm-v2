@@ -143,7 +143,7 @@ export function PartyCentre({ side, initialPanel, onLeave }) {
     const close = () => (panel.shortcut ? onLeave() : setPanel(null))
     let body
     if (panel.kind === 'doc') body = <DocumentPanel side={side} parties={data.parties} partyId={selectedId} accounts={accounts} onClose={close} onSaved={refresh} />
-    else if (panel.kind === 'credit') body = <CreditMemoPanel parties={data.parties} partyId={selectedId} accounts={accounts} onClose={close} onSaved={refresh} />
+    else if (panel.kind === 'credit') body = <CreditMemoPanel side={side} parties={data.parties} partyId={selectedId} accounts={accounts} onClose={close} onSaved={refresh} />
     else if (panel.kind === 'receive' && panel.party) body = <ReceivePaymentPanel party={panel.party} accounts={accounts} onClose={close} onSaved={refresh} />
     else if (panel.kind === 'receive') body = (
       <Panel title="Receive Payment" onClose={close}>
@@ -375,18 +375,18 @@ function Account({ S, isVendor, phone, detail, party, tab, setTab, onBack, onEdi
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <button style={lightBtn(false)} onClick={onNewDoc}><Ico d={I.doc} size={15} />{isVendor ? 'Enter bill' : 'New invoice'}</button>
-          {!isVendor && <button style={lightBtn(false)} onClick={onCredit}><Ico d={I.tray} size={15} />Credit memo</button>}
+          <button style={lightBtn(false)} onClick={onCredit}><Ico d={I.tray} size={15} />{isVendor ? 'Vendor credit' : 'Credit memo'}</button>
           <button style={lightBtn(true)} onClick={onSettle}><Ico d={I.cash} size={15} />{isVendor ? 'Pay bills' : 'Receive payment'}</button>
         </div>
       </div>
 
       {/* ── Their figures ── */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 14, marginTop: 16 }}>
-        <Kpi icon={I.stack} label="Open balance" value={money(t.open, cur)} tone={[NAVY, '#E3E9F3']} />
-        <Kpi icon={I.alert} label="Overdue" value={money(t.overdue, cur)} tone={t.overdue > 0 ? ['#C0392B', '#FDECEC'] : ['#64748B', '#F1F5F9']} />
-        {t.credit > 0 && <Kpi icon={I.tray} label="Unused credit" value={money(t.credit, cur)} tone={['#6D28D9', '#EFE8FD']} />}
-        <Kpi icon={I.doc} label={isVendor ? 'Billed, 12 months' : 'Invoiced, 12 months'} value={money(t.billed, cur)} tone={['#B7791F', '#FBF0D6']} />
-        <Kpi icon={I.check} label="Paid, 12 months" value={money(t.paid, cur)} tone={['#15803D', '#DCF5E5']} />
+        <Kpi icon={I.stack} label="Open balance" value={money(t.open, cur)} tone={[NAVY, '#E3E9F3']} onClick={() => setTab('transactions')} />
+        <Kpi icon={I.alert} label="Overdue" value={money(t.overdue, cur)} tone={t.overdue > 0 ? ['#C0392B', '#FDECEC'] : ['#64748B', '#F1F5F9']} onClick={() => setTab('transactions')} />
+        {t.credit > 0 && <Kpi icon={I.tray} label="Unused credit" value={money(t.credit, cur)} tone={['#6D28D9', '#EFE8FD']} onClick={() => setTab('transactions')} />}
+        <Kpi icon={I.doc} label={isVendor ? 'Billed, 12 months' : 'Invoiced, 12 months'} value={money(t.billed, cur)} tone={['#B7791F', '#FBF0D6']} onClick={() => setTab('statement')} />
+        <Kpi icon={I.check} label="Paid, 12 months" value={money(t.paid, cur)} tone={['#15803D', '#DCF5E5']} onClick={() => setTab('statement')} />
       </div>
 
       {/* ── Transactions and statement ── */}
@@ -429,7 +429,7 @@ function Account({ S, isVendor, phone, detail, party, tab, setTab, onBack, onEdi
                 <div style={{ display: 'flex', gap: 4, justifyContent: 'flex-end' }}>
                   {r.open > 0 && <button style={small('#16a34a')} onClick={onSettle}>{isVendor ? 'Pay' : 'Receive'}</button>}
                   {r.unapplied > 0 && <button style={small('#7B2D8E')} onClick={() => onApply(r)}>Apply</button>}
-                  {['INV', 'BILL', 'RP', 'BP', 'DEP', 'CM'].includes(r.type) && <button style={small('#94A3B8')} onClick={() => onVoid(r)} title="Void with a reversing entry">Void</button>}
+                  {['INV', 'BILL', 'RP', 'BP', 'DEP', 'CM', 'VC'].includes(r.type) && <button style={small('#94A3B8')} onClick={() => onVoid(r)} title="Void with a reversing entry">Void</button>}
                 </div>
               ) },
             ]} />

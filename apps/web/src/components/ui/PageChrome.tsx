@@ -39,14 +39,19 @@ export function PageHeader({ title, actions, children }: { title: React.ReactNod
   )
 }
 
-/** Back to the page you came from, filters and all (they live in its address); hidden on the first page of the tab. Accounting's Back look. */
-export function BackButton() {
+/** On a picture a header button is see-through, only its outline and words (user, 2026-12-23). */
+// A soft white glow keeps the words readable over a dark part of the picture without filling the button
+export const CLEAR_BTN: React.CSSProperties = { background: 'transparent', border: '1px solid rgba(19,46,87,0.35)', boxShadow: 'none', textShadow: '0 0 3px #fff, 0 0 6px #fff, 0 0 10px rgba(255,255,255,0.9)', filter: 'drop-shadow(0 0 2px rgba(255,255,255,0.9))' }
+
+/** Back to the page you came from, filters and all (they live in its address); hidden on the first page of the tab.
+ *  `clear`: on a picture. `force`: shown though the address did not change (an Accounting step). */
+export function BackButton({ clear = false, force = false }: { clear?: boolean; force?: boolean }) {
   const { canBack } = useLayout()
   const router = useRouter()
-  if (!canBack) return null
+  if (!canBack && !force) return null
   return (
-    <button type="button" onClick={() => router.back()}
-      style={{ display: 'inline-flex', alignItems: 'center', gap: 6, ...HEAD_BTN, fontFamily: FONT, border: '1px solid #DCE2EA', background: '#fff', color: P.navy, cursor: 'pointer', whiteSpace: 'nowrap', boxShadow: '0 2px 8px rgba(19,46,87,0.10)' }}>
+    <button type="button" onClick={() => router.back()} title="Back to where you were"
+      style={{ display: 'inline-flex', alignItems: 'center', gap: 6, ...HEAD_BTN, fontFamily: FONT, border: '1px solid #DCE2EA', background: '#fff', color: P.navy, cursor: 'pointer', whiteSpace: 'nowrap', boxShadow: '0 2px 8px rgba(19,46,87,0.10)' , ...(clear ? CLEAR_BTN : {})}}>
       <svg width={14} height={14} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}><path strokeLinecap="round" strokeLinejoin="round" d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18" /></svg>
       Back
     </button>

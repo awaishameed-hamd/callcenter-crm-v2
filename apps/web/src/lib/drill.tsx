@@ -5,6 +5,7 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
+import { useSearchParams } from 'next/navigation'
 import { Role } from '@crm/shared'
 import { roleBase } from './roles'
 
@@ -35,12 +36,21 @@ export function SalesLink({ href, n, children, style }: { href: string; n?: numb
   return <Link href={href} className="mv-drill" title="Open these sales" style={{ color: 'inherit', ...style }} onClick={e => e.stopPropagation()}>{children ?? n}</Link>
 }
 
+// Next copies our replaceState into useSearchParams a moment later: an older copy arriving after a newer
+// write is skipped, so quick filter changes are never undone
+const settled = (qs: string) => qs === new URLSearchParams(window.location.search).toString()
+
 /** State kept in the page's address: read from it when the page opens, written back on every change. */
+// The address being opened comes from useSearchParams: during a link's first render window.location is still the old page
 export function useUrlState<T extends Record<string, string>>(defaults: T): [T, React.Dispatch<React.SetStateAction<T>>] {
-  const [state, setState] = useState<T>(() => {
-    const url = new URLSearchParams(window.location.search)
-    return Object.fromEntries(Object.entries(defaults).map(([k, v]) => [k, url.get(k) ?? v])) as T
-  })
+  const url = useSearchParams()
+  const read = () => Object.fromEntries(Object.entries(defaults).map(([k, v]) => [k, url.get(k) ?? v])) as T
+  const [state, setState] = useState<T>(read)
+  const qs = url.toString()
+  useEffect(() => {
+    if (!settled(qs)) return
+    const n = read(); setState(s => (JSON.stringify(s) === JSON.stringify(n) ? s : n))
+  }, [qs]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const p = new URLSearchParams(window.location.search)
     for (const [k, v] of Object.entries(state)) { if (v === defaults[k]) p.delete(k); else p.set(k, v) }
@@ -59,12 +69,19 @@ export function useUrlParam<T extends string>(key: string, def: T): [T, (v: T) =
 /** One value of any shape kept in the address (strings as they are, the rest as JSON), so Back returns to it. */
 export function useKept<T>(key: string, def: T): [T, React.Dispatch<React.SetStateAction<T>>] {
   const enc = (v: T) => (typeof def === 'string' ? (v as string) : JSON.stringify(v))
-  const [v, setV] = useState<T>(() => {
-    const raw = new URLSearchParams(window.location.search).get(key)
+  const url = useSearchParams()
+  const read = (): T => {
+    const raw = url.get(key)
     if (raw == null) return def
     if (typeof def === 'string') return raw as T
     try { return JSON.parse(raw) as T } catch { return def }
-  })
+  }
+  const [v, setV] = useState<T>(read)
+  const qs = url.toString()
+  useEffect(() => {
+    if (!settled(qs)) return
+    const n = read(); setV(s => (enc(s) === enc(n) ? s : n))
+  }, [qs]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const p = new URLSearchParams(window.location.search)
     if (enc(v) === enc(def)) p.delete(key); else p.set(key, enc(v))

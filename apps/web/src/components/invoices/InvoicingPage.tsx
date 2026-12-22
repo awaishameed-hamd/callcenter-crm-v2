@@ -6,7 +6,7 @@ import { uploadFile } from '@/lib/storage'
 import { P } from '@/lib/palette'
 import PillSelect from '@/components/ui/PillSelect'
 import DataTable from '@/components/ui/DataTable'
-import { PILL_BOX, pillBtn } from '@/components/ui/PageChrome'
+import { PILL_BOX, pillBtn, BackButton } from '@/components/ui/PageChrome'
 import InvoiceFormPanel from '@/components/invoices/InvoiceFormPanel'
 import { useAutoRefresh } from '@/hooks/useAutoRefresh'
 import { usePhone } from '@/hooks/useMediaQuery'
@@ -166,6 +166,7 @@ export default function InvoicingPage() {
           <div style={{ flexShrink: 0, borderBottom: `1px solid ${P.border}` }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', height: 52, padding: phone ? '0 14px 0 58px' : '0 14px' }}>
               <h2 style={{ margin: 0, fontFamily: "'Faster One', cursive", textTransform: 'uppercase', fontSize: 18, color: '#1E8496', display: 'inline-block', whiteSpace: 'nowrap' }}>Client Ledgers</h2>
+              <span style={{ marginLeft: 'auto', marginRight: 4 }}><BackButton /></span>
               <button onClick={() => setListCollapsed(true)} style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: P.iconMuted, padding: 4, borderRadius: 6 }}>
                 <svg width={14} height={14} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" /></svg>
               </button>

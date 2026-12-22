@@ -1,5 +1,5 @@
 'use client'
-import { CARD_LABEL, CARD_VALUE, BackButton } from '@/components/ui/PageChrome'
+import { BackButton } from '@/components/ui/PageChrome'
 
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import api from '@/lib/api'
@@ -7,7 +7,7 @@ import { P } from '@/lib/palette'
 import { useAutoRefresh } from '@/hooks/useAutoRefresh'
 import PillSelect from '@/components/ui/PillSelect'
 import DataTable from '@/components/ui/DataTable'
-import { NAVY, TEAL, F, money, fmtDate, fmtPeriod, KIND_META, METHOD_LABEL } from './invoiceShared'
+import { NAVY, TEAL, F, money, fmtDate, fmtPeriod, KIND_META, METHOD_LABEL, StatCard } from './invoiceShared'
 
 // How an invoice stands today, which is not the same as its stored status: an
 // invoice can be settled by a discount without a dollar of cash arriving.
@@ -46,14 +46,6 @@ function rangeDates(key: string): { from?: string; to?: string } {
   return {}
 }
 
-function StatCard({ label, value, border, fill }: { label: string; value: string | number; border: string; fill: string }) {
-  return (
-    <div style={{ flex: 1, minWidth: 100, background: fill, border: `1px solid ${border}30`, borderRadius: 10, padding: 14 }}>
-      <p style={{ margin: 0, ...CARD_LABEL }}>{label}</p>
-      <p style={{ margin: 0, ...CARD_VALUE, color: '#111827' }}>{value}</p>
-    </div>
-  )
-}
 
 // ─── One invoice in full, inline in the right pane rather than a floating modal ──
 function InvoiceDetail({ id, onBack }: { id: string; onBack: () => void }) {
@@ -262,11 +254,11 @@ export default function InvoiceDetailsPage() {
         <>
           {/* Stat cards */}
           <div style={{ display: 'flex', gap: 12, flexShrink: 0, marginBottom: 16, flexWrap: 'wrap' }}>
-            <StatCard label="Invoices"       value={visible.length}       border="#1565C0" fill="#BDDAF8" />
-            <StatCard label="Total Invoiced" value={money(totals.invoiced)} border="#132E57" fill="#CBD5E1" />
-            <StatCard label="Settled"        value={money(totals.settled)}  border="#16A34A" fill="#BBF0D6" />
-            <StatCard label="Balance Due"    value={money(totals.balance)}  border="#B45309" fill="#FBE3B8" />
-            <StatCard label="Overdue"        value={money(totals.overdue)}  border="#DC2626" fill="#FECACA" />
+            <StatCard label="Invoices"       value={visible.length}       border="#1565C0" fill="#BDDAF8" on={bucket === 'all'} onClick={() => setBucket('all')} />
+            <StatCard label="Total Invoiced" value={money(totals.invoiced)} border="#132E57" fill="#CBD5E1" onClick={() => setBucket('all')} />
+            <StatCard label="Settled"        value={money(totals.settled)}  border="#16A34A" fill="#BBF0D6" on={bucket === 'paid'} onClick={() => setBucket(bucket === 'paid' ? 'all' : 'paid')} />
+            <StatCard label="Balance Due"    value={money(totals.balance)}  border="#B45309" fill="#FBE3B8" on={bucket === 'notdue'} onClick={() => setBucket(bucket === 'notdue' ? 'all' : 'notdue')} />
+            <StatCard label="Overdue"        value={money(totals.overdue)}  border="#DC2626" fill="#FECACA" on={bucket === 'overdue'} onClick={() => setBucket(bucket === 'overdue' ? 'all' : 'overdue')} />
           </div>
 
           {/* Status buckets + date range + search */}

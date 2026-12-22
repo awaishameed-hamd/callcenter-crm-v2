@@ -9,7 +9,7 @@ import { CARD_LABEL, CARD_VALUE } from '@/components/ui/PageChrome'
 import { useEffect, useState } from 'react'
 import { useAuth } from '@/contexts/AuthContext'
 import { P } from './shared'
-import { Hero, WaGlyph } from './scenes'
+import { Hero, WaGlyph, AccountingBack } from './scenes'
 import { get, whole, money, compact, fmtDate, TypeChip, Chip } from './arShared'
 
 const NAVY = P.navyGr, TEAL = P.tealGr, F = "'Aptos', sans-serif"
@@ -170,12 +170,12 @@ const LinkBtn = ({ onClick, children }) => (
   <button onClick={onClick} style={{ background: 'none', border: 'none', cursor: 'pointer', color: TEAL, fontSize: 12, fontWeight: 700, fontFamily: F, whiteSpace: 'nowrap' }}>{children}</button>
 )
 
-function Kpi({ label, value, current, previous, goodUp = true, icon, tone, note }) {
+function Kpi({ label, value, current, previous, goodUp = true, icon, tone, note, onClick }) {
   const change = previous ? ((current - previous) / Math.abs(previous)) * 100 : null
   const up = change !== null && change >= 0
   const good = change === null ? null : up === goodUp
   return (
-    <div style={{ background: '#fff', borderRadius: 14, border: `1px solid ${P.border}`, boxShadow: '0 1px 6px rgba(19,46,87,0.05)', padding: '14px 16px', display: 'flex', gap: 14, alignItems: 'center', fontFamily: F }}>
+    <div onClick={onClick} title={onClick ? 'Open the report' : undefined} style={{ background: '#fff', borderRadius: 14, border: `1px solid ${P.border}`, boxShadow: '0 1px 6px rgba(19,46,87,0.05)', padding: '14px 16px', display: 'flex', gap: 14, alignItems: 'center', fontFamily: F, cursor: onClick ? 'pointer' : 'default' }}>
       <div style={{ width: 46, height: 46, borderRadius: 13, background: tone[1], color: tone[0], display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}><Icon d={icon} size={22} /></div>
       <div style={{ minWidth: 0 }}>
         <div style={CARD_LABEL}>{label}</div>
@@ -326,6 +326,7 @@ export function HomeTab({ onNavigate }) {
 
       {/* ── Welcome on the desk scene, with the module pills ── */}
       <Hero scene="desk" height={240}>
+        <div style={{ position: 'absolute', top: 0, right: 0, height: 52, display: 'flex', alignItems: 'center', zIndex: 2 }}><AccountingBack clear /></div>
         <h1 style={{ margin: 0, minHeight: 52, display: 'flex', alignItems: 'center', fontFamily: "'Faster One', cursive", fontSize: 26, fontWeight: 400, textTransform: 'uppercase', color: TEAL, lineHeight: 1.15 }}>
           Welcome, {firstName}!
         </h1>
@@ -389,10 +390,10 @@ export function HomeTab({ onNavigate }) {
         <>
           {/* ── This month ── */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: 14 }}>
-            <Kpi label="Income this month" value={whole(d.pnl.income)} current={d.pnl.income} previous={d.lastMonth.income} icon={ICON.income} tone={[TEAL, '#E0F2F4']} />
-            <Kpi label="Expenses this month" value={whole(d.pnl.expenses)} current={d.pnl.expenses} previous={d.lastMonth.expenses} goodUp={false} icon={ICON.expense} tone={['#B7791F', '#FBF0D6']} />
-            <Kpi label="Net profit this month" value={whole(d.pnl.net)} current={d.pnl.net} previous={d.lastMonth.net} icon={ICON.profit} tone={['#7B2D8E', '#F1E4F5']} />
-            <Kpi label="Cash and bank" value={whole(cash)} icon={ICON.bank} tone={[NAVY, '#E8EEF7']}
+            <Kpi onClick={() => go('reports', 'pnl')} label="Income this month" value={whole(d.pnl.income)} current={d.pnl.income} previous={d.lastMonth.income} icon={ICON.income} tone={[TEAL, '#E0F2F4']} />
+            <Kpi onClick={() => go('reports', 'pnl')} label="Expenses this month" value={whole(d.pnl.expenses)} current={d.pnl.expenses} previous={d.lastMonth.expenses} goodUp={false} icon={ICON.expense} tone={['#B7791F', '#FBF0D6']} />
+            <Kpi onClick={() => go('reports', 'pnl')} label="Net profit this month" value={whole(d.pnl.net)} current={d.pnl.net} previous={d.lastMonth.net} icon={ICON.profit} tone={['#7B2D8E', '#F1E4F5']} />
+            <Kpi onClick={() => go('reports', 'bs')} label="Cash and bank" value={whole(cash)} icon={ICON.bank} tone={[NAVY, '#E8EEF7']}
               note={undeposited > 0 ? `Plus ${whole(undeposited)} not yet deposited` : `${d.banks.filter(b => !b.undeposited).length} accounts`} />
           </div>
 

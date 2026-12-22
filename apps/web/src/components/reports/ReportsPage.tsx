@@ -208,9 +208,10 @@ export default function ReportsPage({ links = false }: { links?: boolean }) {
   const LS_KEY = `reports_cols_v7_${user?.role ?? ''}`
 
   // Opens on This Week (user, 2026-11-14)
-  const base: Filters = { search: '', status: '', agentId: '', clientId: '', companyName: '', companyId: '', verticalType: '', link: '', source: '', did: '', saleType: '', reason: '', ...periodDates('week')! }
   // In the address, so a figure elsewhere opens this report filtered, and Back comes back to it as it was left
   const [period, setPeriod]   = useUrlParam<PeriodKey>('period', 'week')
+  // A link giving only a period (Today, This Month) gets that period's dates
+  const base: Filters = { search: '', status: '', agentId: '', clientId: '', companyName: '', companyId: '', verticalType: '', link: '', source: '', did: '', saleType: '', reason: '', ...(periodDates(period) ?? periodDates('week'))! }
   const [filters, setFilters] = useUrlState<Filters>(base)
   const [searchInput, setSearchInput] = useState(filters.search)
   const [data, setData]       = useState<Page<Customer> | null>(null)

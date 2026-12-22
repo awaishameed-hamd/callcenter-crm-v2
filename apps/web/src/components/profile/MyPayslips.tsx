@@ -12,12 +12,46 @@ import { Modal } from '@/components/admin/userFormUi'
 import { Slip, printSlip } from '@/components/payroll/PayrollStaff'
 import { amount } from '@/components/payroll/payrollShared'
 
+type Item = { id: string; date: string; month: string; label: string; type: string; earning: boolean; amount: number; note: string | null }
+const GIFT = 'M21 11.25v8.25a1.5 1.5 0 0 1-1.5 1.5H5.25a1.5 1.5 0 0 1-1.5-1.5v-8.25M12 4.875A2.625 2.625 0 1 0 9.375 7.5H12m0-2.625V7.5m0-2.625A2.625 2.625 0 1 1 14.625 7.5H12m0 0V21m-8.625-9.75h18c.621 0 1.125-.504 1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125h-18c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125Z'
+const dmy = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`
+
+/** Everything added to or taken off the person's salary, one list, six rows in view and the rest a scroll away. */
+function PayItems({ Card, th, td, money }: { Card: (p: CardProps) => React.ReactElement; th: React.CSSProperties; td: React.CSSProperties; money: React.CSSProperties }) {
+  const [rows, setRows] = useState<Item[] | null>(null)
+  useEffect(() => { apiGet<Item[]>('/payroll/mine/entries').then(setRows).catch(() => setRows([])) }, [])
+  return (
+    <Card title="Bonuses, Fines, Advances & Arrears" icon={GIFT} style={{ marginTop: 16 }}>
+      {rows === null ? <div style={{ fontSize: 13, color: P.textMuted }}>Loading…</div>
+        : rows.length === 0 ? <div style={{ fontSize: 13, color: P.textMuted }}>Nothing added to or taken off your salary yet.</div>
+        : (
+          <div style={{ maxHeight: ROW_H * 6 + 38, overflowY: 'auto', border: '1px solid #EEF2F6', borderRadius: 12 }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+              <thead><tr>{['#', 'Date', 'Type', 'Salary Month', 'Amount'].map((h, i) => <th key={i} style={th}>{h}</th>)}</tr></thead>
+              <tbody>
+                {rows.map((r, i) => (
+                  <tr key={r.id} title={r.note ?? undefined}>
+                    <td style={{ ...td, color: '#94A3B8', width: 44 }}>{i + 1}</td>
+                    <td style={td}>{dmy(r.date)}</td>
+                    <td style={{ ...td, textAlign: 'left', fontWeight: 700, maxWidth: 260, overflow: 'hidden', textOverflow: 'ellipsis' }}>{r.type}</td>
+                    <td style={td}>{r.label}</td>
+                    <td style={{ ...money, fontWeight: 800, color: r.earning ? '#15803D' : '#B91C1C' }}>{r.earning ? '+' : '-'}{amount(r.amount)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+    </Card>
+  )
+}
+
 type Row = { month: string; label: string; basic: number; present: number; absent: number; gross: number; net: number; paid: number; balance: number }
 type CardProps = { title: string; sub?: string; icon: string; right?: React.ReactNode; children: React.ReactNode; style?: React.CSSProperties }
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 const DOC = 'M19.5 14.25v-2.625a3.375 3.375 0 0 0-3.375-3.375h-1.5A1.125 1.125 0 0 1 13.5 7.125v-1.5a3.375 3.375 0 0 0-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 0 0-9-9Z'
-const ROW_H = 44
+const ROW_H = 33   // the one row height every table has (user, 2026-12-23)
 
 export default function MyPayslips({ Card }: { Card: (p: CardProps) => React.ReactElement }) {
   const [rows, setRows] = useState<Row[] | null>(null)
@@ -58,12 +92,12 @@ export default function MyPayslips({ Card }: { Card: (p: CardProps) => React.Rea
             <div style={{ maxHeight: ROW_H * 5 + 38, overflowY: 'auto', border: '1px solid #EEF2F6', borderRadius: 12 }}>
               <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                 <thead>
-                  <tr>{['#', 'Month', 'Basic Salary', 'Present', 'Absent', 'Gross Salary', 'Net Salary', ''].map((h, i) => <th key={i} style={th}>{h}</th>)}</tr>
+                  <tr>{['#', 'Month', 'Basic Salary', 'Present', 'Absent', 'Gross Salary', 'Net Salary'].map((h, i) => <th key={i} style={th}>{h}</th>)}</tr>
                 </thead>
                 <tbody>
-                  {shown.length === 0 && <tr><td colSpan={8} style={{ ...td, color: P.textMuted }}>No pay slip for that month.</td></tr>}
+                  {shown.length === 0 && <tr><td colSpan={7} style={{ ...td, color: P.textMuted }}>No pay slip for that month.</td></tr>}
                   {shown.map((r, i) => (
-                    <tr key={r.month} onClick={() => view(r)} style={{ cursor: 'pointer' }}
+                    <tr key={r.month} onClick={() => view(r)} style={{ cursor: 'pointer' }} title="Open the pay slip"
                       onMouseEnter={e => { e.currentTarget.style.background = '#F7FAFC' }} onMouseLeave={e => { e.currentTarget.style.background = '' }}>
                       <td style={{ ...td, color: '#94A3B8', width: 44 }}>{i + 1}</td>
                       <td style={{ ...td, textAlign: 'left', fontWeight: 700 }}>{r.label}</td>
@@ -72,9 +106,6 @@ export default function MyPayslips({ Card }: { Card: (p: CardProps) => React.Rea
                       <td style={{ ...td, color: r.absent ? '#B91C1C' : P.navy }}>{r.absent}</td>
                       <td style={money}>{amount(r.gross)}</td>
                       <td style={{ ...money, fontWeight: 800, color: '#0E5F6E' }}>{amount(r.net)}</td>
-                      <td style={{ ...td, width: 90 }}>
-                        <span style={{ padding: '5px 12px', borderRadius: 8, fontSize: 12, fontWeight: 700, color: P.teal, background: 'rgba(30,132,150,0.1)', border: `1px solid ${P.teal}55` }}>View</span>
-                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -83,6 +114,8 @@ export default function MyPayslips({ Card }: { Card: (p: CardProps) => React.Rea
           )}
         {err && <div role="alert" style={{ marginTop: 10, fontSize: 12.5, color: '#B91C1C', fontWeight: 600 }}>{err}</div>}
       </Card>
+
+      <PayItems Card={Card} th={th} td={td} money={money} />
 
       {open && (
         <Modal title={`Pay Slip, ${open.sheet.label}`} width={880} onClose={() => setOpen(null)}>

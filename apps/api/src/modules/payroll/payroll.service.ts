@@ -865,6 +865,15 @@ export class PayrollService {
     return out
   }
 
+  /** The person's own bonuses, fines, advances and arrears once they count (approved), newest first, for the Profile (user, 2026-12-23). */
+  async myEntries(userId: string) {
+    const rows = await this.prisma.payrollEntry.findMany({
+      where: { userId, status: 'approved', item: { deletedAt: null } }, orderBy: { createdAt: 'desc' }, take: 300,
+      select: { id: true, month: true, amount: true, note: true, createdAt: true, decidedAt: true, item: { select: { name: true, kind: true } } },
+    })
+    return rows.map(r => ({ id: r.id, date: todayIn(PKT_TZ, r.decidedAt ?? r.createdAt), month: r.month, label: monthLabel(r.month), type: r.item.name, earning: r.item.kind === 'earning', amount: num(r.amount), note: r.note }))
+  }
+
   async mySlip(userId: string, m: string) {
     const month = this.month(m)
     const run = await this.prisma.payrollRun.findFirst({ where: { month, ...PayrollService.PUBLISHED }, select: { id: true } })

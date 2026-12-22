@@ -11,6 +11,7 @@ export class MyPayslipsController {
   constructor(private payroll: PayrollService) {}
 
   @Get()       list(@CurrentUser() u: any) { return this.payroll.mySlips(u.id) }
+  @Get('entries') entries(@CurrentUser() u: any) { return this.payroll.myEntries(u.id) }   // before ':month', which would take it
   @Get(':month') one(@CurrentUser() u: any, @Param('month') month: string) { return this.payroll.mySlip(u.id, month) }
 }
 

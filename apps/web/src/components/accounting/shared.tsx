@@ -8,7 +8,7 @@ import StyledSelect from '@/components/ui/StyledSelect'
 import PillSelect from '@/components/ui/PillSelect'
 import { PageTitle, FilterBar as CrmFilterBar, FilterDate, DownloadIcon, HEAD_BTN } from '@/components/ui/PageChrome'
 import { pktToday } from '@/lib/format'
-import { HomeButton } from './scenes'
+import { HomeButton, AccountingBack } from './scenes'
 export { HomeButton }
 // ── Palette — uses the same CRM-wide colours ──────────────────────────────────
 export const P = {
@@ -520,6 +520,7 @@ const VOUCHER_TYPE_LABELS = {
   CHQ: { label: 'Cheque',                 color: P.navyGr},
   TRF: { label: 'Transfer',               color: P.navyGr},
   CM:  { label: 'Credit Memo',            color: '#6D28D9'},
+  VC:  { label: 'Vendor Credit',          color: '#6D28D9'},
 }
 
 export const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']
@@ -552,6 +553,7 @@ export function AccHeader({ title, note = null, actions = null, onBack = null, b
             {backLabel}
           </button>
         )}
+        {!onBack && <AccountingBack />}
         <HomeButton />
       </div>
     </div>

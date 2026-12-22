@@ -19,7 +19,7 @@ import { useKept } from '@/lib/drill'
 // Voucher types for the filter, "All" first (PillSelect keeps it on top while searching)
 const VOUCHER_TYPES = [
   ['', 'All types'], ['BPV', 'BPV, Bank payment'], ['CPV', 'CPV, Cash payment'], ['BRV', 'BRV, Bank receipt'], ['CRV', 'CRV, Cash receipt'],
-  ['JV', 'JV, Journal'], ['INV', 'INV, Invoice'], ['CM', 'CM, Credit memo'], ['BILL', 'BILL, Bill'], ['RP', 'RP, Receive payment'], ['BP', 'BP, Bill payment'], ['DEP', 'DEP, Deposit'], ['TRF', 'TRF, Transfer'],
+  ['JV', 'JV, Journal'], ['INV', 'INV, Invoice'], ['CM', 'CM, Credit memo'], ['BILL', 'BILL, Bill'], ['VC', 'VC, Vendor credit'], ['RP', 'RP, Receive payment'], ['BP', 'BP, Bill payment'], ['DEP', 'DEP, Deposit'], ['TRF', 'TRF, Transfer'],
 ].map(([value, label]) => ({ value, label }))
 
 /** The columns that can be hidden; date, voucher, debit, credit and balance always show. */
@@ -213,7 +213,7 @@ export function GLTab({ initial = null }) {
 export function VoucherView({ v, onClose }) {
   const pkr = v.currency === 'PKR'
   const fields = [
-    ['Date', String(v.date).slice(0, 10)], ['Party', v.party?.name], ['Paid from or into', v.paymentAccount?.accountName], [v.voucherType === 'CM' ? 'Reason' : 'Method', v.paymentMethod],
+    ['Date', String(v.date).slice(0, 10)], ['Party', v.party?.name], ['Paid from or into', v.paymentAccount?.accountName], [v.voucherType === 'CM' || v.voucherType === 'VC' ? 'Reason' : 'Method', v.paymentMethod],
     ['Reference', v.referenceNumber], ['Currency', pkr ? null : `${v.currency} at ${Number(v.exchangeRate)}`], ['Status', v.status === 'reversed' ? 'Reversed' : null], ['Memo', v.memo],
     ['Applied to', v.applications?.map(a => `${a.target.voucherNumber} (${fmt(Number(a.amount))})`).join(', ')],
   ].filter(([, x]) => x)

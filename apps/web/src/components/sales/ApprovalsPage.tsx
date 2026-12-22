@@ -5,12 +5,12 @@ import { CustomerStatus, CANCEL_REASONS } from '@crm/shared'
 import Toast from '@/components/ui/Toast'
 import DateInput from '@/components/ui/DateInput'
 import StyledSelect from '@/components/ui/StyledSelect'
-import { PageTitle, pillBtn } from '@/components/ui/PageChrome'
+import { PageTitle, pillBtn, BackButton } from '@/components/ui/PageChrome'
 import { useAuth } from '@/contexts/AuthContext'
 import { useLayout } from '@/components/layout/AppLayout'
 import { useAutoRefresh } from '@/hooks/useAutoRefresh'
 import { useVerticals, colorOf, verticalInk } from '@/lib/verticals'
-import { FONT, BEBAS, CRISP, RAJDHANI, ETHNO, inputCls, withAlpha, ICONS, Field, SectionCard, SaleTypeBadge, SummaryItem, NotSet, Info, INFO_GRID, SLIM, RecordingLinkInput, RecordingLink, VIEWED, VIEWED_BG, VIEWED_BORDER, EyeIcon, ViewingNote, GREEN, RED, barBtn, actionBtn } from './saleUi'
+import { FONT, BEBAS, CRISP, inputCls, withAlpha, ICONS, Field, SectionCard, SaleTypeBadge, SummaryItem, NotSet, Info, INFO_GRID, SLIM, RecordingLinkInput, RecordingLink, VIEWED, VIEWED_BG, VIEWED_BORDER, EyeIcon, ViewingNote, GREEN, RED, barBtn, actionBtn, popFill, POP_EYEBROW, POP_TITLE } from './saleUi'
 import { apiGet, apiPost, apiPut, apiDelete, errMsg } from '@/lib/api'
 import { fmtWithPKT, fullName, transferredFrom } from '@/lib/format'
 import { isFinalApprover as finalRole, isSaleReviewer, canChangeSale } from '@/lib/roles'
@@ -337,6 +337,7 @@ export default function ApprovalsPage() {
           <div style={{ flexShrink: 0, borderBottom: `1px solid ${P.border}` }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', height: 52, padding: sidebarCollapsed ? '0 14px 0 54px' : '0 14px', transition: 'padding .2s' }}>
               <PageTitle size={18}>{activeTab.label}</PageTitle>
+              <span style={{ marginLeft: 'auto', marginRight: 4 }}><BackButton /></span>
               <button onClick={() => setListCollapsed(true)} title="Collapse list" style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: P.iconMuted, padding: 4, borderRadius: 6 }}>
                 <svg width={14} height={14} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" /></svg>
               </button>
@@ -441,8 +442,8 @@ export default function ApprovalsPage() {
                 <div style={{ display: 'flex', alignItems: 'stretch', flexWrap: 'nowrap', containerType: 'inline-size', background: '#fff', borderRadius: 14, overflow: 'hidden', marginTop: 12, border: `1px solid ${P.border}`, boxShadow: '0 8px 22px -18px rgba(19,46,87,0.6)' }}>
                   <div style={{ padding: '10px 32px 10px 20px', minWidth: 200, flexShrink: 0, display: 'flex', flexDirection: 'column', justifyContent: 'center', color: verticalInk(vColor),
                     background: `linear-gradient(90deg, ${vColor} 0%, ${vColor} 42%, ${withAlpha(vColor, 0.88)} 54%, ${withAlpha(vColor, 0.62)} 66%, ${withAlpha(vColor, 0.36)} 77%, ${withAlpha(vColor, 0.16)} 87%, ${withAlpha(vColor, 0.05)} 94%, ${withAlpha(vColor, 0)} 100%)` }}>
-                    <p style={{ margin: 0, fontFamily: ETHNO, fontWeight: 300, fontSize: 10, letterSpacing: '0.05em', opacity: 0.9 }}>{stage}</p>
-                    <p style={{ margin: '3px 0 0', fontFamily: BEBAS, ...CRISP, fontSize: 22, letterSpacing: '0.05em', lineHeight: 1.05, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: 260 }}>{fullName(selected)}</p>
+                    <p style={{ margin: 0, ...POP_EYEBROW }}>{stage}</p>
+                    <p style={{ margin: '3px 0 0', ...POP_TITLE, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: 260 }}>{fullName(selected)}</p>
                     <p style={{ margin: '1px 0 0', fontSize: 12, opacity: 0.85 }}>{selected.phone || 'No phone'}</p>
                   </div>
                   <SummaryItem icon={ICONS.tag} color={vColor} label="Vertical" compact>
@@ -694,10 +695,10 @@ export default function ApprovalsPage() {
             <div style={{ background: '#fff', borderRadius: 16, width: '100%', maxWidth: 440, overflow: 'hidden', boxShadow: '0 30px 60px -20px rgba(19,46,87,0.45)', fontFamily: FONT }}>
               {/* Slim header: the colour fades out to the right, like the summary bar */}
               <div style={{ padding: '11px 20px', color: '#fff',
-                background: `linear-gradient(90deg, ${hc} 0%, ${hc} 30%, ${withAlpha(hc, 0.78)} 55%, ${withAlpha(hc, 0.45)} 78%, ${withAlpha(hc, 0.18)} 100%)` }}>
-                <p style={{ margin: 0, fontFamily: ETHNO, fontWeight: 300, fontSize: 10, letterSpacing: '0.05em', opacity: 0.9 }}>MANAGER APPROVAL</p>
+                background: popFill(hc) }}>
+                <p style={{ margin: 0, ...POP_EYEBROW }}>MANAGER APPROVAL</p>
                 <p style={{ margin: '3px 0 0', display: 'flex', alignItems: 'baseline', gap: 10, minWidth: 0 }}>
-                  <span style={{ fontFamily: BEBAS, ...CRISP, fontSize: 22, letterSpacing: '0.05em', lineHeight: 1.05 }}>{approve ? 'Approve Sale' : 'Reject Sale'}</span>
+                  <span style={{ ...POP_TITLE }}>{approve ? 'Approve Sale' : 'Reject Sale'}</span>
                   {selected && <span style={{ fontSize: 12, opacity: 0.9, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{fullName(selected)}</span>}
                 </p>
               </div>

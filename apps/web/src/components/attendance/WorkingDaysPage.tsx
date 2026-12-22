@@ -74,6 +74,7 @@ export default function WorkingDaysPage() {
   const { user } = useAuth()
   // How many past and upcoming days can be changed: moved here from CRM Management, admin only
   const [view, setView] = useKept<'days' | 'window'>('view', 'days')
+  const [only, setOnly] = useKept('only', '')   // the card picked
   const [loginTime, setLoginTime] = useState('10:00')
   const [satEnabled,   setSatEnabled]   = useState(false)
   const [editWin,      setEditWin]      = useState<{ past: number; future: number } | null>({ past: 1, future: 365 })   // null: my role cannot edit
@@ -199,12 +200,13 @@ export default function WorkingDaysPage() {
       {/* Stat cards */}
       <div style={{ display: 'flex', gap: 12, flexShrink: 0, marginBottom: 16 }}>
         {[
-          { label: 'Working',  val: summary.working,  border: '#16A34A', fill: '#BBF0D6', textColor: '#111827' },
-          { label: 'Weekends', val: summary.weekends, border: '#64748B', fill: '#D4DAE3', textColor: '#111827' },
-          { label: 'Holidays', val: summary.holidays, border: '#1565C0', fill: '#BDDAF8', textColor: '#111827' },
-          { label: 'Total',    val: summary.total,    border: P.teal,    fill: '#C8E9EE', textColor: '#111827' },
-        ].map(({ label, val, border, fill, textColor }) => (
-          <div key={label} style={{ flex: 1, minWidth: 100, background: fill, border: `1px solid ${border}30`, borderRadius: 10, padding: 14 }}>
+          { label: 'Working',  val: summary.working,  border: '#16A34A', fill: '#BBF0D6', textColor: '#111827', key: 'WORKING_DAY' },
+          { label: 'Weekends', val: summary.weekends, border: '#64748B', fill: '#D4DAE3', textColor: '#111827', key: 'WEEKEND' },
+          { label: 'Holidays', val: summary.holidays, border: '#1565C0', fill: '#BDDAF8', textColor: '#111827', key: 'HOLIDAY' },
+          { label: 'Total',    val: summary.total,    border: P.teal,    fill: '#C8E9EE', textColor: '#111827', key: '' },
+        ].map(({ label, val, border, fill, textColor, key }) => (
+          <div key={label} onClick={() => setOnly(only === key ? '' : key)} title={`Show ${label.toLowerCase()}`}
+            style={{ flex: 1, minWidth: 100, background: fill, border: only === key ? `2px solid ${border}` : `1px solid ${border}30`, borderRadius: 10, padding: only === key ? 13 : 14, cursor: 'pointer' }}>
             <p style={{ margin: 0, ...CARD_LABEL }}>{label}</p>
             <p style={{ margin: 0, ...CARD_VALUE, color: textColor }}>{val ?? 0}</p>
           </div>
@@ -260,6 +262,7 @@ export default function WorkingDaysPage() {
                     // Editable window: set on this page's Editing Window tab (admin)
                     const isLocked = !editWin || row.date < pktToday(-editWin.past) || row.date > pktToday(editWin.future)
                     const dayType  = row.dayType ?? (row.status === 'working_day' ? 'WORKING_DAY' : row.status === 'weekend' ? 'WEEKEND' : 'HOLIDAY')
+                    if (only && dayType !== only) return null   // a card picked: other days hidden, edits keep their place
 
                     const rowBg = dayType === 'HOLIDAY' ? 'rgba(73,49,30,0.06)' : dayType === 'WEEKEND' ? '#F8FAFC' : idx % 2 === 0 ? '#fff' : '#F9FAFB'
 

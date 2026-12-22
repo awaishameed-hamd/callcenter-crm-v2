@@ -201,6 +201,13 @@ function DetailModal({ emp, month, year, onClose }: { emp: EmpSummary; month: nu
   const canEdit   = canManageAttendance(authUser, { id: emp.userId, role: emp.userRole })
   const canCreate = canEdit
   const [records, setRecords] = useState<any[]>(emp.records)
+  // The month's days from Working Days: a weekend or holiday there cannot be edited or added here (the server refuses too)
+  const [dayTypes, setDayTypes] = useState<Record<string, { type: string; some: boolean }>>({})
+  useEffect(() => {
+    api.get('/working-days', { params: { month, year } })
+      .then(r => setDayTypes(Object.fromEntries(((r.data?.data ?? r.data)?.days ?? []).map((d: any) => [d.date, { type: d.dayType, some: !!d.holiday_for?.length }]))))
+      .catch(() => {})
+  }, [month, year])
   const [editId,      setEditId]      = useState<string | null | 'NEW'>(null)
   const [editDate,    setEditDate]    = useState<string>('')
   const [editForm,    setEditForm]    = useState({ status: 'PRESENT', loginTime: '', notes: '' })
@@ -278,8 +285,15 @@ function DetailModal({ emp, month, year, onClose }: { emp: EmpSummary; month: nu
   }
 
   const isWeekendDay = (dateStr: string) => {
+    const t = dayTypes[dateStr]?.type
+    if (t) return t === 'WEEKEND'
     const day = new Date(dateStr + 'T00:00:00').getDay()
     return day === 0 || day === 6
+  }
+  // Off in Working Days: a weekend, a holiday for all, or a holiday for this person's department (shown as Holiday)
+  const offDay = (dateStr: string, rec: any) => {
+    const t = dayTypes[dateStr]
+    return isWeekendDay(dateStr) || (t?.type === 'HOLIDAY' && !t.some) || rec?.status === 'HOLIDAY' || String(rec?.id ?? '').startsWith('holiday:')
   }
 
   const summary = useMemo(() => {
@@ -357,7 +371,7 @@ function DetailModal({ emp, month, year, onClose }: { emp: EmpSummary; month: nu
               const status     = isNotJoined ? 'NOT_JOINED' : rec ? shownStatus(rec) : weekend ? 'WEEKEND' : null
               const cs         = status ? (CAL_MAP[status] ?? null) : null
               const isToday    = dateStr === todayStr
-              const inEditWin = canEdit && dateStr >= sevenDaysAgo && dateStr <= todayStr2
+              const inEditWin = canEdit && dateStr >= sevenDaysAgo && dateStr <= todayStr2 && !offDay(dateStr, rec)
 
               return (
                 <div key={d} style={{ minHeight: 86, borderRadius: 10, background: cs ? cs.bg : '#F8FAFC', border: isToday ? `2px solid ${P.teal}` : '1.5px solid #E2E8F0', boxShadow: isToday ? `0 0 0 3px ${P.teal}18` : '0 1px 2px rgba(0,0,0,0.04)', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', padding: '7px 8px 8px', position: 'relative' }}>
@@ -400,7 +414,7 @@ function DetailModal({ emp, month, year, onClose }: { emp: EmpSummary; month: nu
                       Edit
                     </button>
                   )}
-                  {canCreate && dateStr >= sevenDaysAgo && dateStr <= todayStr2 && !rec && (
+                  {canCreate && dateStr >= sevenDaysAgo && dateStr <= todayStr2 && !rec && !offDay(dateStr, rec) && (
                     <button onClick={() => openCreate(dateStr)} style={{ position: 'absolute', bottom: 5, right: 5, display: 'flex', alignItems: 'center', gap: 3, padding: '2px 7px', borderRadius: 5, fontSize: 10, fontWeight: 700, background: 'rgba(242,172,24,0.12)', color: '#b45309', border: '1px solid rgba(242,172,24,0.4)', cursor: 'pointer', fontFamily: '"Aptos", sans-serif', letterSpacing: '0.04em', lineHeight: 1.4 }}
                       onMouseEnter={e => { e.currentTarget.style.background = '#F2AC18'; e.currentTarget.style.color = '#fff' }}
                       onMouseLeave={e => { e.currentTarget.style.background = 'rgba(242,172,24,0.12)'; e.currentTarget.style.color = '#b45309' }}>
@@ -592,7 +606,7 @@ async function exportExcel(summaries: EmpSummary[], periodLabel: string, fileTag
 
 // ── Main ──────────────────────────────────────────────────────────────────────
 export default function AttendanceReportPage() {
-  const cw = useColumnWidths('attendance-report', [50, 230, 160, 90, 80, 90, 80, 90, 130, 90])
+  const cw = useColumnWidths('attendance-report-v2', [50, 230, 160, 90, 80, 90, 80, 90, 130])
   const now      = new Date()
   const nowYear  = now.getFullYear()
   const nowMonth = now.getMonth() + 1
@@ -766,7 +780,7 @@ export default function AttendanceReportPage() {
               {cw.cols}
               <thead style={{ position: 'sticky', top: 0, zIndex: 10 }}>
                 <tr style={{ background: '#F2AC18' }}>
-                  {['#','Name','Role','Present','Late','Absent','Leave','Holiday','Working Days',''].map((h, i) => (
+                  {['#','Name','Role','Present','Late','Absent','Leave','Holiday','Working Days'].map((h, i) => (
                     <th key={h || i} style={{ padding: '7px 12px', textAlign: 'center', fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: '#1a1a1a', fontFamily: '"Aptos", sans-serif', letterSpacing: '0.07em', whiteSpace: 'nowrap', background: 'transparent', position: 'relative', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                       {h}{cw.handle(i)}
                     </th>
@@ -777,7 +791,7 @@ export default function AttendanceReportPage() {
                 {loading ? (
                   Array.from({ length: 8 }).map((_, i) => (
                     <tr key={i} style={{ background: i % 2 === 0 ? '#fff' : '#F8FAFC' }}>
-                      {Array.from({ length: 10 }).map((_, c) => (
+                      {Array.from({ length: 9 }).map((_, c) => (
                         <td key={c} style={{ padding: '6px 12px', borderBottom: '1px solid #F1F5F9' }}>
                           <div style={{ height: 12, background: '#F1F5F9', borderRadius: 4, width: '75%' }} />
                         </td>
@@ -786,7 +800,7 @@ export default function AttendanceReportPage() {
                   ))
                 ) : summaries.length === 0 ? (
                   <tr>
-                    <td colSpan={10} style={{ padding: '48px 14px', textAlign: 'center', color: '#94A3B8', fontSize: 13, fontFamily: '"Aptos", sans-serif' }}>
+                    <td colSpan={9} style={{ padding: '48px 14px', textAlign: 'center', color: '#94A3B8', fontSize: 13, fontFamily: '"Aptos", sans-serif' }}>
                       {viewMode === 'custom'
                         ? `No attendance records found for ${rangeLabel}.`
                         : `No attendance records found for ${MONTH_NAMES[month - 1]} ${year}.`}
@@ -798,7 +812,7 @@ export default function AttendanceReportPage() {
                   const tdBase: React.CSSProperties = { padding: '6px 12px', borderBottom: '1px solid #F1F5F9', fontSize: 12, fontFamily: '"Aptos", sans-serif', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }
                   const num: React.CSSProperties = { ...tdBase, fontWeight: 700, textAlign: 'center' }
                   return (
-                    <tr key={s.userId} style={{ background: '#fff', transition: 'background .15s' }}
+                    <tr key={s.userId} onClick={() => setSelected(s)} title="Open this month's attendance" style={{ background: '#fff', transition: 'background .15s', cursor: 'pointer' }}
                       onMouseEnter={e => (e.currentTarget as HTMLElement).style.background = '#F8FAFC'}
                       onMouseLeave={e => (e.currentTarget as HTMLElement).style.background = '#fff'}>
                       <td style={{ ...tdBase, fontWeight: 700, color: '#94A3B8', width: 40, textAlign: 'center' }}>{idx + 1}</td>
@@ -812,12 +826,6 @@ export default function AttendanceReportPage() {
                       <td style={{ ...num, color: '#1565C0' }}>{s.leave}</td>
                       <td style={{ ...num, color: '#6A1B9A' }}>{s.holiday}</td>
                       <td style={{ ...num, color: '#475569' }}>{workingDays}</td>
-                      <td style={{ ...tdBase, textAlign: 'center' }}>
-                        <button onClick={() => setSelected(s)}
-                          style={{ padding: '3px 12px', borderRadius: 6, border: `1px solid ${P.teal}`, background: 'transparent', color: P.teal, fontSize: 11, fontWeight: 700, cursor: 'pointer', fontFamily: '"Aptos", sans-serif' }}>
-                          View
-                        </button>
-                      </td>
                     </tr>
                   )
                 })}

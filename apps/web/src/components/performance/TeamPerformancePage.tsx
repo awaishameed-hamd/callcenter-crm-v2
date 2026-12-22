@@ -15,7 +15,8 @@ import DataTable from '@/components/ui/DataTable'
 import { PageShell, PageHeader, FilterBar, FilterSep, FilterSearch, FilterCount, PrimaryButton, SecondaryButton, HEAD_BTN, CARD_LABEL, CARD_VALUE } from '@/components/ui/PageChrome'
 import { Modal, iStyle, labelStyle } from '@/components/admin/userFormUi'
 import PerformanceView, { F, PeriodPills, Progress, STATUS, StatusChip, StatusNote, num, periodOf, rangeOf, type AgentRow, type Period, type Status, type View } from './PerformanceView'
-import { useKept } from '@/lib/drill'
+import { useKept, SalesLink, salesUrl, ALL_APPROVED, ALL_REJECTED } from '@/lib/drill'
+import Link from 'next/link'
 
 interface Team { cpaToCpl: number; rows: AgentRow[] }
 type Row = AgentRow & { p: Period }
@@ -48,6 +49,8 @@ export default function TeamPerformancePage() {
   if (order !== 'staff') rows.sort((a, b) => Number(!a.p.target) - Number(!b.p.target) || (b.p.pct - a.p.pct || b.p.achieved - a.p.achieved) * (order === 'best' ? 1 : -1))
   const sum = (k: 'target' | 'due' | 'submitted' | 'approved' | 'pending' | 'rejected' | 'achieved', list = rows) => list.reduce((t, r) => t + r.p[k], 0)
   const aimed = (list: Row[]) => list.filter(r => r.p.target > 0)   // the team's percent leaves out those without a target
+  // The sales behind a figure, submitted in the chosen days, as the figures count them
+  const span = all[0]?.p, sales = (q: Record<string, string>) => salesUrl(user, { dateFrom: span?.from, dateTo: span?.to, ...q })
 
   const saveRate = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -95,10 +98,10 @@ export default function TeamPerformancePage() {
       </>} />
 
       <div className="grid grid-cols-2 lg:grid-cols-5" style={{ gap: 10, marginBottom: 10 }}>
-        <div style={{ background: P.fillNavy, border: `1px solid ${P.navy}26`, borderRadius: 8, padding: 14 }}>
+        <Link href={sales({ status: ALL_APPROVED })} title="Open the approved sales" style={{ display: 'block', background: P.fillNavy, border: `1px solid ${P.navy}26`, borderRadius: 8, padding: 14, color: 'inherit', textDecoration: 'none' }}>
           <div style={CARD_LABEL}>Team Against Target</div>
           <div style={{ ...CARD_VALUE, color: P.navy }}>{num(sum('achieved', aimed(team)))}<span style={{ fontSize: 13, fontWeight: 500, color: P.textMuted }}> / {num(sum('due', team))} due by now</span></div>
-        </div>
+        </Link>
         {JUDGED.map(s => {
           const on = status === s
           return (
@@ -128,10 +131,10 @@ export default function TeamPerformancePage() {
           { key: 'campaign', label: 'Campaign', width: 140, align: 'center', render: r => [r.agent.department, r.agent.agentType].filter(Boolean).join(', ') },
           { key: 'target', label: 'Target CPL', width: 94, align: 'center', render: r => (r.p.status === 'NONE' ? '' : num(r.p.target)) },
           { key: 'due', label: 'Due by Now', width: 94, align: 'center', render: r => (r.p.status === 'NONE' ? '' : num(r.p.due)) },
-          { key: 'submitted', label: 'Submitted', width: 88, align: 'center', render: r => r.p.submitted },
-          { key: 'approved', label: 'Approved', width: 84, align: 'center', render: r => r.p.approved },
-          { key: 'pending', label: 'Pending', width: 76, align: 'center', render: r => r.p.pending },
-          { key: 'rejected', label: 'Rejected', width: 80, align: 'center', render: r => r.p.rejected },
+          { key: 'submitted', label: 'Submitted', width: 88, align: 'center', render: r => <SalesLink n={r.p.submitted} href={sales({ agentId: r.agent.id })} /> },
+          { key: 'approved', label: 'Approved', width: 84, align: 'center', render: r => <SalesLink n={r.p.approved} href={sales({ agentId: r.agent.id, status: ALL_APPROVED })} /> },
+          { key: 'pending', label: 'Pending', width: 76, align: 'center', render: r => <SalesLink n={r.p.pending} href={sales({ agentId: r.agent.id, status: 'PENDING' })} /> },
+          { key: 'rejected', label: 'Rejected', width: 80, align: 'center', render: r => <SalesLink n={r.p.rejected} href={sales({ agentId: r.agent.id, status: ALL_REJECTED })} /> },
           { key: 'achieved', label: 'CPL Done', width: 84, align: 'center', render: r => <b>{num(r.p.achieved)}</b> },
           { key: 'progress', label: 'Achieved', width: 116, align: 'center', render: r => r.p.due > 0 && (
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>

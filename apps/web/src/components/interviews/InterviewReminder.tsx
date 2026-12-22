@@ -11,10 +11,10 @@ import { apiGet, apiPost } from '@/lib/api'
 import { getSocket } from '@/lib/socket'
 import { useAuth } from '@/contexts/AuthContext'
 import { isHrManager, roleBase } from '@/lib/roles'
-import { Svg, withAlpha, BEBAS, CRISP, ETHNO } from '@/components/sales/saleUi'
+import { Svg, withAlpha, popFill, POP_EYEBROW, POP_TITLE } from '@/components/sales/saleUi'
 import { FONT, IC, Btn, CopyBtn, WhatsAppIcon, OPEN_INTERVIEW_EVENT, INTERVIEWS_CHANGED_EVENT, fmtTime, relTime, useNow, waNumber } from './shared'
 
-const fade = (c: string) => `linear-gradient(90deg, ${c} 0%, ${c} 30%, ${withAlpha(c, 0.78)} 55%, ${withAlpha(c, 0.45)} 78%, ${withAlpha(c, 0.18)} 100%)`
+const fade = (c: string) => popFill(c)
 
 interface Reminder { id: string; position: string; scheduledAt: string; mode: string; candidate: { fullName: string; phone: string; altPhone?: string | null } }
 
@@ -67,9 +67,9 @@ export default function InterviewReminder() {
             {/* Fading header as in the Approvals dialogs: amber before the time, red once it has passed */}
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '9px 14px', color: '#fff', background: fade(late ? '#DC2626' : '#D97706') }}>
               <div style={{ flex: 1, minWidth: 0 }}>
-                <p style={{ margin: 0, fontFamily: ETHNO, fontWeight: 300, fontSize: 9.5, letterSpacing: '0.05em', opacity: 0.9 }}>INTERVIEW REMINDER</p>
+                <p style={{ margin: 0, ...POP_EYEBROW }}>INTERVIEW REMINDER</p>
                 <p style={{ margin: '2px 0 0', display: 'flex', alignItems: 'baseline', gap: 8 }}>
-                  <span style={{ fontFamily: BEBAS, ...CRISP, fontSize: 20, letterSpacing: '0.05em', lineHeight: 1.05, whiteSpace: 'nowrap' }}>{late ? 'Time has passed' : `Starts ${relTime(r.scheduledAt, now)}`}</span>
+                  <span style={{ ...POP_TITLE, whiteSpace: 'nowrap' }}>{late ? 'Time has passed' : `Starts ${relTime(r.scheduledAt, now)}`}</span>
                   <span style={{ fontSize: 11.5, opacity: 0.9, whiteSpace: 'nowrap' }}>at {fmtTime(r.scheduledAt)}, {r.mode.toLowerCase()}</span>
                 </p>
               </div>

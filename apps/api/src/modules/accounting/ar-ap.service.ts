@@ -15,6 +15,8 @@ import { PKT_TZ, todayIn, dateOnly, fmtDateOnly, diffDays, parseYmd, addDays, ad
  *   Bank deposit (DEP)     Dr bank   Cr Undeposited Funds (the payments it takes) and any other lines
  *   Bill (BILL)            Dr expense   Cr Accounts Payable              (accounting.service, form "bill")
  *   Bill payment (BP)      Dr Accounts Payable   Cr bank or cash, applied to bills
+ *   Vendor credit (VC)     Dr Accounts Payable   Cr written back, discount received or the expense itself, applied to bills
+ *                          or kept as credit with the vendor (user, 2026-12-23). Its paymentMethod holds the reason.
  * An invoice's open balance is its total less what posted payments apply to it. Foreign-currency
  * documents settle at their own rate; the gap to the payment's rate is booked as an exchange gain or
  * loss (a journal linked to the payment).
@@ -32,12 +34,12 @@ const CURRENCIES = ['PKR', 'USD', 'GBP', 'EUR']
 
 const SIDES = {
   customer: { doc: 'INV',  pay: 'RP', credits: ['RP', 'CM'], control: 'ar', partyTypes: ['customer', 'both'], docName: 'invoice', partyName: 'Customer' },
-  vendor:   { doc: 'BILL', pay: 'BP', credits: ['BP'],       control: 'ap', partyTypes: ['supplier', 'both'], docName: 'bill',    partyName: 'Vendor' },
+  vendor:   { doc: 'BILL', pay: 'BP', credits: ['BP', 'VC'], control: 'ap', partyTypes: ['supplier', 'both'], docName: 'bill',    partyName: 'Vendor' },
 } as const
-const sideOf = (type: string): Side => (type === 'BILL' || type === 'BP' ? 'vendor' : 'customer')
+const sideOf = (type: string): Side => (type === 'BILL' || type === 'BP' || type === 'VC' ? 'vendor' : 'customer')
 /** What can settle a document: a payment, or a credit memo. */
 const isCredit = (side: Side, type: string) => (SIDES[side].credits as readonly string[]).includes(type)
-const REASONS = ['Bad debt', 'Sales return', 'Invoice reversal', 'Discount or allowance', 'Other']
+const REASONS = { customer: ['Bad debt', 'Sales return', 'Invoice reversal', 'Discount or allowance', 'Other'], vendor: ['Bill forgiven', 'Purchase return', 'Bill reversal', 'Discount received', 'Other'] }
 
 const DOC_INCLUDE = {
   party:          { select: { id: true, name: true, currency: true } },
@@ -64,9 +66,9 @@ function shape(v: Doc, today: string, ufId: string | null) {
   const undeposited = !!ufId && v.paymentAccountId === ufId && !(v.deposit && v.deposit.status === 'posted')
   const status =
     v.status === 'reversed' ? 'Voided' :
-    isDoc ? (open <= EPS ? (paidBy.every(a => a.payment.voucherType === 'CM') ? 'Credited' : 'Paid') : overdue ? 'Overdue' : applied > EPS ? 'Partially paid' : 'Open') :
+    isDoc ? (open <= EPS ? (paidBy.every(a => a.payment.voucherType === 'CM' || a.payment.voucherType === 'VC') ? 'Credited' : 'Paid') : overdue ? 'Overdue' : applied > EPS ? 'Partially paid' : 'Open') :
     v.voucherType === 'RP' ? (undeposited ? 'Undeposited' : 'Deposited') :
-    v.voucherType === 'CM' ? (total - used <= EPS ? 'Applied' : used > EPS ? 'Partially applied' : 'Unapplied') :
+    v.voucherType === 'CM' || v.voucherType === 'VC' ? (total - used <= EPS ? 'Applied' : used > EPS ? 'Partially applied' : 'Unapplied') :
     v.voucherType === 'BP' ? 'Paid' :
     v.voucherType === 'DEP' ? 'Deposited' : 'Posted'
   return {
@@ -372,8 +374,10 @@ export class ArApService {
 
   /** The accounts a credit memo is charged to by its reason, made on first use if the chart lacks them. */
   async creditMemoAccounts() {
-    const [badDebt, salesReturn] = [await this.acc.systemAccount('badDebt'), await this.acc.systemAccount('salesReturn')]
-    return { badDebt, salesReturn }
+    const keys = ['badDebt', 'salesReturn', 'writtenBack', 'discountReceived'] as const
+    const out: Record<string, Awaited<ReturnType<AccountingService['systemAccount']>>> = {}
+    for (const k of keys) out[k] = await this.acc.systemAccount(k)   // one at a time: two made at once could take the same code
+    return out
   }
 
   /**
@@ -381,10 +385,11 @@ export class ArApService {
    * invoice reversed or a discount, so the books say which it was. What is not applied stays as the customer's credit.
    */
   async creditMemo(actorId: string, b: Record<string, any>) {
-    await this.partyOf(b.partyId, 'customer')
-    const paymentMethod = V.oneOf(b.reason, 'Reason', REASONS, { required: true })!
+    const side: Side = b.side === 'vendor' ? 'vendor' : 'customer'   // vendor: a vendor credit (VC) on bills
+    await this.partyOf(b.partyId, side)
+    const paymentMethod = V.oneOf(b.reason, 'Reason', REASONS[side], { required: true })!
     const apps = this.readApps(b.applications)
-    const v = await this.acc.vouchersStore(actorId, { ...b, formType: 'credit_memo', paymentMethod }, { after: (tx, cm) => this.applyIn(tx, actorId, cm, apps) })
+    const v = await this.acc.vouchersStore(actorId, { ...b, formType: side === 'vendor' ? 'vendor_credit' : 'credit_memo', paymentMethod }, { after: (tx, cm) => this.applyIn(tx, actorId, cm, apps) })
     return { id: v.id, voucherNumber: v.voucherNumber }
   }
 

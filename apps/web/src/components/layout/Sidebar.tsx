@@ -556,6 +556,11 @@ export default function Sidebar({ collapsed, onToggle, compact = false }: Sideba
                   <path strokeLinecap="round" strokeLinejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
                 </svg>
                 <span style={{ flex: 1, fontSize: 19, fontWeight: 800, letterSpacing: '0.02em' }}>Notifications</span>
+                {/* Announcements: managers and above, never IT (user, 2026-12-23) */}
+                {['ADMIN', 'DIRECTOR', 'MANAGER'].includes(String(user?.role)) && (
+                  <button onClick={() => { setShowNotifs(false); router.push(`/${String(user!.role).toLowerCase()}/announce`) }}
+                    style={{ padding: '5px 12px', borderRadius: 8, border: 0, background: C.teal, color: '#fff', fontSize: 12.5, fontWeight: 700, cursor: 'pointer' }}>Send announcement</button>
+                )}
                 {notifs.length > 0 && (
                   <button onClick={deleteAllNotifs} style={{ padding: '5px 12px', borderRadius: 8, border: '1px solid #FECACA', background: '#fff', color: '#DC2626', fontSize: 12.5, fontWeight: 700, cursor: 'pointer' }}>Delete all</button>
                 )}
