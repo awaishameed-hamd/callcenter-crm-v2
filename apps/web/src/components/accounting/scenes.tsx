@@ -17,8 +17,8 @@ const PHOTOS = {
   reports:   { id: 'photo-1781246435700-afec19012b45', pos: 'center 60%' }, // laptop with charts on a desk by a sunny window (reports)
   profile:   { src: '/scenes/profile-desk.jpg', pos: 'right top' },         // white desk: plant, notebook, laptop, pen, cup (My Profile; picked by the user)
   payroll:   { src: '/scenes/payroll-desk.jpg', pos: 'right 60%' },      // oak desk: cheque book, cash, paid salary slip, calculator (Payroll; picked by the user)
-  // "My Resume" clipboard, pen and laptop on marble (Interviews). The clipboard is on the picture's left, so it fades over a shorter stretch
-  interviews: { id: 'photo-1586281380349-632531db7ed4', pos: 'center 40%', melt: 'linear-gradient(90deg, transparent 0%, #000 32%), linear-gradient(180deg, #000 45%, rgba(0,0,0,0.8) 60%, rgba(0,0,0,0.5) 74%, rgba(0,0,0,0.22) 86%, rgba(0,0,0,0.06) 95%, transparent 100%)' },
+  // An interview at a table in a bright office (Interviews; picked by the user). The panel sits on the picture's left, so it fades over a short stretch
+  interviews: { src: '/scenes/interviews-room.jpg', pos: 'center 30%', melt: 'linear-gradient(90deg, transparent 0%, #000 22%), linear-gradient(180deg, #000 45%, rgba(0,0,0,0.8) 60%, rgba(0,0,0,0.5) 74%, rgba(0,0,0,0.22) 86%, rgba(0,0,0,0.06) 95%, transparent 100%)' },
 }
 
 // WhatsApp's logo mark (Simple Icons, CC0) on a 24 by 24 grid
