@@ -1,5 +1,5 @@
 'use client'
-import { CARD_LABEL, CARD_VALUE } from '@/components/ui/PageChrome'
+import { CARD_LABEL, CARD_VALUE, BackButton } from '@/components/ui/PageChrome'
 
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import api from '@/lib/api'
@@ -253,6 +253,7 @@ export default function InvoiceDetailsPage() {
         <h1 style={{ margin: 0, fontFamily: "'Faster One', cursive", textTransform: 'uppercase', fontSize: 26, display: 'inline-block', color: TEAL }}>
           Invoicing Details
         </h1>
+        <span style={{ marginLeft: 'auto' }}><BackButton /></span>
       </div>
 
       {openId ? (

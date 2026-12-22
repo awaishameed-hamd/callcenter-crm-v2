@@ -12,6 +12,7 @@ import DateInput from '@/components/ui/DateInput'
 import { P, today, fmt, MoneyInput, makePDF, makeXLSX, ExportBtn, COA_STRUCTURE, L1_OPTIONS, L1_TO_TYPE, L1_TO_L2, L4_REQUIRED, CODE_L1, CODE_L2, CODE_L3, CODE_L4_FIXED, CODE_L5_FIXED, COA_L1_COLORS, COA_L1_TEXT, ACCOUNT_TYPE_OPTS, Btn, Input, Select, Modal, AccHeader } from './shared'
 import { Panel, Field, Actions, inputStyle, NAVY, TEAL } from './arShared'
 import { DeleteConfirm } from '@/components/ui/DeleteConfirm'
+import { useKept } from '@/lib/drill'
 
 // AR, AP and Undeposited Funds use customers, vendors and deposits instead of sub-accounts (the API refuses them too)
 const NO_SUB = ['Accounts Receivable', 'Accounts Payable', 'Undeposited Funds']
@@ -155,8 +156,8 @@ function AccountLedgerDrawer({ account, onClose }) {
 export function CoaTab() {
   const [accounts, setAccounts] = useState([])
   const [loading, setLoading]   = useState(true)
-  const [search, setSearch]     = useState('')
-  const [typeFilter, setTypeFilter] = useState('')
+  const [search, setSearch]     = useKept('coaq', '')
+  const [typeFilter, setTypeFilter] = useKept('coatype', '')
   const [modal, setModal]       = useState(false)
   const [editing, setEditing]   = useState(null)
   const [saving, setSaving]     = useState(false)

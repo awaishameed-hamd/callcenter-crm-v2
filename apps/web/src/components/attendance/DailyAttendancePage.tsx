@@ -1,5 +1,5 @@
 ﻿'use client'
-import { CARD_LABEL, CARD_VALUE } from '@/components/ui/PageChrome'
+import { CARD_LABEL, CARD_VALUE, BackButton } from '@/components/ui/PageChrome'
 import { PersonLink } from '@/components/profile/ProfilePage'
 
 import { useState, useEffect, useCallback, Fragment } from 'react'
@@ -12,6 +12,7 @@ import { useColumnWidths } from '@/components/ui/useColumnWidths'
 import { useAuth } from '@/contexts/AuthContext'
 import AttTabs from './AttTabs'
 import AttendanceSettings from '@/components/settings/AttendanceSettings'
+import { useKept } from '@/lib/drill'
 
 function todayStr() {
   return new Date().toISOString().split('T')[0]
@@ -121,8 +122,8 @@ function AttendanceTable({ present, pending, absent, leave }: { present: any[]; 
 export default function DailyAttendancePage() {
   const { user } = useAuth()
   // Attendance Time (office times, weekends, editing days) moved here from CRM Management, admin only
-  const [view,    setView]    = useState<'daily' | 'time'>('daily')
-  const [date,    setDate]    = useState(todayStr)
+  const [view,    setView]    = useKept<'daily' | 'time'>('view', 'daily')
+  const [date,    setDate]    = useKept('date', todayStr())
   const [data,    setData]    = useState<any>(null)
   const [loading, setLoading] = useState(true)
 
@@ -169,6 +170,7 @@ export default function DailyAttendancePage() {
         </h1>
         <AttTabs value={view} onChange={setView}
           tabs={user?.role === 'ADMIN' ? [{ key: 'daily', label: 'Daily Attendance' }, { key: 'time', label: 'Attendance Time' }] : []} />
+        <span style={{ marginLeft: 'auto' }}><BackButton /></span>
       </div>
 
       {view === 'time' ? <div style={{ flex: 1, overflowY: 'auto', minHeight: 0 }}><AttendanceSettings /></div> : <>

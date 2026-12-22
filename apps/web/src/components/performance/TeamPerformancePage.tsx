@@ -15,6 +15,7 @@ import DataTable from '@/components/ui/DataTable'
 import { PageShell, PageHeader, FilterBar, FilterSep, FilterSearch, FilterCount, PrimaryButton, SecondaryButton, HEAD_BTN, CARD_LABEL, CARD_VALUE } from '@/components/ui/PageChrome'
 import { Modal, iStyle, labelStyle } from '@/components/admin/userFormUi'
 import PerformanceView, { F, PeriodPills, Progress, STATUS, StatusChip, StatusNote, num, periodOf, rangeOf, type AgentRow, type Period, type Status, type View } from './PerformanceView'
+import { useKept } from '@/lib/drill'
 
 interface Team { cpaToCpl: number; rows: AgentRow[] }
 type Row = AgentRow & { p: Period }
@@ -22,12 +23,12 @@ const JUDGED: Status[] = ['EXCELLENT', 'GOOD', 'MODERATE', 'POOR']
 
 export default function TeamPerformancePage() {
   const { user } = useAuth()
-  const [view, setView]         = useState<View>({ key: 'month' })
+  const [view, setView]         = useKept<View>('view', { key: 'month' })
   const { from, to } = rangeOf(view)
-  const [campaign, setCampaign] = useState('')
-  const [status, setStatus]     = useState('')
-  const [order, setOrder]       = useState('staff')
-  const [search, setSearch]     = useState('')
+  const [campaign, setCampaign] = useKept('campaign', '')
+  const [status, setStatus]     = useKept('status', '')
+  const [order, setOrder]       = useKept('order', 'staff')
+  const [search, setSearch]     = useKept('q', '')
   const [d, setD]               = useState<Team | null>(null)
   const [open, setOpen]         = useState<string | null>(null)
   const [rate, setRate]         = useState<string | null>(null)   // the CPA to CPL popup, while it is open

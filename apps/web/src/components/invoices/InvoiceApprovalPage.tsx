@@ -14,6 +14,7 @@ import { useAutoRefresh } from '@/hooks/useAutoRefresh'
 import DataTable from '@/components/ui/DataTable'
 import InvoiceFormPanel from '@/components/invoices/InvoiceFormPanel'
 import { StatCard, money, fmtDate, btn, TEAL, F } from './invoiceShared'
+import { BackButton } from '@/components/ui/PageChrome'
 
 type Due = {
   lineId: string; clientId: string; businessName: string; clientName: string; lineName: string; didCode: string | null; isActive: boolean; cycleOfDay: number | null
@@ -66,6 +67,7 @@ export default function InvoiceApprovalPage() {
           Invoices Due
         </h1>
         <span style={{ flex: 1 }} />
+        <BackButton />
         {!form && (
           <button onClick={() => setForm({})} style={{ ...btn(`linear-gradient(135deg, ${TEAL} 0%, #0E5F6E 100%)`), display: 'flex', alignItems: 'center', gap: 6 }}>
             <svg width={14} height={14} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" /></svg>

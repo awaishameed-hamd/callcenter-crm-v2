@@ -10,6 +10,7 @@ import PillSelect from '@/components/ui/PillSelect'
 import { FilterBar, FilterSep, FilterSearch, FilterPills, FilterCount, ColumnPicker } from '@/components/ui/PageChrome'
 import { P, usePeriod, PeriodPicker, fmt, makePDF, makeXLSX, ExportBtn, AccHeader } from './shared'
 import { goAccounting } from '@/lib/accountingNav'
+import { useKept } from '@/lib/drill'
 // ══════════════════════════════════════════════════════════════════════════════
 // MODULE 5: TRIAL BALANCE
 // ══════════════════════════════════════════════════════════════════════════════
@@ -17,7 +18,7 @@ import { goAccounting } from '@/lib/accountingNav'
 export function TBTab() {
   const period = usePeriod('last30')
   const { from, to: asOf } = period
-  const [hideZero, setHideZero] = useState(true)
+  const [hideZero, setHideZero] = useKept('hideZero', true)
   const [data, setData]       = useState(null)
   const [loading, setLoading] = useState(false)
 
@@ -31,9 +32,9 @@ export function TBTab() {
 
   useEffect(() => { fetch() }, [fetch])
 
-  const [search, setSearch] = useState('')
-  const [l1, setL1] = useState('')
-  const [l2, setL2] = useState('')
+  const [search, setSearch] = useKept('tbq', '')
+  const [l1, setL1] = useKept('l1', '')
+  const [l2, setL2] = useKept('l2', '')
   const all = data?.rows ?? []
   const q = search.trim().toLowerCase()
   // Filters work on the loaded balance; totals and exports follow what is shown

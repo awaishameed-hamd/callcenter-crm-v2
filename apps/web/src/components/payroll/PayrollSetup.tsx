@@ -13,9 +13,10 @@ import {
   F, NAVY, TEAL, P, monthLabel, shortDate, ordinal, amount, periodOf, lateDock, SLAB_TYPES, METHOD_LABEL, ROLE_OPTS, EARN, DEDUCT, ICON, Icon,
   Btn, Chip, Choice, MultiChips, Field, inputCss, MiniTable, td, card, Toggle, colName,
 } from './payrollShared'
+import { useKept } from '@/lib/drill'
 
 export function SettingsView({ month, items, departments, flash, onBack, onChanged }) {
-  const [part, setPart] = useState('rules')
+  const [part, setPart] = useKept('part', 'rules')
   return (
     <Panel title="Payroll Settings" onClose={onBack} home={false}
       right={<div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>

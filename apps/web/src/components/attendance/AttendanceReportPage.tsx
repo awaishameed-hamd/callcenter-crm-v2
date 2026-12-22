@@ -13,8 +13,9 @@ import { formatTime12h } from '@/lib/utils'
 import { fullName } from '@crm/shared'
 import { pktToday, addDaysStr, periodDates } from '@/lib/format'
 import { staffRole, rolePill, isHrManager, canManageAttendance } from '@/lib/roles'
-import { FilterDate } from '@/components/ui/PageChrome'
+import { FilterDate, BackButton } from '@/components/ui/PageChrome'
 import { errText } from '@/components/accounting/arShared'
+import { useKept } from '@/lib/drill'
 
 const MONTH_NAMES = ['January','February','March','April','May','June','July','August','September','October','November','December']
 const MODULE_START_YEAR  = 2026
@@ -598,12 +599,12 @@ export default function AttendanceReportPage() {
 
 
   // Monthly or custom dates; no "All Time", it would load every record ever (user, 2026-12-14)
-  const [viewMode,      setViewMode]      = useState<'monthly' | 'custom'>('monthly')
-  const [range,         setRange]         = useState(() => periodDates('month', pktToday())!)
-  const [month,         setMonth]         = useState(nowMonth)
-  const [year,          setYear]          = useState(nowYear)
-  const [search,        setSearch]        = useState('')
-  const [statusFilter,  setStatusFilter]  = useState<'all' | 'active' | 'inactive'>('active')
+  const [viewMode,      setViewMode]      = useKept<'monthly' | 'custom'>('view', 'monthly')
+  const [range,         setRange]         = useKept('range', periodDates('month', pktToday())!)
+  const [month,         setMonth]         = useKept('month', nowMonth)
+  const [year,          setYear]          = useKept('year', nowYear)
+  const [search,        setSearch]        = useKept('q', '')
+  const [statusFilter,  setStatusFilter]  = useKept<'all' | 'active' | 'inactive'>('status', 'active')
   const [records,       setRecords]       = useState<any[]>([])
   const [loading,       setLoading]       = useState(true)
   const [selected,      setSelected]      = useState<EmpSummary | null>(null)
@@ -675,6 +676,8 @@ export default function AttendanceReportPage() {
         <h1 style={{ margin: 0, fontFamily: "'Faster One', cursive", textTransform: 'uppercase', fontSize: 26, display: 'inline-block', color: '#1E8496' }}>
           Attendance Report
         </h1>
+        <span style={{ flex: 1 }} />
+        <span style={{ marginRight: 10 }}><BackButton /></span>
         <button onClick={() => (viewMode === 'custom'
           ? exportExcel(summaries, rangeLabel, `${range.dateFrom} to ${range.dateTo}`)
           : exportExcel(summaries, `${MONTH_NAMES[month - 1]} ${year}`, `${year}-${String(month).padStart(2, '0')}`))} disabled={loading || summaries.length === 0}

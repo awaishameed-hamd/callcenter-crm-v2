@@ -7,10 +7,11 @@ import PillSelect from '@/components/ui/PillSelect'
 import { useColumnWidths } from '@/components/ui/useColumnWidths'
 import { useVerticals } from '@/lib/verticals'
 import MultiSelect from '@/components/ui/MultiSelect'
-import { HEAD_BTN, CARD_LABEL, CARD_VALUE } from '@/components/ui/PageChrome'
+import { HEAD_BTN, CARD_LABEL, CARD_VALUE, BackButton } from '@/components/ui/PageChrome'
 import { useAuth } from '@/contexts/AuthContext'
 import AttTabs from './AttTabs'
 import { WorkingDaysSettings, workingDaysRules, workingDaysKey } from '@/components/settings/AttendanceSettings'
+import { useKept } from '@/lib/drill'
 
 const MONTH_NAMES = ['January','February','March','April','May','June','July','August','September','October','November','December']
 const DAY_NAMES   = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday']
@@ -64,15 +65,15 @@ export default function WorkingDaysPage() {
   const maxYear  = nowMonth === 12 ? nowYear + 1 : nowYear
   const maxMonth = nowMonth === 12 ? 1 : nowMonth + 1
 
-  const [month,    setMonth]    = useState(nowMonth)
-  const [year,     setYear]     = useState(nowYear)
+  const [month,    setMonth]    = useKept('month', nowMonth)
+  const [year,     setYear]     = useKept('year', nowYear)
   const [days,      setDays]      = useState<any[]>([])
   const [loading,   setLoading]   = useState(true)
   const [saving,    setSaving]    = useState(false)
   const [toast,     setToast]     = useState<{ msg: string; type: string } | null>(null)
   const { user } = useAuth()
   // How many past and upcoming days can be changed: moved here from CRM Management, admin only
-  const [view, setView] = useState<'days' | 'window'>('days')
+  const [view, setView] = useKept<'days' | 'window'>('view', 'days')
   const [loginTime, setLoginTime] = useState('10:00')
   const [satEnabled,   setSatEnabled]   = useState(false)
   const [editWin,      setEditWin]      = useState<{ past: number; future: number } | null>({ past: 1, future: 365 })   // null: my role cannot edit
@@ -181,6 +182,7 @@ export default function WorkingDaysPage() {
           <AttTabs value={view} onChange={setView}
             tabs={user?.role === 'ADMIN' ? [{ key: 'days', label: 'Working Days' }, { key: 'window', label: 'Editing Window' }] : []} />
         </div>
+        <span style={{ marginLeft: 'auto', marginRight: 8 }}><BackButton /></span>
         {view === 'days' && editWin && <button onClick={handleSave} disabled={saving || loading}
           style={{
             ...HEAD_BTN, border: 0, cursor: 'pointer',

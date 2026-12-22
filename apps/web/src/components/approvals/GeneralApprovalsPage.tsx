@@ -13,6 +13,8 @@ import { DialogShell, DeleteConfirm } from '@/components/ui/DeleteConfirm'
 import { get, post, errText } from '@/components/accounting/arShared'
 import { F, NAVY, TEAL, P, whole, ICON, Icon, Kpi, Btn, Chip, inputCss, card } from '@/components/payroll/payrollShared'
 import { JournalPreview } from '@/components/payroll/PayrollPage'
+import { useKept } from '@/lib/drill'
+import { BackButton } from '@/components/ui/PageChrome'
 
 const AMBER = ['#B45309', '#FEF3C7'], GREEN = ['#15803D', '#DCFCE7']
 const when = d => (d ? new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Karachi' }) : '')
@@ -20,7 +22,7 @@ const when = d => (d ? new Date(d).toLocaleDateString('en-GB', { day: 'numeric',
 export default function GeneralApprovalsPage() {
   const { user } = useAuth()
   const [runs, setRuns] = useState(null)
-  const [tab, setTab] = useState('waiting')
+  const [tab, setTab] = useKept('tab', 'waiting')
   const [open, setOpen] = useState(null)
   const [toast, setToast] = useState(null)
   const flash = (message, ok = true) => setToast({ message, type: ok ? 'success' : 'error' })
@@ -41,6 +43,7 @@ export default function GeneralApprovalsPage() {
         {/* Plain header: no photo, chip or blurb (user, 2026-12-17) */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', minHeight: 52 }}>
           <h1 style={{ margin: 0, fontFamily: "'Faster One', cursive", fontSize: 26, fontWeight: 400, textTransform: 'uppercase', color: TEAL, lineHeight: 1.15 }}>General Approval</h1>
+          <span style={{ marginLeft: 'auto' }}><BackButton /></span>
           {/* The Sales Dashboard's period pills (user, 2026-12-18) */}
           <div style={{ display: 'flex', gap: 2, background: '#fff', border: `1px solid ${P.border}`, borderRadius: 8, padding: 3 }}>
             {[['waiting', 'Waiting'], ['approved', 'Approved']].map(([k, label]) => {

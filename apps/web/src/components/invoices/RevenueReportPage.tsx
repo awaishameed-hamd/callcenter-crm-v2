@@ -12,6 +12,7 @@ import DataTable, { type Column } from '@/components/ui/DataTable'
 import { PageShell, PageHeader, HeadPills, FilterBar, FilterDate, FilterCount } from '@/components/ui/PageChrome'
 import { usd } from '@/lib/format'
 import { P } from '@/lib/palette'
+import { useKept } from '@/lib/drill'
 
 type RevenueRow = { label: string; sublabel: string; expected: number; confirmed: number; invoice: number }
 type GroupBy = 'client' | 'agent' | 'vertical'
@@ -26,10 +27,10 @@ const ORANGE = '#C25A1F', GREEN = '#3A6B3A'
 const F = "'Aptos', sans-serif"
 
 export default function RevenueReportPage() {
-  const [group, setGroup]     = useState<GroupBy>('client')
-  const [period, setPeriod]   = useState('month')
-  const [fromDate, setFromDate] = useState('')
-  const [toDate, setToDate]   = useState('')
+  const [group, setGroup]     = useKept<GroupBy>('group', 'client')
+  const [period, setPeriod]   = useKept('period', 'month')
+  const [fromDate, setFromDate] = useKept('from', '')
+  const [toDate, setToDate]   = useKept('to', '')
   const [rows, setRows]       = useState<RevenueRow[]>([])
   const [loading, setLoading] = useState(false)
 

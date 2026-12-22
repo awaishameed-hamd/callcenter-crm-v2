@@ -17,6 +17,7 @@ import CandidateModal from './CandidateModal'
 import InterviewDrawer from './InterviewDrawer'
 import FormsManager from './FormsManager'
 import { FONT, IC, RESULT, OPEN_INTERVIEW_EVENT, INTERVIEWS_CHANGED_EVENT, StatusPill, ResultPill, Segmented, fmtDay, fmtTime, relTime, useNow, type InterviewRow, type Meta, type FormFull, type InterviewFull } from './shared'
+import { useKept } from '@/lib/drill'
 
 type View = 'today' | 'upcoming' | 'awaiting' | 'completed' | 'no_show' | 'cancelled' | 'walk_in' | 'all'
 const VIEWS: [View, string][] = [['today', 'Today'], ['upcoming', 'Upcoming'], ['awaiting', 'Waiting'], ['completed', 'Completed'], ['no_show', 'No-show'], ['cancelled', 'Cancelled'], ['walk_in', 'Walk-in'], ['all', 'All']]
@@ -40,14 +41,14 @@ function Tile({ label, value, color, fill, active, onClick }: { label: string; v
 
 export default function InterviewsPage() {
   const now = useNow()
-  const [tab, setTab] = useState<'interviews' | 'forms'>('interviews')
-  const [view, setView] = useState<View>('upcoming')
-  const [result, setResult] = useState('')
-  const [from, setFrom] = useState('')
-  const [to, setTo] = useState('')
-  const [searchInput, setSearchInput] = useState('')
-  const [search, setSearch] = useState('')
-  const [page, setPage] = useState(1)
+  const [tab, setTab] = useKept<'interviews' | 'forms'>('tab', 'interviews')
+  const [view, setView] = useKept<View>('view', 'upcoming')
+  const [result, setResult] = useKept('result', '')
+  const [from, setFrom] = useKept('from', '')
+  const [to, setTo] = useKept('to', '')
+  const [search, setSearch] = useKept('q', '')
+  const [searchInput, setSearchInput] = useState(search)
+  const [page, setPage] = useKept('page', 1)
 
   const [data, setData] = useState<PageData | null>(null)
   const [loading, setLoading] = useState(true)

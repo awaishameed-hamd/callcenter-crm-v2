@@ -16,6 +16,7 @@ import { RecordScreen } from './arPanels'
 import { ColumnGrip } from '@/components/ui/useColumnWidths'
 import ReceiptThumb, { receiptFrom, RECEIPT_PREFIX } from '@/components/inbox/ReceiptThumb'
 import AttachBox, { attachments } from './AttachBox'
+import { useKept } from '@/lib/drill'
 // ══════════════════════════════════════════════════════════════════════════════
 // MODULE 2: RECORD TRANSACTIONS
 // ══════════════════════════════════════════════════════════════════════════════
@@ -66,7 +67,7 @@ function fromPayroll(p) {
  */
 function SalaryPeople({ link, owed, month, setMonth, paid, setPaid, onGl, glName, first, rowMonth, setRowMonth, owedBy }) {
   const perRow = link.kind !== 'salary'   // a column (an advance): each person's month follows the one above, and can be changed
-  const [q, setQ] = useState('')
+  const [q, setQ] = useKept('txq', '')
   const people = owed?.people ?? []
   // An opened entry lists the people it paid at the top, the rest in staff order (user, 2026-12-16)
   const pin = new Set(first ?? [])

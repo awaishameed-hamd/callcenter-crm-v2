@@ -20,6 +20,7 @@ import { exportTeamExcel } from './exportTeamExcel'
 import { ProfilePopup } from '@/components/profile/ProfilePage'
 import { UserAccessTab } from '@/components/crm/UserAccessTab'
 import { COL_SPAN, inputCls, iStyle, readOnlyStyle, labelStyle, roleName, formatCNIC, Field, SectionCard, Modal, DynamicField, DisplayNameInput } from './userFormUi'
+import { useKept } from '@/lib/drill'
 
 // Support staff (office boys, guards, cooks) are payroll only: no sign in, present by default
 const HIERARCHY: Role[] = [Role.ADMIN, Role.DIRECTOR, Role.MANAGER, Role.IT, Role.AGENT, Role.SUPPORT]
@@ -321,10 +322,10 @@ export default function UsersPage() {
   const canManage = (u: User) => allowedRoles.includes(u.role)
 
   const [data, setData]       = useState<Page<User> | null>(null)
-  const [page, setPage]       = useState(1)
-  const [roleFilter, setRoleFilter]     = useState('')
-  const [statusFilter, setStatusFilter] = useState('active')
-  const [search, setSearch]   = useState('')
+  const [page, setPage]       = useKept('page', 1)
+  const [roleFilter, setRoleFilter]     = useKept('role', '')
+  const [statusFilter, setStatusFilter] = useKept('status', 'active')
+  const [search, setSearch]   = useKept('q', '')
   const [loading, setLoading] = useState(true)
   const [showCreate, setShowCreate] = useState(false)
   const [editUser, setEditUser]     = useState<User | null>(null)

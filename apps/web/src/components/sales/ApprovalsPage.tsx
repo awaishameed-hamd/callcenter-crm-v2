@@ -19,6 +19,7 @@ import type { Customer, Page } from '@/types'
 import { useSaleViewers } from '@/hooks/useSaleViewers'
 import BatchApprove from './batch/BatchApprove'
 import BatchReject from './batch/BatchReject'
+import { useKept } from '@/lib/drill'
 
 
 // Pending plus manager-approved: everything still waiting on someone
@@ -99,10 +100,10 @@ export default function ApprovalsPage() {
 
   const [customers, setCustomers]       = useState<Customer[]>([])
   const [meta, setMeta]                 = useState<Page<Customer> | null>(null)
-  const [page, setPage]                 = useState(1)
-  const [statusFilter, setStatusFilter] = useState<string>(isFinalApprover ? CustomerStatus.APPROVED : CustomerStatus.PENDING)
-  const [search, setSearch]             = useState('')
-  const [did, setDid]                   = useState('')
+  const [page, setPage]                 = useKept('page', 1)
+  const [statusFilter, setStatusFilter] = useKept<string>('status', isFinalApprover ? CustomerStatus.APPROVED : CustomerStatus.PENDING)
+  const [search, setSearch]             = useKept('q', '')
+  const [did, setDid]                   = useKept('did', '')
   const [dids, setDids]                 = useState<DidOption[]>([])
   const [loading, setLoading]           = useState(false)
   const [selected, setSelected]         = useState<Customer | null>(null)
@@ -123,7 +124,7 @@ export default function ApprovalsPage() {
   const [rateInput, setRateInput]       = useState('')
   const [toast, setToast]               = useState<{ message: string; type: 'success' | 'error' } | null>(null)
   const [listCollapsed, setListCollapsed] = useState(false)
-  const [searchInput, setSearchInput]   = useState('')
+  const [searchInput, setSearchInput]   = useState(search)
   const [counts, setCounts]             = useState<Record<string, number>>({})
   const [batch, setBatch]               = useState<'approve' | 'reject' | null>(null)
   // Who else has which sale open right now (live), so two reviewers do not work the same sale

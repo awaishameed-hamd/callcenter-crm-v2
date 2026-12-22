@@ -17,6 +17,7 @@ import { AccHeader } from './shared'
 import { NAVY, TEAL, F, fmtDate, get, post, del, errText, money, whole, termsLabel, TypeChip, TYPE_LABEL, StatusChip, Chip, Panel, Field, useAccounts, PartyModal } from './arShared'
 import { DocumentPanel, ReceivePaymentPanel, CreditMemoPanel, ApplyCreditPanel, PayBillsPanel, DepositPanel } from './arPanels'
 import { ServicesPanel } from './DimensionsTab'
+import { useKept } from '@/lib/drill'
 
 const SIDE = {
   customer: { path: 'customers', title: 'Customers', who: 'customer', doc: 'invoice', docs: 'invoices' },
@@ -105,12 +106,12 @@ export function PartyCentre({ side, initialPanel, onLeave }) {
   const phone = usePhone()
   const accounts = useAccounts()
   const [data, setData] = useState({ parties: [], summary: null })
-  const [search, setSearch] = useState('')
-  const [selectedId, setSelectedId] = useState(null)
+  const [search, setSearch] = useKept(side + 'Q', '')
+  const [selectedId, setSelectedId] = useKept(side + 'Id', null)
   const [detail, setDetail] = useState(null)
   const [openDocs, setOpenDocs] = useState(null)
-  const [filter, setFilter] = useState('all')
-  const [tab, setTab] = useState('transactions')
+  const [filter, setFilter] = useKept(side + 'Open', 'all')
+  const [tab, setTab] = useKept(side + 'Tab', 'transactions')
   const [panel, setPanel] = useState(initialPanel ? { kind: initialPanel, shortcut: true } : null)   // shortcut: opened from another page, Back goes there
   const [modal, setModal] = useState(null)
 

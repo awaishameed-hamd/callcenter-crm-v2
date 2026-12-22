@@ -10,11 +10,12 @@ import { fullName } from '@crm/shared'
 import { staffRole, rolePill, hasHrDesk } from '@/lib/roles'
 import { useAuth } from '@/contexts/AuthContext'
 import PillSelect from '@/components/ui/PillSelect'
-import { FilterDate, CARD_LABEL, CARD_VALUE } from '@/components/ui/PageChrome'
+import { FilterDate, CARD_LABEL, CARD_VALUE, BackButton } from '@/components/ui/PageChrome'
 import AttTabs from './AttTabs'
 import AttendanceApplicabilitySettings from '@/components/settings/AttendanceApplicabilitySettings'
 import { periodDates, pktToday, type PeriodKey } from '@/lib/format'
 import { PersonLink } from '@/components/profile/ProfilePage'
+import { useKept } from '@/lib/drill'
 
 const STATUS_TABS = [
   { key: 'all',      label: 'All'      },
@@ -94,12 +95,12 @@ export default function AttendanceApprovalPage() {
   // Attendance approval is the HR desk's job; Floor and QA managers only review their agents' leaves here.
   const { user } = useAuth()
   const hrDesk = hasHrDesk(user)
-  const [period,    setPeriod]    = useState<PeriodKey>('today')
-  const [range,     setRange]     = useState(() => periodDates('today', pktToday())!)
+  const [period,    setPeriod]    = useKept<PeriodKey>('period', 'today')
+  const [range,     setRange]     = useKept('range', periodDates('today', pktToday())!)
   const pickPeriod = (p: PeriodKey) => { setPeriod(p); const d = periodDates(p, pktToday()); if (d) setRange(d) }
   const rangeLabel = range.dateFrom === range.dateTo ? range.dateFrom : `${range.dateFrom} to ${range.dateTo}`
-  const [search,    setSearch]    = useState('')
-  const [statusTab, setStatusTab] = useState('all')
+  const [search,    setSearch]    = useKept('q', '')
+  const [statusTab, setStatusTab] = useKept('status', 'all')
   const [records,   setRecords]   = useState<any[]>([])
   const [loading,   setLoading]   = useState(true)
   const [confirm,   setConfirm]   = useState<{ id: string; name: string } | null>(null)
@@ -108,11 +109,11 @@ export default function AttendanceApprovalPage() {
   const [bulkActing,  setBulkActing]  = useState(false)
 
   // ── Leave approval state ───────────────────────────────────────────────────
-  const [moduleTab,    setModuleTab]    = useState<'attendance' | 'leaves' | 'apply'>(hrDesk ? 'attendance' : 'leaves')
+  const [moduleTab,    setModuleTab]    = useKept<'attendance' | 'leaves' | 'apply'>('module', hrDesk ? 'attendance' : 'leaves')
   const [leaveRecords, setLeaveRecords] = useState<any[]>([])
   const [leaveLoading, setLeaveLoading] = useState(false)
-  const [leaveSTab,    setLeaveSTab]    = useState('pending')
-  const [leaveSearch,  setLeaveSearch]  = useState('')
+  const [leaveSTab,    setLeaveSTab]    = useKept('leaveStatus', 'pending')
+  const [leaveSearch,  setLeaveSearch]  = useKept('leaveQ', '')
   const [leaveConfirm, setLeaveConfirm] = useState<{ id: string; action: 'approve' | 'reject'; name: string } | null>(null)
   const [leaveReason,  setLeaveReason]  = useState('')
   const [leaveActing,  setLeaveActing]  = useState(false)
@@ -250,6 +251,7 @@ export default function AttendanceApprovalPage() {
           ...(hrDesk ? [{ key: 'attendance' as const, label: 'Attendance' }, { key: 'leaves' as const, label: 'Leave Approvals' }] : []),
           ...(user?.role === 'ADMIN' ? [{ key: 'apply' as const, label: 'Applicability' }] : []),
         ]} />
+        <span style={{ marginLeft: 'auto' }}><BackButton /></span>
       </div>
 
       {moduleTab === 'apply' && <AttendanceApplicabilitySettings />}

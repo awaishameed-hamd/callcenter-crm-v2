@@ -55,3 +55,21 @@ export function useUrlParam<T extends string>(key: string, def: T): [T, (v: T) =
   const [s, set] = useUrlState<Record<string, string>>({ [key]: def })
   return [s[key] as T, (v: T) => set({ [key]: v })]
 }
+
+/** One value of any shape kept in the address (strings as they are, the rest as JSON), so Back returns to it. */
+export function useKept<T>(key: string, def: T): [T, React.Dispatch<React.SetStateAction<T>>] {
+  const enc = (v: T) => (typeof def === 'string' ? (v as string) : JSON.stringify(v))
+  const [v, setV] = useState<T>(() => {
+    const raw = new URLSearchParams(window.location.search).get(key)
+    if (raw == null) return def
+    if (typeof def === 'string') return raw as T
+    try { return JSON.parse(raw) as T } catch { return def }
+  })
+  useEffect(() => {
+    const p = new URLSearchParams(window.location.search)
+    if (enc(v) === enc(def)) p.delete(key); else p.set(key, enc(v))
+    const qs = p.toString(), next = `${window.location.pathname}${qs ? `?${qs}` : ''}`
+    if (next !== `${window.location.pathname}${window.location.search}`) window.history.replaceState(null, '', next)
+  }, [v]) // eslint-disable-line react-hooks/exhaustive-deps
+  return [v, setV]
+}

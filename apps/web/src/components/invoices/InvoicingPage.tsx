@@ -6,7 +6,7 @@ import { uploadFile } from '@/lib/storage'
 import { P } from '@/lib/palette'
 import PillSelect from '@/components/ui/PillSelect'
 import DataTable from '@/components/ui/DataTable'
-import { FilterBar, FilterPills, PILL_BOX, pillBtn } from '@/components/ui/PageChrome'
+import { PILL_BOX, pillBtn } from '@/components/ui/PageChrome'
 import InvoiceFormPanel from '@/components/invoices/InvoiceFormPanel'
 import { useAutoRefresh } from '@/hooks/useAutoRefresh'
 import { usePhone } from '@/hooks/useMediaQuery'
@@ -22,6 +22,7 @@ import {
   balanceOf, dueOf, fmtPeriod,
 } from './invoiceShared'
 import type { RangeKey, Invoice, Adj } from './invoiceShared'
+import { useKept } from '@/lib/drill'
 
 export default function InvoicingPage() {
   const phone = usePhone()
@@ -29,7 +30,7 @@ export default function InvoicingPage() {
   const [selectedId,  setSelectedId]  = useState<string | null>(null)
   const [ledger,      setLedger]      = useState<any>(null)
   const [searchInput,   setSearchInput]   = useState('')
-  const [active,        setActive]        = useState<'active' | 'inactive' | 'all'>('active')
+  const [active,        setActive]        = useKept<'active' | 'inactive' | 'all'>('active', 'active')
   const [loading,       setLoading]       = useState(true)
   const [tab,           setTab]           = useState<'history' | 'invoices' | 'payments' | 'sales'>('history')
   // Every approved sale of the client with its billing record (the Sales tab)
@@ -175,11 +176,11 @@ export default function InvoicingPage() {
                   <path strokeLinecap="round" strokeLinejoin="round" d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z" />
                 </svg>
                 <input value={searchInput} onChange={e => setSearchInput(e.target.value)} placeholder="Search…"
-                  style={{ border: 'none', outline: 'none', flex: 1, fontSize: 12, fontFamily: F, background: 'transparent', color: NAVY }} />
+                  style={{ border: 'none', outline: 'none', flex: 1, minWidth: 0, fontSize: 12, fontFamily: F, background: 'transparent', color: NAVY }} />
+                <PillSelect value={active} onChange={v => setActive(v as typeof active)} minWidth={110} align="right" searchable={false}
+                  triggerStyle={{ background: '#EEF2F7', color: NAVY, padding: '2px 10px', fontSize: 11 }}
+                  options={[{ value: 'active', label: 'Active' }, { value: 'inactive', label: 'Inactive' }, { value: 'all', label: 'All' }]} />
               </div>
-              <FilterBar style={{ margin: '8px 0 0' }}>
-                <FilterPills value={active} onChange={setActive} options={[['active', 'Active'], ['inactive', 'Inactive'], ['all', 'All']]} />
-              </FilterBar>
             </div>
           </div>
 

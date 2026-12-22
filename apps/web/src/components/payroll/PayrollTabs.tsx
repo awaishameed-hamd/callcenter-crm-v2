@@ -18,6 +18,7 @@ import {
   F, NAVY, TEAL, P, monthLabel, amount, whole, shortDate, EARN, DEDUCT, ICON, Icon, monthOptions, yearOptions,
   Card, Btn, Chip, Field, inputCss, MiniTable, td, card,
 } from './payrollShared'
+import { useKept } from '@/lib/drill'
 
 // ── Fines & Bonuses ──────────────────────────────────────────────────────────
 
@@ -44,7 +45,7 @@ const ENTRY_TABS = [
 export function EntriesView({ sheet, month, items, preset, flash, onBack, onChanged }) {
   const active = items.filter(i => i.isActive && i.kind !== 'info')
   const tabs = ENTRY_TABS.filter(t => active.some(t.of))
-  const [tabKey, setTabKey] = useState(tabs[0]?.key ?? 'bonus')
+  const [tabKey, setTabKey] = useKept('entryTab', tabs[0]?.key ?? 'bonus')
   const tab = ENTRY_TABS.find(t => t.key === tabKey)
   const types = active.filter(tab.of)
   const firstType = (t) => (active.some(i => i.id === t.pick && t.of(i)) ? t.pick : active.filter(t.of).length === 1 ? active.find(t.of).id : '')
@@ -208,7 +209,7 @@ export function PaymentsView({ sheet, month, preset, flash, onBack, onChanged })
     catch (e) { flash(errText(e), false) }
   }
 
-  const [q, setQ] = useState('')
+  const [q, setQ] = useKept('payQ', '')
   const unpaid = sheet.lines.filter(l => l.balance > 0)
   const shown = q.trim() ? unpaid.filter(l => `${l.name} ${l.userCode} ${l.bank ?? ''} ${l.accountTitle ?? ''} ${l.accountNo ?? l.iban ?? ''}`.toLowerCase().includes(q.trim().toLowerCase())) : unpaid
   const t = sheet.totals

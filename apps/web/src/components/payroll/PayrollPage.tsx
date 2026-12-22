@@ -14,7 +14,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import PillSelect from '@/components/ui/PillSelect'
 import DataTable from '@/components/ui/DataTable'
 import Toast from '@/components/ui/Toast'
-import { FilterBar, FilterSep, FilterSearch, FilterCount, FilterButton, ColumnPicker, DownloadIcon } from '@/components/ui/PageChrome'
+import { FilterBar, FilterSep, FilterSearch, FilterCount, FilterButton, ColumnPicker, DownloadIcon, BackButton } from '@/components/ui/PageChrome'
 import { Hero } from '@/components/accounting/scenes'
 import { makeXLSX } from '@/components/accounting/shared'
 import { get, post, put, errText } from '@/components/accounting/arShared'
@@ -31,6 +31,7 @@ import { voucherEntry, VoucherView } from '@/components/accounting/GeneralLedger
 import { StaffView } from './PayrollStaff'
 import { EntriesView, PaymentsView } from './PayrollTabs'
 import { SettingsView } from './PayrollSetup'
+import { useKept } from '@/lib/drill'
 
 const COLS_KEY = 'payroll:columns'
 
@@ -41,11 +42,11 @@ export default function PayrollPage() {
   const { user } = useAuth()
   const canApprove = user?.role === 'ADMIN' || user?.role === 'DIRECTOR'
   const canSubmit = user?.role !== 'DIRECTOR'   // admin or accountant submits; a director only approves (user, 2026-12-17)
-  const [month, setMonth] = useState(null)   // picked on open, below
+  const [month, setMonth] = useKept('month', '')   // picked on open, below; kept in the address so Back returns to it
   const [sheet, setSheet] = useState(null)
   const [error, setError] = useState('')
   const [items, setItems] = useState([])
-  const [view, setView] = useState({ name: 'sheet' })   // sheet | staff {id} | entries {preset} | payments {preset} | settings
+  const [view, setView] = useKept<any>('screen', { name: 'sheet' })   // sheet | staff {id} | entries {preset} | payments {preset} | settings
   const [voucher, setVoucher] = useState(null)   // a payment voucher opened from the sheet: { edit } or { view }
   const [toast, setToast] = useState(null)
   const flash = (message, ok = true) => setToast({ message, type: ok ? 'success' : 'error' })
@@ -54,7 +55,7 @@ export default function PayrollPage() {
   useEffect(() => {
     // General Approval's Open the full sheet links here with ?month=
     const asked = new URLSearchParams(window.location.search).get('month')
-    if (/^\d{4}-\d{2}$/.test(asked ?? '')) { setMonth(asked); return }
+    if (/^\d{4}-\d{2}$/.test(asked ?? '')) { setMonth(asked!); return }
     const now = thisMonth(), [y, m] = now.split('-').map(Number)
     const prev = m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`
     get(`/payroll/runs/${prev}`)
@@ -140,6 +141,7 @@ function SheetHome({ sheet, month, setMonth, canApprove, canSubmit, departments,
           <h1 style={{ margin: 0, fontFamily: "'Faster One', cursive", fontSize: 26, fontWeight: 400, textTransform: 'uppercase', color: TEAL, lineHeight: 1.15 }}>Payroll</h1>
           {/* The month's status as a stamp, like PAID on a payslip (user, 2026-12-19) */}
           {sheet && <span style={{ transform: 'rotate(-7deg)', border: `2.25px solid ${status.tone[0]}`, color: status.tone[0], borderRadius: 7, padding: '1px 11px', fontFamily: "'Rajdhani', sans-serif", fontSize: 18, fontWeight: 700, letterSpacing: '0.16em', lineHeight: 1.3, textTransform: 'uppercase', whiteSpace: 'nowrap', opacity: 0.8 }}>{status.label}</span>}
+          <span style={{ marginLeft: 'auto' }}><BackButton /></span>
         </div>
         <div style={{ display: 'flex', gap: 8 }}>   {/* one row, never two (user, 2026-12-21) */}
           {draft && canSubmit && <Btn kind="teal" icon={ICON.send} onClick={() => setConfirm('submit')} disabled={!sheet.lines.length}>Submit for approval</Btn>}
@@ -255,10 +257,10 @@ function sheetColumns(sheet) {
 }
 
 function Sheet({ sheet, month, setMonth, departments, onRow, onVoucher }) {
-  const [q, setQ] = useState('')
-  const [dept, setDept] = useState('')
-  const [desig, setDesig] = useState('')
-  const [pay, setPay] = useState('')   // paid = nothing left to pay, unpaid = a balance left (user, 2026-12-17)
+  const [q, setQ] = useKept('q', '')
+  const [dept, setDept] = useKept('dept', '')
+  const [desig, setDesig] = useKept('desig', '')
+  const [pay, setPay] = useKept('pay', '')   // paid = nothing left to pay, unpaid = a balance left (user, 2026-12-17)
   const [hidden, setHidden] = useState([])   // hidden rather than shown, so a new column appears by itself
   useEffect(() => { try { setHidden(JSON.parse(localStorage.getItem(COLS_KEY) ?? '[]')) } catch { /* private mode */ } }, [])
   const all = useMemo(() => (sheet ? sheetColumns(sheet) : []), [sheet])

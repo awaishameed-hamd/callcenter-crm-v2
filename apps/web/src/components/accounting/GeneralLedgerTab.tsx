@@ -14,6 +14,7 @@ import ReceiptThumb, { receiptFrom, RECEIPT_PREFIX } from '@/components/inbox/Re
 import { P, usePeriod, PeriodPicker, fmt, makePDF, makeXLSX, ExportBtn, AccHeader, Badge } from './shared'
 import { get, errText } from './arShared'
 import { useAccounts, TransactionsTab, FORM_OF } from './TransactionsTab'
+import { useKept } from '@/lib/drill'
 
 // Voucher types for the filter, "All" first (PillSelect keeps it on top while searching)
 const VOUCHER_TYPES = [
@@ -49,11 +50,11 @@ export function GLTab({ initial = null }) {
   const [accountId, setAccountId] = useState(start.accountId ?? '')
   const period = usePeriod(start.preset ?? 'last30', null, start.preset === 'custom' ? [start.from, start.to] : null)
   const { from, to } = period
-  const [vType, setVType] = useState('')
+  const [vType, setVType] = useKept('vtype', '')
   // A by-segment report's cell: only that cost centre, project, location, service or party (user, 2026-12-17)
   const [seg, setSeg] = useState(start.seg ?? null)   // { by, key, label }
   const [data, setData] = useState(null), [loading, setLoading] = useState(false), [error, setError] = useState('')
-  const [search, setSearch] = useState('')
+  const [search, setSearch] = useKept('glq', '')
   const [shown, setShown] = useState(() => { try { return JSON.parse(localStorage.getItem(COLS_KEY)) ?? OPTIONAL.map(c => c.key) } catch { return OPTIONAL.map(c => c.key) } })
   useEffect(() => { try { localStorage.setItem(COLS_KEY, JSON.stringify(shown)) } catch { /* storage blocked: not kept */ } }, [shown])
   const [entry, setEntry] = useState(null)   // { edit } or { view }: the voucher a click opened
