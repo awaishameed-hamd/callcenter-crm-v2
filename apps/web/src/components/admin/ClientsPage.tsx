@@ -22,6 +22,8 @@ const searchCls = 'w-64 rounded-lg border border-gray-300 bg-white px-3 py-2 tex
 import { apiGet, apiPost, apiPut, apiDelete, errMsg, errFields } from '@/lib/api'
 import type { Client, Company, FormField } from '@/types'
 import { useAutoRefresh } from '@/hooks/useAutoRefresh'
+import { SalesLink, salesUrl, useUrlState } from '@/lib/drill'
+import { periodDates } from '@/lib/format'
 
 const CORE_KEYS = new Set(STANDARD_FIELD_KEYS.client)
 const COL_SPAN: Record<string, number> = { full: 6, two_thirds: 4, half: 3, third: 2 }
@@ -365,9 +367,13 @@ const shortDate = (ymd?: string | null) => (ymd ? new Date(`${ymd}T00:00:00Z`).t
 
 export default function ClientsPage() {
   const [companies, setCompanies] = useState<Company[]>([])
-  const [search, setSearch]       = useState('')
-  const [campaignFilter, setCampaignFilter] = useState('')
-  const [typeFilter, setTypeFilter]         = useState('')   // CPA or CPL
+  // In the address, so Back from a client's sales returns to the list as it was left
+  const [cf, setCf] = useUrlState({ search: '', campaign: '', type: '' })
+  const search = cf.search, setSearch = (v: string) => setCf(f => ({ ...f, search: v }))
+  const campaignFilter = cf.campaign, setCampaignFilter = (v: string) => setCf(f => ({ ...f, campaign: v }))
+  const typeFilter = cf.type, setTypeFilter = (v: string) => setCf(f => ({ ...f, type: v }))   // CPA or CPL
+  const me = useAuth().user
+  const monthSales = (q: Record<string, string>) => salesUrl(me, { period: 'month', ...periodDates('month'), ...q })
   const [loading, setLoading]     = useState(true)
   const [lineModal, setLineModal] = useState<{ line?: Client; companyId?: string } | null>(null)
   const [companyModal, setCompanyModal] = useState<{ company?: Company } | null>(null)
@@ -638,7 +644,7 @@ export default function ClientsPage() {
                   <tr style={{ background: '#EAF4F6', cursor: 'context-menu' }} title={ROW_HINT} onContextMenu={e => clientMenu.open(e, c)}>
                     <td colSpan={HEADS.length} style={{ ...TD, padding: '7px 12px', borderBottom: `1px solid ${P.teal}30` }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                        <span style={{ fontSize: 13.5, fontWeight: 800, color: P.navy, letterSpacing: '0.01em' }}>{c.name}</span>
+                        <span style={{ fontSize: 13.5, fontWeight: 800, color: P.navy, letterSpacing: '0.01em' }}><SalesLink href={monthSales({ companyId: c.id })}>{c.name}</SalesLink></span>
                         <span style={{ fontSize: 11, fontWeight: 700, color: P.teal, background: '#fff', borderRadius: 30, padding: '1px 9px', border: `1px solid ${P.teal}33` }}>
                           {lines.length} line{lines.length !== 1 ? 's' : ''}
                         </span>
@@ -653,10 +659,10 @@ export default function ClientsPage() {
                     <tr key={l.id} style={{ cursor: 'context-menu', ...(l.isActive ? {} : { opacity: 0.55 }) }} title={ROW_HINT} onContextMenu={e => lineMenu.open(e, l)}>
                       <td style={{ ...TD, paddingLeft: 30 }}>
                         <span style={{ color: '#CBD5E1', marginRight: 7 }}>└</span>
-                        <span style={{ fontWeight: 600, color: P.textHeading }}>{l.lineName}</span>
+                        <span style={{ fontWeight: 600, color: P.textHeading }}><SalesLink href={monthSales({ companyName: l.companyName })}>{l.lineName}</SalesLink></span>
                       </td>
                       <td style={center}>{l.campaign ? <span style={verticalBadgeStyle(colorOf(verticals, l.campaign))}>{l.campaign}</span> : na}</td>
-                      <td style={center}>{l.didCode ? <span style={{ fontSize: 12, fontWeight: 700, color: P.teal, letterSpacing: '0.04em' }}>{l.didCode}</span> : na}</td>
+                      <td style={center}>{l.didCode ? <span style={{ fontSize: 12, fontWeight: 700, color: P.teal, letterSpacing: '0.04em' }}><SalesLink href={monthSales({ did: l.didCode })}>{l.didCode}</SalesLink></span> : na}</td>
                       <td style={center}>{l.saleType ? tw(l.saleType === 'CPA' ? 'bg-violet-100 text-violet-700' : 'bg-teal-100 text-teal-700', l.saleType) : na}</td>
                       <td style={center}><span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${l.rateType === 'fixed' ? 'bg-slate-100 text-slate-700' : 'bg-orange-100 text-orange-700'}`}>{l.rateType === 'fixed' ? 'Fixed' : 'Variable'}</span></td>
                       <td style={center}>{l.rateType === 'fixed' && l.rateOfSaleAmount != null ? <span style={{ fontSize: 12, color: P.slate }}>${Number(l.rateOfSaleAmount).toLocaleString()}</span> : na}</td>

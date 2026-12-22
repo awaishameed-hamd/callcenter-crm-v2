@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common'
 import { Prisma } from '@prisma/client'
-import { CustomerStatus, Role, UNVERIFIED_STATUSES } from '@crm/shared'
+import { CustomerStatus, Role, UNVERIFIED_STATUSES, byStaffOrder } from '@crm/shared'
 import { PrismaService } from '../prisma/prisma.service'
 import { saleScope } from '../customers/customers.service'
 import { PresenceService } from '../chat/presence.service'
@@ -87,10 +87,15 @@ export class DashboardService {
    * The IT team counts with the agents and the admin with the directors; a manager's count leaves the directors out (user, 2026-12-21).
    */
   private async online(forManager: boolean) {
-    const rows = await this.prisma.user.groupBy({ by: ['role'], where: { id: { in: this.presence.ids() } }, _count: { _all: true } })
-    const n = (...roles: Role[]) => rows.filter(r => roles.includes(r.role as Role)).reduce((t, r) => t + r._count._all, 0)
-    const agents = n(Role.AGENT, Role.IT), managers = n(Role.MANAGER), directors = n(Role.DIRECTOR, Role.ADMIN)
-    return forManager ? { total: agents + managers, agents, managers, directors: null } : { total: agents + managers + directors, agents, managers, directors }
+    // Who they are too, so the card opens the list (user, 2026-12-22)
+    const roles = [Role.AGENT, Role.IT, Role.MANAGER, ...(forManager ? [] : [Role.DIRECTOR, Role.ADMIN])]
+    const people = (await this.prisma.user.findMany({
+      where: { id: { in: this.presence.ids() }, role: { in: roles } },
+      select: { id: true, userCode: true, displayName: true, role: true, agentType: true, managerType: true },
+    })).sort(byStaffOrder)
+    const n = (...of: Role[]) => people.filter(p => of.includes(p.role as Role)).length
+    const agents = n(Role.AGENT, Role.IT), managers = n(Role.MANAGER)
+    return { total: people.length, agents, managers, directors: forManager ? null : n(Role.DIRECTOR, Role.ADMIN), people }
   }
 
   /** saleScope for the raw queries. */
@@ -118,7 +123,7 @@ export class DashboardService {
     return Array.from({ length: Math.max(0, diffDays(first, last) + 1) }, (_, i) => {
       const day = addDays(first, i)
       const { m, d } = parseYmd(day)
-      const t = { date: dayShort(day), full: `${monthShort(m)} ${d}`, submissions: 0, approved: 0, rejected: 0, pending: 0 }
+      const t = { day, date: dayShort(day), full: `${monthShort(m)} ${d}`, submissions: 0, approved: 0, rejected: 0, pending: 0 }
       for (const r of rows.filter(r => r.day === day)) { t.submissions += r.cnt; t[bucket(r.status)] += r.cnt }
       return t
     })
@@ -158,6 +163,7 @@ export class DashboardService {
       const ym = addMonths(first, i).slice(0, 7)
       const mine = rows.filter(r => r.ym === ym)
       return {
+        ym,
         month:       monthShort(Number(ym.slice(5, 7))) + (count > 12 ? ` ${ym.slice(2, 4)}` : ''),
         submissions: mine.reduce((s, r) => s + r.cnt, 0),
         approvals:   mine.filter(r => bucket(r.status) === 'approved').reduce((s, r) => s + r.cnt, 0),
@@ -182,7 +188,7 @@ export class DashboardService {
     return agents
       .map(u => {
         const a = agg.get(u.id)!
-        return { name: u.displayName, total: a.total, approvals: a.approvals, approvalRate: a.total ? Math.round((a.approvals / a.total) * 100) : 0 }
+        return { id: u.id, name: u.displayName, total: a.total, approvals: a.approvals, approvalRate: a.total ? Math.round((a.approvals / a.total) * 100) : 0 }
       })
       .sort((a, b) => b.approvals - a.approvals)
       .slice(0, 10)
@@ -216,13 +222,14 @@ export class DashboardService {
     const rows = await this.prisma.customer.groupBy({ by: ['clientId'], where: { ...where, status: { in: APPROVED } }, _count: { _all: true } })
     const clients = await this.clientsById(rows.map(r => r.clientId))
     const showCompany = role === Role.ADMIN || role === Role.DIRECTOR
-    const counts = new Map<string, number>()
+    const counts = new Map<string, number>(), q = new Map<string, Record<string, string>>()
     for (const r of rows) {
       const c = r.clientId ? clients.get(r.clientId) : undefined
       const name = (showCompany ? c?.companyName || c?.displayName || c?.didCode : c?.didCode) || 'Unknown'
       counts.set(name, (counts.get(name) ?? 0) + r._count._all)
+      if (c && name !== 'Unknown') q.set(name, showCompany && c.companyName ? { companyName: c.companyName } : c.didCode ? { did: c.didCode } : { clientId: c.id })
     }
-    const sorted = this.toPie(counts)
+    const sorted = this.toPie(counts).map(s => ({ ...s, q: q.get(s.name) }))
     const top = sorted.slice(0, 6)
     const other = sorted.slice(6).reduce((s, r) => s + r.value, 0)
     return other > 0 ? [...top, { name: 'Other', value: other }] : top

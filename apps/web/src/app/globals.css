@@ -218,3 +218,9 @@ thead th { text-align: center !important; }
 /* No floating Refresh button while a WhatsApp item is being recorded (user, 2026-12-09): it has
    nothing to refresh there and sat on top of Save & Close. */
 body[data-recording] .app-refresh-btn { display: none !important; }
+
+/* Figures and names that open what is behind them (user, 2026-12-22) */
+.mv-drill { cursor: pointer; text-decoration: underline dotted; text-decoration-color: rgba(100, 116, 139, 0.55); text-underline-offset: 3px; }
+.mv-drill:hover { text-decoration: underline solid; text-decoration-color: currentColor; }
+.mv-pick { cursor: pointer; border-radius: 4px; transition: background .15s; }
+.mv-pick:hover { background: rgba(30, 132, 150, 0.08); }

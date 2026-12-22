@@ -23,6 +23,11 @@ export class UsersController {
   @Get()
   findAll(@CurrentUser() actor: any, @Query() q: Record<string, string>) { return this.users.findAll(actor, q) }
 
+  // One person's profile, for the popup that opens from a name (user, 2026-12-22)
+  @Roles(Role.ADMIN, Role.DIRECTOR, Role.MANAGER)
+  @Get(':id')
+  findOne(@CurrentUser() actor: any, @Param('id') id: string) { return this.users.findOne(actor, id) }
+
   @Roles(Role.ADMIN, Role.DIRECTOR, Role.MANAGER)
   @Post()
   create(@CurrentUser() actor: any, @Body() body: Record<string, any>) { return this.users.create(actor, body) }

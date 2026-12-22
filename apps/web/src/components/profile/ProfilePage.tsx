@@ -16,7 +16,8 @@ import { Hero } from '@/components/accounting/scenes'
 import { useAuth } from '@/contexts/AuthContext'
 import { useCompact } from '@/hooks/useMediaQuery'
 import { apiGet, apiPut, errMsg, errFields } from '@/lib/api'
-import { useAvatar } from '@/lib/avatar'
+import { useAvatar, avatarUrl } from '@/lib/avatar'
+import { createPortal } from 'react-dom'
 import { cplTarget, fmtDay } from '@/lib/format'
 import { roleLabel } from '@/lib/roles'
 import { P } from '@/lib/palette'
@@ -158,7 +159,47 @@ type Leave = { status: string; days: number; fromDate: string }
 
 // ── Page ─────────────────────────────────────────────────────────────────────
 
-export default function ProfilePage() {
+/**
+ * Anyone's profile from their name (user, 2026-12-22): the My Profile layout, read only, in a popup. The name opens it;
+ * pages pass the person's id. Only people the viewer's My Team lists open (the API checks the same).
+ */
+export function ProfilePopup({ userId, onClose }: { userId: string; onClose: () => void }) {
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
+    window.addEventListener('keydown', esc)
+    return () => window.removeEventListener('keydown', esc)
+  }, [onClose])
+  return createPortal(
+    <div onClick={onClose} style={{ position: 'fixed', inset: 0, zIndex: 9500, background: 'rgba(6,19,33,0.55)', backdropFilter: 'blur(2px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
+      <div onClick={e => e.stopPropagation()} style={{ position: 'relative', width: 'min(1180px, 100%)', height: 'min(880px, 100%)', borderRadius: 16, overflow: 'hidden', background: P.bgMain, boxShadow: '0 30px 60px -20px rgba(19,46,87,0.45)' }}>
+        <ProfilePage userId={userId} />
+        <button type="button" onClick={onClose} aria-label="Close" title="Close"
+          style={{ position: 'absolute', top: 12, right: 12, zIndex: 5, width: 32, height: 32, borderRadius: '50%', border: '1px solid #DCE2EA', background: '#fff', color: P.navy, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 2px 8px rgba(19,46,87,0.15)' }}>
+          <svg width={14} height={14} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.4}><path strokeLinecap="round" d="M6 6l12 12M18 6L6 18" /></svg>
+        </button>
+      </div>
+    </div>,
+    document.body,
+  )
+}
+
+/** A person's name that opens their profile popup; plain text when there is no id. */
+export function PersonLink({ id, children }: { id?: string | null; children: React.ReactNode }) {
+  const [open, setOpen] = useState(false)
+  if (!id) return <>{children}</>
+  return (
+    <>
+      <button type="button" className="mv-drill" title="Open profile" onClick={e => { e.stopPropagation(); setOpen(true) }}
+        style={{ background: 'none', border: 0, padding: 0, margin: 0, font: 'inherit', color: 'inherit', cursor: 'pointer', textAlign: 'inherit', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', verticalAlign: 'bottom' }}>
+        {children}
+      </button>
+      {open && <ProfilePopup userId={id} onClose={() => setOpen(false)} />}
+    </>
+  )
+}
+
+export default function ProfilePage({ userId }: { userId?: string } = {}) {
+  const other = !!userId   // someone else's, read only
   const { updateUser } = useAuth()
   const router = useRouter()
   const compact = useCompact()
@@ -180,21 +221,22 @@ export default function ProfilePage() {
   const [toast, setToast]     = useState<{ message: string; type: 'success' | 'error' } | null>(null)
   // The staff profile form's fields; moved here from CRM Management (Profile Form), admin only
   const [showForm, setShowForm] = useState(false)
+  const [loadErr, setLoadErr]   = useState('')
 
   const load = (u: User) => {
     setProfile(u)
     setForm(Object.fromEntries([...CORE_KEYS].map(k => [k, valueOf(u, k)])))
     setExtra(Object.fromEntries(Object.entries(u.extraFields ?? {}).map(([k, v]) => [k, v === null ? '' : String(v)])))
   }
-  useEffect(() => { apiGet<User>('/auth/me').then(load).catch(() => {}) }, [])
+  useEffect(() => { apiGet<User>(other ? `/users/${userId}` : '/auth/me').then(load).catch(e => setLoadErr(errMsg(e, 'Could not open this profile.'))) }, [userId]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Fields saved before the profile rules existed (e.g. an email that cannot receive mail)
   const [issues, setIssues] = useState<{ field: string; message: string }[]>([])
   const loadIssues = () => apiGet<{ field: string; message: string }[]>('/profile/issues').then(setIssues).catch(() => {})
-  useEffect(() => { loadIssues() }, [])
+  useEffect(() => { if (!other) loadIssues() }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const fixIssues = () => { setErrors(Object.fromEntries(issues.map(i => [snakeToCamel(i.field), [i.message]]))); setEditing(true) }
   useEffect(() => { apiGet<FormField[]>('/crm/form-fields/public', { formType: 'user' }).then(setFields).catch(() => {}) }, [])
-  useEffect(() => { apiGet<Leave[]>('/leaves/my').then(setLeaves).catch(() => setLeaves([])) }, [])
+  useEffect(() => { if (!other) apiGet<Leave[]>('/leaves/my').then(setLeaves).catch(() => setLeaves([])) }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const byKey    = useMemo(() => Object.fromEntries(fields.map(f => [f.fieldKey, f])), [fields])
   const sections = useMemo(() => {
@@ -254,6 +296,7 @@ export default function ProfilePage() {
       .catch(err => setToast({ message: err?.message || 'Could not use that image.', type: 'error' }))
   }
 
+  if (!profile && loadErr) return <div style={{ padding: 40, textAlign: 'center', color: P.textMuted, fontSize: 14 }}>{loadErr}</div>
   if (!profile) {
     return (
       <div style={{ padding: '16px 24px', display: 'grid', gap: 14 }}>
@@ -285,7 +328,8 @@ export default function ProfilePage() {
   const year    = new Date().getFullYear()
   const taken   = (leaves ?? []).filter(l => l.status === 'approved' && l.fromDate?.startsWith(String(year))).reduce((s, l) => s + l.days, 0)
   const waiting = (leaves ?? []).filter(l => l.status === 'pending').length
-  const hasLeavePage = LEAVE_ROLES.has(String(profile.role))
+  const hasLeavePage = !other && LEAVE_ROLES.has(String(profile.role))
+  const photo = other ? avatarUrl(profile.avatar) : avatar
 
   // What is still missing, with the server's own complaints first
   const attention = [
@@ -297,23 +341,23 @@ export default function ProfilePage() {
   const banner = (
     <Hero scene="profile" height={compact ? 160 : 170}>
       {/* The banner starts its content at the page top: the title sits in the 52px header row like every other page's */}
-      <div style={{ display: 'flex', alignItems: 'center', minHeight: 52, margin: '0 0 8px' }}><PageTitle>My Profile</PageTitle></div>
+      <div style={{ display: 'flex', alignItems: 'center', minHeight: 52, margin: '0 0 8px' }}><PageTitle>{other ? 'Profile' : 'My Profile'}</PageTitle></div>
 
       {/* Photo beside name, chips and buttons (one block), so the bigger photo does not push the cards down */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 16, maxWidth: 680 }}>
         <input ref={fileRef} type="file" accept="image/*" onChange={pickPhoto} style={{ display: 'none' }} />
         <div style={{ position: 'relative', flexShrink: 0 }}>
-          <button type="button" onClick={() => fileRef.current?.click()} title="Change profile photo"
+          <button type="button" onClick={() => !other && fileRef.current?.click()} title={other ? undefined : 'Change profile photo'}
             style={{ width: 88, height: 88, borderRadius: '50%', padding: 0, cursor: 'pointer', border: '3px solid #fff', background: `linear-gradient(135deg, ${P.teal}, ${P.navy})`, boxShadow: '0 6px 18px rgba(19,46,87,0.18)', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            {avatar
+            {photo
               // eslint-disable-next-line @next/next/no-img-element
-              ? <img src={avatar} alt="Profile" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+              ? <img src={photo} alt="Profile" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
               : <span style={{ fontFamily: OUTFIT, fontSize: 38, fontWeight: 700, color: '#fff' }}>{profile.displayName?.charAt(0)?.toUpperCase() ?? '?'}</span>}
           </button>
-          <button type="button" onClick={() => fileRef.current?.click()} title="Change profile photo"
+          {!other && <button type="button" onClick={() => fileRef.current?.click()} title="Change profile photo"
             style={{ position: 'absolute', right: 0, bottom: 0, width: 28, height: 28, borderRadius: '50%', border: '2px solid #fff', background: P.teal, color: '#fff', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 3px 8px rgba(0,0,0,0.2)' }}>
             <Svg d={ICONS.camera} size={13} />
-          </button>
+          </button>}
         </div>
         <div style={{ minWidth: 0 }}>
           <div style={{ fontSize: 19, fontWeight: 800, color: P.navy, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{profile.displayName}</div>
@@ -325,14 +369,14 @@ export default function ProfilePage() {
             </span>
             <span style={chip(P.navy, '#E3E9F3')}>ID {profile.userCode}</span>
           </div>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
+          {!other && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
             {locked
               ? <span style={{ ...btn(false), cursor: 'default', color: '#64748B' }}><Svg d={ICONS.lock} size={15} />Profile locked by admin</span>
               : <button type="button" style={btn(true)} onClick={openEdit}><Svg d={PENCIL} size={15} />Edit profile</button>}
             <button type="button" style={btn(false)} onClick={goPassword}><Svg d={ICONS.lock} size={15} />Change password</button>
             {profile.role === 'ADMIN' && <button type="button" style={btn(false)} onClick={() => setShowForm(true)}><Svg d={PENCIL} size={15} />Profile Form</button>}
             {avatar && <button type="button" style={btn(false)} onClick={() => removeAvatar().catch(() => setToast({ message: 'Could not remove the photo.', type: 'error' }))}><Svg d={ICONS.camera} size={15} />Remove photo</button>}
-          </div>
+          </div>}
         </div>
       </div>
     </Hero>
@@ -343,7 +387,7 @@ export default function ProfilePage() {
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 14, marginTop: 14, position: 'relative' }}>
       {salary.length > 0 && <Kpi icon={ICONS.cash} label="Monthly salary" value={salaryTotal ? pkr(salaryTotal) : 'Not set'} note={salaryTotal ? 'Basic plus allowances' : 'HR adds it'} tone={[P.teal, '#E0F2F4']} />}
       <Kpi icon={BRIEFCASE} label={labelOf('department', 'Department')} value={val('department') || 'Not set'} note={roleType ?? roleLabel(profile)} tone={[P.navy, '#E3E9F3']} />
-      {profile.role === 'AGENT' && <Kpi icon={CHECK} label="Monthly target" value={cplTarget(profile) ? `${cplTarget(profile)} CPL` : 'Not set'} note="Open Performance" tone={['#15803D', '#DCF5E5']} onClick={() => router.push('/agent/performance')} />}
+      {profile.role === 'AGENT' && <Kpi icon={CHECK} label="Monthly target" value={cplTarget(profile) ? `${cplTarget(profile)} CPL` : 'Not set'} note={other ? 'Set by HR' : 'Open Performance'} tone={['#15803D', '#DCF5E5']} onClick={other ? undefined : () => router.push('/agent/performance')} />}
       <Kpi icon={CLOCK} label="With us" value={tenure(profile.dateOfJoining) ?? 'Not set'} note={joined ? `Joined ${joined}` : undefined} tone={['#B7791F', '#FBF0D6']} />
       {hasLeavePage && (
         <Kpi icon={ICONS.calendar} label={`Leave taken in ${year}`} value={leaves === null ? '...' : `${taken} day${taken === 1 ? '' : 's'}`}
@@ -372,8 +416,8 @@ export default function ProfilePage() {
   })
   if (used) details[details.length - 1].span += COLS - used
   const personalCard = (
-    <Card title="Personal information" sub="Your contact, identity and address details" icon={ICONS.person}
-      right={!locked && <button type="button" style={btn(false)} onClick={openEdit}><Svg d={PENCIL} size={14} />Edit</button>}>
+    <Card title="Personal information" sub={other ? 'Contact, identity and address details' : 'Your contact, identity and address details'} icon={ICONS.person}
+      right={!locked && !other && <button type="button" style={btn(false)} onClick={openEdit}><Svg d={PENCIL} size={14} />Edit</button>}>
       <div style={{ display: 'grid', gridTemplateColumns: compact ? 'minmax(0, 1fr)' : 'minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.45fr)', gap: 10 }}>
         {details.map(d => <Tile key={d.key} icon={d.icon} label={d.label} span={d.span > 1 ? d.span : undefined} title={d.value || undefined}>{d.value || <Empty />}</Tile>)}
       </div>
@@ -384,7 +428,7 @@ export default function ProfilePage() {
   const attentionCard = (
     // Fills the right column under the teal card; a longer list scrolls inside the card
     <Card title="Needs attention" icon={ALERT} style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }} sub={attention.length ? `${attention.length} detail${attention.length === 1 ? '' : 's'} to update` : 'Your profile is complete'}
-      right={attention.length > 0 && !locked && <button type="button" style={{ ...btn(true), padding: '6px 12px', fontSize: 12 }} onClick={fixIssues}>Update now</button>}>
+      right={attention.length > 0 && !locked && !other && <button type="button" style={{ ...btn(true), padding: '6px 12px', fontSize: 12 }} onClick={fixIssues}>Update now</button>}>
       {attention.length === 0 ? (
         <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 10, color: '#15803D' }}>
           <span style={{ width: 48, height: 48, borderRadius: 14, background: '#DCF5E5', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Svg d={CHECK} size={26} /></span>
@@ -400,7 +444,7 @@ export default function ProfilePage() {
               </div>
             ))}
           </div>
-          {locked && <p style={{ margin: '8px 0 0', fontSize: 11.5, color: '#64748B' }}>Your profile is locked. Ask an admin to update these.</p>}
+          {locked && !other && <p style={{ margin: '8px 0 0', fontSize: 11.5, color: '#64748B' }}>Your profile is locked. Ask an admin to update these.</p>}
         </>
       )}
     </Card>
@@ -430,7 +474,7 @@ export default function ProfilePage() {
       </div>
       {iban
         ? <button type="button" style={heroBtn} onClick={copyIban}><Svg d={COPY} size={15} />Copy IBAN</button>
-        : !locked && <button type="button" style={heroBtn} onClick={openEdit}><Svg d={PENCIL} size={15} />Add bank details</button>}
+        : !locked && !other && <button type="button" style={heroBtn} onClick={openEdit}><Svg d={PENCIL} size={15} />Add bank details</button>}
     </section>
   )
 
@@ -585,7 +629,7 @@ export default function ProfilePage() {
         @media (prefers-reduced-motion: reduce) { .mv-grow { animation: none } }
       `}</style>
       {/* 16px / 24px padding: the banner photo cancels it to sit in the page's top-right corner */}
-      <div style={{ height: compact ? 'auto' : '100vh', overflowY: 'auto', padding: '16px 24px 20px', fontFamily: FONT, background: P.bgMain }}>
+      <div style={{ height: other ? '100%' : compact ? 'auto' : '100vh', overflowY: 'auto', padding: '16px 24px 20px', fontFamily: FONT, background: P.bgMain }}>
         {banner}
         {kpis}
         {/* The left column sets the height. contain: size keeps the right column out of that sum, so it
@@ -593,7 +637,7 @@ export default function ProfilePage() {
         <div style={{ display: 'grid', gridTemplateColumns: compact ? '1fr' : 'minmax(0, 1.55fr) minmax(0, 1fr)', gap: 16, marginTop: 18, alignItems: 'stretch' }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0 }}>
             {personalCard}
-            {securityCard}
+            {!other && securityCard}
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0, contain: compact ? undefined : 'size' }}>
             {bankCard}
@@ -601,7 +645,7 @@ export default function ProfilePage() {
           </div>
         </div>
         {salaryCard}
-        <MyPayslips Card={Card} />
+        {!other && <MyPayslips Card={Card} />}
       </div>
     </>
   )

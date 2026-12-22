@@ -16,6 +16,8 @@ import { businessToday, fmtDay, periodDates, type PeriodKey } from '@/lib/format
 import { P } from '@/lib/palette'
 import { isFinalApprover } from '@/lib/roles'
 import { useVerticals } from '@/lib/verticals'
+import { useRouter } from 'next/navigation'
+import { BOARD_SALES, salesUrl, useUrlParam, useUrlState } from '@/lib/drill'
 
 interface Row { id: string; name: string; avatar: string | null; approved: number; pending: number }
 interface Board { rows: Row[]; approved: number; pending: number }
@@ -33,10 +35,10 @@ const Key = ({ color, label, value }: { color: string; label: string; value: num
 )
 
 /** One person. Sizes follow the row's own height (cqh), so the same row works at a desk and across the room. */
-function Person({ r, place, places, most }: { r: Row; place: number; places: number; most: number }) {
+function Person({ r, place, places, most, onOpen }: { r: Row; place: number; places: number; most: number; onOpen: () => void }) {
   const n = sales(r), medal = n > 0 ? MEDAL[place] : undefined
   return (
-    <div role="listitem" aria-label={`Number ${place + 1}: ${r.name}, ${n} sales`} title={`${r.name}: ${r.approved} approved, ${r.pending} waiting for the manager`}
+    <div role="listitem" onClick={onOpen} className="mv-pick" aria-label={`Number ${place + 1}: ${r.name}, ${n} sales`} title={`${r.name}: ${r.approved} approved, ${r.pending} waiting for the manager. Click to open these sales`}
       // Placed by its rank, so a person glides up or down when the order changes
       style={{ position: 'absolute', left: 0, right: 0, top: `${(place / places) * 100}%`, height: `${100 / places}%`, transition: 'top 0.6s', containerType: 'size' }}>
       <div style={{ height: '100%', boxSizing: 'border-box', display: 'flex', alignItems: 'center', gap: 'clamp(10px, 25cqh, 20px)', padding: '0 16px', borderBottom: place < places - 1 ? `1px solid ${P.gridLine}` : undefined, background: place === 0 && n > 0 ? '#FEF8E7' : undefined, fontSize: 'clamp(13px, 40cqh, 30px)', color: P.navy }}>
@@ -63,9 +65,11 @@ export default function LiveBoardPage() {
   const canSeeCompany = isFinalApprover(user)
   const { verticals } = useVerticals()
   const { dids, companies, owners } = useReportLists(false, canSeeCompany)
-  const [period, setPeriod]   = useState<PeriodKey>('today')
-  const [custom, setCustom]   = useState({ dateFrom: businessToday(), dateTo: businessToday() })
-  const [filters, setFilters] = useState(NONE)
+  // In the address, so Back from a person's sales returns to the same board
+  const [period, setPeriod]   = useUrlParam<PeriodKey>('period', 'today')
+  const [custom, setCustom]   = useUrlState({ dateFrom: businessToday(), dateTo: businessToday() })
+  const [filters, setFilters] = useUrlState(NONE)
+  const router = useRouter()
   const [d, setD]             = useState<Board | null>(null)
   const [error, setError]     = useState('')
   const [full, setFull]       = useState(false)
@@ -137,7 +141,8 @@ export default function LiveBoardPage() {
             <div style={{ flex: 1, minHeight: 0, padding: '4px 0' }}>
               {/* Listed by id, so the rows stay in place on the page and only glide; rank is their position */}
               <div role="list" style={{ position: 'relative', height: full ? `min(100%, ${rows.length * 84}px)` : rows.length * 36 }}>
-                {[...rows].sort((a, b) => (a.id < b.id ? -1 : 1)).map(r => <Person key={r.id} r={r} place={place.get(r.id)!} places={rows.length} most={most} />)}
+                {[...rows].sort((a, b) => (a.id < b.id ? -1 : 1)).map(r => <Person key={r.id} r={r} place={place.get(r.id)!} places={rows.length} most={most}
+                  onOpen={() => router.push(salesUrl(user, { ...filters, period, dateFrom, dateTo, agentId: r.id, status: BOARD_SALES }))} />)}
               </div>
             </div>
           )}

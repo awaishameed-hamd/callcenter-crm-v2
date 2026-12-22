@@ -21,12 +21,15 @@ import { EditSaleModal, DeleteSaleModal } from '@/components/sales/EditSaleModal
 import { Field, SectionCard, ICONS, INFO_GRID, RecordingLink } from '@/components/sales/saleUi'
 import { DialogShell, DialogHead, dialogBtn } from '@/components/ui/DeleteConfirm'
 import { FormManagementTab } from '@/components/crm/FormManagementTab'
+import { STATUS_GROUPS, useUrlState, useUrlParam } from '@/lib/drill'
 
 const STATUS_OPTIONS = Object.keys(STATUS_LABEL) as CustomerStatus[]
 const LINK_STATUSES: string[] = [CustomerStatus.APPROVED, CustomerStatus.FINAL_APPROVED, CustomerStatus.FINAL_DISAPPROVED]   // past the manager
 const FROZEN: string[] = [CustomerStatus.FINAL_APPROVED, CustomerStatus.DISAPPROVED, CustomerStatus.FINAL_DISAPPROVED]
 type Col = { key: string; label: string; w: number; show: boolean; minW?: number }
-type Filters = { search: string; status: string; agentId: string; clientId: string; companyName: string; companyId: string; verticalType: string; link: string; source: string; dateFrom: string; dateTo: string }
+type Filters = { search: string; status: string; agentId: string; clientId: string; companyName: string; companyId: string; verticalType: string; link: string; source: string; dateFrom: string; dateTo: string; did: string; saleType: string; reason: string }
+// Set only by a figure clicked elsewhere (a DID Wise cell, a dashboard slice); shown as a chip that clears it
+const FIGURE_FILTERS = [['did', 'DID'], ['saleType', 'Sale Type'], ['reason', 'Reason']] as const
 
 const snapDid     = (c: Customer) => (FROZEN.includes(c.status) && c.saleDidCode ? c.saleDidCode : c.client?.didCode) ?? null
 const snapCompany = (c: Customer) => (FROZEN.includes(c.status) && c.saleCompanyName ? c.saleCompanyName : c.client?.companyName) ?? null
@@ -205,12 +208,14 @@ export default function ReportsPage({ links = false }: { links?: boolean }) {
   const LS_KEY = `reports_cols_v7_${user?.role ?? ''}`
 
   // Opens on This Week (user, 2026-11-14)
-  const base: Filters = { search: '', status: '', agentId: '', clientId: '', companyName: '', companyId: '', verticalType: '', link: '', source: '', ...periodDates('week')! }
-  const [period, setPeriod]   = useState<PeriodKey>('week')
-  const [searchInput, setSearchInput] = useState('')
-  const [filters, setFilters] = useState<Filters>(base)
+  const base: Filters = { search: '', status: '', agentId: '', clientId: '', companyName: '', companyId: '', verticalType: '', link: '', source: '', did: '', saleType: '', reason: '', ...periodDates('week')! }
+  // In the address, so a figure elsewhere opens this report filtered, and Back comes back to it as it was left
+  const [period, setPeriod]   = useUrlParam<PeriodKey>('period', 'week')
+  const [filters, setFilters] = useUrlState<Filters>(base)
+  const [searchInput, setSearchInput] = useState(filters.search)
   const [data, setData]       = useState<Page<Customer> | null>(null)
-  const [page, setPage]       = useState(1)
+  const [pg, setPg]           = useUrlParam<string>('page', '1')
+  const page = Number(pg) || 1, setPage = (n: number) => setPg(String(n))
   const [loading, setLoading] = useState(false)
   const [exporting, setExporting] = useState(false)
   // The New Sale form's fields; moved here from CRM Management (Sale Form), admin only
@@ -262,7 +267,7 @@ export default function ReportsPage({ links = false }: { links?: boolean }) {
     if (dates) { setFilters(prev => ({ ...prev, ...dates })); setPage(1) }
   }
   const handleReset = () => { setFilters({ ...base, ...periodDates('week')! }); setPeriod('week'); setSearchInput(''); setPage(1) }
-  const dirty = period !== 'week' || filters.search || filters.status || filters.agentId || filters.clientId || filters.companyName || filters.companyId || filters.verticalType || filters.link || filters.source
+  const dirty = period !== 'week' || filters.search || filters.status || filters.agentId || filters.clientId || filters.companyName || filters.companyId || filters.verticalType || filters.link || filters.source || filters.did || filters.saleType || filters.reason
 
   const handleExport = async () => {
     setExporting(true)
@@ -284,7 +289,7 @@ export default function ReportsPage({ links = false }: { links?: boolean }) {
       const st = headers.indexOf('Status')
       const agent = agents.find(a => a.id === f.agentId)
       const shownFilters = [
-        f.status && (STATUS_LABEL[f.status as CustomerStatus] ?? f.status), f.source && SOURCES.find(s => s.value === f.source)?.label, agent && fullName(agent),
+        f.status && (STATUS_LABEL[f.status as CustomerStatus] ?? STATUS_GROUPS.find(g => g.value === f.status)?.label ?? f.status), f.did && `DID ${f.did}`, f.saleType, f.reason, f.source && SOURCES.find(s => s.value === f.source)?.label, agent && fullName(agent),
         f.verticalType, dids.find(d => d.id === f.clientId)?.didCode, owners.find(o => o[0] === f.companyId)?.[1], f.companyName, f.search && `"${f.search}"`,
       ].filter(Boolean)
       const wide: Record<string, number> = { Agent: 22, Address: 30, Comments: 30, 'QA Comments': 30, 'Rejection Reason': 26, Reason: 18, Company: 22, 'Recording Link': 60 }
@@ -336,7 +341,7 @@ export default function ReportsPage({ links = false }: { links?: boolean }) {
           {links && <PillSelect value={filters.link} onChange={v => setF('link', v)} dimValue="" minWidth={140} searchable={false}
             options={[{ value: '', label: 'All Links' }, { value: 'yes', label: 'With Link' }, { value: 'no', label: 'Without Link' }]} />}
           <PillSelect value={filters.status} onChange={v => setF('status', v)} dimValue="" minWidth={160} searchable
-            options={[{ value: '', label: 'All Statuses' }, ...STATUS_OPTIONS.filter(s => (links ? LINK_STATUSES.includes(s) : fronter ? s !== CustomerStatus.AGENT_REJECTED : !UNVERIFIED_STATUSES.includes(s))).map(s => ({ value: s, label: STATUS_LABEL[s] }))]} />
+            options={[{ value: '', label: 'All Statuses' }, ...(links ? [] : STATUS_GROUPS), ...STATUS_OPTIONS.filter(s => (links ? LINK_STATUSES.includes(s) : fronter ? s !== CustomerStatus.AGENT_REJECTED : !UNVERIFIED_STATUSES.includes(s))).map(s => ({ value: s, label: STATUS_LABEL[s] }))]} />
           <PillSelect value={filters.verticalType} onChange={v => setF('verticalType', v)} dimValue="" minWidth={130} searchable
             options={[{ value: '', label: 'All Verticals' }, ...verticals.map(v => ({ value: v.name, label: v.name }))]} />
           {canSeeAgent && <PillSelect value={filters.source} onChange={v => setF('source', v)} dimValue="" minWidth={110} searchable={false} options={SOURCES} />}
@@ -352,6 +357,7 @@ export default function ReportsPage({ links = false }: { links?: boolean }) {
             <PillSelect value={filters.companyName} onChange={v => setF('companyName', v)} dimValue="" minWidth={150} searchable
               options={[{ value: '', label: 'All Lines' }, ...companies.map(c => ({ value: c, label: c }))]} />
           </>)}
+          {FIGURE_FILTERS.map(([k, label]) => filters[k] && <FilterButton key={k} onClick={() => setF(k, '')}>{label}: {filters[k]} ✕</FilterButton>)}
           {!links && <><FilterSep /><ColumnPicker columns={allCols} visible={shown} onChange={changeShown} /></>}
           {dirty && <FilterButton onClick={handleReset}>Reset</FilterButton>}
           {data && <FilterCount>{data.total} record{data.total !== 1 ? 's' : ''}</FilterCount>}

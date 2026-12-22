@@ -3,7 +3,9 @@
 // Page furniture copied from argroup.cloud so every Metavoice screen shares one look:
 // Faster One page titles in a 52px band, the teal pill filter bar, and the gradient action button.
 import { useState, useRef, useEffect } from 'react'
+import { useRouter } from 'next/navigation'
 import { P } from '@/lib/palette'
+import { useLayout } from '@/components/layout/AppLayout'
 
 const FONT = "'Aptos', sans-serif"
 
@@ -32,8 +34,22 @@ export function PageHeader({ title, actions, children }: { title: React.ReactNod
         <PageTitle>{title}</PageTitle>
         {children}
       </div>
-      {actions && <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>{actions}</div>}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>{actions}<BackButton /></div>
     </div>
+  )
+}
+
+/** Back to the page you came from, filters and all (they live in its address); hidden on the first page of the tab. Accounting's Back look. */
+export function BackButton() {
+  const { canBack } = useLayout()
+  const router = useRouter()
+  if (!canBack) return null
+  return (
+    <button type="button" onClick={() => router.back()}
+      style={{ display: 'inline-flex', alignItems: 'center', gap: 6, ...HEAD_BTN, fontFamily: FONT, border: '1px solid #DCE2EA', background: '#fff', color: P.navy, cursor: 'pointer', whiteSpace: 'nowrap', boxShadow: '0 2px 8px rgba(19,46,87,0.10)' }}>
+      <svg width={14} height={14} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}><path strokeLinecap="round" strokeLinejoin="round" d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18" /></svg>
+      Back
+    </button>
   )
 }
 

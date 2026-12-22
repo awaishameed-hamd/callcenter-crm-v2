@@ -1,5 +1,6 @@
 ﻿'use client'
 import { CARD_LABEL, CARD_VALUE } from '@/components/ui/PageChrome'
+import { PersonLink } from '@/components/profile/ProfilePage'
 
 import { useState, useEffect, useCallback, Fragment } from 'react'
 import api from '@/lib/api'
@@ -92,7 +93,7 @@ function AttendanceTable({ present, pending, absent, leave }: { present: any[]; 
                     onMouseEnter={e => (e.currentTarget as HTMLElement).style.background = '#F8FAFC'}
                     onMouseLeave={e => (e.currentTarget as HTMLElement).style.background = '#fff'}>
                     <td style={{ ...tdBase, fontWeight: 700, color: '#94A3B8', width: 40, textAlign: 'center' }}>{rowNum}</td>
-                    <td style={{ ...tdBase, fontWeight: 700 }}>{u.displayName}</td>
+                    <td style={{ ...tdBase, fontWeight: 700 }}><PersonLink id={u.userId}>{u.displayName}</PersonLink></td>
                     <td style={tdBase}>
                       <span style={{ display: 'inline-flex', alignItems: 'center', padding: '2px 8px', borderRadius: 99, fontSize: 11, fontWeight: 600, background: rs.bg, color: rs.color }}>{staffRole(u.role, u.roleType)}</span>
                     </td>

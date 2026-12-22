@@ -17,6 +17,7 @@ import { businessToday, cplTarget, fmtDay, pktToday } from '@/lib/format'
 import type { FormField, Page, User } from '@/types'
 import { useAutoRefresh } from '@/hooks/useAutoRefresh'
 import { exportTeamExcel } from './exportTeamExcel'
+import { ProfilePopup } from '@/components/profile/ProfilePage'
 import { UserAccessTab } from '@/components/crm/UserAccessTab'
 import { COL_SPAN, inputCls, iStyle, readOnlyStyle, labelStyle, roleName, formatCNIC, Field, SectionCard, Modal, DynamicField, DisplayNameInput } from './userFormUi'
 
@@ -464,6 +465,7 @@ export default function UsersPage() {
 
   // Row actions on right-click (user, 2026-12-17): nothing on the row itself
   const menu = useRowMenu<User>()
+  const [profileOf, setProfileOf] = useState<string | null>(null)   // a click opens the profile (user, 2026-12-22)
   const actions = (u: User): RowAction[] => {
     if (!canManage(u)) return []
     const inactive = !u.isActive
@@ -565,6 +567,7 @@ export default function UsersPage() {
           emptyText="No team members found."
           rowStyle={u => (u.isActive ? undefined : { opacity: 0.65 })}
           onRowContextMenu={(e, u) => { if (canManage(u)) menu.open(e, u) }}
+          onRowClick={u => setProfileOf(u.id)}
           columns={[
             ...ALL_COLUMNS.filter(c => col(c.key)).map((c): Column<User> => ({
               key: c.key, label: c.label, width: COL_WIDTH[c.key] ?? 130,
@@ -573,6 +576,7 @@ export default function UsersPage() {
           ]}
         />
         {menu.menu && <RowMenu at={menu.menu} actions={actions(menu.menu.row)} onClose={menu.close} />}
+        {profileOf && <ProfilePopup userId={profileOf} onClose={() => setProfileOf(null)} />}
         {data && <Pager page={data.currentPage} lastPage={data.lastPage} perPage={data.perPage} total={data.total} shown={users.length} noun="users" onPage={setPage} />}
       </PageShell>
     </>

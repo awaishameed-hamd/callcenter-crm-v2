@@ -19,6 +19,7 @@ import { isFinalApprover } from '@/lib/roles'
 import { useVerticals } from '@/lib/verticals'
 import { useAutoRefresh } from '@/hooks/useAutoRefresh'
 import { PERIODS, SOURCES, useReportLists } from './reportLists'
+import { ALL_APPROVED, SalesLink, salesUrl, useUrlParam, useUrlState } from '@/lib/drill'
 
 type By = 'agent' | 'did' | 'line'
 type Row = { key: string; name: string; vertical?: string | null; client?: string | null; codes?: string[]; sent: number; approved: number; dids?: Record<string, [number, number]> }
@@ -40,10 +41,11 @@ export default function SalesSummaryPage({ by }: { by: By }) {
   const { verticals } = useVerticals()
   const { agents, dids, companies, owners } = useReportLists(!!user && user.role !== Role.AGENT, canSeeCompany)
   const base = { source: '', verticalType: '', agentId: '', did: '', companyId: '', companyName: '', ...periodDates('week')! }
-  const [cols, setCols]       = useState<'did' | 'line'>('did')   // Agent Wise, what its columns are
-  const [period, setPeriod]   = useState<PeriodKey>('week')
-  const [filters, setFilters] = useState(base)
-  const [search, setSearch]   = useState('')   // on the rows already here, so it shows as you type
+  // In the address, so Back from the sales a count opened comes back to the report as it was left
+  const [cols, setCols]       = useUrlParam<'did' | 'line'>('cols', 'did')   // Agent Wise, what its columns are
+  const [period, setPeriod]   = useUrlParam<PeriodKey>('period', 'week')
+  const [filters, setFilters] = useUrlState(base)
+  const [search, setSearch]   = useUrlParam<string>('search', '')   // on the rows already here, so it shows as you type
   const [data, setData]       = useState<Summary | null>(null)
   const [loading, setLoading] = useState(true)
   const [exporting, setExporting] = useState(false)
@@ -70,14 +72,22 @@ export default function SalesSummaryPage({ by }: { by: By }) {
   // By its place among all DIDs or lines, so each keeps its colour whatever the period or filter
   const known = cols === 'line' ? companies : dids.map(d => d.didCode)
   const tint = (head: string) => { const i = known.indexOf(head); return TINTS[(i < 0 ? known.length + heads.indexOf(head) : i) % TINTS.length] }
+  /** The sales behind a count: this page's filters, plus the row's agent, DID or line and the column's DID or line. */
+  const drill = (r: Row | null, head: string | null, approved: boolean) => salesUrl(user, {
+    ...filters, period, status: approved ? ALL_APPROVED : '',
+    ...(r ? { [by === 'agent' ? 'agentId' : by === 'did' ? 'did' : 'companyName']: r.key } : {}),
+    ...(head ? { [by === 'agent' && cols === 'line' ? 'companyName' : 'did']: head } : {}),
+  })
+  const open = (n: number, content: React.ReactNode, r: Row | null, head: string | null, approved: boolean) =>
+    [r?.key, head].some(k => k === 'No DID' || k === 'No line') ? content : <SalesLink n={n} href={drill(r, head, approved)}>{content}</SalesLink>
   /** A Sent and Approved pair of columns; with a tint, coloured and just wide enough for the DID or line name above. */
   const pair = (key: string, sent: (r: Row) => number, approved: (r: Row) => number, t?: string[]): Column<Row>[] => {
-    const w = Math.max(122, key.length * 10 + 20), left = Math.round(w * 0.43)
+    const w = Math.max(122, key.length * 10 + 20), left = Math.round(w * 0.43), head = key === 'total' ? null : key
     const heading = (color: string): React.CSSProperties | undefined => t && { padding: '5px 4px', fontSize: 10.5, letterSpacing: '0.03em', background: t[1], color }
     const cell = t && { padding: '6px 4px', background: t[0] }
     return [
-      { key: `${key}:sent`, label: 'Sent', width: t ? left : 130, align: 'center', headerStyle: t && { ...heading(P.navy), borderLeft: GAP }, cellStyle: cell && { ...cell, borderLeft: GAP }, render: r => count(sent(r), P.navy) },
-      { key: `${key}:approved`, label: 'Approved', width: t ? w - left : 130, align: 'center', headerStyle: heading('#166534'), cellStyle: cell, render: r => count(approved(r), GREEN) },
+      { key: `${key}:sent`, label: 'Sent', width: t ? left : 130, align: 'center', headerStyle: t && { ...heading(P.navy), borderLeft: GAP }, cellStyle: cell && { ...cell, borderLeft: GAP }, render: r => open(sent(r), count(sent(r), P.navy), r, head, false) },
+      { key: `${key}:approved`, label: 'Approved', width: t ? w - left : 130, align: 'center', headerStyle: heading('#166534'), cellStyle: cell, render: r => open(approved(r), count(approved(r), GREEN), r, head, true) },
     ]
   }
   // On a wide Agent Wise report the names stay in view while the DIDs scroll
@@ -159,7 +169,7 @@ export default function SalesSummaryPage({ by }: { by: By }) {
                 <td style={foot} />
                 <td style={{ ...foot, ...pinned, background: '#FEF6E0', textAlign: 'left', padding: '8px 12px', color: P.navy }}>Total</td>
                 {info.slice(1).map(c => <td key={c.key} style={foot} />)}
-                {totals.map((n, i) => <td key={i} style={{ ...foot, color: i % 2 ? GREEN : P.navy, ...(by === 'agent' ? { background: (heads[i >> 1] ? tint(heads[i >> 1]) : TOTAL_TINT)[1], borderLeft: i % 2 ? undefined : GAP } : {}) }}>{n}</td>)}
+                {totals.map((n, i) => <td key={i} style={{ ...foot, color: i % 2 ? GREEN : P.navy, ...(by === 'agent' ? { background: (heads[i >> 1] ? tint(heads[i >> 1]) : TOTAL_TINT)[1], borderLeft: i % 2 ? undefined : GAP } : {}) }}>{open(n, n, null, heads[i >> 1] ?? null, i % 2 === 1)}</td>)}
               </tr>
             </tfoot>
           )} />

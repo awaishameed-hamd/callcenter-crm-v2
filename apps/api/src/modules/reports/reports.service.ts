@@ -27,13 +27,19 @@ export class ReportsService {
       const range = dayRangeUtc(from ?? '2000-01-01', to ?? todayIn(BUSINESS_TZ), BUSINESS_TZ)
       where.createdAt = from && to ? range : from ? { gte: range.gte } : { lt: range.lt }
     }
-    const status = q.status?.toUpperCase()
-    if (status && status in CustomerStatus) where.status = status as CustomerStatus
+    // One status, or several joined by commas: a dashboard figure such as "Approved" covers two (user, 2026-12-22)
+    const statuses = (q.status ?? '').toUpperCase().split(',').filter(s => s in CustomerStatus) as CustomerStatus[]
+    if (statuses.length) where.status = statuses.length === 1 ? statuses[0] : { in: statuses }
     if (q.agentId && actor.role !== Role.AGENT) and.push({ OR: [{ agentId: q.agentId }, { fronterId: q.agentId }] })
     // Fronters: the sales a fronter started. Verifiers: the ones a verifier took themselves (user, 2026-12-19)
     if (q.source === 'fronter') and.push({ fronterId: { not: null } })
     if (q.source === 'verifier') and.push({ fronterId: null })
     if (q.clientId) where.clientId = q.clientId
+    // The DID a sale was sent on, as the DID Wise report counts it: a decided sale keeps the DID it had then
+    if (q.did) and.push({ OR: [{ status: { in: FROZEN }, saleDidCode: q.did }, { client: { didCode: q.did }, OR: [{ status: { notIn: FROZEN } }, { saleDidCode: null }] }] })
+    if (q.saleType) and.push({ client: { saleType: q.saleType } })
+    // A cancellation reason, as the dashboard reads it: the agent's reason, else the director's note
+    if (q.reason) and.push({ OR: [{ reason: q.reason }, { reason: null, finalNote: q.reason }, { reason: '', finalNote: q.reason }] })
     // Line (its full label) and client (the company its lines belong to): final roles only
     if (FINAL_ROLES.includes(actor.role) && (q.companyName || q.companyId))
       where.client = { ...(q.companyName ? { companyName: q.companyName } : {}), ...(q.companyId ? { companyId: q.companyId } : {}) }

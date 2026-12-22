@@ -87,6 +87,13 @@ export class UsersService {
     return rows.sort(byStaffOrder)
   }
 
+  /** One person, only from the roles this viewer's My Team lists. */
+  async findOne(actor: Actor, id: string) {
+    const u = await this.prisma.user.findFirst({ where: { id, role: { in: this.scopeRoles(actor) } }, select: USER_SELECT })
+    if (!u) throw new NotFoundException('This profile is not open to you.')
+    return u
+  }
+
   async findAll(actor: Actor, q: Record<string, string | undefined>) {
     const where = this.listWhere(actor, q)
     const term = q.search?.trim().toLowerCase()

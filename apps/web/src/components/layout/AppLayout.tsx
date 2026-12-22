@@ -12,8 +12,21 @@ import { roleBase, roleHome, managerRedirect } from '@/lib/roles'
 import { apiGet } from '@/lib/api'
 import { paintSaleHead } from '@/lib/saleHead'
 
-interface LayoutCtx { sidebarCollapsed: boolean; setSidebarCollapsed: (v: boolean) => void }
-const LayoutContext = createContext<LayoutCtx>({ sidebarCollapsed: false, setSidebarCollapsed: () => {} })
+interface LayoutCtx { sidebarCollapsed: boolean; setSidebarCollapsed: (v: boolean) => void; canBack: boolean }
+const LayoutContext = createContext<LayoutCtx>({ sidebarCollapsed: false, setSidebarCollapsed: () => {}, canBack: false })
+
+// The pages visited in this tab, so a page knows whether Back has somewhere to go. Going back to the page
+// before is read as Back and drops the last one. shortcut: browser Forward is counted as a new visit, fine for a Back button
+const NAV_KEY = 'mv_nav'
+function visit(path: string): string[] {
+  let s: string[] = []
+  try { s = JSON.parse(sessionStorage.getItem(NAV_KEY) ?? '[]') } catch { /* fresh */ }
+  if (s[s.length - 2] === path) s.pop()
+  else if (s[s.length - 1] !== path) s.push(path)
+  s = s.slice(-30)
+  try { sessionStorage.setItem(NAV_KEY, JSON.stringify(s)) } catch { /* ignore */ }
+  return s
+}
 export const useLayout = () => useContext(LayoutContext)
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
@@ -24,6 +37,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const { user, isLoading } = useAuth()
   useIdleLogout()
 
+  const [canBack, setCanBack] = useState(false)
+  useEffect(() => { setCanBack(visit(pathname).length > 1) }, [pathname])
   useEffect(() => { setCollapsed(compact) }, [compact])
   useEffect(() => { if (user?.id) apiGet<{ color: string | null }>('/crm/sale-head-color').then(r => paintSaleHead(r.color)).catch(() => {}) }, [user?.id])
 
@@ -40,7 +55,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const allowed = !!user && pathname.startsWith(roleBase(user)) && !managerRedirect(user, pathname)
 
   return (
-    <LayoutContext.Provider value={{ sidebarCollapsed: collapsed, setSidebarCollapsed: setCollapsed }}>
+    <LayoutContext.Provider value={{ sidebarCollapsed: collapsed, setSidebarCollapsed: setCollapsed, canBack }}>
       <div style={{ display: 'flex', height: '100vh', overflow: 'hidden', background: '#EDF0F3' }}>
         <Sidebar collapsed={collapsed} onToggle={() => setCollapsed(!collapsed)} compact={compact} />
 

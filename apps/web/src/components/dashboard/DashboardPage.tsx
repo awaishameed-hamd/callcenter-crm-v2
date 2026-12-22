@@ -2,6 +2,12 @@
 import { CARD_LABEL, CARD_VALUE, CARD_NOTE } from '@/components/ui/PageChrome'
 
 import { useState, useEffect, useCallback } from 'react'
+import { useRouter } from 'next/navigation'
+import { ALL_APPROVED, ALL_PENDING, ALL_REJECTED, BY_AGENT, SalesLink, salesUrl, useUrlState } from '@/lib/drill'
+import { BackButton } from '@/components/ui/PageChrome'
+import { PersonLink } from '@/components/profile/ProfilePage'
+import { DialogShell, DialogHead } from '@/components/ui/DeleteConfirm'
+import { staffRole } from '@/lib/roles'
 import {
   XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer,
   PieChart, Pie, Cell, ComposedChart, Bar, Line,
@@ -10,11 +16,12 @@ import { Role, FRONTER } from '@crm/shared'
 import { useAuth } from '@/contexts/AuthContext'
 import { apiGet } from '@/lib/api'
 import { P, CHART_COLORS } from '@/lib/palette'
-import { businessToday } from '@/lib/format'
+import { businessToday, periodDates, type PeriodKey } from '@/lib/format'
 import { useAutoRefresh } from '@/hooks/useAutoRefresh'
 import { useVerticals, colorOf } from '@/lib/verticals'
 
-type Slice = { name: string; value: number }
+type Slice = { name: string; value: number; q?: Record<string, string> }   // q: the report filters that open its sales
+type Person = { id: string; userCode: string; displayName: string; role: string; agentType: string | null; managerType: string | null }
 interface Stats {
   total: number; approved: number; pending: number; rejected: number
   approvedByManager: number; approvedByDirector: number; pendingAtManager: number; pendingAtDirector: number
@@ -25,11 +32,11 @@ interface DashboardData {
   approvalRate: { rate: number; approved: number; pending: number; rejected: number; total: number }
   trend: { date: string; full: string; submissions: number; approved: number; rejected: number; pending: number }[]
   hourlyTrend: { label: string; submissions: number; approved: number; rejected: number; pending: number }[]
-  leaderboard: { name: string; total: number; approvals: number; approvalRate: number }[]
+  leaderboard: { id: string; name: string; total: number; approvals: number; approvalRate: number }[]
   saleTypePie: Slice[]; clientPie: Slice[]; cancellationPie: Slice[]; verticalPie: Slice[]
   monthlyTrend: { month: string; submissions: number; approvals: number }[]
   customTrend: { by: 'hour' | 'day' | 'month'; data: object[] } | null
-  online: { total: number; agents: number; managers: number; directors: number | null } | null   // managers and above; directors not for managers
+  online: { total: number; agents: number; managers: number; directors: number | null; people: Person[] } | null   // managers and above; directors not for managers
   shift: string   // "7 PM to 4 AM PKT"
 }
 
@@ -58,12 +65,12 @@ const Empty = ({ text = 'No data' }: { text?: string }) => (
 const pct = (v: number, total: number) => (total > 0 ? Math.round((v / total) * 100) : 0)
 const sum = (data: Slice[]) => data.reduce((s, x) => s + x.value, 0)
 
-function Legendary({ data, colors, max = 85, of }: { data: Slice[]; colors: string[]; max?: number; of?: number }) {
+function Legendary({ data, colors, max = 85, of, onPick }: { data: Slice[]; colors: string[]; max?: number; of?: number; onPick?: (s: Slice) => void }) {
   const total = of ?? data.reduce((s, d) => s + d.value, 0)
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
       {data.map((d, i) => (
-        <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 10, color: P.textLabel }}>
+        <div key={i} onClick={onPick && (() => onPick(d))} title={onPick && 'Open these sales'} className={onPick ? 'mv-pick' : undefined} style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 10, color: P.textLabel }}>
           <span style={{ width: 8, height: 8, background: colors[i % colors.length], borderRadius: 2, flexShrink: 0 }} />
           <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: max }}>{d.name}</span>
           <span style={{ color: P.navy, fontWeight: 700, marginLeft: 3 }}>{pct(d.value, total)}%</span>
@@ -73,12 +80,13 @@ function Legendary({ data, colors, max = 85, of }: { data: Slice[]; colors: stri
   )
 }
 
-function PieBox({ data, colors, inner, center }: { data: Slice[]; colors: string[]; inner?: number; center?: React.ReactNode }) {
+function PieBox({ data, colors, inner, center, onPick }: { data: Slice[]; colors: string[]; inner?: number; center?: React.ReactNode; onPick?: (s: Slice) => void }) {
   return (
     <div style={{ position: 'relative', width: 148, height: 148, flexShrink: 0 }}>
       <ResponsiveContainer width="100%" height="100%">
         <PieChart>
-          <Pie data={data} dataKey="value" cx="50%" cy="50%" innerRadius={inner} outerRadius={68} stroke="none" startAngle={90} endAngle={-270}>
+          <Pie data={data} dataKey="value" cx="50%" cy="50%" innerRadius={inner} outerRadius={68} stroke="none" startAngle={90} endAngle={-270}
+            cursor={onPick ? 'pointer' : undefined} onClick={onPick ? (_: unknown, i: number) => onPick(data[i]) : undefined}>
             {data.map((_, i) => <Cell key={i} fill={colors[i % colors.length]} />)}
           </Pie>
           <Tooltip {...tooltipProps} />
@@ -121,7 +129,7 @@ const NEEDLE = (() => {
   }
 })()
 
-function AcceptanceGauge({ accepted, rejected }: { accepted: number; rejected: number }) {
+function AcceptanceGauge({ accepted, rejected, href }: { accepted: number; rejected: number; href: (status: string) => string }) {
   const decided = accepted + rejected
   const share   = decided ? accepted / decided : 0
   const [shown, setShown] = useState(0)
@@ -170,19 +178,19 @@ function AcceptanceGauge({ accepted, rejected }: { accepted: number; rejected: n
         </span>
       </div>
       <div style={{ fontSize: 10.5, color: P.textMuted, marginTop: 4 }}>
-        <b style={{ color: P.navy }}>{accepted}</b> accepted <span style={{ margin: '0 3px', color: '#CBD5E1' }}>|</span> <b style={{ color: P.navy }}>{rejected}</b> rejected by client
+        <b style={{ color: P.navy }}><SalesLink n={accepted} href={href('FINAL_APPROVED')} /></b> accepted <span style={{ margin: '0 3px', color: '#CBD5E1' }}>|</span> <b style={{ color: P.navy }}><SalesLink n={rejected} href={href('FINAL_DISAPPROVED')} /></b> rejected by client
       </div>
     </div>
   )
 }
 
-function SaleTypeTreemap({ data, of }: { data: Slice[]; of?: number }) {
+function SaleTypeTreemap({ data, of, onPick }: { data: Slice[]; of?: number; onPick: (s: Slice) => void }) {
   if (!data.length) return <Empty />
   const total = of ?? sum(data)
   return (
     <div style={{ display: 'flex', height: 148, gap: 2, borderRadius: 4, overflow: 'hidden' }}>
       {data.map((d, i) => (
-        <div key={i} style={{ flex: d.value, background: SALE_TREE_COLORS[i % SALE_TREE_COLORS.length], display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4, minWidth: 0 }}>
+        <div key={i} onClick={d.name === 'Unknown' ? undefined : () => onPick(d)} title={d.name === 'Unknown' ? undefined : 'Open these sales'} style={{ cursor: d.name === 'Unknown' ? undefined : 'pointer', flex: d.value, background: SALE_TREE_COLORS[i % SALE_TREE_COLORS.length], display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4, minWidth: 0 }}>
           <div style={{ fontSize: 14, fontWeight: 900, color: '#D7A520', textAlign: 'center', padding: '0 4px' }}>{d.name}</div>
           <div style={{ fontSize: 12, fontWeight: 800, color: 'rgba(215,165,32,0.9)' }}>{pct(d.value, total)}%</div>
         </div>
@@ -194,9 +202,12 @@ function SaleTypeTreemap({ data, of }: { data: Slice[]; of?: number }) {
 export default function DashboardPage() {
   const { user } = useAuth()
   const { verticals } = useVerticals()
-  const [period, setPeriod]       = useState('daily')
-  const [fromDate, setFromDate]   = useState('')
-  const [toDate, setToDate]       = useState('')
+  const router = useRouter()
+  // In the address, so Back from the sales a figure opened returns to the same period
+  const [view, setView] = useUrlState({ period: 'daily', fromDate: '', toDate: '' })
+  const { period, fromDate, toDate } = view
+  const setPeriod = (p: string) => setView(v => ({ ...v, period: p }))
+  const [showOnline, setShowOnline] = useState(false)
   const [draftFrom, setDraftFrom] = useState('')
   const [draftTo, setDraftTo]     = useState('')
   const [showDateModal, setShowDateModal] = useState(false)
@@ -226,19 +237,26 @@ export default function DashboardPage() {
   const today = businessToday()
   const fmtShort = (s: string) => new Date(`${s}T00:00:00Z`).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', timeZone: 'UTC' })
 
+  // The sales behind a figure: the General Report (My Sales for an agent) on this period's dates
+  const key = ({ daily: 'today', weekly: 'week', monthly: 'month' } as Record<string, PeriodKey>)[period]
+  const span = key ? { period: key, ...periodDates(key) } : { period: 'custom', dateFrom: fromDate, dateTo: toDate }
+  const href = (q: Record<string, string> = {}) => salesUrl(user, { ...span, ...q })
+  const go = (q: Record<string, string>) => router.push(href(q))
+
   const online = d?.online
+  type Line = { label: string; value: number; q?: Record<string, string> }
   const statCards = [
     ...(user && [Role.ADMIN, Role.DIRECTOR, Role.MANAGER].includes(user.role as Role) ? [{ label: 'LOGGED IN', value: online?.total ?? 0, border: P.forest, fill: '#E6F0E6', text: P.forest, hint: 'On the CRM right now' as string | null,
-      breakdown: [{ label: 'Agents', value: online?.agents ?? 0 }, { label: 'Managers', value: online?.managers ?? 0 }, ...(online?.directors != null ? [{ label: 'Directors', value: online.directors }] : [])] as { label: string; value: number }[] | null }] : []),
-    { label: 'TOTAL CUSTOMERS', value: stats.total, border: P.navy, fill: P.fillNavy, text: P.navy, hint: null as string | null, breakdown: null as { label: string; value: number }[] | null },
-    { label: 'APPROVED', value: stats.approved, border: P.teal, fill: P.fillTeal, text: P.teal, hint: `${rate.rate}% approval rate`,
+      breakdown: [{ label: 'Agents', value: online?.agents ?? 0 }, { label: 'Managers', value: online?.managers ?? 0 }, ...(online?.directors != null ? [{ label: 'Directors', value: online.directors }] : [])] as Line[] | null, q: null as Record<string, string> | null }] : []),
+    { label: 'TOTAL CUSTOMERS', value: stats.total, border: P.navy, fill: P.fillNavy, text: P.navy, hint: null as string | null, breakdown: null as Line[] | null, q: {} },
+    { label: 'APPROVED', value: stats.approved, border: P.teal, fill: P.fillTeal, text: P.teal, hint: `${rate.rate}% approval rate`, q: { status: ALL_APPROVED },
       // Director approvals are part of the manager's (every sale passes the manager first), so these
       // lines are not added up: by manager = by director + awaiting director
-      breakdown: [{ label: 'By Manager', value: stats.approvedByManager }, { label: 'By Director', value: stats.approvedByDirector }, { label: 'Awaiting Director', value: stats.pendingAtDirector }] },
+      breakdown: [{ label: 'By Manager', value: stats.approvedByManager, q: { status: ALL_APPROVED } }, { label: 'By Director', value: stats.approvedByDirector, q: { status: 'FINAL_APPROVED' } }, { label: 'Awaiting Director', value: stats.pendingAtDirector, q: { status: 'APPROVED' } }] },
     { label: 'PENDING', value: stats.pending, border: P.gold, fill: P.fillGold, text: P.gold, hint: user?.agentType === FRONTER ? 'Waiting for verifier or manager' : 'Waiting for manager review',
-      breakdown: null },
-    { label: 'REJECTED', value: stats.rejected, border: P.brick, fill: P.fillBrick, text: P.brick, hint: null,
-      breakdown: [{ label: user?.agentType === FRONTER ? 'By Verifier' : 'By Agent', value: stats.rejectedByAgent }, { label: 'By Manager', value: stats.rejectedByManager }, { label: 'By Director', value: stats.rejectedByDirector }] },
+      breakdown: null, q: { status: ALL_PENDING } },
+    { label: 'REJECTED', value: stats.rejected, border: P.brick, fill: P.fillBrick, text: P.brick, hint: null, q: { status: ALL_REJECTED },
+      breakdown: [{ label: user?.agentType === FRONTER ? 'By Verifier' : 'By Agent', value: stats.rejectedByAgent, q: { status: BY_AGENT } }, { label: 'By Manager', value: stats.rejectedByManager, q: { status: 'DISAPPROVED' } }, { label: 'By Director', value: stats.rejectedByDirector, q: { status: 'FINAL_DISAPPROVED' } }] },
   ]
 
   // The first chart follows the period: today's shift by hour, this month's view by month (last
@@ -253,17 +271,30 @@ export default function DashboardPage() {
       ? { title: 'Monthly Performance: Submissions and Approvals (Last 12 Months)', data: d?.monthlyTrend ?? [], x: 'month', approvals: 'approvals', bar: 24 }
       : { title: 'Daily Performance: Submissions and Approvals (Last 7 Days)', data: d?.trend ?? [], x: 'date', approvals: 'approved', bar: 24 }
 
+  // A day's or a month's bar: its own dates, inside the custom ones when those are set
+  const openBar = (p?: { day?: string; ym?: string }) => {
+    if (p?.day) go({ period: 'custom', dateFrom: p.day, dateTo: p.day })
+    else if (p?.ym) {
+      const first = `${p.ym}-01`, last = new Date(Date.UTC(Number(p.ym.slice(0, 4)), Number(p.ym.slice(5, 7)), 0)).toISOString().slice(0, 10)
+      go({ period: 'custom', dateFrom: fromDate && period === 'custom' && fromDate > first ? fromDate : first, dateTo: toDate && period === 'custom' && toDate < last ? toDate : last })
+    }
+  }
+
   // Pie slices too small to register (rounding to 0% of the chart) are left out of every chart
   const visible = (data: Slice[]) => data.filter(x => pct(x.value, sum(data)) > 0)
   const verticalPie = visible(d?.verticalPie ?? [])
   const clientPie   = visible(d?.clientPie ?? [])
   const cancelPie   = visible(d?.cancellationPie ?? [])
   const saleTypes   = visible(d?.saleTypePie ?? [])
+  const pickVertical = (s: Slice) => go({ verticalType: s.name })
+  const pickLine     = (s: Slice) => { if (s.q) go({ ...s.q, status: ALL_APPROVED }) }   // "Other" holds many lines: nothing to open
+  const pickReason   = (s: Slice) => go({ reason: s.name, status: ALL_REJECTED })
 
   return (
     <div style={{ background: P.bgMain, minHeight: '100vh', padding: '0 18px 14px', boxSizing: 'border-box', fontFamily: F }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', minHeight: 52, marginBottom: 8, flexWrap: 'wrap', gap: 8 }}>
         <div style={{ fontSize: 26, color: P.teal, fontFamily: "'Faster One', cursive", textTransform: 'uppercase', display: 'inline-block', letterSpacing: '0.01em', lineHeight: 1.15 }}>Dashboard</div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
         <div style={{ display: 'flex', gap: 2, background: '#fff', border: `1px solid ${P.border}`, borderRadius: 8, padding: 3 }}>
           {PERIODS.map(p => (
             <button key={p.key}
@@ -276,24 +307,26 @@ export default function DashboardPage() {
             </button>
           ))}
         </div>
+        <BackButton />
+        </div>
       </div>
 
       {error && <div style={{ background: '#FEE2E2', border: '1px solid #FCA5A5', borderRadius: 6, padding: '8px 12px', fontSize: 12, color: '#991B1B', marginBottom: 10 }}>{error}</div>}
 
       <div className={`grid grid-cols-2 ${statCards.length > 4 ? 'xl:grid-cols-5' : 'xl:grid-cols-4'}`} style={{ gap: 10, marginBottom: 10 }}>
         {statCards.map((c, i) => (
-          <div key={i} style={{ background: `linear-gradient(135deg, color-mix(in srgb, ${c.border} 17%, #fff) 0%, color-mix(in srgb, ${c.border} 7%, #fff) 100%)`, border: `1px solid ${c.border}55`, borderRadius: 8, padding: 14, minHeight: 80, boxSizing: 'border-box', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', overflow: 'hidden' }}>
+          <div key={i} onClick={c.q ? undefined : () => setShowOnline(true)} title={c.q ? undefined : 'See who is logged in'} style={{ cursor: c.q ? undefined : 'pointer', background: `linear-gradient(135deg, color-mix(in srgb, ${c.border} 17%, #fff) 0%, color-mix(in srgb, ${c.border} 7%, #fff) 100%)`, border: `1px solid ${c.border}55`, borderRadius: 8, padding: 14, minHeight: 80, boxSizing: 'border-box', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', overflow: 'hidden' }}>
             <div style={{ minWidth: 0 }}>
               <div style={CARD_LABEL}>{c.label}</div>
               {loading
                 ? <div style={{ width: 55, height: 24, background: P.border, borderRadius: 4, marginTop: 9 }} />
-                : <div style={{ ...CARD_VALUE, color: c.text }}>{c.value}</div>}
+                : <div style={{ ...CARD_VALUE, color: c.text }}>{c.q ? <SalesLink n={c.value} href={href(c.q)} /> : c.value}</div>}
               {c.hint && <div style={CARD_NOTE}>{c.hint}</div>}
             </div>
             {c.breakdown && !loading && (
               <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 3, paddingTop: 6, flexShrink: 0 }}>
                 {c.breakdown.map((b, bi) => (
-                  <div key={bi} style={{ fontSize: 11, color: P.textMuted, whiteSpace: 'nowrap' }}>{b.label}&nbsp;&nbsp;<span style={{ fontWeight: 700, color: c.text }}>{b.value}</span></div>
+                  <div key={bi} style={{ fontSize: 11, color: P.textMuted, whiteSpace: 'nowrap' }}>{b.label}&nbsp;&nbsp;<span style={{ fontWeight: 700, color: c.text }}>{b.q ? <SalesLink n={b.value} href={href(b.q)} /> : b.value}</span></div>
                 ))}
               </div>
             )}
@@ -311,7 +344,8 @@ export default function DashboardPage() {
               <YAxis {...axisProps} allowDecimals={false} />
               <Tooltip {...tooltipProps} labelFormatter={(l, payload) => (payload?.[0]?.payload as { full?: string })?.full ?? String(l)} />
               <Legend wrapperStyle={{ fontSize: 10, color: P.textLabel, paddingTop: 2 }} iconSize={8} />
-              <Bar dataKey="submissions" name="Submissions" fill={P.navy} maxBarSize={perf.bar} radius={[3, 3, 0, 0]} />
+              <Bar dataKey="submissions" name="Submissions" fill={P.navy} maxBarSize={perf.bar} radius={[3, 3, 0, 0]}
+                cursor={perf.x === 'label' ? undefined : 'pointer'} onClick={(b: { payload?: { day?: string; ym?: string } }) => openBar(b?.payload)} />
               <Line dataKey={perf.approvals} name="Approvals" stroke={P.gold} strokeWidth={2.5} dot={{ r: 3, fill: P.gold, strokeWidth: 0 }} activeDot={{ r: 4 }} />
             </ComposedChart>
           </ResponsiveContainer>
@@ -330,7 +364,7 @@ export default function DashboardPage() {
                   const color = AGENT_BAR_COLORS[i % AGENT_BAR_COLORS.length]
                   const light = color === P.gold || color === P.khaki
                   return (
-                    <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+                    <div key={i} onClick={() => go({ agentId: a.id, status: ALL_APPROVED })} title={`Open ${a.name}'s approved sales`} className="mv-pick" style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
                       <div style={{ width: 80, fontSize: 10, color: P.navy, fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flexShrink: 0 }}>{a.name}</div>
                       <div style={{ flex: 1, height: 17, background: P.bgMain, borderRadius: 3, position: 'relative', overflow: 'hidden' }}>
                         <div style={{ width: `${w}%`, height: '100%', background: color, borderRadius: 3, transition: 'width 0.4s' }} />
@@ -352,11 +386,11 @@ export default function DashboardPage() {
           <div style={{ display: 'flex', gap: 12, alignItems: 'center', justifyContent: 'center' }}>
             <PieBox
               data={[{ name: 'Approved', value: rate.approved }, { name: 'Pending', value: rate.pending }, { name: 'Rejected', value: rate.rejected }]}
-              colors={[P.teal, P.gold, P.brick]} inner={46}
+              colors={[P.teal, P.gold, P.brick]} inner={46} onPick={s => go({ status: s.name === 'Approved' ? ALL_APPROVED : s.name === 'Pending' ? ALL_PENDING : ALL_REJECTED })}
               center={<><div style={{ fontSize: 22, fontWeight: 700, color: P.navy, lineHeight: 1 }}>{rate.rate}%</div><div style={{ fontSize: 7, color: P.textMuted, letterSpacing: '0.08em', marginTop: 2 }}>APPROVED</div></>} />
             <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
-              {[{ label: 'Approved', color: P.teal, count: rate.approved }, { label: 'Pending', color: P.gold, count: rate.pending }, { label: 'Rejected', color: P.brick, count: rate.rejected }].map((r, i) => (
-                <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11, color: P.textLabel, whiteSpace: 'nowrap' }}>
+              {[{ label: 'Approved', color: P.teal, count: rate.approved, status: ALL_APPROVED }, { label: 'Pending', color: P.gold, count: rate.pending, status: ALL_PENDING }, { label: 'Rejected', color: P.brick, count: rate.rejected, status: ALL_REJECTED }].map((r, i) => (
+                <div key={i} onClick={() => go({ status: r.status })} title="Open these sales" className="mv-pick" style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11, color: P.textLabel, whiteSpace: 'nowrap' }}>
                   <span style={{ width: 9, height: 9, background: r.color, borderRadius: 2, flexShrink: 0 }} />
                   <span>{r.label}</span>
                   <span style={{ color: P.navy, fontWeight: 700, marginLeft: 3 }}>{r.count}</span>
@@ -370,9 +404,9 @@ export default function DashboardPage() {
           <div style={titleStyle}>Sales by Vertical</div>
           {verticalPie.length === 0 ? <Empty /> : (
             <div style={{ display: 'flex', gap: 12, alignItems: 'center', justifyContent: 'center' }}>
-              <PieBox data={verticalPie} colors={verticalPie.map(s => colorOf(verticals, s.name))} inner={46}
+              <PieBox data={verticalPie} colors={verticalPie.map(s => colorOf(verticals, s.name))} inner={46} onPick={pickVertical}
                 center={<><div style={{ fontSize: 22, fontWeight: 700, color: P.navy, lineHeight: 1 }}>{sum(d!.verticalPie)}</div><div style={{ fontSize: 7.5, color: P.textMuted, letterSpacing: '0.08em', marginTop: 2 }}>TOTAL</div></>} />
-              <Legendary data={verticalPie} colors={verticalPie.map(s => colorOf(verticals, s.name))} max={120} of={sum(d!.verticalPie)} />
+              <Legendary data={verticalPie} colors={verticalPie.map(s => colorOf(verticals, s.name))} max={120} of={sum(d!.verticalPie)} onPick={pickVertical} />
             </div>
           )}
         </div>
@@ -381,8 +415,8 @@ export default function DashboardPage() {
           <div style={titleStyle}>Sales by Line (Approved)</div>
           {clientPie.length === 0 ? <Empty text="No approved sales" /> : (
             <div style={{ display: 'flex', gap: 10, alignItems: 'center', justifyContent: 'center' }}>
-              <PieBox data={clientPie} colors={CHART_COLORS} />
-              <Legendary data={clientPie} colors={CHART_COLORS} of={sum(d!.clientPie)} />
+              <PieBox data={clientPie} colors={CHART_COLORS} onPick={pickLine} />
+              <Legendary data={clientPie} colors={CHART_COLORS} of={sum(d!.clientPie)} onPick={pickLine} />
             </div>
           )}
         </div>
@@ -391,22 +425,46 @@ export default function DashboardPage() {
       <div className="grid grid-cols-1 lg:grid-cols-3" style={{ gap: 10, marginBottom: 10 }}>
         <div style={cardStyle}>
           <div style={titleStyle}>Sale Type (CPA vs CPL)</div>
-          <SaleTypeTreemap data={saleTypes} of={sum(d?.saleTypePie ?? [])} />
+          <SaleTypeTreemap data={saleTypes} of={sum(d?.saleTypePie ?? [])} onPick={s => go({ saleType: s.name })} />
         </div>
         <div style={cardStyle}>
           <div style={titleStyle}>Cancellation Reasons</div>
           {cancelPie.length === 0 ? <Empty text="No cancellation data" /> : (
             <div style={{ display: 'flex', gap: 10, alignItems: 'center', justifyContent: 'center' }}>
-              <PieBox data={cancelPie} colors={CANCEL_COLORS} />
-              <Legendary data={cancelPie} colors={CANCEL_COLORS} of={sum(d!.cancellationPie)} />
+              <PieBox data={cancelPie} colors={CANCEL_COLORS} onPick={pickReason} />
+              <Legendary data={cancelPie} colors={CANCEL_COLORS} of={sum(d!.cancellationPie)} onPick={pickReason} />
             </div>
           )}
         </div>
         <div style={cardStyle}>
           <div style={titleStyle}>Client Acceptance Rate</div>
-          <AcceptanceGauge accepted={stats.approvedByDirector} rejected={stats.rejectedByDirector} />
+          <AcceptanceGauge accepted={stats.approvedByDirector} rejected={stats.rejectedByDirector} href={status => href({ status })} />
         </div>
       </div>
+
+      {showOnline && (
+        <DialogShell width={560}>
+          <DialogHead color={P.forest} eyebrow="DASHBOARD" title="Logged In" sub={`${online?.total ?? 0} on the CRM right now`} onClose={() => setShowOnline(false)} />
+          <div style={{ overflowY: 'auto', flex: 1 }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5, color: P.navy }}>
+              <thead>
+                <tr>{['#', 'Name', 'ID', 'Role'].map(h => <th key={h} style={{ position: 'sticky', top: 0, background: '#F3F6F9', padding: '7px 10px', fontSize: 10.5, fontWeight: 800, letterSpacing: '0.06em', textTransform: 'uppercase', color: '#64748B', textAlign: 'center' }}>{h}</th>)}</tr>
+              </thead>
+              <tbody>
+                {(online?.people ?? []).map((p, i) => (
+                  <tr key={p.id} style={{ borderTop: `1px solid ${P.border}` }}>
+                    <td style={{ padding: '5px 10px', textAlign: 'center', color: '#94A3B8', width: 40 }}>{i + 1}</td>
+                    <td style={{ padding: '5px 10px', fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: 220 }}><PersonLink id={p.id}>{p.displayName}</PersonLink></td>
+                    <td style={{ padding: '5px 10px', textAlign: 'center', whiteSpace: 'nowrap' }}>{p.userCode}</td>
+                    <td style={{ padding: '5px 10px', whiteSpace: 'nowrap' }}>{staffRole(p.role, p.managerType ?? p.agentType)}</td>
+                  </tr>
+                ))}
+                {!online?.people?.length && <tr><td colSpan={4} style={{ padding: 18, textAlign: 'center', color: P.textMuted }}>Nobody is logged in right now.</td></tr>}
+              </tbody>
+            </table>
+          </div>
+        </DialogShell>
+      )}
 
       {showDateModal && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(6,19,33,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 9999 }} onClick={() => setShowDateModal(false)}>
@@ -424,7 +482,7 @@ export default function DashboardPage() {
             <div style={{ display: 'flex', gap: 8, marginTop: 20, justifyContent: 'flex-end' }}>
               <button onClick={() => setShowDateModal(false)} style={{ background: 'transparent', color: P.slate, border: `1px solid ${P.border}`, padding: '7px 16px', borderRadius: 6, fontSize: 12, cursor: 'pointer' }}>Cancel</button>
               <button disabled={!draftFrom || !draftTo || draftFrom > draftTo}
-                onClick={() => { setFromDate(draftFrom); setToDate(draftTo); setPeriod('custom'); setShowDateModal(false) }}
+                onClick={() => { setView({ period: 'custom', fromDate: draftFrom, toDate: draftTo }); setShowDateModal(false) }}
                 style={{ background: P.navy, color: '#fff', border: 'none', padding: '7px 16px', borderRadius: 6, fontSize: 12, cursor: 'pointer', opacity: !draftFrom || !draftTo || draftFrom > draftTo ? 0.5 : 1 }}>Apply</button>
             </div>
           </div>

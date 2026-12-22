@@ -14,6 +14,7 @@ import { FilterDate, CARD_LABEL, CARD_VALUE } from '@/components/ui/PageChrome'
 import AttTabs from './AttTabs'
 import AttendanceApplicabilitySettings from '@/components/settings/AttendanceApplicabilitySettings'
 import { periodDates, pktToday, type PeriodKey } from '@/lib/format'
+import { PersonLink } from '@/components/profile/ProfilePage'
 
 const STATUS_TABS = [
   { key: 'all',      label: 'All'      },
@@ -331,7 +332,7 @@ export default function AttendanceApprovalPage() {
             columns={[
               { key: 'n', label: '#', width: 52, resizable: false,
                 cellStyle: { fontWeight: 700, color: '#94A3B8' }, render: (_r: any, i: number) => i + 1 },
-              { key: 'userName', label: 'Name', width: 170, cellStyle: { fontWeight: 700, color: P.navy } },
+              { key: 'userName', label: 'Name', width: 170, cellStyle: { fontWeight: 700, color: P.navy }, render: (rec: any) => <PersonLink id={rec.userId}>{rec.userName}</PersonLink> },
               { key: 'userRole', label: 'Role', width: 170, render: (rec: any) => {
                 const s = rolePill(rec.userRole)
                 return <span style={{ display: 'inline-flex', alignItems: 'center', padding: '2px 8px', borderRadius: 99, fontSize: 11, fontWeight: 600, background: s.bg, color: s.color }}>{staffRole(rec.userRole, rec.userType)}</span>
@@ -419,7 +420,7 @@ export default function AttendanceApprovalPage() {
                 { key: 'n', label: '#', width: 48, resizable: false,
                   cellStyle: { color: '#94A3B8' }, render: (_l: any, i: number) => i + 1 },
                 { key: 'applicant', label: 'Applicant', width: 160,
-                  cellStyle: { fontWeight: 700, color: P.navy }, render: (l: any) => fullName(l.applicant) },
+                  cellStyle: { fontWeight: 700, color: P.navy }, render: (l: any) => <PersonLink id={l.applicant?.id}>{fullName(l.applicant)}</PersonLink> },
                 { key: 'role', label: 'Role', width: 170, render: (l: any) => {
                   const s = rolePill(l.applicant?.role)
                   return <span style={{ display: 'inline-flex', padding: '2px 8px', borderRadius: 99, fontSize: 11, fontWeight: 600, background: s.bg, color: s.color }}>{staffRole(l.applicant?.role, l.applicant?.managerType ?? l.applicant?.agentType)}</span>
