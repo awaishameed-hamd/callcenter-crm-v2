@@ -83,17 +83,26 @@ export default function HrHome({ dash, today, waiting, go, onOpen }: {
 }) {
   const [hover, setHover] = useState<string | null>(null)
   const now = new Date()
+  // A line for the time of day (morning 5 to 12, afternoon to 17, evening to 21, then night); the pair alternates by date
+  const hr = now.getHours(), slot = hr >= 5 && hr < 12 ? 0 : hr >= 12 && hr < 17 ? 1 : hr >= 17 && hr < 21 ? 2 : 3
+  const greeting = [
+    ["Good morning! Fresh CVs, fresh faces. Let's find today's best hire.", "Good morning! Coffee first, then let's meet the people who will grow this floor."],
+    ['Good afternoon! Keep the line moving, nobody should wait long for an answer.', "Good afternoon! A quick cup of chai, then let's clear the candidates waiting for a decision."],
+    ["Good evening! Let's give every candidate seen today a result before we close.", "Good evening! Wrap up today's interviews and line up tomorrow's."],
+    ['Working late? Here is the whole desk at a glance, so you can call it a night soon.', "Still up? Tomorrow's interviews are lined up below."],
+  ][slot][now.getDate() % 2]
   const summary = dash ? `${dash.today} interview${dash.today === 1 ? '' : 's'} today, ${dash.waiting} waiting and ${dash.toDecide} to decide.` : ' '
 
   return (
     <div className="px-6 pt-4 pb-6" style={{ fontFamily: FONT, display: 'flex', flexDirection: 'column', gap: 14 }}>
       <Hero scene="customers" height={210}>
         <div style={{ display: 'flex', alignItems: 'center', minHeight: 52 }}>
-          <h1 style={{ margin: 0, fontFamily: "'Faster One', cursive", fontSize: 26, fontWeight: 400, textTransform: 'uppercase', color: P.teal, lineHeight: 1.15 }}>HR</h1>
+          <h1 style={{ margin: 0, fontFamily: "'Faster One', cursive", fontSize: 26, fontWeight: 400, textTransform: 'uppercase', color: P.teal, lineHeight: 1.15 }}>Interviews</h1>
           <span style={{ marginLeft: 'auto' }}><BackButton clear /></span>
         </div>
         <p style={{ margin: '0', fontSize: 12, fontWeight: 600, color: P.teal }}>{now.toLocaleDateString('en-PK', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</p>
-        <p style={{ margin: '6px 0 16px', fontSize: 13.5, fontWeight: 700, color: P.navy }}>{summary}</p>
+        <p style={{ margin: '6px 0 2px', fontSize: 13.5, fontWeight: 600, color: P.navy }}>{greeting}</p>
+        <p style={{ margin: '0 0 16px', fontSize: 12.5, fontWeight: 700, color: P.teal }}>{summary}</p>
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', maxWidth: 680 }}>
           {SECTIONS.map(s => (
             <div key={s.label} style={{ position: 'relative', paddingBottom: 8 }} onMouseEnter={() => setHover(s.label)} onMouseLeave={() => setHover(null)}>
