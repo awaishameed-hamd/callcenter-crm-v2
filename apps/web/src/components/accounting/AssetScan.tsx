@@ -22,6 +22,7 @@ export default function AssetScan({ token }) {
   const [state, setState] = useState('loading')   // loading | signin | denied | missing | ready | error
   const [a, setA] = useState(null), [photos, setPhotos] = useState([]), [shown, setShown] = useState(0)
   const [id, setId] = useState(''), [pw, setPw] = useState(''), [busy, setBusy] = useState(false), [err, setErr] = useState('')
+  const [challenge, setChallenge] = useState(''), [code, setCode] = useState('')   // two-step sign-in on: the code after the password
 
   async function load() {
     const pass = localStorage.getItem(KEY)
@@ -47,9 +48,16 @@ export default function AssetScan({ token }) {
   async function signIn(e) {
     e.preventDefault(); setBusy(true); setErr('')
     try {
-      const { pass } = unwrap(await axios.post(`${API_URL}/asset-scan/sign-in`, { identifier: id, password: pw }))
-      localStorage.setItem(KEY, pass); setPw(''); setState('loading'); await load()
-    } catch (e2) { setErr(msg(e2, 'Could not sign in.')) } finally { setBusy(false) }
+      const r = challenge
+        ? unwrap(await axios.post(`${API_URL}/asset-scan/sign-in/2fa`, { challenge, code }))
+        : unwrap(await axios.post(`${API_URL}/asset-scan/sign-in`, { identifier: id, password: pw }))
+      if (r.twoFactor) { setChallenge(r.challenge); setCode(''); return }
+      localStorage.setItem(KEY, r.pass); setPw(''); setChallenge(''); setCode(''); setState('loading'); await load()
+    } catch (e2) {
+      const m = msg(e2, 'Could not sign in.')
+      if (/expired/i.test(m)) { setChallenge(''); setPw('') }
+      setErr(m)
+    } finally { setBusy(false) }
   }
   async function signOut() {
     const pass = localStorage.getItem(KEY)
@@ -72,12 +80,17 @@ export default function AssetScan({ token }) {
           <form onSubmit={signIn} style={card}>
             <p style={{ margin: 0, fontFamily: HEAD, fontWeight: 700, fontSize: 20, letterSpacing: '0.04em' }}>Sign in to view this asset</p>
             <p style={{ margin: '4px 0 14px', fontSize: 13, color: TEAL }}>For accounts, directors and admins. You stay signed in on this phone for the next scans.</p>
-            <label style={lab}>User ID or email</label>
-            <input value={id} onChange={e => setId(e.target.value)} autoComplete="username" autoCapitalize="none" style={box} />
-            <label style={{ ...lab, marginTop: 10 }}>Password</label>
-            <input type="password" value={pw} onChange={e => setPw(e.target.value)} autoComplete="current-password" style={box} />
+            {challenge ? <>
+              <label style={lab}>Code from your authenticator app, or a recovery code</label>
+              <input value={code} onChange={e => setCode(e.target.value.toUpperCase())} autoComplete="one-time-code" autoFocus maxLength={9} style={{ ...box, fontSize: 20, letterSpacing: '0.25em', textAlign: 'center' }} />
+            </> : <>
+              <label style={lab}>User ID or email</label>
+              <input value={id} onChange={e => setId(e.target.value)} autoComplete="username" autoCapitalize="none" style={box} />
+              <label style={{ ...lab, marginTop: 10 }}>Password</label>
+              <input type="password" value={pw} onChange={e => setPw(e.target.value)} autoComplete="current-password" style={box} />
+            </>}
             {err && <p style={{ color: '#DC2626', fontSize: 13, margin: '10px 0 0' }}>{err}</p>}
-            <button type="submit" disabled={busy || !id || !pw} style={{ marginTop: 14, width: '100%', padding: '11px 0', border: 0, borderRadius: 10, background: TEAL, color: '#fff', fontFamily: HEAD, fontWeight: 700, fontSize: 16, letterSpacing: '0.08em', cursor: 'pointer', opacity: busy || !id || !pw ? 0.6 : 1 }}>{busy ? 'SIGNING IN…' : 'SIGN IN'}</button>
+            <button type="submit" disabled={busy || (challenge ? code.length < 6 : !id || !pw)} style={{ marginTop: 14, width: '100%', padding: '11px 0', border: 0, borderRadius: 10, background: TEAL, color: '#fff', fontFamily: HEAD, fontWeight: 700, fontSize: 16, letterSpacing: '0.08em', cursor: 'pointer', opacity: busy || (challenge ? code.length < 6 : !id || !pw) ? 0.6 : 1 }}>{busy ? 'SIGNING IN…' : challenge ? 'VERIFY' : 'SIGN IN'}</button>
           </form>
         )}
         {state === 'ready' && a && <>

@@ -15,6 +15,9 @@ import { RowMenu, useRowMenu } from '@/components/ui/RowMenu'
 import { P, fmt, AccHeader, SectionHeader } from './shared'
 import { get, post, put, errText, F, inputStyle, labelStyle, Chip, loadAccSettings, useAccounts } from './arShared'
 import { METHOD_OPTS } from './AssetPanel'
+import { uploadFile, fileHref } from '@/lib/storage'
+import { useAuth } from '@/contexts/AuthContext'
+import { todayPk } from './arShared'
 
 const NAVY = P.navyGr, TEAL = P.tealGr
 const lab = { ...labelStyle, color: TEAL }
@@ -45,8 +48,10 @@ function Choice({ value, onChange, options }) {
 }
 
 export function SettingsTab() {
+  const { user } = useAuth()
+  const boss = user?.role === 'ADMIN' || user?.role === 'DIRECTOR'   // only they move the lock date and the two-step rule
   const [s, setS] = useState(null), [saved, setSaved] = useState(null)
-  const [msg, setMsg] = useState(''), [err, setErr] = useState(''), [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState(''), [err, setErr] = useState(''), [busy, setBusy] = useState(false), [locking, setLocking] = useState(false)
   useEffect(() => { get('/accounting/settings').then(x => { setS(x); setSaved(x) }).catch(e => setErr(errText(e))) }, [])
   const set = (p) => { setS(x => ({ ...x, ...p })); setMsg('') }
   const dirty = s && saved && JSON.stringify(s) !== JSON.stringify(saved)
@@ -62,8 +67,8 @@ export function SettingsTab() {
       {msg && <p style={{ color: '#16A34A', fontSize: 12.5, fontWeight: 700 }}>{msg}</p>}
       {s && (
         <>
-          <Section n={1} title="Company" note="The name printed on asset tags and shown when a tag is scanned.">
-            <div style={{ maxWidth: 360 }}><label style={lab}>Company name</label><input value={s.companyName ?? ''} maxLength={120} onChange={e => set({ companyName: e.target.value })} style={box} /></div>
+          <Section n={1} title="Company" note="Printed on invoices, statements and asset tags.">
+            <Company s={s} set={set} />
           </Section>
           <Section n={2} title="Reporting period" note="Depreciation and amortisation post by themselves at the end of each period, dated its last day.">
             <Choice value={s.frequency} onChange={v => set({ frequency: v })} options={[['monthly', 'Monthly'], ['quarterly', 'Quarterly'], ['yearly', 'Yearly']]} />
@@ -78,12 +83,124 @@ export function SettingsTab() {
           <Section n={4} title="Investment property" note="One model for all investment property (IAS 40.30). Fair value: changes go to profit or loss and nothing is depreciated. Cost: depreciated as fixed assets, fair value noted.">
             <Choice value={s.ipModel} onChange={v => set({ ipModel: v })} options={[['cost', 'Cost model'], ['fair_value', 'Fair value model']]} />
           </Section>
+          <Section n={5} title="Currencies" note="Currencies entries, customers and vendors may use. PKR is the books' own currency. A currency in use cannot be removed.">
+            <Currencies list={s.currencies ?? ['PKR']} onChange={currencies => set({ currencies })} />
+          </Section>
+          <Section n={6} title="Books lock" action={boss && <PrimaryButton onClick={() => setLocking(true)}>{saved.lockDate ? 'Change Lock Date' : 'Lock Books'}</PrimaryButton>}
+            note="Nothing dated on or before the lock date can be added, changed or deleted, by anyone or anything. Lock each month once it is closed.">
+            <p style={{ margin: 0, fontSize: 13, color: NAVY }}>
+              {saved.lockDate
+                ? <>Locked up to <b>{longDate(saved.lockDate)}</b>{saved.lockedBy ? <>, by {saved.lockedBy} on {longDate(saved.lockedAt?.slice(0, 10))}</> : null}.</>
+                : 'The books are open. Every date can be changed.'}
+              {!boss && ' Only an admin or director can move the lock date.'}
+            </p>
+          </Section>
+          <Section n={7} title="Sign-in security" note="With two-step sign-in, a code from an authenticator app on the phone is needed after the password. Each person turns it on from their profile.">
+            <label style={lab}>Require two-step sign-in for admins, directors and accountants</label>
+            {boss
+              ? <Choice value={s.require2fa} onChange={v => set({ require2fa: v })} options={[[true, 'Required'], [false, 'Optional']]} />
+              : <p style={{ margin: 0, fontSize: 13, color: NAVY }}>{s.require2fa ? 'Required.' : 'Optional.'} Only an admin or director can change this.</p>}
+          </Section>
         </>
       )}
+      {locking && <LockPopup current={saved.lockDate} onClose={() => setLocking(false)} onSaved={x => { setLocking(false); setS(v => ({ ...v, lockDate: x.lockDate, lockedBy: x.lockedBy, lockedAt: x.lockedAt })); setSaved(x); loadAccSettings(true) }} />}
       <Classes />
       <Rooms useLocations={saved?.useLocations !== false} />
       <Runs />
     </>
+  )
+}
+
+const longDate = (d) => (d ? new Date(`${d}T00:00:00Z`).toLocaleDateString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric' }) : '')
+
+// ── Company profile: name, address, contacts, tax numbers, logo ───────────────
+function Company({ s, set }) {
+  const [up, setUp] = useState(''), [upErr, setUpErr] = useState('')
+  async function pick(f) {
+    if (!f) return
+    if (!/^image\/(png|jpe?g|webp)$/.test(f.type)) { setUpErr('Use a PNG, JPG or WebP picture.'); return }
+    if (f.size > 2 * 1024 * 1024) { setUpErr('Keep the logo under 2 MB.'); return }
+    setUp('Uploading…'); setUpErr('')
+    try { const u = await uploadFile(f, 'accounting'); set({ logoKey: u.url }) } catch (e) { setUpErr(errText(e)) } finally { setUp('') }
+  }
+  const field = (k, l, max, span = 1, ph = '') => (
+    <div style={{ gridColumn: `span ${span}` }}><label style={lab}>{l}</label>
+      <input value={s[k] ?? ''} maxLength={max} placeholder={ph} onChange={e => set({ [k]: e.target.value })} style={box} /></div>
+  )
+  return (
+    <div style={{ display: 'flex', gap: 18, alignItems: 'flex-start', flexWrap: 'wrap' }}>
+      <div style={{ width: 150, flexShrink: 0 }}>
+        <label style={lab}>Logo</label>
+        <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 150, height: 96, borderRadius: 10, border: `1px dashed ${TEAL}`, background: '#F5FAFB', cursor: 'pointer', overflow: 'hidden' }}>
+          {s.logoKey
+            ? <img src={fileHref(s.logoKey)} alt="Company logo" style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }} />
+            : <span style={{ fontSize: 12, fontWeight: 700, color: TEAL }}>{up || 'Upload logo'}</span>}
+          <input type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={e => pick(e.target.files?.[0])} />
+        </label>
+        {s.logoKey && <button type="button" onClick={() => set({ logoKey: null })} style={{ marginTop: 4, border: 'none', background: 'none', color: '#B91C1C', fontSize: 11.5, fontWeight: 700, cursor: 'pointer', padding: 0, fontFamily: F }}>Remove logo</button>}
+        {upErr && <p style={{ color: '#DC2626', fontSize: 11.5, margin: '4px 0 0' }}>{upErr}</p>}
+      </div>
+      <div style={{ flex: 1, minWidth: 320, display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>
+        {field('companyName', 'Company name', 120, 2)}
+        {field('email', 'Email', 120, 1, 'accounts@company.com')}
+        {field('address', 'Address', 300, 2)}
+        {field('phone', 'Phone', 40)}
+        {field('ntn', 'NTN', 30)}
+        {field('strn', 'STRN', 30)}
+      </div>
+    </div>
+  )
+}
+
+// ── Currencies: PKR first and fixed; others added by code, removed with × ─────
+function Currencies({ list, onChange }) {
+  const [code, setCode] = useState(''), [err, setErr] = useState('')
+  const add = () => {
+    const c = code.trim().toUpperCase()
+    if (!/^[A-Z]{3}$/.test(c)) { setErr('Use the three letter code, for example AED.'); return }
+    if (list.includes(c)) { setErr(`${c} is already on the list.`); return }
+    onChange([...list, c]); setCode(''); setErr('')
+  }
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+      {list.map(c => (
+        <span key={c} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, height: 28, padding: '0 10px', borderRadius: 20, background: c === 'PKR' ? NAVY : '#E3E9F3', color: c === 'PKR' ? '#fff' : NAVY, fontSize: 12, fontWeight: 800, fontFamily: F }}>
+          {c}
+          {c !== 'PKR' && <button type="button" aria-label={`Remove ${c}`} onClick={() => onChange(list.filter(x => x !== c))} style={{ border: 'none', background: 'none', color: NAVY, cursor: 'pointer', fontSize: 14, lineHeight: 1, padding: 0 }}>×</button>}
+        </span>
+      ))}
+      <input value={code} maxLength={3} placeholder="Code" onChange={e => { setCode(e.target.value.replace(/[^a-zA-Z]/g, '')); setErr('') }} onKeyDown={e => e.key === 'Enter' && add()}
+        style={{ ...box, width: 70, textTransform: 'uppercase', textAlign: 'center' }} />
+      <SecondaryButton onClick={add}>Add</SecondaryButton>
+      {err && <span style={{ color: '#DC2626', fontSize: 12 }}>{err}</span>}
+    </div>
+  )
+}
+
+// ── Books lock: set, move or clear, in a popup that says what it does ──────────
+function LockPopup({ current, onClose, onSaved }) {
+  const [d, setD] = useState(current ?? ''), [err, setErr] = useState(''), [busy, setBusy] = useState(false)
+  async function save(lockDate) {
+    setBusy(true); setErr('')
+    try { onSaved(await put('/accounting/settings', { lockDate })) } catch (e) { setErr(errText(e)) } finally { setBusy(false) }
+  }
+  return (
+    <DialogShell width={480}>
+      <DialogHead color={TEAL} eyebrow="BOOKS LOCK" title={current ? 'Change Lock Date' : 'Lock Books'} sub="" onClose={onClose} />
+      <div style={{ padding: 18, display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div><label style={lab}>Lock everything dated on or before</label>
+          <input type="date" value={d} max={todayPk()} onChange={e => setD(e.target.value)} style={{ ...box, width: 180 }} /></div>
+        <p style={{ margin: 0, fontSize: 12.5, color: NAVY }}>
+          {d ? <>Entries, payroll and depreciation dated up to {longDate(d)} cannot be added, changed or deleted until the date is moved back.</> : 'Pick the last day of the month you closed.'}
+        </p>
+        {err && <p style={{ color: '#DC2626', fontSize: 12.5, margin: 0 }}>{err}</p>}
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+          {current && <button type="button" onClick={() => save(null)} disabled={busy} style={{ ...dialogBtn('#fff', '#B91C1C', '#FCA5A5'), marginRight: 'auto' }}>Unlock All</button>}
+          <button type="button" onClick={onClose} style={dialogBtn('#fff', NAVY, P.border)}>Cancel</button>
+          <button type="button" onClick={() => save(d)} disabled={busy || !d || d === current} style={{ ...dialogBtn(TEAL), opacity: busy || !d ? 0.6 : 1 }}>{busy ? 'Saving…' : 'Lock'}</button>
+        </div>
+      </div>
+    </DialogShell>
   )
 }
 
@@ -93,7 +210,7 @@ function Classes() {
   const load = () => get('/accounting/fixed-assets/classes').then(setRows).catch(() => setRows([]))
   useEffect(() => { load() }, [])
   return (
-    <Section n={5} title="Asset classes" note="Every cost account under Property, Plant & Equipment, Intangible Assets and Investment Properties is a class. Click one to set its accounts, model and the method new assets start with.">
+    <Section n={8} title="Asset classes" note="Every cost account under Property, Plant & Equipment, Intangible Assets and Investment Properties is a class. Click one to set its accounts, model and the method new assets start with.">
       <DataTable id="far-classes" rows={rows ?? []} loading={!rows} rowKey={r => r.accountId} minWidth={1150} onRowClick={r => setEdit(r)} rowStyle={() => ({ cursor: 'pointer' })}
         emptyText="No asset classes in the chart of accounts yet."
         columns={[
@@ -171,7 +288,7 @@ function Rooms({ useLocations }) {
   const list = (rows ?? []).slice().sort((a, b) => (multi ? office(a.locationId).localeCompare(office(b.locationId)) : 0) || a.name.localeCompare(b.name))
   const toggle = async (r) => { await put(`/accounting/fixed-assets/sub-locations/${r.id}`, { name: r.name, locationId: r.locationId, isActive: !r.isActive }); load() }
   return (
-    <Section n={6} title="Asset locations" action={<PrimaryButton onClick={() => setEdit({ name: '', locationId: '' })}><PlusIcon /> Add Location</PrimaryButton>}
+    <Section n={9} title="Asset locations" action={<PrimaryButton onClick={() => setEdit({ name: '', locationId: '' })}><PlusIcon /> Add Location</PrimaryButton>}
       note={multi ? 'Rooms and areas inside each office (HR office, Admin office, Hall), kept apart from the offices themselves.' : 'Rooms and areas where assets sit (HR office, Admin office, CEO office, Hall).'}>
       <DataTable id="far-rooms" rows={list} loading={!rows} rowKey={r => r.id} minWidth={560} emptyText="No asset locations yet."
         onRowContextMenu={(e, r) => menu.open(e, r)} rowStyle={r => ({ cursor: 'context-menu', ...(r.isActive ? {} : { opacity: 0.55 }) })}
@@ -227,7 +344,7 @@ function Runs() {
   }
   const due = d?.due ?? []
   return (
-    <Section n={7} title="Depreciation runs" action={due.length > 0 && <PrimaryButton onClick={postDue} disabled={busy}>{busy ? 'Posting…' : `Post ${due.length} Due Period${due.length === 1 ? '' : 's'}`}</PrimaryButton>}
+    <Section n={10} title="Depreciation runs" action={due.length > 0 && <PrimaryButton onClick={postDue} disabled={busy}>{busy ? 'Posting…' : `Post ${due.length} Due Period${due.length === 1 ? '' : 's'}`}</PrimaryButton>}
       note={due.length ? `Due now: ${due.join(', ')}. They also post by themselves overnight.` : 'Every finished period is posted. The next posts by itself the night after the period ends.'}>
       {err && <p style={{ color: '#DC2626', fontSize: 12.5 }}>{err}</p>}
       {msg && <p style={{ color: '#16A34A', fontSize: 12.5, fontWeight: 700 }}>{msg}</p>}

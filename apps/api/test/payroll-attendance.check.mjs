@@ -73,9 +73,9 @@ try {
   const free = Array.from({ length: 60 }, (_, i) => `${2028 + Math.floor(i / 12)}-${String(i % 12 + 1).padStart(2, '0')}`)
   const M = free.find((x, i) => !used.has(x) && !used.has(free[i + 1])), NEXT = free[free.indexOf(M) + 1]
   const b = await person(2, { attendanceApplicable: false })
-  const account = await db.account.findFirst({ where: { isPosting: true, isActive: true, accountType: 'asset' } })
+  const account = await db.account.findFirst({ where: { isPosting: true, isActive: true, accountType: 'asset', NOT: { level3: { in: ['Property, Plant & Equipment', 'Intangible Assets', 'Investment Properties', 'Concession Assets'] } } } })   // not a register-kept account
   const was = await db.payrollItem.findUnique({ where: { id: 'payroll_item_advance' } })
-  const advance = await db.payrollItem.update({ where: { id: was.id }, data: { isActive: true, deletedAt: null, accountId: was.accountId ?? account.id } })
+  const advance = await db.payrollItem.update({ where: { id: was.id }, data: { isActive: true, deletedAt: null, accountId: account.id } })   // its own account; restored below
   await db.payrollEntry.create({ data: { month: M, userId: b.id, itemId: advance.id, amount: 5000, createdById: admin.id } })
   await payroll.setOverride(M, b.id, { held: true })
   await payroll.submit(admin, M)

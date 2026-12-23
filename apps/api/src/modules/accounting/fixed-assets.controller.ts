@@ -11,7 +11,7 @@ export class FixedAssetsController {
   constructor(private fa: FixedAssetsService) {}
 
   @Get('settings')                          settings() { return this.fa.settings() }
-  @Put('settings')                          saveSettings(@Body() b: Record<string, any>) { return this.fa.saveSettings(b) }
+  @Put('settings')                          saveSettings(@CurrentUser() u: any, @Body() b: Record<string, any>) { return this.fa.saveSettings(b, u) }
 
   @Get('fixed-assets/classes')              classes() { return this.fa.classes() }
   @Put('fixed-assets/classes/:accountId')   saveClass(@Param('accountId') id: string, @Body() b: Record<string, any>) { return this.fa.saveClass(id, b) }

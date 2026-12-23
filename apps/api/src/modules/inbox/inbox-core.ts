@@ -333,7 +333,9 @@ export async function applyProposal(db: Db, itemId: string, ai: AiEntry) {
   const byCode = new Map(accounts.map(a => [a.accountCode, a]))
   let direction = ai.direction === 'receipt' || ai.direction === 'journal' || ai.direction === 'transfer' ? ai.direction : 'payment'
   const amount = r2(Math.abs(num(ai.amount)))
-  const currency = ['PKR', 'USD', 'GBP', 'EUR'].includes(String(ai.currency)) ? String(ai.currency) : 'PKR'
+  const set = await db.appSetting.findUnique({ where: { key: 'accounting_settings' } })
+  const currencies: string[] = (set && JSON.parse(set.value).currencies) || ['PKR', 'USD', 'GBP', 'EUR']   // Accounting Settings
+  const currency = currencies.includes(String(ai.currency)) ? String(ai.currency) : 'PKR'
   const date = /^\d{4}-\d{2}-\d{2}$/.test(String(ai.date ?? '')) ? String(ai.date) : ymdIn(item.receivedAt, 'Asia/Karachi')
   const payee = (ai.payee ?? '').toString().trim().slice(0, 200) || null
   const key = payeeKey(payee)

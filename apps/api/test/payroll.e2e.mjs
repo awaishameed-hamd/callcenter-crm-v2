@@ -10,7 +10,7 @@ const { AccountingService } = require('../dist/modules/accounting/accounting.ser
 const { PayrollService } = require('../dist/modules/payroll/payroll.service.js')
 
 const db = new PrismaClient()
-const payroll = new PayrollService(db, new AccountingService(db))
+const payroll = new PayrollService(db, new AccountingService(db), { create: async () => {} })   // notifications: none in tests
 let pass = 0, fail = 0
 const check = (name, ok, extra = '') => { ok ? pass++ : fail++; console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${ok ? '' : '  ' + extra}`) }
 const refuses = async (name, fn, text) => { try { await fn(); check(name, false, 'no error') } catch (e) { check(name, String(e.message).includes(text), e.message) } }

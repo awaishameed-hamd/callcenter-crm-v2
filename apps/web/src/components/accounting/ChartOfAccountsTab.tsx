@@ -10,7 +10,7 @@ import PillSelect from '@/components/ui/PillSelect'
 import { FilterBar, FilterPills, FilterSearch, FilterCount, PrimaryButton, PlusIcon } from '@/components/ui/PageChrome'
 import DateInput from '@/components/ui/DateInput'
 import { P, today, fmt, MoneyInput, makePDF, makeXLSX, ExportBtn, COA_STRUCTURE, L1_OPTIONS, L1_TO_TYPE, L1_TO_L2, L4_REQUIRED, CODE_L1, CODE_L2, CODE_L3, CODE_L4_FIXED, CODE_L5_FIXED, COA_L1_COLORS, COA_L1_TEXT, ACCOUNT_TYPE_OPTS, Btn, Input, Select, Modal, AccHeader } from './shared'
-import { Panel, Field, Actions, inputStyle, NAVY, TEAL } from './arShared'
+import { Panel, Field, Actions, inputStyle, NAVY, TEAL, useCurrencies } from './arShared'
 import { DeleteConfirm } from '@/components/ui/DeleteConfirm'
 import { useKept } from '@/lib/drill'
 
@@ -154,6 +154,7 @@ function AccountLedgerDrawer({ account, onClose }) {
 // ══════════════════════════════════════════════════════════════════════════════
 
 export function CoaTab() {
+  const currencies = useCurrencies()
   const [accounts, setAccounts] = useState([])
   const [loading, setLoading]   = useState(true)
   const [search, setSearch]     = useKept('coaq', '')
@@ -906,7 +907,7 @@ export function CoaTab() {
                     <input readOnly value={isSub && !subOf ? '' : form.account_code} placeholder={isSub && !subOf ? 'Pick the main account first' : ''} style={{ ...inputStyle, background: '#F8FAFC', cursor: 'default', fontWeight: 700, color: TEAL }} />
                   </Field>
                   <Field label="Currency">
-                    <StyledSelect value={form.currency} onChange={v => setF('currency', v)} options={['PKR', 'USD', 'GBP', 'EUR'].map(c => ({ value: c, label: c }))} />
+                    <StyledSelect value={form.currency} onChange={v => setF('currency', v)} options={currencies} />
                   </Field>
 
                   {/* Classification: from the main account for a sub-account, otherwise picked */}

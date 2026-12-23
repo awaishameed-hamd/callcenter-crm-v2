@@ -326,7 +326,7 @@ export function HomeTab({ onNavigate }) {
     ['Bank receipt', ICON.receive, 'transactions', 'bank_receipt', 2], ['Cash receipt', ICON.cash, 'transactions', 'cash_receipt', 2],
     ['Journal entry', ICON.journal, 'transactions', 'journal', 2], ['Credit note', ICON.credit, 'transactions', 'credit', 2], ['Write-off', ICON.credit, 'transactions', 'writeoff', 2],
     ['General ledger', ICON.ledger, 'gl', null, 3], ['Trial balance', ICON.scale, 'tb', null, 3], ['Chart of accounts', ICON.list, 'coa', null, 3],
-    ['Fixed assets', ICON.asset, 'assets', null, 3],
+    ['Fixed assets', ICON.asset, 'assets', null, 3], ['Audit trail', ICON.clock, 'audit', null, 3],
     ['Profit and loss', ICON.income, 'reports', 'pnl', 4], ['Balance sheet', ICON.scale, 'reports', 'bs', 4],
     ['AR ageing', ICON.clock, 'reports', 'ar', 4], ['AP ageing', ICON.clock, 'reports', 'ap', 4],
   ]

@@ -1,3 +1,5 @@
+import { APP_INTERCEPTOR } from '@nestjs/core'
+import { ActorInterceptor } from './common/actor-context'
 import { Module }         from '@nestjs/common'
 import { ConfigModule }   from '@nestjs/config'
 import { ScheduleModule } from '@nestjs/schedule'
@@ -28,6 +30,7 @@ import { NotificationsModule } from './modules/notifications/notifications.modul
 import { FilesModule }         from './modules/files/files.module'
 
 @Module({
+  providers: [{ provide: APP_INTERCEPTOR, useClass: ActorInterceptor }],   // the audit trail's user (common/actor-context)
   imports: [
     ConfigModule.forRoot({ isGlobal: true, load: [configuration] }),
     ScheduleModule.forRoot(),

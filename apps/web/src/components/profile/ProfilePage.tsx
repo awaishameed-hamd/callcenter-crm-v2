@@ -25,6 +25,7 @@ import { inputCls, ICONS, Svg, Field } from '@/components/sales/saleUi'
 import type { FormField, User } from '@/types'
 import { FormManagementTab } from '@/components/crm/FormManagementTab'
 import MyPayslips from './MyPayslips'
+import { TwoStepRow } from './TwoStep'
 
 const OUTFIT = "'Outfit', 'Aptos', sans-serif"
 const FONT   = "'Aptos', sans-serif"
@@ -540,6 +541,7 @@ export default function ProfilePage({ userId }: { userId?: string } = {}) {
         </div>
         {pwError && <p style={{ margin: 0, fontSize: 12, color: '#EF4444' }}>{pwError}</p>}
       </form>
+      {!other && <TwoStepRow />}
     </Card>
   )
 

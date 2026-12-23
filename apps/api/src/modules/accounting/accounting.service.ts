@@ -13,7 +13,6 @@ const EDITABLE = ['CPV', 'BPV', 'CRV', 'BRV', 'JV', 'INV', 'BILL', 'TRF']
 type Editable = { id: string; voucherNumber: string; voucherType: string; date: Date }
 
 const ACCOUNT_TYPES = ['asset', 'liability', 'equity', 'revenue', 'expense']
-const CURRENCIES    = ['PKR', 'USD', 'GBP', 'EUR']
 const PARTY_TYPES   = ['customer', 'supplier', 'both']
 const FORM_TYPES    = ['expense', 'sales_receipt', 'invoice', 'credit_memo', 'write_off', 'vendor_credit', 'bill', 'bank_deposit', 'cheque', 'journal', 'transfer']
 const NEEDS_PAYMENT_ACCOUNT = ['expense', 'sales_receipt', 'bank_deposit', 'cheque', 'transfer']
@@ -72,6 +71,9 @@ export class AccountingService {
   constructor(private prisma: PrismaService, @Optional() @Inject(forwardRef(() => FixedAssetsService)) fa?: FixedAssetsService) {
     this.fa = fa ?? new FixedAssetsService(prisma, this)
   }
+  /** Currencies entries may use (Accounting Settings); PKR first */
+  async currencies() { return (await this.fa.settings()).currencies }
+
 
   // ══ Chart of accounts ═══════════════════════════════════════════════════════
 
@@ -103,7 +105,7 @@ export class AccountingService {
     })
   }
 
-  private readAccount(b: Record<string, any>) {
+  private readAccount(b: Record<string, any>, currencies: string[]) {
     const accountType = V.oneOf(b.accountType, 'Account type', ACCOUNT_TYPES, { required: true })!
     const data = {
       accountCode: V.str(b.accountCode, 'Account code', { required: true, max: 20 })!,
@@ -115,7 +117,7 @@ export class AccountingService {
       level5:      V.str(b.level5, 'Sub notes classification') ?? null,
       accountType,
       normalBalance: normalBalance(accountType),
-      currency:    V.oneOf(b.currency, 'Currency', CURRENCIES, { required: true })!,
+      currency:    V.oneOf(b.currency, 'Currency', currencies, { required: true })!,
       isPosting:   V.bool(b.isPosting) ?? true,
       description: V.str(b.description, 'Description') ?? null,
     }
@@ -132,7 +134,7 @@ export class AccountingService {
   async coaStore(b: Record<string, any>) {
     const parentId = V.str(b.parentId, 'Parent account') ?? null
     if (parentId) return this.subAccountStore(parentId, b)
-    const data = this.readAccount(b)
+    const data = this.readAccount(b, await this.currencies())
     await this.assertCodeFree(data.accountCode)
     return this.prisma.account.create({ data: { ...data, isActive: true } })
   }
@@ -153,7 +155,7 @@ export class AccountingService {
         data: {
           accountCode, ...inherit(p), parentId, isPosting: true, isActive: true,
           accountName: V.str(b.accountName, 'Account name', { required: true, max: 255 })!,
-          currency:    V.oneOf(b.currency, 'Currency', CURRENCIES) ?? p.currency,
+          currency:    V.oneOf(b.currency, 'Currency', await this.currencies()) ?? p.currency,
           description: V.str(b.description, 'Description') ?? null,
         },
       }),
@@ -174,12 +176,12 @@ export class AccountingService {
         data: {
           ...inherit(p), isActive,
           accountName: V.str(b.accountName, 'Account name', { required: true, max: 255 })!,
-          currency:    V.oneOf(b.currency, 'Currency', CURRENCIES, { required: true })!,
+          currency:    V.oneOf(b.currency, 'Currency', await this.currencies(), { required: true })!,
           description: V.str(b.description, 'Description') ?? null,
         },
       })
     }
-    const data = this.readAccount(b)
+    const data = this.readAccount(b, await this.currencies())
     await this.assertCodeFree(data.accountCode, id)
     const kids = await this.prisma.account.findMany({ where: { parentId: id }, select: { id: true, accountCode: true } })
     if (!kids.length) return this.prisma.account.update({ where: { id }, data: { ...data, isActive } })
@@ -374,7 +376,7 @@ export class AccountingService {
     return this.prisma.accountingParty.findMany({ where, orderBy: { name: 'asc' } })
   }
 
-  private readParty(b: Record<string, any>) {
+  private readParty(b: Record<string, any>, currencies: string[]) {
     return {
       name:      V.str(b.name, 'Name', { required: true, max: 255 })!,
       type:      V.oneOf(b.type, 'Type', PARTY_TYPES, { required: true })!,
@@ -382,19 +384,20 @@ export class AccountingService {
       phone:     V.str(b.phone, 'Phone', { max: 50 }) ?? null,
       address:   V.str(b.address, 'Address') ?? null,
       taxNumber: V.str(b.taxNumber, 'Tax number', { max: 50 }) ?? null,
-      currency:  V.oneOf(b.currency, 'Currency', CURRENCIES) ?? 'PKR',
+      currency:  V.oneOf(b.currency, 'Currency', currencies) ?? 'PKR',
       termsDays: V.num(b.termsDays, 'Terms', { min: 0, max: 365 }) ?? 0,
     }
   }
 
-  partiesStore(b: Record<string, any>) {
-    return this.prisma.accountingParty.create({ data: this.readParty(b) })
+  async partiesStore(b: Record<string, any>) {
+    const data = this.readParty(b, await this.currencies())
+    return this.prisma.accountingParty.create({ data })
   }
 
   async partiesUpdate(id: string, b: Record<string, any>) {
     const current = await this.prisma.accountingParty.findUnique({ where: { id }, select: { currency: true, _count: { select: { vouchers: true } } } })
     if (!current) throw new NotFoundException('Party not found.')
-    const data = this.readParty(b)
+    const data = this.readParty(b, await this.currencies())
     // Its invoices, bills and payments are in that currency, so it stays once there are any
     if (data.currency !== current.currency && current._count.vouchers) fail(`The currency cannot change: there are transactions in ${current.currency}.`)
     return this.prisma.accountingParty.update({ where: { id }, data: { ...data, isActive: V.bool(b.isActive) ?? true } })
@@ -509,7 +512,7 @@ export class AccountingService {
       : tx.voucher.create({ data, include: { lines: { include: { account: true } } } })
     const form     = V.oneOf(b.formType, 'Form type', FORM_TYPES, { required: true })!
     const date     = V.date(b.date, 'Date', { required: true })!
-    const currency = V.oneOf(b.currency, 'Currency', CURRENCIES, { required: true })!
+    const currency = V.oneOf(b.currency, 'Currency', await this.currencies(), { required: true })!
     const exchangeRate = V.num(b.exchangeRate, 'Exchange rate', { min: 0 }) ?? 1
     const memo     = V.str(b.memo, 'Memo') ?? null
     const partyId  = V.str(b.partyId, 'Party') ?? null

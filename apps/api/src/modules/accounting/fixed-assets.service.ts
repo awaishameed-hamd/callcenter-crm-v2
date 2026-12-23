@@ -52,7 +52,13 @@ const METHODS = ['slm', 'wdv', 'uop', 'none'] as const
 const PREFIX: Record<Register, string> = { ppe: 'FA', intangible: 'IA', investment: 'IP' }
 const FREQS = ['monthly', 'quarterly', 'yearly'] as const
 /** Accounting settings (user, 2026-12-23, as a company's settings in QuickBooks): the reporting period depreciation posts by, which dimensions entries use, the investment property model */
-export type Settings = { companyName: string; frequency: (typeof FREQS)[number]; ipModel: 'cost' | 'fair_value'; useLocations: boolean; useProjects: boolean; useCostCentres: boolean }
+export type Settings = {
+  companyName: string; address: string | null; phone: string | null; email: string | null; ntn: string | null; strn: string | null; logoKey: string | null
+  frequency: (typeof FREQS)[number]; ipModel: 'cost' | 'fair_value'; useLocations: boolean; useProjects: boolean; useCostCentres: boolean
+  currencies: string[]; lockDate: string | null; lockedBy: string | null; lockedAt: string | null; require2fa: boolean
+}
+export const DEFAULT_CURRENCIES = ['PKR', 'USD', 'GBP', 'EUR']
+const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v : null)
 const SETTINGS_KEY = 'accounting_settings'
 const ACC_SELECT = { id: true, accountName: true, accountCode: true, level3: true, level4: true, level5: true, parentId: true, isPosting: true } as const
 // As POSTED in accounting.service (not imported: the two files load each other)
@@ -78,13 +84,20 @@ export class FixedAssetsService {
     const s = raw ? JSON.parse(raw.value) : {}
     return {
       companyName: typeof s.companyName === 'string' && s.companyName.trim() ? s.companyName : 'Meta Voice',   // on asset tags and their page
+      // Company profile (user, 2026-12-23): printed on invoices, statements and other papers
+      address: str(s.address), phone: str(s.phone), email: str(s.email), ntn: str(s.ntn), strn: str(s.strn), logoKey: str(s.logoKey),
+      // Currencies entries may use; PKR is the books' own currency and always first
+      currencies: Array.isArray(s.currencies) && s.currencies.length ? ['PKR', ...s.currencies.filter((c: string) => c !== 'PKR')] : DEFAULT_CURRENCIES,
+      // Books lock (user, 2026-12-23): nothing posted on or before it changes; enforced by a database trigger, not only here
+      lockDate: str(s.lockDate), lockedBy: str(s.lockedBy), lockedAt: str(s.lockedAt),
+      require2fa: s.require2fa === true,
       frequency: FREQS.includes(s.frequency) ? s.frequency : 'monthly', ipModel: s.ipModel === 'fair_value' ? 'fair_value' : 'cost',
       // Dimensions stay on until switched off, as entries showed them before this setting existed
       useLocations: s.useLocations !== false, useProjects: s.useProjects !== false, useCostCentres: s.useCostCentres !== false,
     }
   }
 
-  async saveSettings(b: Record<string, any>) {
+  async saveSettings(b: Record<string, any>, actor?: { id: string; role: string; displayName?: string }) {
     const cur = await this.settings()
     const frequency = V.oneOf(b.frequency, 'Depreciation period', FREQS) ?? cur.frequency
     const ipModel = (V.oneOf(b.ipModel, 'Investment property model', ['cost', 'fair_value'] as const) ?? cur.ipModel) as Settings['ipModel']
@@ -92,8 +105,39 @@ export class FixedAssetsService {
     if (ipModel !== cur.ipModel && (await this.prisma.voucherLine.count({ where: { asset: { accountId: { in: await this.costIds('investment') } } } }))) {
       fail('Investment property already has entries. The model cannot change now (IAS 40.31).')
     }
+    // The lock date moves only by an admin or director (QuickBooks: only admins set the closing date)
+    let lockDate = cur.lockDate, lockedBy = cur.lockedBy, lockedAt = cur.lockedAt
+    if (b.lockDate !== undefined && (b.lockDate || null) !== cur.lockDate) {
+      if (!actor || !['ADMIN', 'DIRECTOR'].includes(actor.role)) fail('Only an admin or director can change the lock date.')
+      const d = b.lockDate ? V.date(b.lockDate, 'Lock date', { required: true })! : null
+      lockDate = d
+      if (lockDate && lockDate > todayIn(PKT_TZ)) fail('The lock date cannot be in the future.')
+      lockedBy = actor.displayName ?? actor.id; lockedAt = new Date().toISOString()
+    }
+    const require2fa = V.bool(b.require2fa) ?? cur.require2fa
+    if (require2fa !== cur.require2fa && (!actor || !['ADMIN', 'DIRECTOR'].includes(actor.role))) fail('Only an admin or director can change the two-step sign-in rule.')
+    let currencies = cur.currencies
+    if (b.currencies !== undefined) {
+      if (!Array.isArray(b.currencies)) fail('Currencies must be a list.')
+      currencies = ['PKR', ...[...new Set((b.currencies as unknown[]).map(c => String(c).trim().toUpperCase()))].filter(c => c !== 'PKR')]
+      const bad = currencies.find(c => !/^[A-Z]{3}$/.test(c))
+      if (bad) fail(`${bad} is not a currency code. Use the three letter code, for example USD.`)
+      if (currencies.length > 30) fail('Keep at most 30 currencies.')
+      const notIn = { currency: { notIn: currencies } }
+      const used = (await this.prisma.voucher.findFirst({ where: notIn, select: { currency: true } }))
+        ?? (await this.prisma.account.findFirst({ where: notIn, select: { currency: true } }))
+        ?? (await this.prisma.accountingParty.findFirst({ where: notIn, select: { currency: true } }))
+      if (used) fail(`${used.currency} is used on entries, accounts or customers and vendors, so it cannot be removed.`)
+    }
+    const email = b.email === undefined ? cur.email : V.str(b.email, 'Company email', { max: 120 }) ?? null
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) fail('The company email is not valid.')
+    const logoKey = b.logoKey === undefined ? cur.logoKey : (V.str(b.logoKey, 'Logo') ?? null)
+    if (logoKey && !/^accounting\/[0-9a-f-]{36}\.(png|jpg|jpeg|webp)$/i.test(logoKey)) fail('The logo must be a PNG, JPG or WebP picture uploaded here.')
+    const text = (k: string, label: string, max: number) => (b[k] === undefined ? (cur as any)[k] : V.str(b[k], label, { max }) ?? null)
     const next: Settings = {
       companyName: V.str(b.companyName, 'Company name', { max: 120 }) ?? cur.companyName,
+      address: text('address', 'Address', 300), phone: text('phone', 'Phone', 40), email, ntn: text('ntn', 'NTN', 30), strn: text('strn', 'STRN', 30), logoKey,
+      currencies, lockDate, lockedBy, lockedAt, require2fa,
       frequency, ipModel,
       useLocations: V.bool(b.useLocations) ?? cur.useLocations, useProjects: V.bool(b.useProjects) ?? cur.useProjects, useCostCentres: V.bool(b.useCostCentres) ?? cur.useCostCentres,
     }
@@ -1262,7 +1306,9 @@ export class FixedAssetsService {
     if (!first) return []
     const last = await this.prisma.fixedAssetRun.findFirst({ orderBy: { periodEnd: 'desc' } })
     const from = last ? addDays(fmtDateOnly(last.periodEnd)!, 1) : fmtDateOnly(first.voucher.date)!
-    return this.periodEnds(from, addDays(todayIn(PKT_TZ), -1), (await this.settings()).frequency)
+    const s = await this.settings()
+    // A locked period is never posted into; its depreciation is caught up in the first open period (the engine posts what is due less what is booked)
+    return this.periodEnds(from, addDays(todayIn(PKT_TZ), -1), s.frequency).filter(e => !s.lockDate || e > s.lockDate)
   }
 
   /** Posts every finished period not yet posted, oldest first: each period's depreciation as one journal on its last day */

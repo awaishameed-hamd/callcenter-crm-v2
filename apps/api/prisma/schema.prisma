@@ -114,6 +114,11 @@ model User {
   resetOtpHash  String?
   resetOtpExp   DateTime?
   resetOtpTries Int       @default(0)
+  /// Two-step sign-in (TOTP, RFC 6238): the secret is encrypted at rest; recovery codes are kept as SHA-256 digests, each usable once
+  totpSecret    String?
+  totpEnabled   Boolean   @default(false)
+  totpLastStep  Int?
+  recoveryCodes String[]  @default([])
   /// Login limits (NIST SP 800-63B): failed attempts in a row, and the lockout they caused
   failedLogins  Int       @default(0)
   lockedUntil   DateTime?
@@ -1480,4 +1485,26 @@ model FixedAssetRun {
   createdAt DateTime @default(now())
 
   @@map("fixed_asset_runs")
+}
+
+/// Audit trail (user, 2026-12-23): every change to the books, written by Postgres triggers (migration 20261223180000_controls), never by the API.
+/// user_id comes from set_config('app.user_id') inside the transaction (PrismaService); null = System (crons, the WhatsApp worker).
+/// group_id ties rows to what they belong to: the voucher for vouchers, lines and applications; the run for payroll lines.
+model AuditLog {
+  id       BigInt   @id @default(autoincrement())
+  at       DateTime @default(now()) @db.Timestamptz(3)
+  userId   String?  @map("user_id")
+  txid     BigInt
+  entity   String
+  entityId String   @map("entity_id")
+  groupId  String?  @map("group_id")
+  action   String // insert | update | delete
+  before   Json?
+  after    Json?
+
+  @@index([at])
+  @@index([groupId])
+  @@index([entity, entityId])
+  @@index([txid])
+  @@map("audit_log")
 }

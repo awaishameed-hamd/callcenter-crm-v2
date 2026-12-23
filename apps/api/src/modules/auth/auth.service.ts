@@ -20,6 +20,13 @@ import { USER_SELECT } from '../users/users.service'
 import { V, fail, defined } from '../../common/utils/validate'
 import { dateOnly, fmtLongDate } from '../../common/utils/time'
 import { cleanCode } from '../../common/utils/staff-code'
+import { newTotpSecret, totpCheck, otpauthUrl, base32Encode } from '../../common/crypto/totp'
+import * as QRCode from 'qrcode'
+
+/** Who must use two-step sign-in when Accounting Settings asks for it: the people with the books */
+const needsTwoStep = (u: { role: string; managerType: string | null }) =>
+  u.role === Role.ADMIN || u.role === Role.DIRECTOR || (u.role === Role.MANAGER && u.managerType === ManagerType.ACCOUNTANT)
+const recoveryCode = () => base32Encode(crypto.randomBytes(5)).replace(/(.{4})/, '$1-')   // e.g. K3QF-7ZXA
 
 function clock12(hhmm: string) {
   const [h, m] = hhmm.split(':').map(Number)
@@ -94,11 +101,49 @@ export class AuthService {
       await this.prisma.user.update({ where: { id: user.id }, data: { failedLogins: 0, lockedUntil: null, ...(check.rehash ? { password: await hashSecret(password) } : {}) } })
     }
 
+    // Two-step sign-in on: the password alone gets a short challenge, swapped for the sign-in at POST /auth/2fa
+    if (user.totpEnabled) {
+      const challenge = await this.jwt.signAsync({ sub: user.id, scope: 'two-step', att: markAttendance }, { secret: this.twoStepSecret(), expiresIn: '5m' })
+      return { twoFactor: true as const, challenge }
+    }
+    return this.finishLogin(user, markAttendance)
+  }
+
+  private twoStepSecret() { return crypto.createHmac('sha256', this.config.get<string>('jwt.accessSecret')!).update('two-step-challenge').digest('hex') }
+
+  /** The second step: a code from the authenticator app, or a recovery code (each works once) */
+  async verifyTwoFactor(challenge: string, codeIn: string, ip = '') {
+    if (ipBlocked(ip)) throw tooMany(LOCK_MIN)
+    let p: { sub: string; scope: string; att?: boolean }
+    try { p = await this.jwt.verifyAsync(String(challenge ?? ''), { secret: this.twoStepSecret() }) } catch { throw new UnauthorizedException('The sign-in has expired. Enter your password again.') }
+    if (p.scope !== 'two-step') throw new UnauthorizedException()
+    const user = await this.prisma.user.findUnique({ where: { id: p.sub } })
+    if (!user?.isActive || !user.totpEnabled || !user.totpSecret) throw new UnauthorizedException()
+    if (user.lockedUntil && user.lockedUntil > new Date()) throw tooMany(Math.ceil((user.lockedUntil.getTime() - Date.now()) / 60_000))
+    const code = String(codeIn ?? '').replace(/\s/g, '').toUpperCase()
+    const step = /^\d{6}$/.test(code) ? totpCheck(user.totpSecret, code, user.totpLastStep) : null
+    const recovery = step == null && /^[A-Z2-7]{4}-?[A-Z2-7]{4}$/.test(code) ? tokenDigest(code.replace('-', '').replace(/(.{4})/, '$1-')) : null
+    const usedRecovery = recovery != null && user.recoveryCodes.includes(recovery)
+    if (step == null && !usedRecovery) {
+      ipFailed(ip)
+      const n = user.failedLogins + 1
+      await this.prisma.user.update({ where: { id: user.id }, data: n >= MAX_FAILED ? { failedLogins: 0, lockedUntil: new Date(Date.now() + LOCK_MIN * 60_000) } : { failedLogins: n } })
+      throw new UnauthorizedException('The code is not right.')
+    }
+    await this.prisma.user.update({ where: { id: user.id }, data: {
+      failedLogins: 0, lockedUntil: null,
+      ...(step != null ? { totpLastStep: step } : { recoveryCodes: user.recoveryCodes.filter(c => c !== recovery) }),
+    } })
+    return this.finishLogin(user, p.att !== false)
+  }
+
+  /** Tokens, last seen and (for a working sign-in) attendance: the end of every successful sign-in */
+  private async finishLogin(user: { id: string; email: string | null; role: Role | string }, markAttendance: boolean) {
     const tokens = await this.generateTokens(user.id, user.email ?? '', user.role)
     await this.saveRefreshToken(user.id, tokens.refreshToken)
     this.prisma.user.update({ where: { id: user.id }, data: { lastSeenAt: new Date() } }).catch(() => {})
 
-    const marked = markAttendance ? await this.attendance.autoMarkOnLogin(user.id, user.role).catch(() => null) : null
+    const marked = markAttendance ? await this.attendance.autoMarkOnLogin(user.id, user.role as Role).catch(() => null) : null
     const attendanceInfo = marked && 'loginTime' in marked && marked.loginTime && marked.date
       ? { time: clock12(marked.loginTime), date: fmtLongDate(marked.date), isLate: marked.isLate, lateMinutes: marked.lateMinutes }
       : null
@@ -131,7 +176,47 @@ export class AuthService {
   async me(userId: string) {
     const user = await this.prisma.user.findUnique({ where: { id: userId }, select: USER_SELECT })
     if (!user) throw new UnauthorizedException()
-    return user
+    const t = await this.prisma.user.findUnique({ where: { id: userId }, select: { totpEnabled: true, role: true, managerType: true } })
+    return { ...user, totpEnabled: !!t?.totpEnabled, twoFactorRequired: !!t && !t.totpEnabled && needsTwoStep(t) && (await this.twoStepRequired()) }
+  }
+
+  private async twoStepRequired() {
+    const s = await this.prisma.appSetting.findUnique({ where: { key: 'accounting_settings' } })
+    try { return s ? JSON.parse(s.value).require2fa === true : false } catch { return false }
+  }
+
+  // ── Two-step sign-in set-up, from the profile ──────────────────────────────
+
+  async twoStepSetup(userId: string) {
+    const u = await this.prisma.user.findUnique({ where: { id: userId }, select: { userCode: true, totpEnabled: true } })
+    if (!u) throw new UnauthorizedException()
+    if (u.totpEnabled) fail('Two-step sign-in is already on.')
+    const secret = newTotpSecret()
+    await this.prisma.user.update({ where: { id: userId }, data: { totpSecret: secret, totpLastStep: null } })
+    const url = otpauthUrl(secret, u.userCode, 'Meta Voice')
+    return { secret, qr: await QRCode.toDataURL(url, { margin: 1, width: 240 }) }
+  }
+
+  /** Turns it on once the app shows the right code; the recovery codes are shown this once only */
+  async twoStepEnable(userId: string, code: string) {
+    const u = await this.prisma.user.findUnique({ where: { id: userId }, select: { totpSecret: true, totpEnabled: true } })
+    if (!u) throw new UnauthorizedException()
+    if (u.totpEnabled) fail('Two-step sign-in is already on.')
+    if (!u.totpSecret) fail('Start the set-up again.')
+    const step = totpCheck(u.totpSecret, String(code ?? '').replace(/\s/g, ''), null)
+    if (step == null) fail('The code is not right. Check the time on your phone and try the newest code.')
+    const codes = Array.from({ length: 10 }, recoveryCode)
+    await this.prisma.user.update({ where: { id: userId }, data: { totpEnabled: true, totpLastStep: step, recoveryCodes: codes.map(tokenDigest) } })
+    return { codes }
+  }
+
+  async twoStepDisable(userId: string, password: string) {
+    const u = await this.prisma.user.findUnique({ where: { id: userId }, select: { password: true, role: true, managerType: true } })
+    if (!u) throw new UnauthorizedException()
+    if (!password || !(await verifySecret(password, u.password)).ok) fail('The password is not right.')
+    if (needsTwoStep(u) && (await this.twoStepRequired())) fail('Two-step sign-in is required for your role. It cannot be turned off.')
+    await this.prisma.user.update({ where: { id: userId }, data: { totpEnabled: false, totpSecret: null, totpLastStep: null, recoveryCodes: [] } })
+    return { message: 'Two-step sign-in is off.' }
   }
 
   async updateProfile(userId: string, b: Record<string, any>) {

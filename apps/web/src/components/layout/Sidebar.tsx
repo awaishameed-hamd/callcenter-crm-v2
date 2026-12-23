@@ -187,7 +187,7 @@ const groupOf = (key: string) => GROUPS.find(g => g.keys.includes(key))
 const ACC_ICON: Record<string, string> = {
   home: 'dashboard', whatsapp: 'messages', customers: 'team', vendors: 'clients', transactions: 'invDetails', coa: 'ledgers',
   classifications: 'crm', gl: 'accounting', tb: 'approvals', reports: 'reports', dimensions: 'workingDays',
-  assets: 'assets', settings: 'settings',
+  assets: 'assets', audit: 'attReport', settings: 'settings',
 }
 
 function Badge({ n, active }: { n: number; active?: boolean }) {

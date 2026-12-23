@@ -18,6 +18,7 @@ export const ACCOUNTING_SECTIONS = [
   { key: 'reports',         label: 'Reports' },
   { key: 'dimensions',      label: 'Dimensions' },
   { key: 'assets',          label: 'Fixed Assets' },
+  { key: 'audit',           label: 'Audit Trail' },
   { key: 'settings',        label: 'Settings' },
 ]
 

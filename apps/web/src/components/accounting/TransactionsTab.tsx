@@ -18,7 +18,8 @@ import ReceiptThumb, { receiptFrom, RECEIPT_PREFIX } from '@/components/inbox/Re
 import AttachBox, { attachments } from './AttachBox'
 import { useKept } from '@/lib/drill'
 import { AssetPanel, assetLines, assetProblem, assetsPayload } from './AssetPanel'
-import { useAccSettings } from './arShared'
+import { useAccSettings, useCurrencies } from './arShared'
+import { HistoryButton } from './AuditTab'
 // ══════════════════════════════════════════════════════════════════════════════
 // MODULE 2: RECORD TRANSACTIONS
 // ══════════════════════════════════════════════════════════════════════════════
@@ -708,6 +709,7 @@ function JournalGrid({ lines, setLines, parties = [], costCentres = [], projects
  * ({ entry, itemName, glId, people, ... }); Save records it on payroll with the voucher.
  */
 export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inbox = null, voucher = null, onSaved = null, screen: firstScreen = null, payroll = null, home = !payroll }) {
+  const currencies = useCurrencies()
   // ── Form type definitions, in the pills' order (user, 2026-12-19) ─────────
   const FORM_TYPES = [
     { key: 'bank_payment',  label: 'Bank Payment',  voucher: 'BPV', payAccFilter: 'bank', party: 'supplier', lines: 'expense'  },
@@ -1109,7 +1111,7 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
                   <div style={BOX}>
                     {lbl('Currency')}
                     <StyledSelect value={currency} onChange={setCurrency}
-                      options={['PKR','USD','GBP','EUR'].map(c => ({ value: c, label: c }))} />
+                      options={currencies} />
                   </div>
 
                   {/* Payment Method — bank types only */}
@@ -1199,6 +1201,7 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
                 style={{ borderColor: P.border, color: P.text }} />
             </div>
           <div className="flex justify-end gap-2 ml-auto self-end">
+            {voucher?.id && <HistoryButton voucherId={voucher.id} />}
             {!voucher && !payroll && <Btn variant="ghost" type="button" onClick={() => reset()}>Clear</Btn>}
             {payroll && <Btn variant="ghost" type="button" disabled={saving} onClick={onClose}>Cancel</Btn>}
             {!inbox && !voucher && !payroll && (

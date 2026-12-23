@@ -17,6 +17,12 @@ export class AuthController {
   @Post('refresh')
   refresh(@Body('refreshToken') token: string) { return this.auth.refresh(token) }
 
+  /** Second step of sign-in: the challenge from /login and a code from the authenticator app (or a recovery code) */
+  @Post('2fa')
+  twoFactor(@Req() req: Request, @Body('challenge') challenge: string, @Body('code') code: string) {
+    return this.auth.verifyTwoFactor(challenge, code, String(req.headers['x-real-ip'] ?? req.ip ?? ''))
+  }
+
   @UseGuards(JwtAuthGuard)
   @Post('logout')
   logout(@Body('refreshToken') token: string) { return this.auth.logout(token) }
@@ -50,6 +56,15 @@ export class ProfileController {
   /** What on my profile still breaks the rules (e.g. an email that cannot receive mail). */
   @Get('issues')
   issues(@CurrentUser() user: any) { return this.auth.profileIssues(user.id) }
+
+  @Post('2fa/setup')
+  twoStepSetup(@CurrentUser() user: any) { return this.auth.twoStepSetup(user.id) }
+
+  @Post('2fa/enable')
+  twoStepEnable(@CurrentUser() user: any, @Body('code') code: string) { return this.auth.twoStepEnable(user.id, code) }
+
+  @Post('2fa/disable')
+  twoStepDisable(@CurrentUser() user: any, @Body('password') password: string) { return this.auth.twoStepDisable(user.id, password) }
 
   @Put('avatar')
   setAvatar(@CurrentUser() user: any, @Body('image') image: string) { return this.auth.setAvatar(user.id, image) }

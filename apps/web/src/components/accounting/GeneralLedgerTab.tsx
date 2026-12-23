@@ -15,6 +15,7 @@ import { P, usePeriod, PeriodPicker, fmt, makePDF, makeXLSX, ExportBtn, AccHeade
 import { get, errText } from './arShared'
 import { useAccounts, TransactionsTab, FORM_OF } from './TransactionsTab'
 import { useKept } from '@/lib/drill'
+import { HistoryButton } from './AuditTab'
 
 // Voucher types for the filter, "All" first (PillSelect keeps it on top while searching)
 const VOUCHER_TYPES = [
@@ -225,7 +226,8 @@ export function VoucherView({ v, onClose }) {
       <div onClick={e => e.stopPropagation()} style={{ background: '#fff', borderRadius: 14, width: '100%', maxWidth: 860, maxHeight: 'calc(100vh - 32px)', overflow: 'auto', boxShadow: '0 30px 60px -20px rgba(19,46,87,0.45)' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '12px 18px', background: P.tealGr, color: '#fff' }}>
           <span style={{ fontWeight: 800, fontSize: 15 }}>{v.voucherNumber}</span><Badge type={v.voucherType} />
-          <button type="button" onClick={onClose} style={{ marginLeft: 'auto', background: 'rgba(255,255,255,0.15)', border: '1px solid rgba(255,255,255,0.3)', color: '#fff', borderRadius: 8, padding: '4px 12px', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>Close</button>
+          <span style={{ marginLeft: 'auto' }}><HistoryButton voucherId={v.id} light /></span>
+          <button type="button" onClick={onClose} style={{ background: 'rgba(255,255,255,0.15)', border: '1px solid rgba(255,255,255,0.3)', color: '#fff', borderRadius: 8, padding: '4px 12px', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>Close</button>
         </div>
         <div style={{ padding: 18 }}>
           <div style={{ display: 'flex', gap: 18, alignItems: 'flex-start', marginBottom: 14 }}>

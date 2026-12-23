@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useEffect, useState } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
+import { RequiredTwoStep } from '@/components/profile/TwoStep'
 import Sidebar from './Sidebar'
 import RefreshButton from './RefreshButton'
 import InterviewReminder from '@/components/interviews/InterviewReminder'
@@ -58,6 +59,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     <LayoutContext.Provider value={{ sidebarCollapsed: collapsed, setSidebarCollapsed: setCollapsed, canBack }}>
       <div style={{ display: 'flex', height: '100vh', overflow: 'hidden', background: '#EDF0F3' }}>
         <Sidebar collapsed={collapsed} onToggle={() => setCollapsed(!collapsed)} compact={compact} />
+        <RequiredTwoStep />
 
         {drawerOpen && (
           <div onClick={() => setCollapsed(true)} aria-hidden

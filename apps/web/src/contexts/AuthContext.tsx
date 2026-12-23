@@ -20,8 +20,12 @@ export interface LoginResponse {
   attendanceInfo:       { time: string; date: string; isLate: boolean; lateMinutes: number | null } | null
 }
 
+/** The password was right and two-step sign-in is on: the code goes to verifyTwoFactor with this challenge */
+export interface TwoFactorChallenge { twoFactor: true; challenge: string }
+
 interface AuthContextValue extends AuthState {
-  login:      (identifier: string, password: string) => Promise<LoginResponse>
+  login:      (identifier: string, password: string) => Promise<LoginResponse | TwoFactorChallenge>
+  verifyTwoFactor: (challenge: string, code: string) => Promise<LoginResponse>
   logout:     () => Promise<void>
   updateUser: (patch: Partial<User>) => void
 }
@@ -56,10 +60,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setState((s) => ({ ...s, isLoading: false }))
   }, [])
 
-  const login = useCallback(async (identifier: string, password: string): Promise<LoginResponse> => {
-    const { data } = await api.post<{ data: LoginResponse }>('/auth/login', { identifier, password })
-    const res = data.data
-
+  const signedIn = useCallback((res: LoginResponse) => {
     sessionStorage.setItem('access_token',  res.accessToken)
     sessionStorage.setItem('refresh_token', res.refreshToken)
     sessionStorage.setItem('user',          JSON.stringify(res.user))
@@ -67,6 +68,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setState({ user: res.user, token: res.accessToken, isAuthenticated: true, isLoading: false })
     return res
   }, [])
+
+  const login = useCallback(async (identifier: string, password: string): Promise<LoginResponse | TwoFactorChallenge> => {
+    const { data } = await api.post<{ data: LoginResponse | TwoFactorChallenge }>('/auth/login', { identifier, password })
+    return 'twoFactor' in data.data ? data.data : signedIn(data.data)
+  }, [signedIn])
+
+  const verifyTwoFactor = useCallback(async (challenge: string, code: string): Promise<LoginResponse> => {
+    const { data } = await api.post<{ data: LoginResponse }>('/auth/2fa', { challenge, code })
+    return signedIn(data.data)
+  }, [signedIn])
 
   const updateUser = useCallback((patch: Partial<User>) => {
     setState(s => {
@@ -92,7 +103,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   return (
-    <AuthContext.Provider value={{ ...state, login, logout, updateUser }}>
+    <AuthContext.Provider value={{ ...state, login, verifyTwoFactor, logout, updateUser }}>
       {children}
     </AuthContext.Provider>
   )

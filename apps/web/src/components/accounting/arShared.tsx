@@ -36,6 +36,11 @@ export const todayPk = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/
 export const plusDays = (d, n) => { const x = new Date(`${d}T00:00:00Z`); x.setUTCDate(x.getUTCDate() + Number(n || 0)); return x.toISOString().slice(0, 10) }
 
 export const CURRENCIES = ['PKR', 'USD', 'GBP', 'EUR'].map(c => ({ value: c, label: c }))
+/** The currencies Accounting Settings allows, as dropdown options; the old four until the settings load */
+export function useCurrencies() {
+  const s = useAccSettings()
+  return s?.currencies ? s.currencies.map(c => ({ value: c, label: c })) : CURRENCIES
+}
 export const TERMS = [
   { value: '0', label: 'Due on receipt' }, { value: '7', label: 'Net 7' }, { value: '15', label: 'Net 15' },
   { value: '30', label: 'Net 30' }, { value: '45', label: 'Net 45' }, { value: '60', label: 'Net 60' },
@@ -161,6 +166,7 @@ export function Actions({ onClose, onSave, saving, disabled, label, color = TEAL
 /** Add or edit a customer or vendor. Currency is fixed once it has transactions (the API says so). */
 export function PartyModal({ side, party, name = '', onClose, onSaved }) {
   const isVendor = side === 'vendor'
+  const currencies = useCurrencies()
   const [f, setF] = useState({
     name: party?.name ?? name, type: party?.type ?? (isVendor ? 'supplier' : 'customer'), email: party?.email ?? '', phone: party?.phone ?? '',
     currency: party?.currency ?? 'PKR', termsDays: String(party?.termsDays ?? 0), taxNumber: party?.taxNumber ?? '', address: party?.address ?? '',
@@ -183,7 +189,7 @@ export function PartyModal({ side, party, name = '', onClose, onSaved }) {
             <Field label={`${who} name`} required style={{ gridColumn: 'span 2' }}><input value={f.name} onChange={e => set('name')(e.target.value)} style={inputStyle} autoFocus /></Field>
             <Field label="Email"><input type="email" value={f.email} onChange={e => set('email')(e.target.value)} style={inputStyle} /></Field>
             <Field label="Phone"><input value={f.phone} onChange={e => set('phone')(e.target.value)} style={inputStyle} /></Field>
-            <Field label="Currency"><StyledSelect value={f.currency} onChange={set('currency')} options={CURRENCIES} /></Field>
+            <Field label="Currency"><StyledSelect value={f.currency} onChange={set('currency')} options={currencies} /></Field>
             <Field label="Terms"><StyledSelect value={f.termsDays} onChange={set('termsDays')} options={TERMS} /></Field>
             <Field label="Tax / NTN number"><input value={f.taxNumber} onChange={e => set('taxNumber')(e.target.value)} style={inputStyle} /></Field>
             <Field label="Also a">

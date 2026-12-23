@@ -113,7 +113,7 @@ export class InboxService {
           direction, payee, payeeKey: payeeKey(payee),
           ...(date ? { date: dateOnly(date) } : {}),
           ...(amount !== undefined ? { amount: amount === null ? null : r2(amount) } : {}),
-          ...(b.currency !== undefined ? { currency: V.oneOf(b.currency, 'Currency', ['PKR', 'USD', 'GBP', 'EUR'] as const) ?? 'PKR' } : {}),
+          ...(b.currency !== undefined ? { currency: V.oneOf(b.currency, 'Currency', await this.acc.currencies()) ?? 'PKR' } : {}),
           ...(b.exchangeRate !== undefined ? { exchangeRate: V.num(b.exchangeRate, 'Exchange rate', { min: 0 }) ?? 1 } : {}),
           ...(b.partyId !== undefined ? { partyId: V.str(b.partyId, 'Party') ?? null } : {}),
           ...(b.paymentAccountId !== undefined ? { paymentAccountId: direction === 'journal' ? null : V.str(b.paymentAccountId, 'Debit or Credit account') ?? null } : {}),

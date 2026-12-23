@@ -3,6 +3,15 @@ import {
   HttpException, HttpStatus, Logger,
 } from '@nestjs/common'
 import { Response } from 'express'
+import { fmtLongDate } from '../utils/time'
+
+/** Database refusals raised by triggers (migration 20261223180000_controls), turned into words for the user */
+function fromTrigger(exception: unknown): string | null {
+  const msg = exception instanceof Error ? exception.message : ''
+  const locked = /BOOKS_LOCKED:(\d{4}-\d{2}-\d{2})/.exec(msg)
+  if (locked) return `The books are locked up to ${fmtLongDate(locked[1])}. Nothing dated on or before it can be added, changed or deleted. An admin can move the lock date in Accounting Settings.`
+  return null
+}
 
 @Catch()
 export class GlobalExceptionFilter implements ExceptionFilter {
@@ -12,6 +21,10 @@ export class GlobalExceptionFilter implements ExceptionFilter {
     const ctx      = host.switchToHttp()
     const response = ctx.getResponse<Response>()
     const request  = ctx.getRequest()
+    const refused  = fromTrigger(exception)
+    if (refused) {
+      return response.status(HttpStatus.CONFLICT).json({ success: false, statusCode: HttpStatus.CONFLICT, message: refused, timestamp: new Date().toISOString(), path: request.url })
+    }
 
     const status =
       exception instanceof HttpException

@@ -19,7 +19,7 @@ const BG = 'radial-gradient(1200px 700px at 20% 10%, #f3f6f8 0%, transparent 60%
 const REMEMBER_KEY = 'mv_login_identifier'
 
 export default function LoginPage() {
-  const { login } = useAuth()
+  const { login, verifyTwoFactor } = useAuth()
   const router = useRouter()
 
   const [identifier, setIdentifier] = useState('')
@@ -30,6 +30,10 @@ export default function LoginPage() {
   const [loading,    setLoading]    = useState(false)
   const [result,     setResult]     = useState<LoginResponse | null>(null)
   const [stage,      setStage]      = useState<'form' | 'attendance'>('form')
+  // Two-step sign-in: the password was right, now the code from the authenticator app (or a recovery code)
+  const [challenge,  setChallenge]  = useState('')
+  const [code,       setCode]       = useState('')
+  const [recovery,   setRecovery]   = useState(false)
 
   // Remember me keeps the Email / User ID on this computer (never the password); the session itself
   // stays per tab with the 20 minute idle sign-out
@@ -47,6 +51,26 @@ export default function LoginPage() {
   }
 
   const finish = (res: LoginResponse) => router.replace(roleHome(res.user))
+  const signedIn = (res: LoginResponse) => {
+    setResult(res)
+    if (res.attendanceMarked && res.attendanceInfo) setStage('attendance')
+    else finish(res)
+  }
+
+  const submitCode = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setError('')
+    setLoading(true)
+    try {
+      signedIn(await verifyTwoFactor(challenge, code))
+    } catch (err: any) {
+      const m = err?.response?.data?.message ?? 'An error occurred. Please try again.'
+      if (/expired/i.test(m)) { setChallenge(''); setCode(''); setPassword('') }   // back to the password
+      setError(m)
+    } finally {
+      setLoading(false)
+    }
+  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -55,9 +79,8 @@ export default function LoginPage() {
     try {
       const res = await login(identifier, password)
       remember()
-      setResult(res)
-      if (res.attendanceMarked && res.attendanceInfo) setStage('attendance')
-      else finish(res)
+      if ('twoFactor' in res) { setChallenge(res.challenge); setCode(''); setRecovery(false) }
+      else signedIn(res)
     } catch (err: any) {
       setError(err?.response?.data?.message ?? 'An error occurred. Please try again.')
     } finally {
@@ -119,6 +142,30 @@ export default function LoginPage() {
           </div>
         )}
 
+        {challenge ? (
+          <form onSubmit={submitCode} style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 8 }}>
+            <p style={{ margin: 0, fontSize: 14, color: '#4a5a63', textAlign: 'center' }}>
+              {recovery ? 'Enter one of your recovery codes. Each works once.' : 'Enter the 6 digit code from your authenticator app.'}
+            </p>
+            <div className="lfield" style={fieldStyle}>
+              <svg style={iconStyle} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><rect x="5" y="2" width="14" height="20" rx="2" /><line x1="12" y1="18" x2="12.01" y2="18" /></svg>
+              <input name="code" autoFocus required value={code} autoComplete="one-time-code" inputMode={recovery ? 'text' : 'numeric'} maxLength={recovery ? 9 : 6}
+                aria-label={recovery ? 'Recovery code' : 'Code from the app'} placeholder={recovery ? 'XXXX-XXXX' : '000000'}
+                onChange={e => setCode(recovery ? e.target.value.toUpperCase() : e.target.value.replace(/\D/g, ''))}
+                style={{ ...inputStyle, fontSize: 20, letterSpacing: '.3em', textAlign: 'center' }} />
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', padding: '0 4px' }}>
+              <button type="button" onClick={() => { setRecovery(r => !r); setCode(''); setError('') }} style={{ background: 'none', border: 0, padding: 0, fontSize: 13, color: '#8a9aa2', fontStyle: 'italic', cursor: 'pointer' }}>
+                {recovery ? 'Use the app code' : 'Lost your phone? Use a recovery code'}
+              </button>
+              <button type="button" onClick={() => { setChallenge(''); setCode(''); setPassword(''); setError('') }} style={{ background: 'none', border: 0, padding: 0, fontSize: 13, color: '#8a9aa2', fontStyle: 'italic', cursor: 'pointer' }}>Back</button>
+            </div>
+            <button type="submit" disabled={loading || (!recovery && code.length !== 6)} className="lbtn"
+              style={{ width: '100%', padding: 16, border: 0, borderRadius: 12, background: 'linear-gradient(180deg, #5d6f78 0%, #4a5a63 100%)', color: '#fff', fontFamily: "'Outfit', sans-serif", fontSize: 15, fontWeight: 600, letterSpacing: '.18em', textTransform: 'uppercase', cursor: loading ? 'not-allowed' : 'pointer', boxShadow: '0 8px 20px -8px rgba(74,90,99,.55), inset 0 1px 0 rgba(255,255,255,.18)', opacity: loading ? 0.7 : 1 }}>
+              {loading ? 'Checking...' : 'Verify'}
+            </button>
+          </form>
+        ) : (
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 8 }}>
           <div className="lfield" style={fieldStyle}>
             <svg style={iconStyle} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" /></svg>
@@ -173,6 +220,7 @@ export default function LoginPage() {
             )}
           </button>
         </form>
+        )}
       </main>
     </div>
   )

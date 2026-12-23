@@ -48,7 +48,9 @@ api.interceptors.response.use(
   (res) => res,
   async (err) => {
     const original = err.config
-    if (err.response?.status === 401 && typeof window !== 'undefined' && !original?._retried) {
+    // a refused sign-in (wrong password or code) is not an expired session: let the page show the message
+    const signIn = /\/auth\/(login|2fa)$/.test(original?.url ?? '')
+    if (err.response?.status === 401 && typeof window !== 'undefined' && !original?._retried && !signIn) {
       if (original) original._retried = true
       const newToken = await refreshAccessToken()
       if (newToken && original) {

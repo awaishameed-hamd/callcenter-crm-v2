@@ -51,6 +51,20 @@ export class AssetScanController {
   @Post('sign-in')
   async signIn(@Req() req: Request, @Body() b: Record<string, any>) {
     const res = await this.auth.login(String(b.identifier ?? ''), String(b.password ?? ''), String(req.headers['x-real-ip'] ?? req.ip ?? ''), false)
+    if ('twoFactor' in res) return res   // two-step sign-in on: the page asks for the code, then calls sign-in/2fa
+    return this.passFor(res.refreshToken)
+  }
+
+  /** Second step on the scan page: the code, then the same scan pass */
+  @Post('sign-in/2fa')
+  async signIn2fa(@Req() req: Request, @Body() b: Record<string, any>) {
+    const res = await this.auth.verifyTwoFactor(String(b.challenge ?? ''), String(b.code ?? ''), String(req.headers['x-real-ip'] ?? req.ip ?? ''))
+    return this.passFor(res.refreshToken)
+  }
+
+  /** A scan pass for the session a sign-in just made, or 403 (and that session gone) for an account without access */
+  private async passFor(refreshToken: string) {
+    const res = { refreshToken }
     const row = await this.prisma.refreshToken.findUnique({ where: { token: tokenDigest(res.refreshToken) }, select: { id: true, userId: true, expiresAt: true } })
     const u = row && (await this.prisma.user.findUnique({ where: { id: row.userId }, select: { role: true, managerType: true } }))
     if (!row || !u || !this.allowed(u)) {

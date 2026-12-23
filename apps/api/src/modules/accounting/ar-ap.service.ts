@@ -31,7 +31,6 @@ type PaymentLike = { id: string; voucherNumber: string; voucherType: string; par
 const n = (v: unknown) => Number(v ?? 0)
 const r2 = (v: number) => Math.round(v * 100) / 100
 const EPS = 0.005
-const CURRENCIES = ['PKR', 'USD', 'GBP', 'EUR']
 
 const SIDES = {
   customer: { doc: 'INV',  pay: 'RP', credits: ['RP', 'CM', 'WO'], control: 'ar', partyTypes: ['customer', 'both'], docName: 'invoice', partyName: 'Customer' },
@@ -476,7 +475,7 @@ export class ArApService {
       if (stale) fail(`${stale.voucherNumber} is not waiting in Undeposited Funds.`)
       const currencies = new Set(pays.map(p => p.currency))
       if (currencies.size > 1) fail('Deposit payments of one currency at a time.')
-      const currency = pays[0]?.currency ?? V.oneOf(b.currency, 'Currency', CURRENCIES) ?? 'PKR'
+      const currency = pays[0]?.currency ?? V.oneOf(b.currency, 'Currency', await this.acc.currencies()) ?? 'PKR'
       const rate = currency === 'PKR' ? 1 : extra.length ? this.rateOf(currency, b.exchangeRate) : (V.num(b.exchangeRate, 'Exchange rate', { min: 0 }) || n(pays[0]?.exchangeRate) || 1)
       const fx = (c: number) => (currency === 'PKR' ? {} : { foreignCredit: c || null })
       const credits = [

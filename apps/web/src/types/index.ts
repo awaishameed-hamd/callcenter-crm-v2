@@ -2,6 +2,8 @@ import { Role, CustomerStatus } from '@crm/shared'
 
 export interface User {
   id:            string
+  totpEnabled?:       boolean   // two-step sign-in on (from /auth/me)
+  twoFactorRequired?: boolean   // the company requires it and this person has not set it up
   userCode:      string
   role:          Role
   displayName:   string
