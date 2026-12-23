@@ -21,6 +21,7 @@ import { AssetPanel, assetLines, assetProblem, assetsPayload } from './AssetPane
 import { useAccSettings, useCurrencies } from './arShared'
 import { HistoryButton } from './AuditTab'
 import { useTaxCodes, AmountsAre, taxFigures, TaxSums } from './TaxTab'
+import { RepeatBox, NO_REPEAT, repeatBody } from './papers'
 // ══════════════════════════════════════════════════════════════════════════════
 // MODULE 2: RECORD TRANSACTIONS
 // ══════════════════════════════════════════════════════════════════════════════
@@ -933,8 +934,11 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
   // For bank types: show payment method; for cash: no choice needed (always cash)
   const showPayMethSelect = showPayMeth && !isCashType
 
+  const [repeat, setRepeat] = useState(NO_REPEAT)
+  const canRepeat = !voucher && !payroll && !inbox   // a new entry typed here; payroll and WhatsApp entries never repeat
   const reset = (type = formType) => {
     const isC = type === 'cash_payment' || type === 'cash_receipt'
+    setRepeat(NO_REPEAT)
     setDate(today()); setMemo(''); setPartyId(''); setPaymentAccId('')
     setPaymentMethod(isC ? 'cash' : 'bank_transfer')
 
@@ -983,6 +987,7 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
         cash_back_amount:       parseFloat(cashBackAmount) || 0,
         cash_back_account_id:   cashBackAccId || null,
         attachments:            attachments(files),
+        recurring:              canRepeat ? repeatBody(repeat) : undefined,
       }
       // Payroll records it against the voucher: salaries paid, or a column (an advance) booked for each person
       const toPayroll = !link ? null : link.kind === 'salary' ? [`/payroll/runs/${payMonth}/pay`, { people, replaces: voucher?.id }]
@@ -1208,6 +1213,7 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
                   showBillable={!['cash_payment', 'bank_payment'].includes(formType)} taxCodes={taxCodes} />
             }
             {taxCodes && <TaxSums fig={taxFigures(lines.filter(l => l.account_id || num(l.amount)), taxCodes, amountsAre)} currency={currency} />}
+            {canRepeat && <RepeatBox value={repeat} onChange={setRepeat} />}
           </div>
 
           {/* Memo, and the buttons on its bottom line */}

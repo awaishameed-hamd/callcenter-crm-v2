@@ -13,6 +13,7 @@ export const ACCOUNTING_SECTIONS = [
   { key: 'transactions',    label: 'Record Transaction' },
   { key: 'banking',         label: 'Banking' },
   { key: 'tax',             label: 'Tax' },
+  { key: 'recurring',       label: 'Recurring' },
   { key: 'coa',             label: 'Chart of Accounts' },
   { key: 'classifications', label: 'Classifications' },
   { key: 'gl',              label: 'General Ledger' },

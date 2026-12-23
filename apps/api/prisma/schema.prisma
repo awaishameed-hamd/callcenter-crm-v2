@@ -778,7 +778,7 @@ model VoucherSequence {
 model Voucher {
   id                 String               @id @default(cuid())
   voucherNumber      String               @unique
-  voucherType        String // BPV CPV BRV CRV JV SR INV BILL CHQ, RP (payment received), BP (bill payment), DEP (bank deposit), TRF (transfer), CM (credit memo, paymentMethod holds its reason), VC (vendor credit, same)
+  voucherType        String // BPV CPV BRV CRV JV SR INV BILL CHQ, RP (payment received), BP (bill payment), DEP (bank deposit), TRF (transfer), CM (credit memo, paymentMethod holds its reason), VC (vendor credit, same); papers that never post: QT (quote), PO (purchase order), RT (recurring template)
   date               DateTime             @db.Date
   /// Invoices and bills: when they fall due (open balance = total - applications from posted payments)
   dueDate            DateTime?            @db.Date
@@ -799,7 +799,7 @@ model Voucher {
   currency           String               @default("PKR")
   exchangeRate       Decimal              @default(1) @db.Decimal(15, 6)
   memo               String?              @db.Text
-  status             String               @default("draft") // draft | posted | reversed
+  status             String               @default("draft") // draft | posted | reversed; QT open | accepted | declined | converted; PO open | closed; RT active | paused | ended
   linkedVoucherId    String?
   linkedVoucher      Voucher?             @relation("VoucherLink", fields: [linkedVoucherId], references: [id], onDelete: SetNull)
   linkedFrom         Voucher[]            @relation("VoucherLink")
@@ -812,6 +812,19 @@ model Voucher {
   isRecurring        Boolean              @default(false)
   recurringFrequency String?
   recurringEndDate   DateTime?            @db.Date
+  /// RT: the date the next copy is made
+  recurringNext      DateTime?            @db.Date
+  /// QT, PO and RT: what they hold instead of ledger lines (the lines, or the entry a template repeats); never read by the ledger
+  payload            Json?
+  /// An invoice from a quote, a bill from a purchase order, an entry from a recurring template
+  sourceId           String?
+  source             Voucher?             @relation("VoucherSource", fields: [sourceId], references: [id], onDelete: SetNull)
+  made               Voucher[]            @relation("VoucherSource")
+  /// Last emailed: when and to whom
+  sentAt             DateTime?
+  sentTo             String?
+  /// An invoice's payment reminder (sent once)
+  remindedAt         DateTime?
   createdById        String?
   createdBy          User?                @relation("VoucherCreator", fields: [createdById], references: [id], onDelete: SetNull)
   createdAt          DateTime             @default(now())
@@ -823,6 +836,7 @@ model Voucher {
   @@index([date])
   @@index([partyId, voucherType])
   @@index([depositId])
+  @@index([sourceId])
   @@map("vouchers")
 }
 

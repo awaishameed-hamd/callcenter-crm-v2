@@ -56,7 +56,7 @@ export type Settings = {
   companyName: string; address: string | null; phone: string | null; email: string | null; ntn: string | null; strn: string | null; logoKey: string | null
   frequency: (typeof FREQS)[number]; ipModel: 'cost' | 'fair_value'; useLocations: boolean; useProjects: boolean; useCostCentres: boolean
   currencies: string[]; lockDate: string | null; lockedBy: string | null; lockedAt: string | null; require2fa: boolean
-  taxEnabled: boolean
+  taxEnabled: boolean; reminderDays: number | null
 }
 export const DEFAULT_CURRENCIES = ['PKR', 'USD', 'GBP', 'EUR']
 const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v : null)
@@ -94,6 +94,8 @@ export class FixedAssetsService {
       require2fa: s.require2fa === true,
       // Sales tax and withholding on entries (Phase 3): off until switched on, so the forms stay as they were
       taxEnabled: s.taxEnabled === true,
+      // Payment reminders (Phase 4): days after the due date an overdue invoice is emailed once; off when empty
+      reminderDays: Number.isInteger(s.reminderDays) && s.reminderDays > 0 ? s.reminderDays : null,
       frequency: FREQS.includes(s.frequency) ? s.frequency : 'monthly', ipModel: s.ipModel === 'fair_value' ? 'fair_value' : 'cost',
       // Dimensions stay on until switched off, as entries showed them before this setting existed
       useLocations: s.useLocations !== false, useProjects: s.useProjects !== false, useCostCentres: s.useCostCentres !== false,
@@ -141,6 +143,7 @@ export class FixedAssetsService {
       companyName: V.str(b.companyName, 'Company name', { max: 120 }) ?? cur.companyName,
       address: text('address', 'Address', 300), phone: text('phone', 'Phone', 40), email, ntn: text('ntn', 'NTN', 30), strn: text('strn', 'STRN', 30), logoKey,
       currencies, lockDate, lockedBy, lockedAt, require2fa, taxEnabled: V.bool(b.taxEnabled) ?? cur.taxEnabled,
+      reminderDays: b.reminderDays === undefined ? cur.reminderDays : V.int(b.reminderDays, 'Reminder days', { min: 1, max: 90 }) ?? null,
       frequency, ipModel,
       useLocations: V.bool(b.useLocations) ?? cur.useLocations, useProjects: V.bool(b.useProjects) ?? cur.useProjects, useCostCentres: V.bool(b.useCostCentres) ?? cur.useCostCentres,
     }

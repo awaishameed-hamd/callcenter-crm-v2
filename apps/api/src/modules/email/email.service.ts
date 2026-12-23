@@ -23,11 +23,11 @@ export class EmailService {
 
   get enabled() { return !!this.apiKey }
 
-  private async send(to: string, subject: string, html: string, text: string) {
+  private async send(to: string | string[], subject: string, html: string, text: string, extra: Record<string, unknown> = {}) {
     const res = await fetch('https://api.resend.com/emails', {
       method: 'POST',
       headers: { Authorization: `Bearer ${this.apiKey}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ from: this.from, to, subject, html, text }),
+      body: JSON.stringify({ from: this.from, to, subject, html, text, ...extra }),
     })
     if (!res.ok) {
       const detail = await res.text().catch(() => '')
@@ -51,6 +51,25 @@ export class EmailService {
       : 'Please bring your CNIC and an updated CV, and arrive 10 minutes early. If you cannot make it, reply to this email or call us so we can arrange another time.'
     const text = [`Dear ${d.name},`, '', lead.replace(/<[^>]+>/g, ''), ...rows.map(([k, v]) => `${k}: ${v}`), ...(d.reason ? [`Note: ${d.reason}`] : []), '', tail, '', 'Meta Voice HR'].join('\n')
     await this.send(to, subject, this.interviewHtml(d.name, lead, rows, d.reason ?? null, tail), text)
+  }
+
+  /**
+   * A paper for a customer or vendor (invoice, statement, quote, reminder): sent in the company's name from the
+   * no-reply address, replies going to the company's own email, with the PDF attached when there is one.
+   */
+  async sendDocument(d: { to: string[]; cc?: string[]; replyTo?: string | null; subject: string; message: string; company: string; attachment?: { filename: string; content: string } | null }) {
+    if (!this.apiKey) throw new Error('Email is not configured')
+    const FONT = "'Aptos','Segoe UI',Helvetica,Arial,sans-serif", NAVY = '#132E57', TEAL = '#1E8496', BODY = '#44526B', BORDER = '#E4E8EF'
+    const paras = d.message.split(/\n{2,}/).map(p => p.trim()).filter(Boolean)
+    const html = `<div style="background:#F4F6F9;padding:24px 12px;font-family:${FONT};"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;margin:0 auto;background:#fff;border:1px solid ${BORDER};border-radius:10px;">
+<tr><td style="padding:22px 28px;border-bottom:3px solid ${TEAL};"><div style="font-size:20px;font-weight:700;color:${NAVY};">${this.esc(d.company)}</div></td></tr>
+<tr><td style="padding:22px 28px;font-size:14px;line-height:1.6;color:${BODY};">${paras.map(p => `<p style="margin:0 0 14px;">${this.esc(p).replace(/\n/g, '<br>')}</p>`).join('')}</td></tr>
+</table></div>`
+    const from = `${d.company.replace(/[<>"\r\n]/g, '').slice(0, 80) || 'Meta Voice'} <${this.from.match(/<([^>]+)>/)?.[1] ?? 'noreply@metavoice.cloud'}>`
+    await this.send(d.to, d.subject, html, d.message, {
+      from, ...(d.cc?.length ? { cc: d.cc } : {}), ...(d.replyTo ? { reply_to: d.replyTo } : {}),
+      ...(d.attachment ? { attachments: [{ filename: d.attachment.filename, content: d.attachment.content }] } : {}),
+    })
   }
 
   private esc(s: string) { return s.replace(/[<>&"]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]!)) }

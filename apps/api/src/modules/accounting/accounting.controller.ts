@@ -7,6 +7,7 @@ import type { Side } from './ar-ap.service'
 const side = (s: string): Side => (s === 'vendors' ? 'vendor' : 'customer')
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard'
 import { CurrentUser }  from '../../common/decorators/current-user.decorator'
+import { PapersService } from './papers.service'
 
 @Injectable()
 export class AccountantGuard implements CanActivate {
@@ -21,7 +22,7 @@ export class AccountantGuard implements CanActivate {
 @UseGuards(JwtAuthGuard, AccountantGuard)
 @Controller('accounting')
 export class AccountingController {
-  constructor(private acc: AccountingService, private arap: ArApService) {}
+  constructor(private acc: AccountingService, private arap: ArApService, private papers: PapersService) {}
 
   // Customers and vendors, QuickBooks style (ar-ap.service)
   @Get('dashboard')                          dashboard() { return this.arap.dashboard() }
@@ -66,7 +67,12 @@ export class AccountingController {
 
   // Vouchers
   @Get('vouchers')              vouchersIndex(@Query() q: Record<string, string>) { return this.acc.vouchersIndex(q) }
-  @Post('vouchers')             async vouchersStore(@CurrentUser() u: any, @Body() b: Record<string, any>) { const v = await this.acc.vouchersStore(u.id, b); await this.acc.attachFiles([v.id], b.attachments, u.id); return v }
+  @Post('vouchers')             async vouchersStore(@CurrentUser() u: any, @Body() b: Record<string, any>) {
+    // "Repeat" on the form: the recurring template is saved with the entry, or neither is
+    const repeat = this.papers.readRepeat(b.recurring)
+    const v = await this.acc.vouchersStore(u.id, b, repeat ? { after: (tx, x) => this.papers.templateIn(tx, u.id, b, x, repeat) } : {})
+    await this.acc.attachFiles([v.id], b.attachments, u.id); return v
+  }
   @Get('vouchers/:id')          vouchersShow(@Param('id') id: string) { return this.acc.vouchersShow(id) }
   @Post('vouchers/:id/reverse') vouchersReverse(@CurrentUser() u: any, @Param('id') id: string) { return this.acc.vouchersReverse(u.id, id) }
   // Opened from the General Ledger on its entry screen and saved there (user, 2026-12-11)

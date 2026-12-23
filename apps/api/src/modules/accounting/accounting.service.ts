@@ -440,7 +440,7 @@ export class AccountingService {
 
   async vouchersIndex(q: Record<string, string | undefined>) {
     const where: Prisma.VoucherWhereInput = {}
-    if (q.type)    where.voucherType = q.type
+    where.voucherType = q.type ? q.type : { notIn: ['QT', 'PO', 'RT'] }   // quotes, orders and recurring templates are papers, not entries
     where.status = q.status ? q.status : { not: 'draft' }   // drafts (WhatsApp Inbox) are listed only when asked for
     if (q.partyId) where.partyId = q.partyId
     const from = V.date(q.from, 'From'), to = V.date(q.to, 'To')
@@ -467,7 +467,7 @@ export class AccountingService {
     const v = await this.prisma.voucher.findUnique({
       where: { id },
       include: {
-        lines: { include: { account: true, party: true }, orderBy: { createdAt: 'asc' } },
+        lines: { include: { account: true, party: true, taxCode: { select: { name: true } } }, orderBy: { createdAt: 'asc' } },
         party: true, paymentAccount: true, linkedVoucher: true,
         createdBy: { select: { id: true, displayName: true } },
         applications: { select: { amount: true, target: { select: { voucherNumber: true } } } },   // what a payment or credit memo settles

@@ -10,13 +10,14 @@ import { P } from '@/lib/palette'
 import ReceiptThumb from '@/components/inbox/ReceiptThumb'
 import AttachBox, { attachments } from './AttachBox'
 import {
-  NAVY, TEAL, F, fmtDate, inputStyle, get, post, saveVia, errText, money, r2, todayPk, plusDays, savedRate,
+  NAVY, TEAL, F, fmtDate, inputStyle, get, post, put, saveVia, errText, money, r2, todayPk, plusDays, savedRate,
   METHODS, StatusChip, Panel, Field, Totals, Actions, cell, headCell, numIn, termsLabel, useAccounts, PartyModal,
 } from './arShared'
 import { MoneyInput } from './shared'
 import { LineItemsTable, ColumnsButton, useLineCols, useDimension, useParties } from './TransactionsTab'
 import { AssetPanel, assetLines, assetProblem, assetsPayload } from './AssetPanel'
 import { useTaxCodes, useWhtCodes, AmountsAre, taxFigures, TaxSums, whtAmountOf } from './TaxTab'
+import { RepeatBox, NO_REPEAT, repeatBody } from './papers'
 
 /** Deposit, Pay Bill, Bill and Credit Memo as Record Transaction's own screens, under its pills (user, 2026-12-19). `inbox`: recorded from WhatsApp. */
 export function RecordScreen({ kind, parties, inbox, ...rest }) {
@@ -157,9 +158,15 @@ const lineBody = (l) => ({
   taxCodeId: l.tax_code_id || undefined,
   assets: assetsPayload(l),
 })
-/** `inbox`: a WhatsApp item: its vendor, date, reference, memo and lines. */
-export function DocumentPanel({ side, parties, partyId: initialParty, accounts, onClose, onSaved, inbox = null, pills = null }) {
+/**
+ * `inbox`: a WhatsApp item: its vendor, date, reference, memo and lines.
+ * `paper`: { kind: 'quote' | 'order', id? }, the same form for a quote or purchase order, which never posts (Phase 4).
+ * `from`: a quote or order row; the invoice or bill made from it, its lines filled in.
+ */
+export function DocumentPanel({ side, parties, partyId: initialParty, accounts, onClose, onSaved, inbox = null, pills = null, paper = null, from = null }) {
   const isBill = side === 'vendor'
+  const noun = paper ? (paper.kind === 'quote' ? 'Quote' : 'Purchase Order') : isBill ? 'Bill' : 'Invoice'
+  const [loaded, setLoaded] = useState(null), [repeat, setRepeat] = useState(NO_REPEAT)
   const [partyId, setPartyId] = useState(initialParty ?? inbox?.partyId ?? '')
   const party = parties.find(p => p.id === partyId)
   const currency = party?.currency ?? 'PKR'
@@ -175,11 +182,28 @@ export function DocumentPanel({ side, parties, partyId: initialParty, accounts, 
   const locations = useDimension('/accounting/dimensions/locations'), services = useDimension('/accounting/dimensions/services')
   const [saving, setSaving] = useState(false), [error, setError] = useState(''), [files, setFiles] = useState([])
 
-  useEffect(() => { if (!dueTouched) setDue(plusDays(date, party?.termsDays ?? 0)) }, [date, party?.id, dueTouched])
-  useEffect(() => { if (party) savedRate(currency, date).then(r => setRate(p => p || r)) }, [party?.id, date])
+  // A quote runs 30 days unless changed; an order has no delivery date until one is given
+  useEffect(() => { if (!dueTouched) setDue(paper ? (paper.kind === 'quote' ? plusDays(date, 30) : '') : plusDays(date, party?.termsDays ?? 0)) }, [date, party?.id, dueTouched])
+  useEffect(() => { if (party && !paper) savedRate(currency, date).then(r => setRate(p => p || r)) }, [party?.id, date])
+  // The quote or order opened again, or the one this invoice or bill is made from
+  const sourceId = paper?.id ?? from?.id
+  useEffect(() => {
+    if (!sourceId) return
+    get(`/accounting/papers/item/${sourceId}`).then(p => {
+      setLoaded(p); setPartyId(p.party?.id ?? '')
+      if (paper) { setDate(p.date); setDue(p.dueDate ?? ''); setDueTouched(true) }
+      setReference(paper ? p.reference ?? '' : isBill ? '' : p.reference || p.number); setMemo(p.memo ?? '')
+      if (p.amountsAre && p.amountsAre !== 'none') setAmountsAre(p.amountsAre)
+      setLines([...p.lines.map(l => ({
+        ...blank(), account_id: l.accountId, amount: String(l.amount), description: l.description ?? '', tax_code_id: l.taxCodeId ?? '',
+        cost_centre_id: l.costCentreId ?? '', project_id: l.projectId ?? '', location_id: l.locationId ?? '', party_id: l.partyId ?? '', service_id: l.serviceId ?? '',
+      })), blank()])
+    }).catch(e => setError(errText(e, 'Could not open it.')))
+  }, [sourceId])
+  const locked = !!(paper?.id && loaded && !loaded.editable)
 
   const filled = lines.filter(l => l.account_id || Number(l.amount))
-  const taxCodes = useTaxCodes(isBill ? 'bill' : 'invoice'), [amountsAre, setAmountsAre] = useState('exclusive')
+  const taxCodes = useTaxCodes(isBill ? 'bill' : 'invoice', lines.some(l => l.tax_code_id)), [amountsAre, setAmountsAre] = useState('exclusive')
   const fig = taxCodes ? taxFigures(filled, taxCodes, amountsAre) : null
   const total = fig ? fig.total : r2(filled.reduce((s, l) => s + (Number(l.amount) || 0), 0))
   // A bill line on an asset class adds assets; an invoice line on one sells them (the asset box under the lines)
@@ -188,40 +212,50 @@ export function DocumentPanel({ side, parties, partyId: initialParty, accounts, 
 
   async function save() {
     if (!party) { setError(`Choose a ${isBill ? 'vendor' : 'customer'}.`); return }
-    const faErr = assetProblem(faList)
+    const faErr = paper ? null : assetProblem(faList)
     if (faErr) { setError(faErr); return }
     if (!filled.length || filled.some(l => !l.account_id || !(Number(l.amount) > 0))) { setError('Every line needs an account and an amount.'); return }
-    if (currency !== 'PKR' && !(Number(rate) > 0)) { setError('Enter the exchange rate.'); return }
+    if (!paper && currency !== 'PKR' && !(Number(rate) > 0)) { setError('Enter the exchange rate.'); return }
     setSaving(true); setError('')
     try {
-      onSaved(await saveVia(inbox, 'voucher', '/accounting/vouchers', {
+      if (paper) {
+        const body = {
+          partyId, date, dueDate: due || undefined, referenceNumber: reference || undefined, memo: memo || undefined, amountsAre: taxCodes ? amountsAre : undefined,
+          lines: filled.map(l => { const { assets: _a, ...b } = lineBody(l); return { ...b, taxCodeId: taxCodes ? l.tax_code_id || undefined : undefined } }),
+        }
+        onSaved(await (paper.id ? put(`/accounting/papers/item/${paper.id}`, { ...body, kind: paper.kind }) : post(`/accounting/papers/${paper.kind === 'quote' ? 'quotes' : 'orders'}`, body)))
+        return
+      }
+      onSaved(await saveVia(inbox, 'voucher', from ? `/accounting/papers/item/${from.id}/convert` : '/accounting/vouchers', {
+        recurring: from || inbox ? undefined : repeatBody(repeat),
         formType: isBill ? 'bill' : 'invoice', partyId, date, dueDate: due || undefined, currency,
         exchangeRate: currency === 'PKR' ? undefined : Number(rate),
         referenceNumber: reference || undefined, memo: memo || undefined,
         lines: filled.map(l => ({ ...lineBody(l), taxCodeId: taxCodes ? l.tax_code_id || undefined : undefined })), amountsAre: taxCodes ? amountsAre : undefined,
         attachments: attachments(files),
       }))
-    } catch (e) { setError(errText(e, `Could not save the ${isBill ? 'bill' : 'invoice'}.`)) } finally { setSaving(false) }
+    } catch (e) { setError(errText(e, `Could not save the ${noun.toLowerCase()}.`)) } finally { setSaving(false) }
   }
 
+  const title = paper ? (paper.id ? `${noun} ${loaded?.number ?? ''}`.trim() : `New ${noun}`) : from ? `${noun} from ${from.number}` : `New ${noun}`
   return (
-    <Panel title={isBill ? 'New Bill' : 'New Invoice'} chip={party ? `${party.name} · ${currency}` : null} onClose={onClose}
+    <Panel title={title} chip={party ? `${party.name} · ${currency}${paper && loaded ? ` · ${loaded.status}` : ''}` : null} onClose={onClose}
       right={<span style={{ fontWeight: 900, color: '#F1F5F9', fontSize: 15 }}>{money(total, currency)}</span>}>
       {/* Laid out as Pay Bills and Deposit (user, 2026-12-11): fields two to a row, attachments beside, memo at the bottom */}
-      <HeadFields inbox={inbox} pills={pills} attach={<AttachBox files={files} setFiles={setFiles} />}>
+      <HeadFields inbox={inbox} pills={pills} attach={paper ? null : <AttachBox files={files} setFiles={setFiles} />}>
         <Field label={isBill ? 'Vendor' : 'Customer'} required>
-          <StyledSelect value={partyId} onChange={setPartyId} placeholder={`Choose a ${isBill ? 'vendor' : 'customer'}`}
+          <StyledSelect value={partyId} onChange={setPartyId} placeholder={`Choose a ${isBill ? 'vendor' : 'customer'}`} disabled={!!from || locked}
             options={parties.filter(p => p.isActive !== false).map(p => ({ value: p.id, label: `${p.name}  (${p.currency})` }))} />
         </Field>
-        <Field label={isBill ? 'Bill date' : 'Invoice date'} required><input type="date" value={date} onChange={e => setDate(e.target.value)} style={inputStyle} /></Field>
-        <Field label={party ? `Due date, ${termsLabel(party.termsDays)}` : 'Due date'}>
+        <Field label={paper ? 'Date' : isBill ? 'Bill date' : 'Invoice date'} required><input type="date" value={date} onChange={e => setDate(e.target.value)} style={inputStyle} /></Field>
+        <Field label={paper ? (paper.kind === 'quote' ? 'Valid until' : 'Delivery by') : party ? `Due date, ${termsLabel(party.termsDays)}` : 'Due date'}>
           <input type="date" value={due} onChange={e => { setDue(e.target.value); setDueTouched(true) }} style={inputStyle} />
         </Field>
-        <Field label={isBill ? 'Bill number' : 'Reference'}><input value={reference} onChange={e => setReference(e.target.value)} placeholder={isBill ? "Vendor's bill number" : 'PO or reference'} style={inputStyle} /></Field>
-        <RateField currency={currency} rate={rate} setRate={setRate} />
+        <Field label={isBill && !paper ? 'Bill number' : 'Reference'}><input value={reference} onChange={e => setReference(e.target.value)} placeholder={paper ? (paper.kind === 'quote' ? "Customer's reference" : 'Your reference') : isBill ? "Vendor's bill number" : 'PO or reference'} style={inputStyle} /></Field>
+        {!paper && <RateField currency={currency} rate={rate} setRate={setRate} />}
       </HeadFields>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
-        <span style={{ ...sectionTitle, margin: 0 }}>{isBill ? 'WHAT THE BILL IS FOR' : 'WHAT YOU SOLD'}</span>
+        <span style={{ ...sectionTitle, margin: 0 }}>{paper ? (paper.kind === 'quote' ? 'WHAT YOU ARE QUOTING' : 'WHAT YOU ARE ORDERING') : isBill ? 'WHAT THE BILL IS FOR' : 'WHAT YOU SOLD'}</span>
         <span style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           {taxCodes && <AmountsAre value={amountsAre} onChange={setAmountsAre} />}
           <ColumnsButton cols={cols} toggle={toggleCol} />
@@ -231,16 +265,21 @@ export function DocumentPanel({ side, parties, partyId: initialParty, accounts, 
         showCostCentre={cols.costCentre} showProject={cols.project} showLocation={cols.location} showPayee={cols.payee}
         costCentres={costCentres} projects={projects} locations={locations} services={services}
         showService={!isBill} showBillable={false} payeeSide={isBill ? 'vendor' : 'customer'} amountLabel={`Amount (${currency})`} taxCodes={taxCodes} />
-      <AssetPanel list={faList} setLine={setFaLine} date={date} />
+      {!paper && <AssetPanel list={faList} setLine={setFaLine} date={date} />}
+      {from && loaded?.kind === 'order' && loaded.billed > 0 && (
+        <div style={{ marginTop: 10, fontSize: 12.5, color: NAVY }}>{money(loaded.remaining, currency)} of {money(loaded.total, currency)} is left to bill on {loaded.number}. Change the amounts to bill part of it.</div>
+      )}
+      {locked && <div style={{ marginTop: 10, fontSize: 12.5, color: '#B91C1C', fontWeight: 600 }}>{loaded.number} has {paper.kind === 'quote' ? 'an invoice' : 'bills'} made from it or is closed, so it cannot change.</div>}
+      {!paper && !from && !inbox && <RepeatBox value={repeat} onChange={setRepeat} />}
 
       <Footer memo={memo} setMemo={setMemo}>
         <Totals rows={[
           fig && ['Subtotal', money(fig.net, currency)],
           fig && ['Tax', money(fig.tax, currency)],
           ['Total', money(total, currency), NAVY, true],
-          currency !== 'PKR' && Number(rate) > 0 && ['In rupees', money(total * Number(rate))],
+          !paper && currency !== 'PKR' && Number(rate) > 0 && ['In rupees', money(total * Number(rate))],
         ]} />
-        <Actions onClose={onClose} onSave={save} saving={saving} disabled={!total} label={`Save ${isBill ? 'bill' : 'invoice'}`} error={error} />
+        <Actions onClose={onClose} onSave={save} saving={saving} disabled={!total || locked} label={`Save ${noun.toLowerCase()}`} error={error} />
       </Footer>
     </Panel>
   )

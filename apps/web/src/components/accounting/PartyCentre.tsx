@@ -11,13 +11,15 @@ import StyledSelect from '@/components/ui/StyledSelect'
 import { usePhone } from '@/hooks/useMediaQuery'
 import { pencilBtn, pencilIcon } from '@/components/invoices/invoiceShared'
 import { P } from '@/lib/palette'
-import { FilterBar, FilterSearch, FilterPills, PILL_BOX, pillBtn, CARD_LABEL, CARD_VALUE } from '@/components/ui/PageChrome'
+import { FilterBar, FilterSearch, FilterPills, FilterSep, FilterDate, FilterButton, PILL_BOX, pillBtn, CARD_LABEL, CARD_VALUE } from '@/components/ui/PageChrome'
+import { RowMenu, useRowMenu } from '@/components/ui/RowMenu'
 import { Hero } from './scenes'
 import { AccHeader } from './shared'
-import { NAVY, TEAL, F, fmtDate, get, post, del, errText, money, whole, termsLabel, TypeChip, TYPE_LABEL, StatusChip, Chip, Panel, Field, useAccounts, PartyModal } from './arShared'
+import { NAVY, TEAL, F, fmtDate, get, post, del, errText, money, todayPk, whole, termsLabel, TypeChip, TYPE_LABEL, StatusChip, Chip, Panel, Field, useAccounts, PartyModal } from './arShared'
 import { DocumentPanel, ReceivePaymentPanel, CreditMemoPanel, ApplyCreditPanel, PayBillsPanel, DepositPanel } from './arPanels'
 import { ServicesPanel } from './DimensionsTab'
 import { useKept } from '@/lib/drill'
+import { PapersPanel, usePaperActions, statementPaper, buildPdf, PRINTABLE } from './papers'
 
 const SIDE = {
   customer: { path: 'customers', title: 'Customers', who: 'customer', doc: 'invoice', docs: 'invoices' },
@@ -25,6 +27,7 @@ const SIDE = {
 }
 
 const I = {
+  quote: 'M9 12h3.75M9 15h3.75M9 18h3.75m3 .75H18a2.25 2.25 0 002.25-2.25V6.108c0-1.135-.845-2.098-1.976-2.192a48.424 48.424 0 00-1.123-.08m-5.801 0c-.065.21-.1.433-.1.664 0 .414.336.75.75.75h4.5a.75.75 0 00.75-.75 2.25 2.25 0 00-.1-.664m-5.8 0A2.251 2.251 0 0113.5 2.25H15c1.012 0 1.867.668 2.15 1.586m-5.8 0c-.376.023-.75.05-1.124.08C9.095 4.01 8.25 4.973 8.25 6.108V8.25m0 0H4.875c-.621 0-1.125.504-1.125 1.125v11.25c0 .621.504 1.125 1.125 1.125h9.75c.621 0 1.125-.504 1.125-1.125V9.375c0-.621-.504-1.125-1.125-1.125H8.25z',
   alert: 'M12 9v3.75m9-.75a9 9 0 11-18 0 9 9 0 0118 0zm-9 3.75h.008v.008H12v-.008z',
   clock: 'M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z',
   tray: 'M2.25 13.5h3.86a2.25 2.25 0 012.012 1.244l.256.512a2.25 2.25 0 002.013 1.244h3.218a2.25 2.25 0 002.013-1.244l.256-.512a2.25 2.25 0 012.013-1.244h3.859m-19.5.338V18a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18v-4.162c0-.224-.034-.447-.1-.661L19.24 5.338a2.25 2.25 0 00-2.15-1.588H6.911a2.25 2.25 0 00-2.15 1.588L2.35 13.177a2.25 2.25 0 00-.1.661z',
@@ -157,6 +160,14 @@ export function PartyCentre({ side, initialPanel, onLeave }) {
     else if (panel.kind === 'deposit') body = <DepositPanel accounts={accounts} parties={data.parties} onClose={close} onSaved={refresh} />
     else if (panel.kind === 'services') body = <ServicesPanel onBack={close} />
     else if (panel.kind === 'apply') body = <ApplyCreditPanel side={side} payment={panel.payment} onClose={close} onSaved={refresh} />
+    else if (panel.kind === 'papers' && panel.form) {
+      // A quote or order, or the invoice or bill made from one; Back returns to the list
+      const f = panel.form, back = () => setPanel({ ...panel, form: null })
+      body = <DocumentPanel key={f.id ?? f.convert?.id ?? 'new'} side={side} parties={data.parties} partyId={panel.partyId ?? null} accounts={accounts}
+        paper={f.convert ? null : { kind: f.kind, id: f.id }} from={f.convert ?? null} onClose={back}
+        onSaved={() => { back(); if (f.convert) { loadList(); loadRight() } }} />
+    }
+    else if (panel.kind === 'papers') body = <PapersPanel kind={isVendor ? 'order' : 'quote'} partyId={panel.partyId ?? null} onForm={f => setPanel({ ...panel, form: f })} onClose={close} />
     return <div style={{ fontFamily: F }}>{body}{modalEl()}</div>
   }
 
@@ -171,7 +182,8 @@ export function PartyCentre({ side, initialPanel, onLeave }) {
         ? <Account S={S} isVendor={isVendor} phone={phone} detail={detail} party={party} tab={tab} setTab={setTab}
             onBack={() => select(null)} onEdit={() => setModal({ party })} onNewDoc={() => setPanel({ kind: 'doc' })} onCredit={() => setPanel({ kind: 'credit' })}
             onSettle={() => settle({ id: party.id, name: party.name, currency: party.currency })}
-            onApply={(payment) => setPanel({ kind: 'apply', payment })} onVoid={voidDoc} onUnapply={unapply} />
+            onApply={(payment) => setPanel({ kind: 'apply', payment })} onVoid={voidDoc} onUnapply={unapply}
+            onPapers={() => setPanel({ kind: 'papers', partyId: party.id })} />
         : <Overview S={S} isVendor={isVendor} phone={phone} parties={data.parties} summary={data.summary} docs={openDocs}
             filter={filter} setFilter={setFilter} search={search} setSearch={setSearch}
             onPanel={setPanel} onNewParty={() => setModal({})} onSettle={(d) => settle(d.party)} onOpenParty={select} />}
@@ -214,10 +226,12 @@ function Overview({ S, isVendor, phone, parties, summary, docs, filter, setFilte
           {isVendor ? <>
             <button style={lightBtn(true)} onClick={() => onPanel({ kind: 'doc' })}><Ico d={I.doc} size={16} />Enter bill</button>
             <button style={lightBtn(false)} onClick={() => onPanel({ kind: 'pay', vendor: null })}><Ico d={I.cash} size={16} />Pay bills</button>
+            <button style={lightBtn(false)} onClick={() => onPanel({ kind: 'papers' })}><Ico d={I.quote} size={16} />Purchase orders</button>
           </> : <>
             <button style={lightBtn(true)} onClick={() => onPanel({ kind: 'doc' })}><Ico d={I.doc} size={16} />New invoice</button>
             <button style={lightBtn(false)} onClick={() => onPanel({ kind: 'receive' })}><Ico d={I.cash} size={16} />Receive payment</button>
             <button style={lightBtn(false)} onClick={() => onPanel({ kind: 'deposit' })}><Ico d={I.bank} size={16} />Deposit</button>
+            <button style={lightBtn(false)} onClick={() => onPanel({ kind: 'papers' })}><Ico d={I.quote} size={16} />Quotes</button>
             <button style={lightBtn(false)} onClick={() => onPanel({ kind: 'services' })}><Ico d={I.stack} size={16} />Services</button>
           </>}
           <button style={lightBtn(false)} onClick={onNewParty}><Ico d={I.userPlus} size={16} />New {S.who}</button>
@@ -345,8 +359,14 @@ function Overview({ S, isVendor, phone, parties, summary, docs, filter, setFilte
 
 // ══ One customer's or vendor's account ═════════════════════════════════════════
 
-function Account({ S, isVendor, phone, detail, party, tab, setTab, onBack, onEdit, onNewDoc, onCredit, onSettle, onApply, onVoid, onUnapply }) {
+const monthsBack = (d, k) => { const [y, m] = d.split('-').map(Number); return new Date(Date.UTC(y, m - 1 - k, 1)).toISOString().slice(0, 10) }
+
+function Account({ S, isVendor, phone, detail, party, tab, setTab, onBack, onEdit, onNewDoc, onCredit, onSettle, onApply, onVoid, onUnapply, onPapers }) {
   const header = <AccHeader title={S.title} onBack={onBack} backLabel={`All ${S.path}`} />
+  // Right-click on a transaction: its PDF, email, reminder (Phase 4); the statement as PDF or email
+  const menu = useRowMenu(), pa = usePaperActions()
+  const today = todayPk()
+  const [stFrom, setStFrom] = useState(() => monthsBack(today, 2)), [stTo, setStTo] = useState(today), [stMode, setStMode] = useState('forward')
   if (!detail) return (
     <div>
       {header}
@@ -355,6 +375,12 @@ function Account({ S, isVendor, phone, detail, party, tab, setTab, onBack, onEdi
   )
   const t = detail.totals, cur = party.currency
   const contact = [party.email, party.phone, party.address].filter(Boolean)
+  const statementDo = (how) => {
+    if (stMode === 'forward' && (!stFrom || !stTo || stFrom > stTo)) { pa.setErr('Choose a From date on or before the To date.'); return }
+    const paper = statementPaper({ party, isVendor, statement: detail.statement, transactions: detail.transactions, from: stFrom, to: stTo, mode: stMode, today })
+    if (how === 'save') buildPdf(paper).catch(e => pa.setErr(e?.message || 'The PDF could not be made.'))
+    else pa.emailPaper(paper)
+  }
 
   return (
     <div>
@@ -376,6 +402,7 @@ function Account({ S, isVendor, phone, detail, party, tab, setTab, onBack, onEdi
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <button style={lightBtn(false)} onClick={onNewDoc}><Ico d={I.doc} size={15} />{isVendor ? 'Enter bill' : 'New invoice'}</button>
           <button style={lightBtn(false)} onClick={onCredit}><Ico d={I.tray} size={15} />{isVendor ? 'Debit note' : 'Credit note'}</button>
+          <button style={lightBtn(false)} onClick={onPapers}><Ico d={I.quote} size={15} />{isVendor ? 'Orders' : 'Quotes'}</button>
           <button style={lightBtn(true)} onClick={onSettle}><Ico d={I.cash} size={15} />{isVendor ? 'Pay bills' : 'Receive payment'}</button>
         </div>
       </div>
@@ -400,7 +427,7 @@ function Account({ S, isVendor, phone, detail, party, tab, setTab, onBack, onEdi
         }>
         {tab === 'transactions' ? (
           <DataTable id={`acc-${S.path}-txns2`} minWidth={900} rows={detail.transactions} rowKey={r => r.id}
-            rowStyle={r => (r.status === 'Voided' ? { opacity: 0.5 } : undefined)}
+            rowStyle={r => (r.status === 'Voided' ? { opacity: 0.5 } : undefined)} onRowContextMenu={(e, r) => menu.open(e, r)}
             emptyText={`No transactions yet. Start with a new ${S.doc}.`}
             columns={[
               { key: 'date', label: 'Date', width: 96, cellStyle: { color: '#64748B' }, render: r => fmtDate(r.date) },
@@ -433,7 +460,14 @@ function Account({ S, isVendor, phone, detail, party, tab, setTab, onBack, onEdi
                 </div>
               ) },
             ]} />
-        ) : (
+        ) : (<>
+          <FilterBar style={{ marginBottom: 10 }}>
+            <FilterPills value={stMode} onChange={setStMode} options={[['forward', 'Balance forward'], ['open', 'Open items']]} />
+            {stMode === 'forward' && <><FilterSep /><FilterDate value={stFrom} onChange={setStFrom} title="From" /><FilterDate value={stTo} onChange={setStTo} title="To" /></>}
+            <FilterSep />
+            <FilterButton onClick={() => statementDo('save')}>Download PDF</FilterButton>
+            <FilterButton onClick={() => statementDo('email')}>Email</FilterButton>
+          </FilterBar>
           <DataTable id={`acc-${S.path}-statement2`} minWidth={800} rows={detail.statement} rowKey={r => r.id}
             emptyText="Nothing to show yet."
             columns={[
@@ -445,8 +479,20 @@ function Account({ S, isVendor, phone, detail, party, tab, setTab, onBack, onEdi
               { key: 'paid', label: isVendor ? 'Paid' : 'Paid or credited', width: 124, align: 'right', cellStyle: { color: '#16a34a' }, render: r => money(r.paid || 0, cur) },
               { key: 'balance', label: 'Balance', width: 136, align: 'right', render: r => <span style={{ color: r.balance > 0 ? '#D62828' : r.balance < 0 ? '#5B21B6' : '#16a34a' }}>{money(r.balance, cur)}</span> },
             ]} />
-        )}
+        </>)}
       </Card>
+      {menu.menu && (() => {
+        const m = menu.menu.row, live = m.status !== 'Voided', printable = PRINTABLE.includes(m.type)
+        return <RowMenu at={menu.menu} onClose={menu.close} actions={[
+          printable && { label: 'Download PDF', onClick: () => pa.download(m) },
+          printable && live && { label: 'Email', onClick: () => pa.email(m) },
+          !isVendor && live && m.type === 'INV' && m.open > 0 && { label: 'Send reminder', onClick: () => pa.remind(m, party) },
+          live && m.open > 0 && { label: isVendor ? 'Pay bills' : 'Receive payment', onClick: onSettle },
+          live && m.unapplied > 0 && { label: 'Apply credit', onClick: () => onApply(m) },
+          live && ['INV', 'BILL', 'RP', 'BP', 'DEP', 'CM', 'VC', 'WO'].includes(m.type) && { label: 'Void', tone: 'danger', onClick: () => onVoid(m) },
+        ]} />
+      })()}
+      {pa.popups}
     </div>
   )
 }
