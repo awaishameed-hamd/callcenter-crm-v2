@@ -18,6 +18,7 @@ import { uploadFile, fileHref } from '@/lib/storage'
 import { P, fmt, today, AccHeader, SectionHeader, ExportBtn, makePDF, makeXLSX, MoneyInput } from './shared'
 import { get, post, put, del, errText, F, inputStyle, labelStyle, Chip, useAccSettings } from './arShared'
 import { METHOD_OPTS } from './AssetPanel'
+import { TagPicker, printTags } from './AssetTags'
 
 const NAVY = P.navyGr, TEAL = P.tealGr
 const TITLE = { ppe: 'Fixed Assets', intangible: 'Intangible Assets', investment: 'Investment Property' }
@@ -81,7 +82,7 @@ function RegisterList({ ctx, setReg, setView }) {
   const { reg, classes, places } = ctx
   const [data, setData] = useState(null)
   const [q, setQ] = useState(''), [cls, setCls] = useState(''), [office, setOffice] = useState(''), [room, setRoom] = useState(''), [status, setStatus] = useState('')
-  const [removing, setRemoving] = useState(null)
+  const [removing, setRemoving] = useState(null), [tagging, setTagging] = useState(false), [tagErr, setTagErr] = useState('')
   const menu = useRowMenu()
   const load = () => get('/accounting/fixed-assets', { register: reg, q: q || undefined, accountId: cls || undefined, locationId: office || undefined, subLocationId: room || undefined, status: status || undefined }).then(setData).catch(() => setData({ rows: [], totals: {} }))
   useEffect(() => { setData(null); load() }, [reg, cls, office, room, status]) // eslint-disable-line
@@ -98,6 +99,7 @@ function RegisterList({ ctx, setReg, setView }) {
         <SecondaryButton onClick={() => setView({ kind: 'schedule' })}>Movement Schedule</SecondaryButton>
         <SecondaryButton onClick={() => setView({ kind: 'revalue' })}>{reg === 'investment' ? 'Fair Value' : 'Revalue'}</SecondaryButton>
         <SecondaryButton onClick={() => setView({ kind: 'opening' })}>Opening Register</SecondaryButton>
+        {reg === 'ppe' && <SecondaryButton onClick={() => setTagging(true)} disabled={!rows.length}>Print Tags</SecondaryButton>}
         <PrimaryButton onClick={() => setView({ kind: 'new' })}><PlusIcon /> New Asset</PrimaryButton>
       </>} />
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 12, marginBottom: 12 }}>
@@ -135,8 +137,11 @@ function RegisterList({ ctx, setReg, setView }) {
         ]} />
       {menu.menu && <RowMenu at={menu.menu} onClose={menu.close} actions={[
         { label: 'Open', onClick: () => ctx.open(menu.menu.row.id) },
+        ...(reg === 'ppe' ? [{ label: 'Print tag', disabled: !menu.menu.row.taggable || menu.menu.row.status === 'disposed', title: 'Land, buildings, unfinished work and disposed assets have no tags', onClick: () => { setTagErr(''); printTags([menu.menu.row.id]).catch(e => setTagErr(errText(e))) } }] : []),
         { label: 'Delete', tone: 'danger', disabled: menu.menu.row.cost !== 0 || menu.menu.row.acc !== 0, title: 'Only an asset with no entries can be deleted', onClick: () => setRemoving(menu.menu.row) },
       ]} />}
+      {tagErr && <p style={{ color: '#DC2626', fontSize: 12.5, margin: '8px 0 0' }}>{tagErr}</p>}
+      {tagging && <TagPicker rows={rows} where={where} onClose={() => setTagging(false)} />}
       {removing && (
         <DeleteConfirm eyebrow="FIXED ASSETS" title="Delete Asset" name={removing.name} confirmLabel="Delete" onClose={() => setRemoving(null)}
           onConfirm={async () => { await del(`/accounting/fixed-assets/${removing.id}`); setRemoving(null); load() }}>
@@ -268,6 +273,7 @@ function AssetScreen({ id, ctx }) {
   return (
     <>
       <AccHeader title={a.name} note={`${a.code}  ·  ${a.className}`} onBack={ctx.toList} actions={!disposed && <>
+        {a.taggable && <SecondaryButton onClick={() => { setSaveErr(''); printTags([id]).catch(e => setSaveErr(errText(e))) }}>Print Tag</SecondaryButton>}
         {actions.map(([k, l]) => <SecondaryButton key={k} onClick={() => setAction(k)}>{l}</SecondaryButton>)}
         {!d.history.length && <SecondaryButton onClick={() => setRemoving(true)}>Delete</SecondaryButton>}
       </>} />

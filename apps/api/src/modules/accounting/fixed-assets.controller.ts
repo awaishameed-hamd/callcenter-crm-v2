@@ -23,6 +23,7 @@ export class FixedAssetsController {
   @Post('fixed-assets/runs')                postDue(@CurrentUser() u: any) { return this.fa.postDue(u.id) }
   @Get('fixed-assets/schedule')             schedule(@Query() q: Record<string, string>) { return this.fa.schedule(q) }
   @Get('fixed-assets/options')              options(@Query('accountId') accountId: string) { return this.fa.options(accountId) }
+  @Post('fixed-assets/tags')                tags(@Body() b: Record<string, any>) { return this.fa.tags(b) }
   @Post('fixed-assets/preview')             preview(@Body() b: Record<string, any>) { return this.fa.preview(b) }
   @Post('fixed-assets/revalue')             revalue(@CurrentUser() u: any, @Body() b: Record<string, any>) { return this.fa.revalue(u.id, b) }
   @Post('fixed-assets/opening')             opening(@CurrentUser() u: any, @Body() b: Record<string, any>) { return this.fa.opening(u.id, b) }

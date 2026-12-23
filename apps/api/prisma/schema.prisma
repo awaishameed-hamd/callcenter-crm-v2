@@ -1402,6 +1402,8 @@ model FixedAsset {
   projectId       String?
   /// Depreciation split across expense accounts: [{ accountId, percent }] summing to 100 (admin, cost of sales…). Empty: the class account
   expenseSplit    Json?
+  /// The secret in the asset tag's QR link: the asset's public page, opened without signing in
+  tagToken        String?           @unique
   serialNo        String?
   purchaseDate    DateTime?         @db.Date
   /// Available for use (IAS 16.55): depreciation starts here. Empty while under construction

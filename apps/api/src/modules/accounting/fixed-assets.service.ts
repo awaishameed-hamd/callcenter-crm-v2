@@ -1,6 +1,8 @@
 import { Injectable, NotFoundException, Inject, forwardRef, Logger } from '@nestjs/common'
 import { Cron } from '@nestjs/schedule'
 import { Prisma } from '@prisma/client'
+import { randomBytes } from 'crypto'
+import * as QRCode from 'qrcode'
 import { PrismaService } from '../prisma/prisma.service'
 import { V, fail } from '../../common/utils/validate'
 import { PKT_TZ, todayIn, dateOnly, fmtDateOnly, parseYmd, ymd, addDays, monthEnd } from '../../common/utils/time'
@@ -37,6 +39,12 @@ export const REGISTERS: Record<string, Register> = {
 export const registerOf = (a: { level3: string | null }) => REGISTERS[a.level3 ?? ''] ?? null
 /** An asset class: a cost account in one of the registers */
 export const isCostAccount = (a: { level3: string | null; level4: string | null }) => !!registerOf(a) && a.level4 === 'Cost'
+/**
+ * Asset tags (user, 2026-12-23): only things you can stick a label on. Property, plant and equipment, less land,
+ * buildings and work not yet finished; intangibles and investment property are never tagged.
+ */
+export const isTaggable = (a: { level3: string | null; level5?: string | null; accountName?: string | null }) =>
+  registerOf(a) === 'ppe' && !/\bland\b|\bbuildings?\b|work.in.progress|\bcwip\b/i.test(`${a.level5 ?? ''} ${a.accountName ?? ''}`)
 /** Accumulated depreciation, amortisation or impairment: written only by the register */
 export const isRegisterOwned = (a: { level3: string | null; level4: string | null }) => !!registerOf(a) && a.level4 !== 'Cost'
 
@@ -44,7 +52,7 @@ const METHODS = ['slm', 'wdv', 'uop', 'none'] as const
 const PREFIX: Record<Register, string> = { ppe: 'FA', intangible: 'IA', investment: 'IP' }
 const FREQS = ['monthly', 'quarterly', 'yearly'] as const
 /** Accounting settings (user, 2026-12-23, as a company's settings in QuickBooks): the reporting period depreciation posts by, which dimensions entries use, the investment property model */
-export type Settings = { frequency: (typeof FREQS)[number]; ipModel: 'cost' | 'fair_value'; useLocations: boolean; useProjects: boolean; useCostCentres: boolean }
+export type Settings = { companyName: string; frequency: (typeof FREQS)[number]; ipModel: 'cost' | 'fair_value'; useLocations: boolean; useProjects: boolean; useCostCentres: boolean }
 const SETTINGS_KEY = 'accounting_settings'
 const ACC_SELECT = { id: true, accountName: true, accountCode: true, level3: true, level4: true, level5: true, parentId: true, isPosting: true } as const
 // As POSTED in accounting.service (not imported: the two files load each other)
@@ -69,6 +77,7 @@ export class FixedAssetsService {
     const raw = await this.prisma.appSetting.findUnique({ where: { key: SETTINGS_KEY } })
     const s = raw ? JSON.parse(raw.value) : {}
     return {
+      companyName: typeof s.companyName === 'string' && s.companyName.trim() ? s.companyName : 'Meta Voice',   // on asset tags and their page
       frequency: FREQS.includes(s.frequency) ? s.frequency : 'monthly', ipModel: s.ipModel === 'fair_value' ? 'fair_value' : 'cost',
       // Dimensions stay on until switched off, as entries showed them before this setting existed
       useLocations: s.useLocations !== false, useProjects: s.useProjects !== false, useCostCentres: s.useCostCentres !== false,
@@ -84,6 +93,7 @@ export class FixedAssetsService {
       fail('Investment property already has entries. The model cannot change now (IAS 40.31).')
     }
     const next: Settings = {
+      companyName: V.str(b.companyName, 'Company name', { max: 120 }) ?? cur.companyName,
       frequency, ipModel,
       useLocations: V.bool(b.useLocations) ?? cur.useLocations, useProjects: V.bool(b.useProjects) ?? cur.useProjects, useCostCentres: V.bool(b.useCostCentres) ?? cur.useCostCentres,
     }
@@ -361,7 +371,7 @@ export class FixedAssetsService {
         id: a.id, code: a.code, name: a.name, serialNo: a.serialNo, accountId: a.accountId, className: acc?.accountName ?? '', family: acc?.level5 ?? '',
         register: acc ? registerOf(acc) : null, location: locations.find(l => l.id === a.locationId)?.name ?? null, subLocation: a.subLocation?.name ?? null,
         purchaseDate: fmtDateOnly(a.purchaseDate), availableDate: fmtDateOnly(a.availableDate), method: a.method,
-        cost, acc: ad, nbv: r2(cost - ad), status: this.statusOf(a, b), parentId: a.parentId,
+        cost, acc: ad, nbv: r2(cost - ad), status: this.statusOf(a, b), parentId: a.parentId, taggable: !!acc && isTaggable(acc),
       }
     }).filter(r => !q.status || q.status === 'all' ? q.status === 'all' || r.status !== 'disposed' : r.status === q.status)
     const sum = (k: 'cost' | 'acc' | 'nbv') => r2(rows.reduce((s, r) => s + r[k], 0))
@@ -421,7 +431,7 @@ export class FixedAssetsService {
         fairValue: a.fairValue != null ? n(a.fairValue) : null, fairValueDate: fmtDateOnly(a.fairValueDate), parentId: a.parentId, parent, parts,
         projectId: a.projectId, project: a.projectId ? (await this.prisma.project.findUnique({ where: { id: a.projectId }, select: { name: true } }))?.name ?? null : null,
         expenseSplit: this.splitOf(a.expenseSplit), expenseAccountId: s.expenseId,
-        sourceVoucherId: a.sourceVoucherId, transferSurplus: s.transferSurplus,
+        sourceVoucherId: a.sourceVoucherId, transferSurplus: s.transferSurplus, taggable: isTaggable(s.account),
       },
       current,
       locked: s.fig.depBooked !== 0 || a.changes.length > 0,
@@ -795,6 +805,75 @@ export class FixedAssetsService {
     const accs = await this.prisma.account.findMany({ where: { id: { in: accountIds } }, select: ACC_SELECT })
     const hit = accs.find(a => registerOf(a))
     if (hit) fail(`${hit.accountName} is a fixed asset account. Record this on Record Transaction so the asset is picked.`)
+  }
+
+  // ══ Asset tags ════════════════════════════════════════════════════════════
+
+  /**
+   * Tags to print (user, 2026-12-23): per asset its code, where it sits and a QR code of its page. The page link
+   * carries a random secret, not the code, so nobody can walk through the register by changing a number. A tag
+   * reprinted after a move keeps the same QR; its page always shows where the register says the asset is now.
+   */
+  async tags(b: Record<string, any>) {
+    const origin = V.str(b.origin, 'Site address', { required: true, max: 200 })!.replace(/\/+$/, '')
+    if (!/^https?:\/\/[a-z0-9.-]+(:\d+)?$/i.test(origin)) fail('The site address is not valid.')
+    const ids = Array.isArray(b.ids) ? b.ids.map((x: unknown) => String(x)).slice(0, 1000) : []
+    if (!ids.length) fail('Pick the assets to tag.')
+    const assets = await this.prisma.fixedAsset.findMany({ where: { id: { in: ids } }, include: { subLocation: { select: { name: true } } }, orderBy: { code: 'asc' } })
+    const accs = new Map((await this.prisma.account.findMany({ where: { id: { in: [...new Set(assets.map(a => a.accountId))] } }, select: ACC_SELECT })).map(a => [a.id, a]))
+    const bal = await this.balances({ assetId: { in: assets.map(a => a.id) } })
+    const offices = new Map((await this.prisma.location.findMany({ select: { id: true, name: true } })).map(l => [l.id, l.name]))
+    const s = await this.settings()
+    const multi = s.useLocations && (await this.prisma.location.count({ where: { isActive: true } })) > 1
+    const rows = []
+    for (const a of assets) {
+      const acc = accs.get(a.accountId)
+      if (!acc || !isTaggable(acc) || this.statusOf(a, bal.get(a.id)) === 'disposed') continue
+      let token = a.tagToken
+      if (!token) {
+        token = randomBytes(12).toString('base64url')
+        await this.prisma.fixedAsset.update({ where: { id: a.id }, data: { tagToken: token } })
+      }
+      const url = `${origin}/t/${token}`
+      rows.push({
+        id: a.id, code: a.code, name: a.name, className: acc.accountName,
+        office: multi && a.locationId ? offices.get(a.locationId) ?? null : null, location: a.subLocation?.name ?? null,
+        url, qr: await QRCode.toDataURL(url, { margin: 0, width: 360, errorCorrectionLevel: 'M' }),   // black on white: every phone scanner reads it
+      })
+    }
+    if (!rows.length) fail('None of these can be tagged: land, buildings, unfinished work, intangibles, investment property and disposed assets have no tags.')
+    return { companyName: s.companyName, rows }
+  }
+
+  /** What a scanned tag shows to someone signed in with access to the register: what and where the asset is, its pictures and figures */
+  async scanView(token: string) {
+    if (!/^[A-Za-z0-9_-]{16}$/.test(token ?? '')) throw new NotFoundException('Asset not found.')
+    const a = await this.prisma.fixedAsset.findUnique({ where: { tagToken: token }, include: { subLocation: { select: { name: true } } } })
+    if (!a) throw new NotFoundException('Asset not found.')
+    const [acc, office, bal, photos, s] = await Promise.all([
+      this.prisma.account.findUnique({ where: { id: a.accountId }, select: { accountName: true, level5: true } }),
+      a.locationId ? this.prisma.location.findUnique({ where: { id: a.locationId }, select: { name: true } }) : null,
+      this.balances({ assetId: a.id }),
+      this.prisma.accountingAttachment.findMany({ where: { attachableType: 'asset_photo', attachableId: a.id }, orderBy: { createdAt: 'asc' }, select: { id: true, originalName: true } }),
+      this.settings(),
+    ])
+    const b = bal.get(a.id), cost = r2(b?.cost ?? 0), ad = r2(b?.acc ?? 0)
+    return {
+      cost, acc: ad, nbv: r2(cost - ad), method: a.method, lifeMonths: a.lifeMonths, rate: a.rate != null ? n(a.rate) : null,
+      companyName: s.companyName, code: a.code, name: a.name, className: acc?.accountName ?? null, family: acc?.level5 ?? null,
+      office: s.useLocations ? office?.name ?? null : null, location: a.subLocation?.name ?? null, serialNo: a.serialNo, description: a.description,
+      purchaseDate: fmtDateOnly(a.purchaseDate), availableDate: fmtDateOnly(a.availableDate), status: this.statusOf(a, bal.get(a.id)),
+      photos: photos.map(p => ({ id: p.id, name: p.originalName })),
+    }
+  }
+
+  /** A picture on that page: only the asset's own pictures, found through its tag */
+  async scanPhoto(token: string, fileId: string) {
+    if (!/^[A-Za-z0-9_-]{16}$/.test(token ?? '')) throw new NotFoundException('Not found.')
+    const a = await this.prisma.fixedAsset.findUnique({ where: { tagToken: token }, select: { id: true } })
+    const f = a && (await this.prisma.accountingAttachment.findFirst({ where: { id: fileId, attachableType: 'asset_photo', attachableId: a.id }, select: { filePath: true, mimeType: true } }))
+    if (!f) throw new NotFoundException('Not found.')
+    return f
   }
 
   // ══ Register actions (IAS 16, IAS 36, IAS 38, IAS 40, IAS 8, IFRS 5) ══════

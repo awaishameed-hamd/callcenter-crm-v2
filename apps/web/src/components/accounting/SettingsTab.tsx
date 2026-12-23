@@ -62,17 +62,20 @@ export function SettingsTab() {
       {msg && <p style={{ color: '#16A34A', fontSize: 12.5, fontWeight: 700 }}>{msg}</p>}
       {s && (
         <>
-          <Section n={1} title="Reporting period" note="Depreciation and amortisation post by themselves at the end of each period, dated its last day.">
+          <Section n={1} title="Company" note="The name printed on asset tags and shown when a tag is scanned.">
+            <div style={{ maxWidth: 360 }}><label style={lab}>Company name</label><input value={s.companyName ?? ''} maxLength={120} onChange={e => set({ companyName: e.target.value })} style={box} /></div>
+          </Section>
+          <Section n={2} title="Reporting period" note="Depreciation and amortisation post by themselves at the end of each period, dated its last day.">
             <Choice value={s.frequency} onChange={v => set({ frequency: v })} options={[['monthly', 'Monthly'], ['quarterly', 'Quarterly'], ['yearly', 'Yearly']]} />
           </Section>
-          <Section n={2} title="Dimensions on entries" note="Switched off, a dimension shows on no entry, bill or invoice. What is already tagged stays tagged.">
+          <Section n={3} title="Dimensions on entries" note="Switched off, a dimension shows on no entry, bill or invoice. What is already tagged stays tagged.">
             <div style={{ display: 'flex', gap: 28, flexWrap: 'wrap' }}>
               {[['useLocations', 'Locations (offices)'], ['useProjects', 'Projects'], ['useCostCentres', 'Cost centres']].map(([k, l]) => (
                 <div key={k}><label style={lab}>{l}</label><Choice value={s[k]} onChange={v => set({ [k]: v })} options={[[true, 'On'], [false, 'Off']]} /></div>
               ))}
             </div>
           </Section>
-          <Section n={3} title="Investment property" note="One model for all investment property (IAS 40.30). Fair value: changes go to profit or loss and nothing is depreciated. Cost: depreciated as fixed assets, fair value noted.">
+          <Section n={4} title="Investment property" note="One model for all investment property (IAS 40.30). Fair value: changes go to profit or loss and nothing is depreciated. Cost: depreciated as fixed assets, fair value noted.">
             <Choice value={s.ipModel} onChange={v => set({ ipModel: v })} options={[['cost', 'Cost model'], ['fair_value', 'Fair value model']]} />
           </Section>
         </>
@@ -90,7 +93,7 @@ function Classes() {
   const load = () => get('/accounting/fixed-assets/classes').then(setRows).catch(() => setRows([]))
   useEffect(() => { load() }, [])
   return (
-    <Section n={4} title="Asset classes" note="Every cost account under Property, Plant & Equipment, Intangible Assets and Investment Properties is a class. Click one to set its accounts, model and the method new assets start with.">
+    <Section n={5} title="Asset classes" note="Every cost account under Property, Plant & Equipment, Intangible Assets and Investment Properties is a class. Click one to set its accounts, model and the method new assets start with.">
       <DataTable id="far-classes" rows={rows ?? []} loading={!rows} rowKey={r => r.accountId} minWidth={1150} onRowClick={r => setEdit(r)} rowStyle={() => ({ cursor: 'pointer' })}
         emptyText="No asset classes in the chart of accounts yet."
         columns={[
@@ -168,7 +171,7 @@ function Rooms({ useLocations }) {
   const list = (rows ?? []).slice().sort((a, b) => (multi ? office(a.locationId).localeCompare(office(b.locationId)) : 0) || a.name.localeCompare(b.name))
   const toggle = async (r) => { await put(`/accounting/fixed-assets/sub-locations/${r.id}`, { name: r.name, locationId: r.locationId, isActive: !r.isActive }); load() }
   return (
-    <Section n={5} title="Asset locations" action={<PrimaryButton onClick={() => setEdit({ name: '', locationId: '' })}><PlusIcon /> Add Location</PrimaryButton>}
+    <Section n={6} title="Asset locations" action={<PrimaryButton onClick={() => setEdit({ name: '', locationId: '' })}><PlusIcon /> Add Location</PrimaryButton>}
       note={multi ? 'Rooms and areas inside each office (HR office, Admin office, Hall), kept apart from the offices themselves.' : 'Rooms and areas where assets sit (HR office, Admin office, CEO office, Hall).'}>
       <DataTable id="far-rooms" rows={list} loading={!rows} rowKey={r => r.id} minWidth={560} emptyText="No asset locations yet."
         onRowContextMenu={(e, r) => menu.open(e, r)} rowStyle={r => ({ cursor: 'context-menu', ...(r.isActive ? {} : { opacity: 0.55 }) })}
@@ -224,7 +227,7 @@ function Runs() {
   }
   const due = d?.due ?? []
   return (
-    <Section n={6} title="Depreciation runs" action={due.length > 0 && <PrimaryButton onClick={postDue} disabled={busy}>{busy ? 'Posting…' : `Post ${due.length} Due Period${due.length === 1 ? '' : 's'}`}</PrimaryButton>}
+    <Section n={7} title="Depreciation runs" action={due.length > 0 && <PrimaryButton onClick={postDue} disabled={busy}>{busy ? 'Posting…' : `Post ${due.length} Due Period${due.length === 1 ? '' : 's'}`}</PrimaryButton>}
       note={due.length ? `Due now: ${due.join(', ')}. They also post by themselves overnight.` : 'Every finished period is posted. The next posts by itself the night after the period ends.'}>
       {err && <p style={{ color: '#DC2626', fontSize: 12.5 }}>{err}</p>}
       {msg && <p style={{ color: '#16A34A', fontSize: 12.5, fontWeight: 700 }}>{msg}</p>}

@@ -69,7 +69,8 @@ export class AuthService {
     await this.prisma.refreshToken.deleteMany({ where: { expiresAt: { lt: new Date() } } }).catch(() => {})
   }
 
-  async login(identifier: string, password: string, ip = '') {
+  /** markAttendance false: the asset tag scan page signs in, which is not coming to work */
+  async login(identifier: string, password: string, ip = '', markAttendance = true) {
     const id = String(identifier ?? '').trim()
     if (!id || !password) throw new UnauthorizedException('Invalid credentials.')
     if (ipBlocked(ip)) throw tooMany(LOCK_MIN)
@@ -97,7 +98,7 @@ export class AuthService {
     await this.saveRefreshToken(user.id, tokens.refreshToken)
     this.prisma.user.update({ where: { id: user.id }, data: { lastSeenAt: new Date() } }).catch(() => {})
 
-    const marked = await this.attendance.autoMarkOnLogin(user.id, user.role).catch(() => null)
+    const marked = markAttendance ? await this.attendance.autoMarkOnLogin(user.id, user.role).catch(() => null) : null
     const attendanceInfo = marked && 'loginTime' in marked && marked.loginTime && marked.date
       ? { time: clock12(marked.loginTime), date: fmtLongDate(marked.date), isLate: marked.isLate, lateMinutes: marked.lateMinutes }
       : null
