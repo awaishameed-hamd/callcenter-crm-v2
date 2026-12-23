@@ -30,7 +30,7 @@ const show = (r, c) => {
 }
 const KIND_STYLE = {
   head:  { background: '#E7F0F2', cursor: 'default' },
-  total: { background: '#FCF6E8', cursor: 'default' },
+  total: { cursor: 'default' },
   grand: { background: '#E0F2F4', cursor: 'default' },
 }
 

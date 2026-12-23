@@ -3,7 +3,7 @@ import { useState, useRef, useEffect, useCallback } from 'react'
 import { P } from '@/lib/palette'
 
 // The one table every list in the CRM renders through: gold header, compact
-// striped rows, columns the user can drag wider, and cells that wrap instead of
+// plain white rows (never striped: user, 2026-12-24), columns the user can drag wider, and cells that wrap instead of
 // clipping. Widths are remembered per table id, so a column dragged on Clients
 // stays dragged on the next visit without each page wiring up its own storage.
 
@@ -132,7 +132,7 @@ export default function DataTable<T>({
         <tbody>
           {loading ? (
             Array.from({ length: skeletonRows }).map((_, i) => (
-              <tr key={i} style={{ background: i % 2 === 0 ? '#fff' : '#FAFCFC' }}>
+              <tr key={i} style={{ background: '#fff' }}>
                 {columns.map(c => (
                   <td key={c.key} style={tdBase}>
                     <div style={{ height: 12, borderRadius: 4, background: P.gridLine }} />
@@ -151,7 +151,7 @@ export default function DataTable<T>({
               onClick={onRowClick ? () => onRowClick(row, idx) : undefined}
               onContextMenu={onRowContextMenu ? e => onRowContextMenu(e, row, idx) : undefined}
               style={{
-                background: idx % 2 === 0 ? '#fff' : '#FAFCFC',
+                background: '#fff',
                 cursor: onRowClick ? 'pointer' : undefined,
                 ...rowStyle?.(row, idx),
               }}>

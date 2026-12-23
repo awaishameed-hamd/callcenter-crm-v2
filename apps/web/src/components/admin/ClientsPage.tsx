@@ -302,7 +302,7 @@ function DidPoolModal({ onClose, setToast }: { onClose: () => void; setToast: (t
           <thead><tr style={{ background: '#F2AC18' }}>{['DID', 'Campaign', 'Assigned To', 'Status'].map(h => <th key={h} className="px-3 py-2 text-xs font-bold uppercase text-gray-900 text-center">{h}</th>)}</tr></thead>
           <tbody className="divide-y divide-gray-100">
             {rows.map(d => (
-              <tr key={d.id} className={d.isActive ? '' : 'bg-gray-50 text-gray-400'} title={ROW_HINT} onContextMenu={e => menu.open(e, d)} style={{ cursor: 'context-menu' }}>
+              <tr key={d.id} className={d.isActive ? '' : 'text-gray-400'} title={ROW_HINT} onContextMenu={e => menu.open(e, d)} style={{ cursor: 'context-menu' }}>
                 <td className="px-3 py-2 font-semibold">{editing?.id === d.id
                   ? <input autoFocus value={editing.code} maxLength={10} onChange={e => setEditing({ id: d.id, code: e.target.value })}
                       onBlur={rename} onKeyDown={e => { if (e.key === 'Enter') rename(); if (e.key === 'Escape') setEditing(null) }} className={`${inputCls} py-1`} style={{ width: 110 }} />
@@ -523,7 +523,7 @@ export default function ClientsPage() {
               <tbody className="divide-y divide-gray-100">
                 {!listClients.length && <tr><td colSpan={3} className="px-3 py-6 text-center text-xs text-gray-400">{companies.length ? 'No client matches the search.' : 'No clients yet.'}</td></tr>}
                 {listClients.map(c => (
-                  <tr key={c.id} className={c.isActive ? '' : 'bg-gray-50 text-gray-400'} title={ROW_HINT} onContextMenu={e => clientMenu.open(e, c)} style={{ cursor: 'context-menu' }}>
+                  <tr key={c.id} className={c.isActive ? '' : 'text-gray-400'} title={ROW_HINT} onContextMenu={e => clientMenu.open(e, c)} style={{ cursor: 'context-menu' }}>
                     <td className="px-3 py-2 font-semibold">{c.name}</td>
                     <td className="px-3 py-2 text-xs text-center">{c.lines.length}</td>
                     <td className="px-3 py-2 text-xs text-center">{c.isActive ? 'Active' : 'Inactive'}</td>
@@ -547,7 +547,7 @@ export default function ClientsPage() {
               <tbody className="divide-y divide-gray-100">
                 {!allLines.length && <tr><td colSpan={4} className="px-3 py-6 text-center text-xs text-gray-400">{lq ? 'No line matches the search.' : 'No lines yet.'}</td></tr>}
                 {allLines.map(l => (
-                  <tr key={l.id} className={l.isActive ? '' : 'bg-gray-50 text-gray-400'} title={ROW_HINT} onContextMenu={e => lineMenu.open(e, l)} style={{ cursor: 'context-menu' }}>
+                  <tr key={l.id} className={l.isActive ? '' : 'text-gray-400'} title={ROW_HINT} onContextMenu={e => lineMenu.open(e, l)} style={{ cursor: 'context-menu' }}>
                     <td className="px-3 py-2 font-semibold">{l.companyName}</td>
                     <td className="px-3 py-2 text-xs text-center">{l.campaign ? <span style={verticalBadgeStyle(colorOf(verticals, l.campaign))}>{l.campaign}</span> : 'N/A'}</td>
                     <td className="px-3 py-2 text-xs text-center font-semibold">{l.didCode ?? 'N/A'}</td>

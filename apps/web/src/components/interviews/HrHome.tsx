@@ -64,7 +64,7 @@ function ListCard({ title, tone, rows, empty, onAll, onOpen, right }: {
           {rows === null && <tr><td style={{ height: 66, textAlign: 'center', fontSize: 12.5, color: P.teal }}>Loading...</td></tr>}
           {rows?.length === 0 && <tr><td style={{ height: 66, textAlign: 'center', fontSize: 12.5, color: P.teal }}>{empty}</td></tr>}
           {rows?.slice(0, 8).map((r, i) => (
-            <tr key={r.id} onClick={() => onOpen(r.id)} style={{ cursor: 'pointer', background: i % 2 ? '#F7FBFC' : '#fff' }}>
+            <tr key={r.id} onClick={() => onOpen(r.id)} style={{ cursor: 'pointer', background: '#fff' }}>
               <td style={{ width: 34, textAlign: 'center', fontSize: 12, color: P.teal, fontWeight: 700 }}>{i + 1}</td>
               <td style={{ fontSize: 12.5, fontWeight: 700, color: P.navy, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{r.candidate.fullName}</td>
               <td style={{ fontSize: 12.5, color: P.navy, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{r.position}</td>

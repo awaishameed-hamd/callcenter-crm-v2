@@ -1,5 +1,5 @@
 // My Team export as a formatted Excel workbook, in the CRM's report style (the Attendance Report
-// export): navy title band, gold column headers, coloured section bands, striped rows, real dates
+// export): teal title band, navy section bands and column headers, plain rows, real dates
 // and rupee amounts, a totals row, filters, frozen header and name columns, and print setup.
 
 import { XLSX_MONEY, fitXLSX } from '@/components/accounting/shared'
@@ -8,14 +8,14 @@ import { bankCodeOf, fullName } from '@crm/shared'
 import type { User } from '@/types'
 import { cplTarget } from '@/lib/format'
 
-const NAVY = '132E57', GOLD = 'F2AC18', TEAL = '1E8496', LIGHT_GOLD = 'FEF3C7', LINE = 'E2E8F0'
+const NAVY = '132E57', TEAL = '1E8496', LINE = 'E2E8F0'
 const argb = (hex: string) => ({ argb: 'FF' + hex })
 const FONT = 'Aptos'
 const HEAD_FONT = 'Amasis MT Pro'   // headings: title, section bands, column headings
 
 type Kind = 'text' | 'date' | 'money' | 'num' | 'wrap' | 'status'
 type Col = { header: string; width: number; kind?: Kind; value: (u: User) => unknown }
-type Group = { title: string; color: string; cols: Col[] }
+type Group = { title: string; cols: Col[] }
 
 const roleName = (r: string) => r.charAt(0) + r.slice(1).toLowerCase()
 /** "2026-03-01" (or an ISO date) as a date Excel can sort and filter */
@@ -28,7 +28,7 @@ const money = (v?: string | number | null) => (v === null || v === undefined || 
 const total = (u: User) => [u.basicSalary, u.punctualityAllowance, u.travellingAllowance, u.otherAllowance].reduce<number>((s, v) => s + Number(v ?? 0), 0) || null
 
 const GROUPS: Group[] = [
-  { title: 'ACCOUNT', color: NAVY, cols: [
+  { title: 'ACCOUNT', cols: [
     { header: '#', width: 5, kind: 'num', value: () => null },   // filled with the row number
     { header: 'User ID', width: 10, value: u => u.userCode },
     { header: 'Name', width: 26, value: fullName },
@@ -39,7 +39,7 @@ const GROUPS: Group[] = [
     { header: 'Status', width: 11, kind: 'status', value: u => (u.isActive ? 'Active' : 'Inactive') },
     { header: 'Inactive Since', width: 14, kind: 'date', value: u => asDate(u.inactiveSince) },
   ] },
-  { title: 'PERSONAL INFORMATION', color: TEAL, cols: [
+  { title: 'PERSONAL INFORMATION', cols: [
     { header: 'Father Name', width: 22, value: u => u.fatherName ?? '' },
     { header: 'Email', width: 30, value: u => u.email ?? '' },
     { header: 'Phone', width: 15, value: u => u.phone ?? '' },
@@ -47,19 +47,19 @@ const GROUPS: Group[] = [
     { header: 'Date of Joining', width: 15, kind: 'date', value: u => asDate(u.dateOfJoining) },
     { header: 'Experience', width: 18, value: u => u.experience ?? '' },
   ] },
-  { title: 'CNIC & ADDRESS', color: '7B2D8E', cols: [
+  { title: 'CNIC & ADDRESS', cols: [
     { header: 'CNIC', width: 17, value: u => u.cnic ?? '' },
     { header: 'Permanent Address', width: 34, kind: 'wrap', value: u => u.permanentAddress ?? '' },
     { header: 'Current Address', width: 34, kind: 'wrap', value: u => u.currentAddress ?? '' },
   ] },
-  { title: 'BANKING DETAILS', color: '3A6B3A', cols: [
+  { title: 'BANKING DETAILS', cols: [
     { header: 'Bank', width: 30, value: u => u.bank ?? '' },
     { header: 'Bank Code', width: 10, value: u => bankCodeOf(u.bank) },
     { header: 'Account Title', width: 24, value: u => u.accountTitle ?? '' },
     { header: 'Account No.', width: 20, value: u => u.bankAccountNo ?? '' },
     { header: 'IBAN No.', width: 28, value: u => u.ibanNo ?? '' },
   ] },
-  { title: 'SALARY (PKR)', color: 'C25A1F', cols: [
+  { title: 'SALARY (PKR)', cols: [
     { header: 'Basic Salary', width: 14, kind: 'money', value: u => money(u.basicSalary) },
     { header: 'Punctuality Allowance', width: 14, kind: 'money', value: u => money(u.punctualityAllowance) },
     { header: 'Travelling Allowance', width: 14, kind: 'money', value: u => money(u.travellingAllowance) },
@@ -90,7 +90,7 @@ export async function exportTeamExcel(users: User[], filters: { status: string; 
   const title = ws.getCell(1, 1)
   title.value = 'META VOICE  |  TEAM DIRECTORY'
   title.font = { name: HEAD_FONT, size: 16, bold: true, color: argb('FFFFFF') }
-  title.fill = { type: 'pattern', pattern: 'solid', fgColor: argb(NAVY) }
+  title.fill = { type: 'pattern', pattern: 'solid', fgColor: argb(TEAL) }
   title.alignment = { horizontal: 'left', vertical: 'middle', indent: 1 }
   ws.getRow(1).height = 32
 
@@ -106,7 +106,6 @@ export async function exportTeamExcel(users: User[], filters: { status: string; 
   const sub = ws.getCell(2, 1)
   sub.value = parts.join('   |   ')
   sub.font = { name: FONT, size: 10, italic: true, color: argb(NAVY) }
-  sub.fill = { type: 'pattern', pattern: 'solid', fgColor: argb('FEF9EC') }
   sub.alignment = { horizontal: 'left', vertical: 'middle', indent: 1 }
   ws.getRow(2).height = 20
 
@@ -118,7 +117,7 @@ export async function exportTeamExcel(users: User[], filters: { status: string; 
     const c = ws.getCell(3, start)
     c.value = g.title
     c.font = { name: HEAD_FONT, size: 10, bold: true, color: argb('FFFFFF') }
-    c.fill = { type: 'pattern', pattern: 'solid', fgColor: argb(g.color) }
+    c.fill = { type: 'pattern', pattern: 'solid', fgColor: argb(NAVY) }
     c.alignment = { horizontal: 'center', vertical: 'middle' }
     for (let i = start; i <= end; i++) ws.getCell(3, i).border = { left: { style: 'thin', color: argb('FFFFFF') }, right: { style: 'thin', color: argb('FFFFFF') } }
     start = end + 1
@@ -130,8 +129,8 @@ export async function exportTeamExcel(users: User[], filters: { status: string; 
   cols.forEach((c, i) => {
     const cell = head.getCell(i + 1)
     cell.value = c.header
-    cell.font = { name: HEAD_FONT, size: 10, bold: true, color: argb(NAVY) }
-    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: argb(GOLD) }
+    cell.font = { name: HEAD_FONT, size: 10, bold: true, color: argb('FFFFFF') }
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: argb(TEAL) }
     cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true }
     border(cell, { style: 'medium', color: argb(NAVY) })
   })
@@ -169,11 +168,10 @@ export async function exportTeamExcel(users: User[], filters: { status: string; 
     const L = ws.getColumn(i + 1).letter
     if (c.header === 'Name') cell.value = `TOTAL  (${users.length})`
     else if (c.kind === 'money' && users.length) cell.value = { formula: `SUM(${L}${first}:${L}${last})` }
-    cell.font = { name: FONT, size: 10, bold: true, color: argb(NAVY) }
-    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: argb(LIGHT_GOLD) }
+    cell.font = { name: FONT, size: 10, bold: true, color: argb('FFFFFF') }
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: argb(NAVY) }
     cell.alignment = { horizontal: c.kind === 'money' ? 'right' : 'left', vertical: 'middle' }
     if (c.kind === 'money') cell.numFmt = XLSX_MONEY
-    cell.border = { top: { style: 'medium', color: argb(GOLD) }, bottom: { style: 'medium', color: argb(GOLD) } }
   })
   tot.height = 22
 

@@ -254,7 +254,6 @@ export default function InvoiceView({ inv: initialInv, onClose, onDeleted, onEdi
           styles: { font: 'helvetica', fontSize: 8.5, cellPadding: 2, textColor: [51, 65, 85], lineColor: [226, 232, 240], lineWidth: 0.2 },
           headStyles: { fillColor: NV, textColor: 255, fontStyle: 'bold' },
           footStyles: { fillColor: [241, 245, 249], textColor: NV, fontStyle: 'bold' },
-          alternateRowStyles: { fillColor: [248, 250, 252] },
           columnStyles: { 0: { cellWidth: 9, halign: 'center' }, 6: { halign: 'right', fontStyle: 'bold' } },
           didDrawPage: () => {
             pdf.setFont('helvetica', 'normal'); pdf.setFontSize(8); pdf.setTextColor(...MUTED)
@@ -418,7 +417,7 @@ export default function InvoiceView({ inv: initialInv, onClose, onDeleted, onEdi
                     </thead>
                     <tbody>
                       {items.map((it, i) => (
-                        <tr key={it.id} style={{ background: i % 2 ? '#F8FAFC' : '#fff', borderBottom: `1px solid ${P.gridLine}` }}>
+                        <tr key={it.id} style={{ background: '#fff', borderBottom: `1px solid ${P.gridLine}` }}>
                           <td style={{ padding: '6px 10px', fontSize: 12, color: '#94A3B8', textAlign: 'center', width: 30 }}>{i + 1}</td>
                           <td style={{ padding: '6px 10px', fontSize: 12, fontWeight: 700, color: NAVY }}>{it.customer?.name}</td>
                           <td style={{ padding: '6px 10px', fontSize: 12, fontFamily: "'Aptos', sans-serif", color: '#334155' }}>{it.customer?.phone ?? ''}</td>

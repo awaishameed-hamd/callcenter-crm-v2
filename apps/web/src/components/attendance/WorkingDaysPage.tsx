@@ -248,7 +248,7 @@ export default function WorkingDaysPage() {
             <tbody>
               {loading
                 ? Array.from({ length: 10 }).map((_, i) => (
-                  <tr key={i} style={{ background: i % 2 === 0 ? '#fff' : '#F9FAFB' }}>
+                  <tr key={i} style={{ background: '#fff' }}>
                     {[1,2,3,4,5,6].map(c => (
                       <td key={c} style={{ ...CELL, borderBottom: `1px solid ${P.gridLine}` }}>
                         <div style={{ height: 12, borderRadius: 4, background: P.gridLine }} />
@@ -264,10 +264,8 @@ export default function WorkingDaysPage() {
                     const dayType  = row.dayType ?? (row.status === 'working_day' ? 'WORKING_DAY' : row.status === 'weekend' ? 'WEEKEND' : 'HOLIDAY')
                     if (only && dayType !== only) return null   // a card picked: other days hidden, edits keep their place
 
-                    const rowBg = dayType === 'HOLIDAY' ? 'rgba(73,49,30,0.06)' : dayType === 'WEEKEND' ? '#F8FAFC' : idx % 2 === 0 ? '#fff' : '#F9FAFB'
-
                     return (
-                      <tr key={row.date} style={{ background: rowBg, opacity: isLocked ? 0.65 : 1 }}>
+                      <tr key={row.date} style={{ background: '#fff', opacity: isLocked ? 0.65 : 1 }}>
                         <td style={{ ...CELL, borderBottom: `1px solid ${P.gridLine}`, fontWeight: 600, color: P.textHeading }}>
                           {row.date}
                         </td>

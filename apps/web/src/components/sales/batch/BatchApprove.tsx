@@ -23,18 +23,18 @@ type State = ServerState | 'approved' | 'empty'
 type Group = 'all' | 'ready' | 'missing' | 'attention' | 'skipped' | 'approved'
 
 const SLATE = '#64748B'
-const LOOK: Record<State, { color: string; bg: string; label: string; group: Exclude<Group, 'all'> }> = {
-  ready:           { color: GREEN, bg: '#F0FDF4', label: 'Ready',              group: 'ready' },
-  approved:        { color: '#15803D', bg: '#DCFCE7', label: 'Approved',       group: 'approved' },
-  not_found:       { color: RED,   bg: '#FEF2F2', label: 'Not in record',      group: 'missing' },
-  invalid_phone:   { color: RED,   bg: '#FEF2F2', label: 'Invalid number',     group: 'attention' },
-  no_rate:         { color: AMBER, bg: '#FFFBEB', label: 'Rate needed',        group: 'attention' },
-  multiple:        { color: AMBER, bg: '#FFFBEB', label: 'Pick a sale',        group: 'attention' },
-  waiting_manager: { color: AMBER, bg: '#FFFBEB', label: 'Waiting for manager', group: 'attention' },
-  already:         { color: SLATE, bg: '#F8FAFC', label: 'Already approved',   group: 'skipped' },
-  rejected:        { color: SLATE, bg: '#F8FAFC', label: 'Rejected',           group: 'skipped' },
-  duplicate:       { color: SLATE, bg: '#F8FAFC', label: 'Duplicate',          group: 'skipped' },
-  empty:           { color: '#94A3B8', bg: '#FFFFFF', label: 'No phone',       group: 'skipped' },
+const LOOK: Record<State, { color: string; label: string; group: Exclude<Group, 'all'> }> = {
+  ready:           { color: GREEN, label: 'Ready',              group: 'ready' },
+  approved:        { color: '#15803D', label: 'Approved',       group: 'approved' },
+  not_found:       { color: RED,   label: 'Not in record',      group: 'missing' },
+  invalid_phone:   { color: RED,   label: 'Invalid number',     group: 'attention' },
+  no_rate:         { color: AMBER, label: 'Rate needed',        group: 'attention' },
+  multiple:        { color: AMBER, label: 'Pick a sale',        group: 'attention' },
+  waiting_manager: { color: AMBER, label: 'Waiting for manager', group: 'attention' },
+  already:         { color: SLATE, label: 'Already approved',   group: 'skipped' },
+  rejected:        { color: SLATE, label: 'Rejected',           group: 'skipped' },
+  duplicate:       { color: SLATE, label: 'Duplicate',          group: 'skipped' },
+  empty:           { color: '#94A3B8', label: 'No phone',       group: 'skipped' },
 }
 const GROUPS: { key: Group; label: string; color: string }[] = [
   { key: 'all', label: 'All', color: P.navy },
@@ -325,7 +325,7 @@ export default function BatchApprove({ onClose, onChanged }: { onClose: () => vo
                 const look = LOOK[r.state]
                 const options = r.p?.options?.filter(o => o.id === picks[r.x.r] || !pickedIds.has(o.id)) ?? []
                 return (
-                  <tr key={r.x.r} style={{ background: look.bg }}>
+                  <tr key={r.x.r}>
                     <td style={{ ...cellBase, ...rowNum, position: 'sticky', left: 0, zIndex: 1, boxShadow: `inset 3px 0 0 ${look.color}` }}>
                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                         {preview && r.state !== 'approved' && <input type="checkbox" checked={checked.has(r.x.r)} onChange={() => tick(r.x.r)} title="Tick to delete this row from the review" style={{ accentColor: RED, cursor: 'pointer' }} />}
@@ -337,7 +337,7 @@ export default function BatchApprove({ onClose, onChanged }: { onClose: () => vo
                       const bad = phoneCell && (r.state === 'not_found' || r.state === 'invalid_phone')
                       return <td key={j} title={c} style={{ ...cellBase, color: bad ? RED : undefined, fontWeight: phoneCell ? 700 : undefined, fontFamily: phoneCell ? "'Aptos', sans-serif" : undefined }}>{c}</td>
                     })}
-                    <td style={{ ...cellBase, position: 'sticky', right: 0, background: look.bg, maxWidth: RESULT_W, overflow: 'visible', boxShadow: '-6px 0 10px -6px rgba(19,46,87,0.25)' }}>
+                    <td style={{ ...cellBase, position: 'sticky', right: 0, background: '#fff', maxWidth: RESULT_W, overflow: 'visible', boxShadow: '-6px 0 10px -6px rgba(19,46,87,0.25)' }}>
                       <ResultGrid
                         a={<span title={r.message}><Pill color={look.color}>{look.label}</Pill></span>}
                         b={r.p?.state === 'multiple' && r.state !== 'approved' ? (

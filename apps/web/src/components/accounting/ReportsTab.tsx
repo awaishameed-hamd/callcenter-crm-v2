@@ -15,6 +15,9 @@ import { goAccounting } from '@/lib/accountingNav'
 // MODULE 6: REPORTS
 // ══════════════════════════════════════════════════════════════════════════════
 
+/** Exports of a statement: its headings and totals, told by the row itself, so only headings are coloured */
+const statementKinds = (rows) => rows.map(r => (/^(total|net profit)/i.test(String(r[0]).trim()) ? 'total' : String(r[0]).trim() && r.slice(1).every(v => v === '') ? 'group' : null))
+
 // Gold heading row and teal total row, matching DataTable across the CRM
 const GOLD_HEAD = { background: '#F2AC18', color: '#1a1a1a', fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.07em', padding: '4px 24px', whiteSpace: 'nowrap' }
 const TOTAL_ROW = { background: '#E0F2F4', color: P.tealDk, fontSize: 12, fontWeight: 800, padding: '5px 24px', borderTop: `2px solid ${P.tealGr}` }
@@ -57,14 +60,14 @@ function PnLReport() {
             ? (r.normal_balance === 'credit' ? cmpRow.total_credit - cmpRow.total_debit : cmpRow.total_debit - cmpRow.total_credit)
             : null
           return (
-            <div key={r.id} className={`flex items-center px-6 py-0.5 border-b ${i % 2 === 0 ? 'bg-white' : 'bg-gray-50/30'}`} style={{ borderColor: P.border + '60' }}>
+            <div key={r.id} className="flex items-center px-6 py-0.5 border-b" style={{ borderColor: P.border + '60' }}>
               <span className="flex-1 text-xs" style={{ color: P.text }}>{r.account_name}</span>
               <span className="text-xs font-bold w-48 text-right" style={{ color: P.navyGr }}>{fmt(val)}</span>
               {cmp && <span className="text-xs w-48 text-right" style={{ color: P.muted }}>{fmt(cmpVal ?? 0)}</span>}
             </div>
           )
         })}
-        <div className="flex items-center px-6 py-1" style={{ background: P.gold + '18' }}>
+        <div className="flex items-center px-6 py-1 border-b" style={{ borderColor: P.border }}>
           <span className="flex-1 text-xs font-black" style={{ color: P.navyGr }}>Total {title}</span>
           <span className="text-xs font-black w-48 text-right" style={{ color: P.navyGr }}>{fmt(total)}</span>
           {cmp && <span className="text-xs w-48 text-right" style={{ color: P.muted }}></span>}
@@ -106,7 +109,7 @@ function PnLReport() {
       fmt(cur.net_profit),
       ...(hasCmp ? [fmt(cmp.net_profit)] : []),
     ]
-    makePDF({ title: 'Profit & Loss Statement', subtitle: `Period: ${from} → ${to}`, cols, body, footerRow, orientation: 'portrait' })
+    makePDF({ title: 'Profit & Loss Statement', subtitle: `Period: ${from} → ${to}`, cols, body, rowKinds: statementKinds(body), footerRow, orientation: 'portrait' })
   }
 
   const doExportXLSX = () => {
@@ -135,7 +138,7 @@ function PnLReport() {
       title: 'Profit & Loss Statement',
       subtitle: `Period: ${from} → ${to}`,
       headers: ['Account', `${from} → ${to}`, ...(hasCmp ? [`${cmpFrom} → ${cmpTo}`] : [])],
-      rows,
+      rows, rowKinds: statementKinds(rows),
       colWidths: [40, 18, ...(hasCmp ? [18] : [])],
     })
   }
@@ -193,7 +196,7 @@ function BalanceSheetReport() {
 
   useEffect(() => { fetch() }, [fetch])
 
-  const Section = ({ title, items, color }) => {
+  const Section = ({ title, items }) => {
     const grouped = {}
     for (const r of (items ?? [])) {
       if (!grouped[r.level_2]) grouped[r.level_2] = []
@@ -201,32 +204,32 @@ function BalanceSheetReport() {
     }
     return (
       <div>
-        <div className="px-4 py-1" style={{ background: color + '14', borderLeft: `4px solid ${color}` }}>
-          <span className="font-black text-xs" style={{ color, letterSpacing: '0.04em' }}>{title.toUpperCase()}</span>
+        <div className="px-4 py-1" style={{ background: P.tealDk + '18' }}>
+          <span className="font-black text-xs" style={{ color: P.tealDk, letterSpacing: '0.04em' }}>{title.toUpperCase()}</span>
         </div>
         {Object.entries(grouped).map(([l2, rows]) => (
           <div key={l2}>
-            <div className="px-6 py-0.5" style={{ background: color + '18' }}>
-              <span className="text-xs font-bold" style={{ color }}>{l2}</span>
+            <div className="px-6 py-0.5">
+              <span className="text-xs font-bold" style={{ color: P.tealDk }}>{l2}</span>
             </div>
             {rows.map((r, i) => (
-              <div key={r.id} className={`flex items-center px-8 py-0.5 border-b ${i % 2 === 0 ? 'bg-white' : 'bg-gray-50/30'}`} style={{ borderColor: P.border + '60' }}>
+              <div key={r.id} className="flex items-center px-8 py-0.5 border-b" style={{ borderColor: P.border + '60' }}>
                 <span className="text-xs flex-1" style={{ color: P.text }}>{r.account_name}</span>
-                {r.level_4 && <span className="text-xs mr-3 px-2 py-0.5 rounded" style={{ background: P.gold + '20', color: P.gold }}>{r.level_4}</span>}
+                {r.level_4 && <span className="text-xs mr-3" style={{ color: P.muted }}>{r.level_4}</span>}
                 <span className="text-xs font-bold w-32 text-right" style={{ color: r.balance >= 0 ? P.navyGr : P.red }}>
                   {r.balance < 0 ? '(' : ''}{fmt(Math.abs(r.balance))}{r.balance < 0 ? ')' : ''}
                 </span>
               </div>
             ))}
-            <div className="flex items-center px-6 py-1 border-b" style={{ background: P.border + '30', borderColor: P.border }}>
-              <span className="flex-1 text-xs font-black" style={{ color }}>Total {l2}</span>
-              <span className="font-black text-xs w-32 text-right" style={{ color }}>
+            <div className="flex items-center px-6 py-1 border-b" style={{ borderColor: P.border }}>
+              <span className="flex-1 text-xs font-black" style={{ color: P.navyGr }}>Total {l2}</span>
+              <span className="font-black text-xs w-32 text-right" style={{ color: P.navyGr }}>
                 {fmt(rows.reduce((s, r) => s + r.balance, 0))}
               </span>
             </div>
           </div>
         ))}
-        <div className="flex items-center px-4 py-1" style={{ background: P.gold + '18' }}>
+        <div className="flex items-center px-4 py-1 border-b" style={{ borderColor: P.border }}>
           <span className="flex-1 text-xs font-black" style={{ color: P.navyGr }}>TOTAL {title.toUpperCase()}</span>
           <span className="font-black text-sm w-32 text-right" style={{ color: P.navyGr }}>
             {fmt((items ?? []).reduce((s, r) => s + r.balance, 0))}
@@ -263,7 +266,7 @@ function BalanceSheetReport() {
     addSection('Liabilities', data.liabilities)
     addSection('Equity', data.equity)
     const footerRow = ['TOTAL LIABILITIES & EQUITY', '', fmt(data.total_liabilities + data.total_equity)]
-    makePDF({ title: 'Balance Sheet', subtitle: `As Of: ${asOf}`, cols, body, footerRow, orientation: 'portrait' })
+    makePDF({ title: 'Balance Sheet', subtitle: `As Of: ${asOf}`, cols, body, rowKinds: statementKinds(body), footerRow, orientation: 'portrait' })
   }
 
   const doExportXLSX = () => {
@@ -287,12 +290,12 @@ function BalanceSheetReport() {
     addSection('Equity', data.equity)
     rows.push(['TOTAL LIABILITIES & EQUITY', '', data.total_liabilities + data.total_equity])
     makeXLSX({
-      filename: `Balance_Sheet_${asOf}.xlsx`,
+      filename: `Balance Sheet ${asOf}.xlsx`,
       sheetName: 'Balance Sheet',
       title: 'Balance Sheet',
       subtitle: `As Of: ${asOf}`,
       headers: ['Account', 'Asset Class (L4)', 'Balance (PKR)'],
-      rows,
+      rows, rowKinds: statementKinds(rows),
       colWidths: [50, 22, 18],
     })
   }
@@ -317,9 +320,9 @@ function BalanceSheetReport() {
         </div>
         {loading ? <EmptyState msg="Loading…" /> : data && (
           <>
-            <Section title="Assets" items={data.assets} color={P.tealGr} />
-            <Section title="Liabilities" items={data.liabilities} color={P.red} />
-            <Section title="Equity" items={data.equity} color={P.navyGr} />
+            <Section title="Assets" items={data.assets} />
+            <Section title="Liabilities" items={data.liabilities} />
+            <Section title="Equity" items={data.equity} />
             <div className="flex items-center" style={TOTAL_ROW}>
               <span className="flex-1">TOTAL LIABILITIES & EQUITY</span>
               <span>{pkr(data.total_liabilities + data.total_equity)}</span>
@@ -419,7 +422,7 @@ function Ageing({ side }) {
             {loading ? <tr><td colSpan={8}><EmptyState msg="Loading…" /></td></tr>
             : rows.length === 0 ? <tr><td colSpan={8}><EmptyState msg={`No outstanding ${doc.toLowerCase()}s.`} /></td></tr>
             : rows.map((r, i) => (
-              <tr key={i} className={i % 2 === 0 ? 'bg-white' : 'bg-gray-50/30'}>
+              <tr key={i}>
                 <Td mono bold>{r.voucher_number}</Td>
                 <Td>{r.party ?? ''}</Td>
                 <Td>{r.date}</Td>
@@ -559,7 +562,7 @@ function SegmentReport({ by, label }) {
                     <td style={{ ...segTd, textAlign: 'right', fontWeight: 700 }}>{signed(r.total)}</td>
                   </tr>
                 )),
-                <tr key={`${name}-t`} style={{ background: P.gold + '18' }}>
+                <tr key={`${name}-t`}>
                   <td colSpan={2} style={{ ...segTd, fontWeight: 900, color: P.navyGr }}>Total {name.toLowerCase()}</td>
                   {segs.map((_, i) => <td key={i} style={{ ...segTd, textAlign: 'right', fontWeight: 800 }}>{signed(colSum(list, i))}</td>)}
                   <td style={{ ...segTd, textAlign: 'right', fontWeight: 900 }}>{signed(sumTotal(list))}</td>

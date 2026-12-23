@@ -172,7 +172,7 @@ export function EntriesView({ sheet, month, items, preset, flash, onBack, onChan
             {shown?.length === 0 && <tr><td colSpan={6} style={td({ textAlign: 'center', color: '#94A3B8', padding: 28 })}>No {tab.none} for {monthLabel(form.month)} yet.</td></tr>}
             {(shown ?? []).map((e, i) => (
               <tr key={e.id} title="Right-click to edit or delete" onContextMenu={ev => { ev.preventDefault(); setCtx({ x: ev.clientX, y: ev.clientY, e }) }}
-                style={{ background: editingId === e.id ? '#E0F2F4' : i % 2 ? '#FAFCFC' : '#fff', cursor: 'context-menu' }}>
+                style={{ background: editingId === e.id ? '#E0F2F4' : '#fff', cursor: 'context-menu' }}>
                 <td style={td({ textAlign: 'center', color: '#94A3B8', width: 44 })}>{i + 1}</td>
                 <td style={td()}>{e.user.userCode}</td>
                 <td style={td({ fontWeight: 700, color: NAVY })}>{e.user.displayName}</td>
@@ -300,7 +300,7 @@ export function PaymentsView({ sheet, month, preset, flash, onBack, onChanged })
               {shown.map((l, i) => {
                 const on = picked.includes(l.userId)
                 return (
-                  <tr key={l.userId} onClick={() => toggle(l.userId)} style={{ cursor: 'pointer', background: on ? '#E0F2F4' : i % 2 ? '#FAFCFC' : '#fff' }}>
+                  <tr key={l.userId} onClick={() => toggle(l.userId)} style={{ cursor: 'pointer', background: on ? '#E0F2F4' : '#fff' }}>
                     <td style={td({ textAlign: 'center', width: 40 })}><input type="checkbox" readOnly checked={on} /></td>
                     <td style={td()}>{l.userCode}</td>
                     <td style={td({ fontWeight: 700, color: NAVY })}>{l.name}</td>

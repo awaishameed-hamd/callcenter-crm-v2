@@ -175,8 +175,8 @@ export function GLTab({ initial = null }) {
               </tr>,
               ...g.list.map((r, i) => (
                 <tr key={r.id} onClick={() => open(r.voucherId)} title="Open this entry"
-                  style={{ background: i % 2 ? '#FAFCFC' : '#fff', cursor: 'pointer' }}
-                  onMouseEnter={e => { e.currentTarget.style.background = P.tealGr + '10' }} onMouseLeave={e => { e.currentTarget.style.background = i % 2 ? '#FAFCFC' : '#fff' }}>
+                  style={{ background: '#fff', cursor: 'pointer' }}
+                  onMouseEnter={e => { e.currentTarget.style.background = P.tealGr + '10' }} onMouseLeave={e => { e.currentTarget.style.background = '#fff' }}>
                   <td style={{ ...td, color: '#64748B' }}>{r.date}</td>
                   <td style={{ ...td, color: P.tealGr, fontWeight: 700 }}>{r.voucherNumber}</td>
                   {cols.map(c => <td key={c.key} style={{ ...td, textAlign: c.key === 'type' ? 'center' : 'left', color: ['description', 'memo'].includes(c.key) ? P.muted : td.color }} title={typeof cell(r, c.key) === 'string' ? cell(r, c.key) : undefined}>{cell(r, c.key)}</td>)}
@@ -195,7 +195,7 @@ export function GLTab({ initial = null }) {
           </tbody>
           {!loading && groups.length > 0 && (
             <tfoot>
-              <tr style={{ background: '#F8FAFC' }}>
+              <tr>
                 <td colSpan={span} style={{ ...td, fontWeight: 900, color: P.navyGr, fontSize: 12 }}>Total</td>
                 <td style={{ ...td, textAlign: 'right', fontWeight: 900, fontSize: 12 }}>{fmt(totalD)}</td>
                 <td style={{ ...td, textAlign: 'right', fontWeight: 900, fontSize: 12 }}>{fmt(totalC)}</td>

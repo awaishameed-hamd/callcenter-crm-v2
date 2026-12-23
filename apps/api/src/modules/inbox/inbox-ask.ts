@@ -299,7 +299,7 @@ export async function answer(db: PrismaClient, q: Question): Promise<Answer> {
   return { text: HELP }
 }
 
-/** One branded table report, landscape A4, gold header like the CRM's tables. */
+/** One branded table report, landscape A4: navy heading, data rows with no fill (user, 2026-12-24). */
 function tablePdf(title: string, subtitle: string, head: string[], body: any[][], foot: any[] | null, rightCols: number[]) {
   const doc = new jsPDF({ orientation: head.length > 4 ? 'landscape' : 'portrait', unit: 'mm', format: 'a4' })
   const w = doc.internal.pageSize.getWidth()
@@ -311,9 +311,9 @@ function tablePdf(title: string, subtitle: string, head: string[], body: any[][]
   doc.text(`Generated ${fmtDay(today())} from posted vouchers (PKR)`, w - 14, 16, { align: 'right' })
   autoTable(doc, {
     startY: 35, head: [head], body, ...(foot ? { foot: [foot] } : {}),
-    styles: { fontSize: 8.5, cellPadding: 1.8 },
-    headStyles: { fillColor: [242, 172, 24], textColor: [26, 26, 26], halign: 'center' },
-    footStyles: { fillColor: [232, 234, 237], textColor: [19, 46, 87], fontStyle: 'bold' },
+    theme: 'grid', styles: { fontSize: 8.5, cellPadding: 1.8, lineColor: [221, 228, 234], lineWidth: 0.1 },
+    headStyles: { fillColor: [19, 46, 87], textColor: [255, 255, 255], halign: 'center' },
+    footStyles: { fillColor: [30, 132, 150], textColor: [255, 255, 255], fontStyle: 'bold' },
     columnStyles: Object.fromEntries(rightCols.map(i => [i, { halign: 'right' as const }])),
     didDrawPage: () => {
       doc.setFontSize(8); doc.setTextColor(150, 150, 150)

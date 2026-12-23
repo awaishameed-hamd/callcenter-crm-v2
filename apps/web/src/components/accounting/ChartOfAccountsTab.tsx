@@ -108,7 +108,7 @@ function AccountLedgerDrawer({ account, onClose }) {
                 )}
 
                 {rowsWithBal.map((r, i) => (
-                  <tr key={r.id} style={{ background: i % 2 === 0 ? '#FAFCFC' : P.white }}
+                  <tr key={r.id} style={{ background: '#fff' }}
                     className="hover:bg-teal-50/40 transition-colors">
                     <td className="px-4 py-1.5 text-xs" style={{ color: P.muted, whiteSpace: 'nowrap' }}>{r.date}</td>
                     <td className="px-4 py-1.5 text-xs font-bold" style={{ color: P.tealGr, whiteSpace: 'nowrap' }}>{r.voucher_number}</td>

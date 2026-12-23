@@ -29,9 +29,9 @@ type Summary = { dids: string[]   // the column groups: DIDs, or lines
 const TITLE: Record<By, string> = { agent: 'Agent Wise Report', did: 'DID Wise Report', line: 'Line Wise Report' }
 const FIRST: Record<By, string> = { agent: 'Agent', did: 'DID', line: 'Line' }
 const GREEN = '#15803D'
-/** A soft colour for each DID: its cells, then its headings and total. Told apart by colour and a white gap, not lines (user, 2026-12-19). */
-const TINTS = [['#EAF3FD', '#CFE3FA'], ['#EAF7ED', '#CBEBD3'], ['#F3EDFD', '#E0D3FA'], ['#FEF1E4', '#FCDDC0'], ['#FDECF2', '#F9D0DE'], ['#E5F6F6', '#C3E9EA'], ['#F2F8DC', '#DFEDB0'], ['#EFF2F6', '#D8DFE8']]
-const TOTAL_TINT = ['#FEF3D3', '#FBE3A6'], GAP = '2px solid #fff'
+/** A soft colour for each DID, on its headings only: data rows have no fill (user, 2026-12-24). */
+const TINTS = ['#CFE3FA', '#CBEBD3', '#E0D3FA', '#FCDDC0', '#F9D0DE', '#C3E9EA', '#DFEDB0', '#D8DFE8']
+const TOTAL_TINT = '#FBE3A6', GAP = '2px solid #fff'
 const foot: React.CSSProperties = { padding: '8px 4px', fontSize: 12.5, fontWeight: 900, fontFamily: "'Aptos', sans-serif", background: '#FEF6E0', borderTop: '2px solid #F2AC18', whiteSpace: 'nowrap', textAlign: 'center' }
 const count = (n: number, color: string) => <span style={{ fontWeight: n ? 700 : 400, color: n ? color : '#AAB6C4' }}>{n}</span>
 
@@ -81,12 +81,12 @@ export default function SalesSummaryPage({ by }: { by: By }) {
   const open = (n: number, content: React.ReactNode, r: Row | null, head: string | null, approved: boolean) =>
     [r?.key, head].some(k => k === 'No DID' || k === 'No line') ? content : <SalesLink n={n} href={drill(r, head, approved)}>{content}</SalesLink>
   /** A Sent and Approved pair of columns; with a tint, coloured and just wide enough for the DID or line name above. */
-  const pair = (key: string, sent: (r: Row) => number, approved: (r: Row) => number, t?: string[]): Column<Row>[] => {
+  const pair = (key: string, sent: (r: Row) => number, approved: (r: Row) => number, t = ''): Column<Row>[] => {
     const w = Math.max(122, key.length * 10 + 20), left = Math.round(w * 0.43), head = key === 'total' ? null : key
-    const heading = (color: string): React.CSSProperties | undefined => t && { padding: '5px 4px', fontSize: 10.5, letterSpacing: '0.03em', background: t[1], color }
-    const cell = t && { padding: '6px 4px', background: t[0] }
+    const heading = (color: string): React.CSSProperties | undefined => (t ? { padding: '5px 4px', fontSize: 10.5, letterSpacing: '0.03em', background: t, color } : undefined)
+    const cell = t ? { padding: '6px 4px' } : undefined
     return [
-      { key: `${key}:sent`, label: 'Sent', width: t ? left : 130, align: 'center', headerStyle: t && { ...heading(P.navy), borderLeft: GAP }, cellStyle: cell && { ...cell, borderLeft: GAP }, render: r => open(sent(r), count(sent(r), P.navy), r, head, false) },
+      { key: `${key}:sent`, label: 'Sent', width: t ? left : 130, align: 'center', headerStyle: t ? { ...heading(P.navy), borderLeft: GAP } : undefined, cellStyle: cell && { ...cell, borderLeft: GAP }, render: r => open(sent(r), count(sent(r), P.navy), r, head, false) },
       { key: `${key}:approved`, label: 'Approved', width: t ? w - left : 130, align: 'center', headerStyle: heading('#166534'), cellStyle: cell, render: r => open(approved(r), count(approved(r), GREEN), r, head, true) },
     ]
   }
@@ -169,7 +169,7 @@ export default function SalesSummaryPage({ by }: { by: By }) {
                 <td style={foot} />
                 <td style={{ ...foot, ...pinned, background: '#FEF6E0', textAlign: 'left', padding: '8px 12px', color: P.navy }}>Total</td>
                 {info.slice(1).map(c => <td key={c.key} style={foot} />)}
-                {totals.map((n, i) => <td key={i} style={{ ...foot, color: i % 2 ? GREEN : P.navy, ...(by === 'agent' ? { background: (heads[i >> 1] ? tint(heads[i >> 1]) : TOTAL_TINT)[1], borderLeft: i % 2 ? undefined : GAP } : {}) }}>{open(n, n, null, heads[i >> 1] ?? null, i % 2 === 1)}</td>)}
+                {totals.map((n, i) => <td key={i} style={{ ...foot, color: i % 2 ? GREEN : P.navy, ...(by === 'agent' ? { borderLeft: i % 2 ? undefined : GAP } : {}) }}>{open(n, n, null, heads[i >> 1] ?? null, i % 2 === 1)}</td>)}
               </tr>
             </tfoot>
           )} />

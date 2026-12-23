@@ -169,7 +169,7 @@ function RangeDetailModal({ emp, label, onClose }: { emp: EmpSummary; label: str
                   const st = STATUS_STYLE[shownStatus(r)] ?? { bg: '#F3F4F6', color: '#6B7280' }
                   const dayName = DAY_NAMES[new Date(r.date + 'T00:00:00').getDay()]
                   return (
-                    <tr key={r.id} style={{ background: i % 2 === 0 ? '#fff' : '#FAFCFC', borderBottom: `1px solid ${P.border}30` }}>
+                    <tr key={r.id} style={{ background: '#fff', borderBottom: `1px solid ${P.border}30` }}>
                       <td style={{ padding: '6px 12px', color: P.navy, fontWeight: 600 }}>{r.date}</td>
                       <td style={{ padding: '6px 12px', color: P.textMuted, fontSize: 12 }}>{dayName}</td>
                       <td style={{ padding: '6px 12px' }}>
@@ -518,8 +518,7 @@ async function exportExcel(summaries: EmpSummary[], periodLabel: string, fileTag
   const ws = wb.addWorksheet('Attendance Report')
 
   const NAVY_HEX   = '132E57'
-  const GOLD_HEX   = 'F2AC18'
-  const LIGHT_GOLD = 'FEF3C7'
+  const TEAL_HEX   = '1E8496'
 
   const cols = [
     { header: '#',                  key: 'no',        width: 6,  isNum: true  },
@@ -538,8 +537,8 @@ async function exportExcel(summaries: EmpSummary[], periodLabel: string, fileTag
   ws.mergeCells(1, 1, 1, cols.length)
   const titleCell = ws.getCell('A1')
   titleCell.value = `Attendance Report  |  ${periodLabel}`
-  titleCell.font  = { name: 'Amasis MT Pro', bold: true, size: 14, color: { argb: 'FF' + NAVY_HEX } }
-  titleCell.fill  = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF' + GOLD_HEX } }
+  titleCell.font  = { name: 'Amasis MT Pro', bold: true, size: 14, color: { argb: 'FFFFFFFF' } }
+  titleCell.fill  = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF' + TEAL_HEX } }
   titleCell.alignment = { horizontal: 'center', vertical: 'middle' }
   ws.getRow(1).height = 28
 
@@ -547,7 +546,6 @@ async function exportExcel(summaries: EmpSummary[], periodLabel: string, fileTag
   const dateCell = ws.getCell('A2')
   dateCell.value = `Exported: ${new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}`
   dateCell.font  = { name: 'Aptos', size: 10, italic: true, color: { argb: 'FF' + NAVY_HEX } }
-  dateCell.fill  = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEF9EC' } }
   dateCell.alignment = { horizontal: 'center' }
   ws.getRow(2).height = 18
 
@@ -555,8 +553,8 @@ async function exportExcel(summaries: EmpSummary[], periodLabel: string, fileTag
   cols.forEach((c, i) => {
     const cell = headerRow.getCell(i + 1)
     cell.value = c.header
-    cell.font  = { name: 'Amasis MT Pro', bold: true, size: 10, color: { argb: 'FF' + NAVY_HEX } }
-    cell.fill  = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF' + GOLD_HEX } }
+    cell.font  = { name: 'Amasis MT Pro', bold: true, size: 10, color: { argb: 'FFFFFFFF' } }
+    cell.fill  = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF' + NAVY_HEX } }
     cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true }
     cell.border = { bottom: { style: 'medium', color: { argb: 'FF' + NAVY_HEX } } }
   })
@@ -584,10 +582,9 @@ async function exportExcel(summaries: EmpSummary[], periodLabel: string, fileTag
     if (i === 0)        cell.value = ''
     else if (i === 1)   cell.value = 'TOTAL'
     else if (c.isNum)   cell.value = { formula: `SUM(${colLetter}${dataStart}:${colLetter}${dataEnd})` }
-    cell.font   = { name: 'Aptos', bold: true, size: 10, color: { argb: 'FF' + NAVY_HEX } }
-    cell.fill   = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF' + LIGHT_GOLD } }
+    cell.font   = { name: 'Aptos', bold: true, size: 10, color: { argb: 'FFFFFFFF' } }
+    cell.fill   = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF' + NAVY_HEX } }
     cell.alignment = { horizontal: c.isNum ? 'center' : 'left', vertical: 'middle' }
-    cell.border = { top: { style: 'medium', color: { argb: 'FF' + GOLD_HEX } } }
   })
   totalRow.height = 20
 
@@ -790,7 +787,7 @@ export default function AttendanceReportPage() {
               <tbody>
                 {loading ? (
                   Array.from({ length: 8 }).map((_, i) => (
-                    <tr key={i} style={{ background: i % 2 === 0 ? '#fff' : '#F8FAFC' }}>
+                    <tr key={i} style={{ background: '#fff' }}>
                       {Array.from({ length: 9 }).map((_, c) => (
                         <td key={c} style={{ padding: '6px 12px', borderBottom: '1px solid #F1F5F9' }}>
                           <div style={{ height: 12, background: '#F1F5F9', borderRadius: 4, width: '75%' }} />

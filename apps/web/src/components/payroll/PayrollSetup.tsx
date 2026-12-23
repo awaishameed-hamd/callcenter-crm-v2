@@ -53,7 +53,7 @@ function JournalAccounts({ flash, onChanged }) {
       <H sub="Management or non management comes from the department on each profile. A salary column given its own account, such as an advance, is listed here by itself. Approved months keep the journal they posted.">Salary journal accounts</H>
       <MiniTable heads={['#', 'Journal line', 'Side', 'Code', 'Account']}>
         {rows.map((r, n) => (
-          <tr key={r.key} style={{ background: n % 2 ? '#FAFCFC' : '#fff' }}>
+          <tr key={r.key} style={{ background: '#fff' }}>
             <td style={td({ textAlign: 'center', color: '#94A3B8', width: 44 })}>{n + 1}</td>
             <td style={td({ fontWeight: 700, color: NAVY, width: 210 })}>{r.label}</td>
             <td style={td({ textAlign: 'center', width: 130 })}>
@@ -99,7 +99,7 @@ function StaffApplies({ flash, onChanged }) {
         {shown.map((p, n) => {
           const applies = !off.has(p.id)
           return (
-            <tr key={p.id} style={{ background: n % 2 ? '#FAFCFC' : '#fff', opacity: applies ? 1 : 0.55 }}>
+            <tr key={p.id} style={{ background: '#fff', opacity: applies ? 1 : 0.55 }}>
               <td style={td({ textAlign: 'center', color: '#94A3B8', width: 44 })}>{n + 1}</td>
               <td style={td({ textAlign: 'center' })}>{p.userCode}</td>
               <td style={td({ fontWeight: 700, color: NAVY })}>{p.name}</td>
@@ -400,7 +400,7 @@ function Columns({ items, departments, flash, onChanged }) {
         add={<Btn kind="teal" icon={ICON.plus} onClick={() => setEdit({ kind: 'deduction' })}>Add salary column</Btn>}>
         <MiniTable heads={['#', 'Column', 'Type', 'Group', 'Amount', 'Applies to', 'On', '']}>
           {salary.map((c, n) => (
-            <tr key={c.key} style={{ background: n % 2 ? '#FAFCFC' : '#fff', color: c.on ? undefined : '#94A3B8' }}>
+            <tr key={c.key} style={{ background: '#fff', color: c.on ? undefined : '#94A3B8' }}>
               <td style={td({ textAlign: 'center', color: '#94A3B8', width: 44 })}>{n + 1}</td>
               {nameCell(c)}
               <td style={td({ textAlign: 'center' })}><Chip tone={c.kind === 'earning' ? EARN : DEDUCT}>{c.kind === 'earning' ? 'Earning' : 'Deduction'}</Chip></td>
@@ -418,7 +418,7 @@ function Columns({ items, departments, flash, onChanged }) {
         add={<Btn kind="teal" icon={ICON.plus} onClick={() => setEdit({ kind: 'info', method: 'sales_final_approved' })}>Add information column</Btn>}>
         <MiniTable heads={['#', 'Column', 'Shows', 'Applies to', 'On', '']}>
           {info.map((c, n) => (
-            <tr key={c.key} style={{ background: n % 2 ? '#FAFCFC' : '#fff', color: c.on ? undefined : '#94A3B8' }}>
+            <tr key={c.key} style={{ background: '#fff', color: c.on ? undefined : '#94A3B8' }}>
               <td style={td({ textAlign: 'center', color: '#94A3B8', width: 44 })}>{n + 1}</td>
               {nameCell(c)}
               <td style={td()}>{c.sub}</td>

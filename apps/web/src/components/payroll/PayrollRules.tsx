@@ -70,7 +70,7 @@ export function AutoRules({ items, flash, onChanged }) {
         {rules.map((r, i) => {
           const col = colOf(r.itemId)
           return (
-            <tr key={r.id} style={{ background: i % 2 ? '#FAFCFC' : '#fff', color: r.isActive ? undefined : '#94A3B8' }}>
+            <tr key={r.id} style={{ background: '#fff', color: r.isActive ? undefined : '#94A3B8' }}>
               <td style={td({ textAlign: 'center', color: '#94A3B8', width: 44 })}>{i + 1}</td>
               <td style={td({ fontWeight: 800, color: r.isActive ? NAVY : '#94A3B8' })}>{r.name}</td>
               <td style={td()}>{r.agentTypes.length ? r.agentTypes.join(', ') : 'All agents'}</td>

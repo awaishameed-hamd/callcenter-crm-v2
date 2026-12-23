@@ -100,7 +100,7 @@ export default function VerticalsManager({ onChanged }: { onChanged?: () => void
           </thead>
           <tbody>
             {ordered.map((v, i) => {
-              const td: React.CSSProperties = { padding: '8px 12px', borderTop: `1px solid ${P.border}60`, textAlign: 'center', background: i % 2 ? '#FAFCFC' : '#fff' }
+              const td: React.CSSProperties = { padding: '8px 12px', borderTop: `1px solid ${P.border}60`, textAlign: 'center', background: '#fff' }
               return (
                 <tr key={v.id} title={v.isOther ? undefined : ROW_HINT} onContextMenu={e => menu.open(e, v)} style={{ opacity: v.isActive ? 1 : 0.6, cursor: v.isOther ? 'default' : 'context-menu' }}>
                   <td style={{ ...td, fontSize: 12, color: P.textMuted, fontWeight: 700 }}>{v.isOther ? 'Last' : i + 1}</td>

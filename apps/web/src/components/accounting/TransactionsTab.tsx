@@ -487,7 +487,7 @@ export function LineItemsTable({ lines, setLines, accounts, parties = [], costCe
           {head}
           <tbody>
             {lines.map((l, i) => (
-              <tr key={i} className={i % 2 === 0 ? 'bg-white' : 'bg-gray-50/40'}>
+              <tr key={i}>
                 <td className="px-2 py-[7px] text-center" style={{ color: P.muted }}>{i + 1}</td>
 
                 {/* Account Code */}
@@ -626,7 +626,7 @@ function JournalGrid({ lines, setLines, parties = [], costCentres = [], projects
           {head}
           <tbody>
             {lines.map((l, i) => (
-              <tr key={i} className={i % 2 === 0 ? 'bg-white' : 'bg-gray-50/40'}>
+              <tr key={i}>
                 <td className="px-2 py-[7px] text-center" style={{ color: P.muted }}>{i + 1}</td>
                 <td className="px-2 py-[7px]">
                   <TableSelect value={l.account_id} onChange={v => setLine(i, 'account_id', v)} placeholder="Code"

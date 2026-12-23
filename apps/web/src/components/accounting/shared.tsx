@@ -41,14 +41,12 @@ import { MoneyInput } from '@/components/ui/MoneyInput'
 export { MoneyInput }   // moved to ui so every module can use it; imported too, as Input below uses it
 
 // ── Export Helpers ────────────────────────────────────────────────────────────
-// Colourful, in the CRM's own colours (user, 2026-12-11): teal banner with a yellow rule, yellow column
-// headings as on screen, tinted stripes, navy totals; Dr amounts teal and Cr amounts red. `rowKinds`
-// (one per row) marks 'group' (an account heading), 'total' and 'opening' rows.
+// Two colours, on headings only (user, 2026-12-24): teal banner, navy column headings and grand total, a light teal
+// account heading. Data rows have no fill and all look the same, never striped; Dr amounts teal and Cr amounts red.
+// `rowKinds` (one per row) marks 'group' (an account heading), 'total' and 'opening' rows.
 const PDF_NAV    = [19, 46, 87]     // #132E57
 const PDF_TEAL   = [30, 132, 150]   // #1E8496
-const PDF_YELLOW = [242, 172, 24]   // #F2AC18, the table headings
-const PDF_ALT    = [240, 248, 249]
-const KIND_FILL  = { group: [214, 236, 239], total: [226, 232, 242], opening: [255, 255, 255] }
+const PDF_GROUP  = [214, 236, 239]  // light teal, an account heading
 const DRCR = (v) => (typeof v !== 'string' ? null : / Cr$/.test(v) ? 'cr' : / Dr$/.test(v) ? 'dr' : null)
 const NUMERIC = /^\(?-?[\d,]+\.\d{2}\)?( Dr| Cr)?$/
 
@@ -82,11 +80,9 @@ export async function makePDF({ title, subtitle, cols, body, footerRow = null, o
   const k = !fixed ? 1 : cols.every(c => c.width) ? avail / fixed : Math.min(1, (avail * 0.8) / fixed)
   fontSize = fontSize * Math.min(1, Math.max(0.75, k))
 
-  // ── Header banner: teal, a yellow rule under it ──
+  // ── Header banner ──
   doc.setFillColor(...PDF_TEAL)
   doc.rect(0, 0, W, 22, 'F')
-  doc.setFillColor(...PDF_YELLOW)
-  doc.rect(0, 22, W, 1.2, 'F')
   doc.setFont('helvetica', 'bold')
   doc.setFontSize(14)
   doc.setTextColor(255, 255, 255)
@@ -104,6 +100,7 @@ export async function makePDF({ title, subtitle, cols, body, footerRow = null, o
     body,
     foot: footerRow ? [footerRow] : [],
     showFoot: footerRow ? 'lastPage' : 'never',
+    theme: 'grid',   // the library's own default stripes the rows
     styles: {
       fontSize,
       cellPadding: { top: 1.8, right: 2.2, bottom: 1.8, left: 2.2 },
@@ -113,8 +110,8 @@ export async function makePDF({ title, subtitle, cols, body, footerRow = null, o
       lineWidth: 0.1,
     },
     headStyles: {
-      fillColor: PDF_YELLOW,
-      textColor: [26, 26, 26],
+      fillColor: PDF_NAV,
+      textColor: [255, 255, 255],
       fontStyle: 'bold',
       fontSize,
       halign: 'center',
@@ -127,12 +124,11 @@ export async function makePDF({ title, subtitle, cols, body, footerRow = null, o
       fontSize,
       cellPadding: { top: 2.5, right: 2.2, bottom: 2.5, left: 2.2 },
     },
-    alternateRowStyles: { fillColor: PDF_ALT },
     didParseCell: (d) => {
       if (d.section !== 'body') return
       const kind = rowKinds?.[d.row.index]
       if (kind) {
-        d.cell.styles.fillColor = KIND_FILL[kind]
+        if (kind === 'group') d.cell.styles.fillColor = PDF_GROUP
         if (kind !== 'opening') { d.cell.styles.fontStyle = 'bold'; d.cell.styles.textColor = PDF_NAV }   // Balance BF: plain, not italic (user, 2026-12-11)
       }
       const drcr = DRCR(d.cell.raw)
@@ -216,16 +212,16 @@ export async function makeXLSX({ filename, sheetName = 'Report', title, subtitle
     const r = ws.addRow(values)
     if (n > 1) ws.mergeCells(r.number, 1, r.number, n)
     r.height = height
-    r.getCell(1).font = font; r.getCell(1).fill = fill(bg); r.getCell(1).alignment = { vertical: 'middle', horizontal: 'center' }
+    r.getCell(1).font = font; if (bg) r.getCell(1).fill = fill(bg); r.getCell(1).alignment = { vertical: 'middle', horizontal: 'center' }
   }
   // Every Excel file: headings in Amasis MT Pro, body text in Aptos (user, 2026-12-12)
   banner([title.toUpperCase()], { name: 'Amasis MT Pro', bold: true, size: 14, color: { argb: 'FFFFFFFF' } }, 'FF1E8496', 28)
-  if (subtitle) banner([subtitle], { name: 'Aptos', italic: true, size: 10, color: { argb: 'FF132E57' } }, 'FFFCEFD0', 18)
+  if (subtitle) banner([subtitle], { name: 'Aptos', italic: true, size: 10, color: { argb: 'FF132E57' } }, null, 18)
   ws.addRow([])   // blank separator
   const head = ws.addRow(headers)
   head.height = 20
   head.eachCell(c => {
-    c.font = { name: 'Amasis MT Pro', bold: true, color: { argb: 'FF1A1A1A' } }; c.fill = fill('FFF2AC18')
+    c.font = { name: 'Amasis MT Pro', bold: true, color: { argb: 'FFFFFFFF' } }; c.fill = fill('FF132E57')
     c.alignment = { vertical: 'middle', horizontal: 'center' }; c.border = { top: line, bottom: line, left: line, right: line }
   })
   // Turns an amount into a number with the accounting format; false when the cell is not an amount

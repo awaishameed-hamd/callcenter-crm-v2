@@ -79,7 +79,7 @@ function FieldRow({ field, index, count, onChange, onEditOptions, onDelete, onEd
 }) {
   const width = field.colSpan || 'third'
   return (
-    <div style={{ borderBottom: `1px solid ${P.border}50`, background: index % 2 === 0 ? WHITE : '#FAFCFC' }}>
+    <div style={{ borderBottom: `1px solid ${P.border}50`, background: '#fff' }}>
       <div className="flex items-center px-4 py-2.5" style={{ gap: 8 }}>
         <div className="flex flex-col gap-0.5 flex-shrink-0" style={{ width: W.arrows }}>
           <ArrowBtn dir="up" disabled={index === 0} onClick={onMoveUp} />

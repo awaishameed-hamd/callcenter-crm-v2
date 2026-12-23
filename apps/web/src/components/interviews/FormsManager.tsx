@@ -96,7 +96,7 @@ export default function FormsManager({ forms, reload, notify }: { forms: FormFul
           {forms.length === 0 && <tr><td colSpan={6} style={{ ...tdS, textAlign: 'center', height: 60, color: P.teal }}>No forms yet. Click New Form to make the first one.</td></tr>}
           {forms.map((x, i) => (
             <tr key={x.id} onClick={() => open(x)} onContextMenu={e => { e.preventDefault(); setCtx({ x: e.clientX, y: e.clientY, f: x }) }}
-              title="Click to open, right-click to duplicate" style={{ cursor: 'pointer', background: i % 2 ? '#F7FBFC' : '#fff', opacity: x.isActive ? 1 : 0.6 }}>
+              title="Click to open, right-click to duplicate" style={{ cursor: 'pointer', background: '#fff', opacity: x.isActive ? 1 : 0.6 }}>
               <td style={{ ...tdS, textAlign: 'center', color: P.teal, fontWeight: 700 }}>{i + 1}</td>
               <td style={{ ...tdS, fontWeight: 700 }}>{x.name}</td>
               <td style={tdS}>{x.description ?? ''}</td>
@@ -147,7 +147,7 @@ export default function FormsManager({ forms, reload, notify }: { forms: FormFul
               <span style={{ textAlign: 'center' }}>#</span><span>Question</span><span>Answer type</span><span>Required</span><span />
             </div>
             {draft.questions.map((q, i) => (
-              <div key={i} style={{ padding: '7px 10px', marginBottom: 5, borderRadius: 8, border: '1.5px solid #D7E6EA', background: i % 2 ? '#F7FBFC' : '#fff' }}>
+              <div key={i} style={{ padding: '7px 10px', marginBottom: 5, borderRadius: 8, border: '1.5px solid #D7E6EA', background: '#fff' }}>
                 <div style={{ display: 'grid', gridTemplateColumns: '28px minmax(0, 1fr) 170px 86px 88px', gap: 10, alignItems: 'center' }}>
                   <span style={{ fontSize: 13, fontWeight: 800, color: P.teal, textAlign: 'center' }}>{i + 1}</span>
                   <input className={cls} value={q.label} onChange={e => editQ(i, { label: e.target.value })} placeholder="Type the question" />

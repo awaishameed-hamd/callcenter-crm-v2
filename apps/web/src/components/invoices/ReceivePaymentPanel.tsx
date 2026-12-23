@@ -258,7 +258,7 @@ export default function ReceivePaymentPanel({ client, payment, onClose, onSaved 
                     const on        = !!selected[inv.id]
                     const numIn: React.CSSProperties = { ...inputStyle, padding: '5px 7px', textAlign: 'right', fontSize: 12, fontWeight: 700, opacity: on ? 1 : 0.45 }
                     return (
-                      <tr key={inv.id} style={{ background: on ? 'transparent' : '#FAFBFC' }}>
+                      <tr key={inv.id}>
                         <td style={{ ...cell, textAlign: 'center' }}>
                           <input type="checkbox" checked={on} onChange={() => toggleRow(inv.id)}
                             style={{ accentColor: TEAL, cursor: 'pointer', width: 15, height: 15 }} />
