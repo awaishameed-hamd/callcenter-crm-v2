@@ -36,7 +36,7 @@ function Figure({ label, value, tone = NAVY }) {
   )
 }
 
-function Section({ n, title, children }) {
+export function Section({ n, title, children }) {
   return (
     <div style={{ background: '#fff', borderRadius: 14, border: `1px solid ${P.border}`, padding: 16, marginBottom: 12, fontFamily: F }}>
       <h3 style={{ margin: '0 0 12px', display: 'flex', alignItems: 'center', gap: 10, color: NAVY, fontSize: 15, fontWeight: 800 }}>
@@ -47,7 +47,7 @@ function Section({ n, title, children }) {
   )
 }
 
-function Choice({ value, onChange, options }) {
+export function Choice({ value, onChange, options }) {
   return (
     <div style={{ display: 'inline-flex', alignSelf: 'flex-start', gap: 2, background: '#fff', border: `1px solid ${P.border}`, borderRadius: 8, padding: 3 }}>
       {options.map(([v, l]) => (
@@ -58,7 +58,7 @@ function Choice({ value, onChange, options }) {
   )
 }
 
-const Tick = ({ on, onChange, title = '' }) => (
+export const Tick = ({ on, onChange, title = '' }) => (
   <input type="checkbox" checked={!!on} title={title} onClick={e => e.stopPropagation()} onChange={e => onChange(e.target.checked)} style={{ width: 15, height: 15, accentColor: TEAL, cursor: 'pointer' }} />
 )
 
@@ -257,7 +257,7 @@ function LineDialog({ acc, row, onClose, onDone }) {
 // ══ Import a statement ═══════════════════════════════════════════════════════
 
 /** CSV with commas, semicolons or tabs; quoted cells may hold the separator or line breaks */
-function parseCSV(text) {
+export function parseCSV(text) {
   const first = text.split(/\r?\n/, 1)[0]
   const sep = [',', ';', '\t'].sort((a, b) => first.split(b).length - first.split(a).length)[0]
   const rows = []
@@ -274,7 +274,7 @@ function parseCSV(text) {
   return rows.filter(r => r.some(x => String(x).trim()))
 }
 
-async function parseExcel(file) {
+export async function parseExcel(file) {
   const { default: ExcelJS } = await import('exceljs')
   const wb = new ExcelJS.Workbook()
   await wb.xlsx.load(await file.arrayBuffer())
@@ -297,7 +297,7 @@ function parseOFX(text) {
 
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
 /** A statement date in ISO form, or null; dayFirst reads 03/04/2026 as 3 April */
-function toDate(v, dayFirst) {
+export function toDate(v, dayFirst) {
   const s = String(v ?? '').trim()
   const iso = (y, m, d) => { const yy = String(y).length === 2 ? `20${y}` : String(y); const t = `${yy}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`; return /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(t) ? t : null }
   let m = s.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/)
@@ -309,7 +309,7 @@ function toDate(v, dayFirst) {
   return null
 }
 /** 1,250.00 or (1,250.00) or -1250 or 1250.00- */
-function toNum(v) {
+export function toNum(v) {
   const s = String(v ?? '').trim()
   if (!s) return 0
   const n = parseFloat(s.replace(/[^\d.]/g, '')) || 0

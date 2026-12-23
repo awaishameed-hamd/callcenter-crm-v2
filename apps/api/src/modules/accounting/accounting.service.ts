@@ -132,41 +132,41 @@ export class AccountingService {
     return data
   }
 
-  private async assertCodeFree(code: string, ignoreId?: string) {
-    const hit = await this.prisma.account.findUnique({ where: { accountCode: code }, select: { id: true } })
+  private async assertCodeFree(code: string, ignoreId?: string, db: Tx | PrismaService = this.prisma) {
+    const hit = await db.account.findUnique({ where: { accountCode: code }, select: { id: true } })
     if (hit && hit.id !== ignoreId) fail('The account code has already been taken.')
   }
 
-  async coaStore(b: Record<string, any>) {
+  /** `tx`: inside an import, so accounts made earlier in the same file count */
+  async coaStore(b: Record<string, any>, tx?: Tx) {
     const parentId = V.str(b.parentId, 'Parent account') ?? null
-    if (parentId) return this.subAccountStore(parentId, b)
+    if (parentId) return this.subAccountStore(parentId, b, tx)
     const data = this.readAccount(b, await this.currencies())
-    await this.assertCodeFree(data.accountCode)
-    return this.prisma.account.create({ data: { ...data, isActive: true } })
+    await this.assertCodeFree(data.accountCode, undefined, tx)
+    return (tx ?? this.prisma).account.create({ data: { ...data, isActive: true } })
   }
 
   /** A sub-account gets the code parent-1, parent-2… and the parent becomes a heading that only totals its sub-accounts. */
-  private async subAccountStore(parentId: string, b: Record<string, any>) {
-    const p = await this.prisma.account.findUnique({ where: { id: parentId } })
+  private async subAccountStore(parentId: string, b: Record<string, any>, tx?: Tx) {
+    const db = tx ?? this.prisma
+    const p = await db.account.findUnique({ where: { id: parentId } })
     if (!p) fail('The selected parent account is invalid.')
     if (p.parentId) fail('A sub-account cannot have sub-accounts of its own.')
     if (NO_SUB_ACCOUNTS.includes(p.level3)) fail(`${p.level3} cannot have sub-accounts.`)
     await this.fa.assertNoSubAccounts(p)
-    const kids = await this.prisma.account.findMany({ where: { parentId }, select: { accountCode: true } })
+    const kids = await db.account.findMany({ where: { parentId }, select: { accountCode: true } })
     const next = Math.max(0, ...kids.map(k => Number(k.accountCode.split('-').pop()) || 0)) + 1
     const accountCode = `${p.accountCode}-${next}`
-    await this.assertCodeFree(accountCode)
-    const [acc] = await this.prisma.$transaction([
-      this.prisma.account.create({
+    await this.assertCodeFree(accountCode, undefined, db)
+    const make = async (t: Tx) => [await t.account.create({
         data: {
           accountCode, ...inherit(p), parentId, isPosting: true, isActive: true,
           accountName: V.str(b.accountName, 'Account name', { required: true, max: 255 })!,
           currency:    V.oneOf(b.currency, 'Currency', await this.currencies()) ?? p.currency,
           description: V.str(b.description, 'Description') ?? null,
         },
-      }),
-      this.prisma.account.update({ where: { id: parentId }, data: { isPosting: false } }),
-    ])
+      }), await t.account.update({ where: { id: parentId }, data: { isPosting: false } })]
+    const [acc] = await (tx ? make(tx) : this.prisma.$transaction(make))
     return acc
   }
 
@@ -382,7 +382,7 @@ export class AccountingService {
     return this.prisma.accountingParty.findMany({ where, orderBy: { name: 'asc' } })
   }
 
-  private readParty(b: Record<string, any>, currencies: string[]) {
+  readParty(b: Record<string, any>, currencies: string[]) {
     return {
       name:      V.str(b.name, 'Name', { required: true, max: 255 })!,
       type:      V.oneOf(b.type, 'Type', PARTY_TYPES, { required: true })!,
@@ -502,8 +502,10 @@ export class AccountingService {
    * their real number when posted (vouchersPost), so the numbering has no gaps. `after` runs in the same
    * transaction: a credit memo goes onto its invoices there.
    */
-  async vouchersStore(actorId: string, b: Record<string, any>, opts: { draft?: boolean; replace?: Editable; after?: (tx: Tx, v: Voucher) => Promise<void> } = {}) {
+  async vouchersStore(actorId: string, b: Record<string, any>, opts: { draft?: boolean; replace?: Editable; after?: (tx: Tx, v: Voucher) => Promise<void>; tx?: Tx } = {}) {
     const status = opts.draft ? 'draft' : 'posted'
+    // An import runs many entries inside its own transaction, so they land all together or not at all
+    const inTx = <T>(fn: (tx: Tx) => Promise<T>) => (opts.tx ? fn(opts.tx) : this.prisma.$transaction(fn, { timeout: 60000 }))
     const keep = opts.replace
     const numberFor = (tx: Tx, type: string, year: number) =>
       keep && keep.voucherType === type && parseYmd(fmtDateOnly(keep.date)!).y === year ? Promise.resolve(keep.voucherNumber)
@@ -618,7 +620,7 @@ export class AccountingService {
       const lastCredit = [...pkrLines].reverse().find(l => l.c > 0)
       if (gap && lastCredit) lastCredit.c = r2(lastCredit.c + gap)
 
-      return this.prisma.$transaction(async tx => {
+      return inTx(async tx => {
         const voucherNumber = await numberFor(tx, 'JV', year)
         const ex = await this.fa.expand(tx, pkrLines.map(l => ({ accountId: l.accountId!, debitPkr: l.d, creditPkr: l.c, ...foreign(l.debit, l.credit), ...lineDims(l) })), { date, actorId, currency, except: keep?.id })
         const saved = await write(tx, {
@@ -630,7 +632,7 @@ export class AccountingService {
         await this.fa.afterWrite(tx, saved.id, ex.created)
         await opts.after?.(tx, saved)
         return saved
-      }, { timeout: 60000 })
+      })
     }
 
     const paymentAccount = paymentAccountId ? await this.account(paymentAccountId) : null
@@ -655,7 +657,7 @@ export class AccountingService {
     }
     if (cashBackAmount >= total && isReceipt && cashBackAmount > 0) fail('Cash back cannot be equal to or greater than the total.')
 
-    return this.prisma.$transaction(async tx => {
+    return inTx(async tx => {
       const voucherType =
         form === 'invoice' ? 'INV' :
         form === 'bill'    ? 'BILL' :
@@ -709,7 +711,7 @@ export class AccountingService {
       await this.fa.afterWrite(tx, saved.id, ex.created)
       await opts.after?.(tx, saved)
       return saved
-    }, { timeout: 60000 })
+    })
   }
 
   /**

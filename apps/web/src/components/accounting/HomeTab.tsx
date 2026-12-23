@@ -146,6 +146,7 @@ const HOME_MODULES = [
 
 // ── Small building blocks ─────────────────────────────────────────────────────
 const ICON = {
+  upload:  'M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5m-13.5-9L12 3m0 0 4.5 4.5M12 3v13.5',
   repeat:  'M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99',
   transfer: 'M4 8h13m0 0l-4-4m4 4l-4 4M20 16H7m0 0l4-4m-4 4l4 4',
   income:  'M3 17l6-6 4 4 8-8M15 7h6v6',
@@ -328,7 +329,7 @@ export function HomeTab({ onNavigate }) {
     ['Bank receipt', ICON.receive, 'transactions', 'bank_receipt', 2], ['Cash receipt', ICON.cash, 'transactions', 'cash_receipt', 2],
     ['Banking', ICON.bank, 'banking', null, 2], ['Journal entry', ICON.journal, 'transactions', 'journal', 2], ['Credit note', ICON.credit, 'transactions', 'credit', 2], ['Write-off', ICON.credit, 'transactions', 'writeoff', 2],
     ['General ledger', ICON.ledger, 'gl', null, 3], ['Trial balance', ICON.scale, 'tb', null, 3], ['Chart of accounts', ICON.list, 'coa', null, 3],
-    ['Fixed assets', ICON.asset, 'assets', null, 3], ['Tax', ICON.tax, 'tax', null, 3], ['Recurring', ICON.repeat, 'recurring', null, 3], ['Audit trail', ICON.clock, 'audit', null, 3],
+    ['Fixed assets', ICON.asset, 'assets', null, 3], ['Tax', ICON.tax, 'tax', null, 3], ['Recurring', ICON.repeat, 'recurring', null, 3], ['Imports', ICON.upload, 'imports', null, 3], ['Audit trail', ICON.clock, 'audit', null, 3],
     ['Profit and loss', ICON.income, 'reports', 'pnl', 4], ['Balance sheet', ICON.scale, 'reports', 'bs', 4],
     ['AR ageing', ICON.clock, 'reports', 'ar', 4], ['AP ageing', ICON.clock, 'reports', 'ap', 4],
   ]

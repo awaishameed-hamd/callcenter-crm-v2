@@ -1241,12 +1241,13 @@ export class FixedAssetsService {
    * with cost and accumulated depreciation as at that date, against Opening Balances Brought Forward (and the
    * revaluation surplus for revalued classes). From then on the register depreciates what is left over what is left.
    */
-  async opening(actorId: string, b: Record<string, any>) {
+  async opening(actorId: string, b: Record<string, any>, outer?: Tx) {
     const date = V.date(b.date, 'Opening date', { required: true })!
     const rows = Array.isArray(b.rows) ? (b.rows as Record<string, any>[]) : []
     if (!rows.length) fail('Add at least one asset.')
     if (rows.length > 500) fail('Bring in at most 500 assets at a time.')
-    return this.prisma.$transaction(async tx => {
+    const run = <T>(fn: (tx: Tx) => Promise<T>) => (outer ? fn(outer) : this.prisma.$transaction(fn, { timeout: 120000 }))
+    return run(async tx => {
       const lines: LineOut[] = []
       const opening = (await this.acc.systemAccount('openingBf')).id
       const made: string[] = []
@@ -1277,7 +1278,7 @@ export class FixedAssetsService {
       const v = await this.jv(tx, actorId, date, V.str(b.memo, 'Memo') ?? `Opening fixed asset register, ${rows.length} asset${rows.length === 1 ? '' : 's'}`, lines)
       if (v) await tx.fixedAsset.updateMany({ where: { id: { in: made } }, data: { sourceVoucherId: v.id } })
       return { message: `${rows.length} asset${rows.length === 1 ? '' : 's'} brought in${v ? ` (${v.voucherNumber})` : ''}.`, voucherNumber: v?.voucherNumber ?? null }
-    }, { timeout: 120000 })
+    })
   }
 
   // ══ Period runs ═══════════════════════════════════════════════════════════
