@@ -700,9 +700,11 @@ model Account {
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
-  voucherLines    VoucherLine[]
-  paymentVouchers Voucher[]          @relation("VoucherPaymentAccount")
-  budgets         AccountingBudget[]
+  voucherLines        VoucherLine[]
+  bankReconciliations BankReconciliation[]
+  bankTransactions    BankTransaction[]
+  paymentVouchers     Voucher[]            @relation("VoucherPaymentAccount")
+  budgets             AccountingBudget[]
 
   @@index([level1, level2, level3])
   @@index([accountType])
@@ -838,35 +840,39 @@ model VoucherApplication {
 }
 
 model VoucherLine {
-  id            String           @id @default(cuid())
-  voucherId     String
-  voucher       Voucher          @relation(fields: [voucherId], references: [id], onDelete: Cascade)
-  accountId     String
-  account       Account          @relation(fields: [accountId], references: [id])
-  debitPkr      Decimal          @default(0) @db.Decimal(18, 2)
-  creditPkr     Decimal          @default(0) @db.Decimal(18, 2)
-  foreignDebit  Decimal?         @db.Decimal(18, 2)
-  foreignCredit Decimal?         @db.Decimal(18, 2)
-  currency      String           @default("PKR")
-  exchangeRate  Decimal          @default(1) @db.Decimal(15, 6)
-  description   String?          @db.Text
-  partyId       String?
-  party         AccountingParty? @relation(fields: [partyId], references: [id], onDelete: SetNull)
-  isBillable    Boolean          @default(false)
-  project       String?
-  costCentreId  String?
-  projectId     String?
-  locationId    String?
+  id               String           @id @default(cuid())
+  voucherId        String
+  voucher          Voucher          @relation(fields: [voucherId], references: [id], onDelete: Cascade)
+  accountId        String
+  account          Account          @relation(fields: [accountId], references: [id])
+  debitPkr         Decimal          @default(0) @db.Decimal(18, 2)
+  creditPkr        Decimal          @default(0) @db.Decimal(18, 2)
+  foreignDebit     Decimal?         @db.Decimal(18, 2)
+  foreignCredit    Decimal?         @db.Decimal(18, 2)
+  currency         String           @default("PKR")
+  exchangeRate     Decimal          @default(1) @db.Decimal(15, 6)
+  description      String?          @db.Text
+  partyId          String?
+  party            AccountingParty? @relation(fields: [partyId], references: [id], onDelete: SetNull)
+  isBillable       Boolean          @default(false)
+  project          String?
+  costCentreId     String?
+  projectId        String?
+  locationId       String?
   /// Invoices: the service sold (ServiceItem), so revenue can be reported by service
-  serviceId     String?
+  serviceId        String?
   /// Fixed asset registers (PPE, intangibles, investment property): the asset this line belongs to. Every line on a register account carries one, so the register and the ledger are the same numbers
-  assetId       String?
-  asset         FixedAsset?      @relation(fields: [assetId], references: [id], onDelete: Restrict)
+  assetId          String?
+  asset            FixedAsset?      @relation(fields: [assetId], references: [id], onDelete: Restrict)
   /// addition | reduction | opening | depreciation | impairment | reversal | revaluation | fair_value | disposal | transfer | surplus_transfer
-  assetEvent    String?
-  createdAt     DateTime         @default(now())
-  updatedAt     DateTime         @updatedAt
+  assetEvent       String?
+  cleared          String           @default("uncleared") // bank and card lines: uncleared | cleared | reconciled
+  reconciliationId String?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
 
+  @@index([accountId, cleared])
+  @@index([reconciliationId])
   @@index([accountId, voucherId])
   @@index([voucherId])
   @@index([assetId])
@@ -1176,6 +1182,92 @@ model InboxLine {
 
 /// A rule (like QuickBooks bank rules): when an item matches every condition set, the accounts come
 /// from the rule instead of memory or the AI, and with autoAdd it is added as a Draft by itself.
+/// One bank statement matched to the books (QuickBooks Reconcile): one in progress per account at a time
+model BankReconciliation {
+  id                String    @id @default(cuid())
+  accountId         String
+  account           Account   @relation(fields: [accountId], references: [id])
+  statementDate     DateTime  @db.Date
+  beginningBalance  Decimal   @db.Decimal(18, 2) // in the account's currency
+  endingBalance     Decimal   @db.Decimal(18, 2)
+  status            String    @default("in_progress") // in_progress | finished
+  chargeVoucherId   String? // bank charge and interest entered with the statement
+  interestVoucherId String?
+  finishedAt        DateTime?
+  finishedById      String?
+  createdById       String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@index([accountId, status, statementDate])
+  @@map("bank_reconciliations")
+}
+
+/// Where a bank account's statement lines come from: a file today, a live bank link later (provider)
+model BankConnection {
+  id          String    @id @default(cuid())
+  accountId   String    @unique
+  provider    String    @default("file")
+  institution String?
+  status      String    @default("active")
+  settings    Json? // the file's column mapping, remembered
+  lastSyncAt  DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@map("bank_connections")
+}
+
+/// A statement line waiting for review (QuickBooks Banking): added as a new entry, matched to one, or excluded
+model BankTransaction {
+  id          String   @id @default(cuid())
+  accountId   String
+  account     Account  @relation(fields: [accountId], references: [id])
+  date        DateTime @db.Date
+  description String
+  amount      Decimal  @db.Decimal(18, 2) // account currency; money in positive, money out negative
+  reference   String?
+  externalId  String // same date, amount, text and reference (and its repeat number in the file) is the same line
+  status      String   @default("review") // review | added | matched | excluded
+  voucherId   String?
+  matchLineId String?
+  ruleId      String?
+  batchId     String?
+  createdById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([accountId, externalId])
+  @@index([accountId, status, date])
+  @@index([batchId])
+  @@index([voucherId])
+  @@index([matchLineId])
+  @@map("bank_transactions")
+}
+
+/// Bank rules: the first active one (lowest priority) whose conditions all match a new statement line acts on it
+model BankRule {
+  id           String   @id @default(cuid())
+  name         String
+  priority     Int      @default(100)
+  isActive     Boolean  @default(true)
+  accountId    String? // one bank account, or every one
+  direction    String // in | out
+  textContains String?
+  minAmount    Decimal? @db.Decimal(18, 2)
+  maxAmount    Decimal? @db.Decimal(18, 2)
+  action       String   @default("suggest") // suggest | add | exclude
+  categoryId   String?
+  partyId      String?
+  memo         String?
+  createdById  String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([isActive, priority])
+  @@map("bank_rules")
+}
+
 model InboxRule {
   id               String   @id @default(cuid())
   name             String

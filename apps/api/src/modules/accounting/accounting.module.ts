@@ -1,3 +1,5 @@
+import { BankingController } from './banking.controller'
+import { BankingService } from './banking.service'
 import { AuditController } from './audit.controller'
 import { Module } from '@nestjs/common'
 import { JwtModule } from '@nestjs/jwt'
@@ -13,8 +15,8 @@ import { FixedAssetsController } from './fixed-assets.controller'
 
 @Module({
   imports:     [JwtModule.register({}), AuthModule],
-  controllers: [DimensionsController, FixedAssetsController, AssetScanController, AuditController, AccountingController],
-  providers:   [AccountingService, DimensionsService, ArApService, FixedAssetsService],
+  controllers: [DimensionsController, FixedAssetsController, AssetScanController, AuditController, BankingController, AccountingController],
+  providers:   [AccountingService, DimensionsService, ArApService, FixedAssetsService, BankingService],
   exports:     [AccountingService, ArApService],   // the WhatsApp Inbox saves its vouchers, bill payments and deposits through them
 })
 export class AccountingModule {}

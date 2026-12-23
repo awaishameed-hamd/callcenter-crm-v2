@@ -17,7 +17,7 @@ const PARTY_TYPES   = ['customer', 'supplier', 'both']
 const FORM_TYPES    = ['expense', 'sales_receipt', 'invoice', 'credit_memo', 'write_off', 'vendor_credit', 'bill', 'bank_deposit', 'cheque', 'journal', 'transfer']
 const NEEDS_PAYMENT_ACCOUNT = ['expense', 'sales_receipt', 'bank_deposit', 'cheque', 'transfer']
 /** Bank and cash accounts, the two ends of a transfer (Undeposited Funds is not one). */
-const isMoneyAccount = (a: { accountType: string; level3: string | null; level4: string | null }) =>
+export const isMoneyAccount = (a: { accountType: string; level3: string | null; level4: string | null }) =>
   a.accountType === 'asset' && a.level3 !== 'Undeposited Funds' && /bank|cash/i.test(`${a.level3 ?? ''} ${a.level4 ?? ''}`)
 const NOTES_REQUIRED     = ['Property, Plant & Equipment', 'Intangible Assets', 'Right of Use Assets', 'Investment Properties', 'Lease Liability', 'Concession Assets']
 const SUB_NOTES_REQUIRED = ['Property, Plant & Equipment', 'Intangible Assets', 'Investment Properties']

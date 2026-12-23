@@ -10,6 +10,8 @@ function fromTrigger(exception: unknown): string | null {
   const msg = exception instanceof Error ? exception.message : ''
   const locked = /BOOKS_LOCKED:(\d{4}-\d{2}-\d{2})/.exec(msg)
   if (locked) return `The books are locked up to ${fmtLongDate(locked[1])}. Nothing dated on or before it can be added, changed or deleted. An admin can move the lock date in Accounting Settings.`
+  const rec = /RECONCILED:([^\s]*)/.exec(msg)
+  if (rec) return `${rec[1] || 'This entry'} is in a finished bank reconciliation, so it cannot be changed or deleted. Undo that reconciliation first (Banking, Reconcile, History).`
   return null
 }
 

@@ -11,6 +11,7 @@ export const ACCOUNTING_SECTIONS = [
   { key: 'customers',       label: 'Customers' },
   { key: 'vendors',         label: 'Vendors' },
   { key: 'transactions',    label: 'Record Transaction' },
+  { key: 'banking',         label: 'Banking' },
   { key: 'coa',             label: 'Chart of Accounts' },
   { key: 'classifications', label: 'Classifications' },
   { key: 'gl',              label: 'General Ledger' },
