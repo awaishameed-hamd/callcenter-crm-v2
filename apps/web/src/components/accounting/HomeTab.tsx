@@ -151,6 +151,7 @@ const ICON = {
   expense: 'M6 3h12v18l-3-2-3 2-3-2-3 2V3zm3 5h6m-6 4h6m-6 4h3',
   profit:  'M12 3l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.4 6.8 19.1l1-5.8L3.5 9.2l5.9-.9L12 3z',
   bank:    'M3 10h18M5 10v8m4-8v8m6-8v8m4-8v8M3 21h18M12 3l9 5H3l9-5z',
+  tax:     'M6 3h12v18l-3-2-3 2-3-2-3 2V3zm3.5 11.5l5-5M9.5 9.5h.01M14.5 14.5h.01',
   invoice: 'M7 3h7l5 5v13H7V3zm7 0v5h5M10 13h6m-6 4h6',
   credit:  'M7 3h7l5 5v13H7V3zm7 0v5h5M10 14.5h6',
   receive: 'M12 4v12m0 0l-5-5m5 5l5-5M4 20h16',
@@ -326,7 +327,7 @@ export function HomeTab({ onNavigate }) {
     ['Bank receipt', ICON.receive, 'transactions', 'bank_receipt', 2], ['Cash receipt', ICON.cash, 'transactions', 'cash_receipt', 2],
     ['Banking', ICON.bank, 'banking', null, 2], ['Journal entry', ICON.journal, 'transactions', 'journal', 2], ['Credit note', ICON.credit, 'transactions', 'credit', 2], ['Write-off', ICON.credit, 'transactions', 'writeoff', 2],
     ['General ledger', ICON.ledger, 'gl', null, 3], ['Trial balance', ICON.scale, 'tb', null, 3], ['Chart of accounts', ICON.list, 'coa', null, 3],
-    ['Fixed assets', ICON.asset, 'assets', null, 3], ['Audit trail', ICON.clock, 'audit', null, 3],
+    ['Fixed assets', ICON.asset, 'assets', null, 3], ['Tax', ICON.tax, 'tax', null, 3], ['Audit trail', ICON.clock, 'audit', null, 3],
     ['Profit and loss', ICON.income, 'reports', 'pnl', 4], ['Balance sheet', ICON.scale, 'reports', 'bs', 4],
     ['AR ageing', ICON.clock, 'reports', 'ar', 4], ['AP ageing', ICON.clock, 'reports', 'ap', 4],
   ]

@@ -6,6 +6,7 @@ import { V, fail, pageArgs, toPage } from '../../common/utils/validate'
 import { PKT_TZ, todayIn, dateOnly, fmtDateOnly, parseYmd, ymd, addDays } from '../../common/utils/time'
 import { DEFAULT_COA, DEFAULT_SUBS, DEFAULT_EXTRA_CLASSES } from './default-coa'
 import { FixedAssetsService } from './fixed-assets.service'
+import { taxOn, KINDS_FOR, kindProblem } from './tax'
 
 type Tx = Prisma.TransactionClient
 /** Vouchers Record Transaction and the invoice and bill forms make, which can be edited in place. */
@@ -62,6 +63,11 @@ export const SYSTEM_ACCOUNTS = {
   revalSurplus:     { code: '232000003', name: 'Revaluation Surplus',                         l1: 'Equity',   l2: 'Reserves',           l3: 'Revaluation Reserve',      type: 'equity',  match: 'revaluation surplus' },
   retainedEarnings: { code: '232000001', name: 'Retained Earnings',                           l1: 'Equity',   l2: 'Share Capital',      l3: 'Retained Earnings',        type: 'equity',  match: 'retained earnings' },
   openingBf:        { code: '232000002', name: 'Opening Balances Brought Forward',            l1: 'Equity',   l2: 'Share Capital',      l3: 'Retained Earnings',        type: 'equity',  match: 'opening balances' },
+  // Tax codes post here by default (Phase 3): output and input sales tax, withholding we deduct, and withholding customers deduct from us
+  outputTax:  { code: '354000003', name: 'Sales Tax Payable',       l1: 'Liabilities', l2: 'Current Liabilities', l3: 'Tax Liabilities',      type: 'liability', match: 'sales tax payable' },
+  inputTax:   { code: '126000003', name: 'Sales Tax Receivable',    l1: 'Assets',      l2: 'Current Assets',      l3: 'Other Current Assets', type: 'asset',     match: 'sales tax receivable' },
+  whtPayable: { code: '354000001', name: 'Withholding Tax Payable', l1: 'Liabilities', l2: 'Current Liabilities', l3: 'Tax Liabilities',      type: 'liability', match: 'withholding tax payable' },
+  advanceTax: { code: '126000002', name: 'Advance Income Tax',      l1: 'Assets',      l2: 'Current Assets',      l3: 'Other Current Assets', type: 'asset',     match: 'advance income tax' },
 } as const
 
 @Injectable()
@@ -506,7 +512,7 @@ export class AccountingService {
     const write = (tx: Tx, data: Prisma.VoucherUncheckedCreateInput & { lines: any }) => keep
       ? tx.voucher.update({
           where: { id: keep.id },
-          data: { partyId: null, total: 0, dueDate: null, paymentAccountId: null, paymentMethod: null, isAdjusting: false, ...data, createdById: undefined, lines: { deleteMany: {}, ...data.lines } },
+          data: { partyId: null, total: 0, dueDate: null, paymentAccountId: null, paymentMethod: null, isAdjusting: false, amountsAre: 'none', ...data, createdById: undefined, lines: { deleteMany: {}, ...data.lines } },
           include: { lines: { include: { account: true } } },
         })
       : tx.voucher.create({ data, include: { lines: { include: { account: true } } } })
@@ -547,6 +553,7 @@ export class AccountingService {
         projectId:    V.str(l.projectId, `Line ${i + 1} project`) ?? null,
         locationId:   V.str(l.locationId, `Line ${i + 1} location`) ?? null,
         serviceId:    V.str(l.serviceId, `Line ${i + 1} service`) ?? null,
+        taxCodeId:    V.str(l.taxCodeId, `Line ${i + 1} tax`) ?? null,
         assets:       l.assets as unknown,   // fixed asset register: the assets under a line on an asset class (checked by fa.checkVoucher)
       }))
       .filter(l => l.accountId || l.amount || l.debit || l.credit)
@@ -563,17 +570,40 @@ export class AccountingService {
       fail('One or more selected parties are invalid.')
     }
 
+    // Tax (Phase 3): each taxed line becomes its net amount plus a tax line on the code's account, on the same side.
+    // Withholding is negative, so it lands on the other side and the bank or party moves the net
+    const taxed = lines.filter(l => l.taxCodeId)
+    const amountsAre = V.oneOf(b.amountsAre, 'Amounts are', ['exclusive', 'inclusive', 'none'] as const) ?? (taxed.length ? 'exclusive' : 'none')
+    const codes = taxed.length ? await this.prisma.taxCode.findMany({ where: { id: { in: [...new Set(taxed.map(l => l.taxCodeId!))] } } }) : []
+    for (const l of taxed) {
+      const c = codes.find(x => x.id === l.taxCodeId)
+      if (!c) fail('One or more tax codes are invalid.')
+      if (!c!.isActive && !keep) fail(`${c!.name} is switched off.`)
+      const why = kindProblem(c!, form)
+      if (why) fail(why)
+      if (amountsAre === 'none' && !c!.kind.startsWith('wht')) fail('Amounts are out of scope of tax, so the lines cannot carry a sales tax code.')
+    }
+    type Row = (typeof lines)[number] & { taxAmount?: number | null; isTax?: boolean }
+    const rows: Row[] = journal ? lines : lines.flatMap(l => {
+      const c = codes.find(x => x.id === l.taxCodeId)
+      if (!c) return [{ ...l, taxCodeId: null }]
+      const t = taxOn(l.amount, Number(c.rate), c.kind, amountsAre)
+      const taxRow: Row = { ...l, accountId: c.accountId, amount: t.tax, description: l.description ? `${c.name}, ${l.description}` : c.name, isBillable: false, project: null, costCentreId: null, projectId: null, locationId: null, serviceId: null, assets: undefined, taxAmount: null, isTax: true }
+      return t.tax ? [{ ...l, amount: t.net, taxAmount: t.tax }, taxRow] : [{ ...l, amount: t.net, taxAmount: 0 }]
+    })
+
     // Lines on asset classes need their assets; the register's own accounts are not entered by hand
     const creditSide = form === 'sales_receipt' || form === 'bank_deposit' || form === 'invoice' || form === 'vendor_credit'
-    await this.fa.checkVoucher(lines, l => (journal ? (l.debit > 0 ? 'dr' : 'cr') : creditSide ? 'cr' : 'dr'), { draft: !!opts.draft, currency })
+    await this.fa.checkVoucher(journal ? lines : rows.filter(r => !r.isTax), l => (journal ? (l.debit > 0 ? 'dr' : 'cr') : creditSide ? 'cr' : 'dr'), { draft: !!opts.draft, currency })
 
     const year = parseYmd(date).y
     const common = { currency, exchangeRate: rate }
     // Lines keep the amount in the voucher's currency too when it is not rupees
     const foreign = (d: number, c: number) => (currency === 'PKR' ? {} : { foreignDebit: d || null, foreignCredit: c || null })
-    const lineDims = (l: (typeof lines)[number]) => ({
+    const lineDims = (l: Row) => ({
       description: l.description, partyId: l.partyId, isBillable: l.isBillable,
       project: l.project, costCentreId: l.costCentreId, projectId: l.projectId, locationId: l.locationId, serviceId: l.serviceId,
+      taxCodeId: l.taxCodeId, taxAmount: l.taxAmount ?? null, isTax: l.isTax ?? false,
       ...(l.assets ? { _fa: l.assets } : {}),
     })
 
@@ -611,7 +641,8 @@ export class AccountingService {
       if (to.some(a => !isMoneyAccount(a))) fail('Transfer to bank or cash accounts only.')
       if (lines.some(l => l.accountId === paymentAccount!.id)) fail('An account cannot transfer to itself.')
     }
-    const total = lines.reduce((s, l) => s + l.amount, 0)
+    const total = rows.reduce((s, l) => s + l.amount, 0)
+    if (total <= 0) fail('The tax withheld leaves nothing to pay.')
     const isReceipt = form === 'sales_receipt' || form === 'bank_deposit'
 
     const arAccountId = form === 'invoice' || creditMemo ? (await this.systemAccount('ar')).id : null
@@ -638,36 +669,39 @@ export class AccountingService {
       type LineIn = Omit<Prisma.VoucherLineCreateManyVoucherInput, 'currency' | 'exchangeRate'>
       const out: LineIn[] = []
       const pk = (a: number) => toPkr(a, rate)
+      // A negative line (withholding) goes on the other side
+      const dr = (a: number) => (a >= 0 ? { debitPkr: pk(a), creditPkr: 0, ...foreign(a, 0) } : { debitPkr: 0, creditPkr: -pk(a), ...foreign(0, -a) })
+      const cr = (a: number) => (a >= 0 ? { debitPkr: 0, creditPkr: pk(a), ...foreign(0, a) } : { debitPkr: -pk(a), creditPkr: 0, ...foreign(-a, 0) })
       // The control line (bank, AR, AP) is the sum of the converted lines, so the voucher always balances
-      const totalPkr = r2(lines.reduce((s, l) => s + pk(l.amount), 0))
+      const totalPkr = r2(rows.reduce((s, l) => s + pk(l.amount), 0))
       const back = cashBackAmount > 0 && cashBackAccountId ? cashBackAmount : 0
       if (isReceipt) {
         out.push({ accountId: paymentAccount!.id, debitPkr: r2(totalPkr - pk(back)), creditPkr: 0, ...foreign(total - back, 0), description: `Deposit to ${paymentAccount!.accountName}` })
         if (back) out.push({ accountId: cashBackAccountId!, debitPkr: pk(back), creditPkr: 0, ...foreign(back, 0), description: 'Cash back' })
-        for (const l of lines) out.push({ accountId: l.accountId!, debitPkr: 0, creditPkr: pk(l.amount), ...foreign(0, l.amount), ...lineDims(l) })
+        for (const l of rows) out.push({ accountId: l.accountId!, ...cr(l.amount), ...lineDims(l) })
       } else if (form === 'invoice') {
         out.push({ accountId: arAccountId!, debitPkr: totalPkr, creditPkr: 0, ...foreign(total, 0), description: `Invoice ${voucherNumber}`, partyId })
-        for (const l of lines) out.push({ accountId: l.accountId!, debitPkr: 0, creditPkr: pk(l.amount), ...foreign(0, l.amount), ...lineDims(l), partyId: l.partyId })
+        for (const l of rows) out.push({ accountId: l.accountId!, ...cr(l.amount), ...lineDims(l), partyId: l.partyId })
       } else if (creditMemo) {
         // An invoice the other way round: the lines (bad debts, returns, the income itself) are debited and the customer owes less
-        for (const l of lines) out.push({ accountId: l.accountId!, debitPkr: pk(l.amount), creditPkr: 0, ...foreign(l.amount, 0), ...lineDims(l), description: l.description ?? `${paymentMethod ?? 'Credit memo'}, ${docParty!.name}` })
+        for (const l of rows) out.push({ accountId: l.accountId!, ...dr(l.amount), ...lineDims(l), description: l.description ?? `${paymentMethod ?? 'Credit memo'}, ${docParty!.name}` })
         out.push({ accountId: arAccountId!, debitPkr: 0, creditPkr: totalPkr, ...foreign(0, total), description: `${paymentMethod ?? 'Credit memo'}, ${voucherNumber}`, partyId })
       } else if (vendorCredit) {
         // A bill the other way round: the vendor is owed less, and the lines (written back, discount, the expense) are credited
         out.push({ accountId: apAccountId!, debitPkr: totalPkr, creditPkr: 0, ...foreign(total, 0), description: `${paymentMethod ?? 'Vendor credit'}, ${voucherNumber}`, partyId })
-        for (const l of lines) out.push({ accountId: l.accountId!, debitPkr: 0, creditPkr: pk(l.amount), ...foreign(0, l.amount), ...lineDims(l), description: l.description ?? `${paymentMethod ?? 'Vendor credit'}, ${docParty!.name}` })
+        for (const l of rows) out.push({ accountId: l.accountId!, ...cr(l.amount), ...lineDims(l), description: l.description ?? `${paymentMethod ?? 'Vendor credit'}, ${docParty!.name}` })
       } else if (form === 'bill') {
-        for (const l of lines) out.push({ accountId: l.accountId!, debitPkr: pk(l.amount), creditPkr: 0, ...foreign(l.amount, 0), ...lineDims(l) })
+        for (const l of rows) out.push({ accountId: l.accountId!, ...dr(l.amount), ...lineDims(l) })
         out.push({ accountId: apAccountId!, debitPkr: 0, creditPkr: totalPkr, ...foreign(0, total), description: `Bill ${voucherNumber}`, partyId })
       } else {
-        for (const l of lines) out.push({ accountId: l.accountId!, debitPkr: pk(l.amount), creditPkr: 0, ...foreign(l.amount, 0), ...lineDims(l) })
+        for (const l of rows) out.push({ accountId: l.accountId!, ...dr(l.amount), ...lineDims(l) })
         out.push({ accountId: paymentAccount!.id, debitPkr: 0, creditPkr: totalPkr, ...foreign(0, total), description: `${form === 'transfer' ? 'Transfer' : 'Payment'} from ${paymentAccount!.accountName}` })
       }
 
       const ex = await this.fa.expand(tx, out as any, { date, actorId, currency, except: keep?.id })
       const saved = await write(tx, {
         voucherNumber, voucherType, date: dateOnly(date), partyId,
-        total: r2(total), dueDate: dueDate ? dateOnly(dueDate) : null,
+        total: r2(total), dueDate: dueDate ? dateOnly(dueDate) : null, amountsAre: taxed.length ? amountsAre : 'none',
         paymentAccountId: paymentAccount?.id ?? null, paymentMethod, referenceNumber,
         ...common, memo, status, createdById: actorId,
         lines: { createMany: { data: ex.lines.map(l => ({ ...(l as any), ...common })) } },
@@ -792,6 +826,7 @@ export class AccountingService {
               currency: l.currency, exchangeRate: l.exchangeRate,
               costCentreId: l.costCentreId, projectId: l.projectId, locationId: l.locationId, serviceId: l.serviceId,
               assetId: l.assetId, assetEvent: l.assetEvent,   // the register follows the ledger: a reversed entry is reversed on its asset too
+              taxCodeId: l.taxCodeId, taxAmount: l.taxAmount, isTax: l.isTax,   // so the tax reports net the reversal against the entry
             })),
           },
         },

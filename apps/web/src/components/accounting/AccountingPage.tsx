@@ -21,6 +21,7 @@ import { FixedAssetsTab } from './FixedAssetsTab'
 import { SettingsTab } from './SettingsTab'
 import { AuditTab } from './AuditTab'
 import { BankingTab } from './BankingTab'
+import { TaxTab } from './TaxTab'
 import WhatsAppInboxPage from '@/components/inbox/WhatsAppInboxPage'
 
 export default function AccountingPage() {
@@ -46,6 +47,7 @@ export default function AccountingPage() {
         {tab === 'dimensions'      && <DimensionsTab />}
         {tab === 'assets'          && <FixedAssetsTab key={`a${n}`} initial={intent} />}
         {tab === 'banking'         && <BankingTab key={`bk${n}`} />}
+        {tab === 'tax'             && <TaxTab key={`tx${n}`} />}
         {tab === 'audit'           && <AuditTab key={`au${n}`} />}
         {tab === 'settings'        && <SettingsTab />}
       </div>

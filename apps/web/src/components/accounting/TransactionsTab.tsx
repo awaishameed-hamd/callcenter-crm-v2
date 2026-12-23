@@ -20,6 +20,7 @@ import { useKept } from '@/lib/drill'
 import { AssetPanel, assetLines, assetProblem, assetsPayload } from './AssetPanel'
 import { useAccSettings, useCurrencies } from './arShared'
 import { HistoryButton } from './AuditTab'
+import { useTaxCodes, AmountsAre, taxFigures, TaxSums } from './TaxTab'
 // ══════════════════════════════════════════════════════════════════════════════
 // MODULE 2: RECORD TRANSACTIONS
 // ══════════════════════════════════════════════════════════════════════════════
@@ -42,7 +43,7 @@ function carry(from, to, s) {
   if (to === 'journal') {
     const filled = s.lines.filter(l => l.account_id || num(l.amount))
     const total = filled.reduce((t, l) => t + num(l.amount), 0)
-    const rest = filled.map(({ amount, is_billable, ...l }) => ({ ...JV(), ...l, ...(moneyIn ? { credit: amt(amount) } : { debit: amt(amount) }) }))
+    const rest = filled.map(({ amount, is_billable, tax_code_id, ...l }) => ({ ...JV(), ...l, ...(moneyIn ? { credit: amt(amount) } : { debit: amt(amount) }) }))
     const pay = { ...JV(), account_id: s.paymentAccId ?? '', ...(moneyIn ? { debit: amt(total) } : { credit: amt(total) }) }
     const jv = moneyIn ? [pay, ...rest] : [...rest, pay]
     return { ...s, jvLines: jv.length > 1 ? jv : [...jv, JV()] }
@@ -206,9 +207,10 @@ function fromVoucher(v) {
   const moneyIn = MONEY_IN.includes(type)
   // A line on a fixed asset keeps its asset, so the entry saves again as it was
   const fa = (l, amount) => (l.assetId ? { assets: [{ action: l.assetEvent === 'reduction' ? 'reduce' : 'add', amount, asset_id: l.assetId }], assets_for: l.accountId } : {})
-  const lines = v.lines.filter(l => (moneyIn ? cr(l) : dr(l)) > 0)
-    .map(l => ({ ...LINE(), ...dims(l), account_id: l.accountId, amount: amt(moneyIn ? cr(l) : dr(l)), is_billable: !!l.isBillable, ...fa(l, amt(moneyIn ? cr(l) : dr(l))) }))
-  const back = moneyIn && type !== 'invoice' ? v.lines.find(l => dr(l) > 0 && l.accountId !== v.paymentAccountId) : null
+  const entered = (l) => (moneyIn ? cr(l) : dr(l)) + (v.amountsAre === 'inclusive' && num(l.taxAmount) > 0 ? num(l.taxAmount) : 0)
+  const lines = v.lines.filter(l => !l.isTax && (moneyIn ? cr(l) : dr(l)) > 0)
+    .map(l => ({ ...LINE(), ...dims(l), account_id: l.accountId, amount: amt(entered(l)), is_billable: !!l.isBillable, tax_code_id: l.taxCodeId ?? '', ...fa(l, amt(moneyIn ? cr(l) : dr(l))) }))
+  const back = moneyIn && type !== 'invoice' ? v.lines.find(l => !l.isTax && dr(l) > 0 && l.accountId !== v.paymentAccountId) : null
   return {
     type, paymentAccId: v.paymentAccountId ?? '',
     lines: type !== 'journal' && lines.length ? lines : [LINE()],
@@ -216,6 +218,7 @@ function fromVoucher(v) {
     date: String(v.date).slice(0, 10), memo: v.memo ?? '', currency: v.currency, exchangeRate: String(num(v.exchangeRate) || 1),
     partyId: v.partyId ?? '', paymentMethod: v.paymentMethod ?? 'bank_transfer', reference: v.referenceNumber ?? '',
     cashBackAccId: back?.accountId ?? '', cashBackAmount: back ? amt(dr(back)) : '',
+    amountsAre: v.amountsAre && v.amountsAre !== 'none' ? v.amountsAre : 'exclusive',
   }
 }
 
@@ -345,7 +348,7 @@ export function useLineCols() {
   return [{ ...Object.fromEntries(LINE_COLS.map(([k]) => [k, !hidden.includes(k) && !off.includes(k)])), _off: off }, toggle]
 }
 
-const LINE_WIDTHS = { n: 28, code: 100, account: 169, service: 130, debit: 130, credit: 130, costCentre: 120, project: 120, location: 120, payee: 120, amount: 130, billable: 56, x: 24 }
+const LINE_WIDTHS = { n: 28, code: 100, account: 169, service: 130, debit: 130, credit: 130, costCentre: 120, project: 120, location: 120, payee: 120, amount: 130, tax: 170, billable: 56, x: 24 }
 /**
  * The line grids' headings, dragged wider or narrower at their edges (user, 2026-12-19). Widths are kept by column name,
  * so hiding one never moves another's, per person like the hidden columns, and are the same on every entry screen.
@@ -465,7 +468,7 @@ function PillRow({ items, value, onPick }) {
 }
 
 /** The line grid of Record Transaction, the invoice and the bill. `showService`: the service sold, on money-in lines (user, 2026-12-17). */
-export function LineItemsTable({ lines, setLines, accounts, parties = [], costCentres = [], projects = [], locations = [], services = [], showCostCentre = true, showProject = true, showLocation = true, showPayee = true, showService = false, showBillable = true, amountLabel = 'Amount (PKR)', payeeSide = 'vendor' }) {
+export function LineItemsTable({ lines, setLines, accounts, parties = [], costCentres = [], projects = [], locations = [], services = [], showCostCentre = true, showProject = true, showLocation = true, showPayee = true, showService = false, showBillable = true, amountLabel = 'Amount (PKR)', payeeSide = 'vendor', taxCodes = null }) {
   const addLine    = () => setLines(p => [...p, { account_id: '', description: '', cost_centre_id: '', project_id: '', location_id: '', party_id: '', amount: '', is_billable: false }])
   const removeLine = (i) => setLines(p => p.filter((_, x) => x !== i))
   const setLine    = (i, k, v) => setLines(p => p.map((l, x) => x === i ? { ...l, [k]: v } : l))
@@ -473,7 +476,7 @@ export function LineItemsTable({ lines, setLines, accounts, parties = [], costCe
 
   const pickById = (i, id) => setLine(i, 'account_id', id)
   const addNew = useAddNew(setLine, payeeSide)
-  const { head, minWidth } = useLineHead([['n', '#'], ['code', 'Acc Code'], ['account', 'Account Name'], showService && ['service', 'Service'], ['description', 'Description'], showCostCentre && ['costCentre', 'Cost Centre'], showProject && ['project', 'Project'], showLocation && ['location', 'Location'], showPayee && ['payee', 'Payee'], ['amount', amountLabel], showBillable && ['billable', 'Billable'], ['x', '']])
+  const { head, minWidth } = useLineHead([['n', '#'], ['code', 'Acc Code'], ['account', 'Account Name'], showService && ['service', 'Service'], ['description', 'Description'], showCostCentre && ['costCentre', 'Cost Centre'], showProject && ['project', 'Project'], showLocation && ['location', 'Location'], showPayee && ['payee', 'Payee'], ['amount', amountLabel], taxCodes && ['tax', 'Tax'], showBillable && ['billable', 'Billable'], ['x', '']])
 
   return (
     <div>
@@ -560,6 +563,13 @@ export function LineItemsTable({ lines, setLines, accounts, parties = [], costCe
                     style={{ fontSize: 11, padding: '3px 7px', height: 26, borderColor: P.border, background: P.white, color: P.text }} />
                 </td>
 
+                {taxCodes && (
+                  <td className="px-2 py-[7px]">
+                    <TableSelect value={l.tax_code_id ?? ''} onChange={v => setLine(i, 'tax_code_id', v)} placeholder="No tax"
+                      options={taxCodes.map(c => ({ value: c.id, label: c.label }))} />
+                  </td>
+                )}
+
                 {showBillable && (
                   <td className="px-2 py-[7px] text-center">
                     <input type="checkbox" checked={l.is_billable} onChange={e => setLine(i, 'is_billable', e.target.checked)} />
@@ -584,7 +594,7 @@ export function LineItemsTable({ lines, setLines, accounts, parties = [], costCe
                   {fmt(total)}
                 </div>
               </td>
-              <td colSpan={showBillable ? 2 : 1}></td>
+              <td colSpan={(showBillable ? 2 : 1) + (taxCodes ? 1 : 0)}></td>
             </tr>
           </tfoot>
         </table>
@@ -768,6 +778,7 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
   const [refNumber, setRefNumber]       = useState(head ? head.reference : inbox?.reference ?? '')
   const [lines, setLines]               = useState(start?.lines ?? [LINE()])
   const [jvLines, setJvLines]           = useState(start?.jvLines ?? [JV(), JV()])
+  const [amountsAre, setAmountsAre]     = useState(start?.amountsAre ?? 'exclusive')
   const [cashBackAccId, setCashBackAccId]     = useState(head?.cashBackAccId ?? '')
   const [cashBackAmount, setCashBackAmount]   = useState(head?.cashBackAmount ?? '')
   const [files, setFiles]                     = useState([])
@@ -870,6 +881,7 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
   const revenueAccounts = all.filter(a => a.account_type === 'revenue')
 
   const def = FORM_TYPES.find(f => f.key === formType) ?? FORM_TYPES[0]
+  const taxCodes = useTaxCodes(BACKEND_TYPE[formType] ?? formType, lines.some(l => l.tax_code_id))
 
   const moneyAccounts = [...cashAccounts, ...bankAccounts.filter(b => !cashAccounts.includes(b))]
   const paymentAccounts = def.payAccFilter === 'cash' ? cashAccounts
@@ -965,7 +977,9 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
         payment_account_id: showPayAcc ? paymentAccId : null,
         payment_method:     isCashType ? 'cash' : paymentMethod,
         reference_number:   refNumber,
-        lines:              (formType === 'journal' ? jvLines : lines).map(l => ({ ...l, assets: assetsPayload(l), assets_for: undefined })),
+        // Tax only where the form has a tax column (tax on, or an entry that already carries it)
+        lines:              (formType === 'journal' ? jvLines : lines).map(l => ({ ...l, tax_code_id: taxCodes ? l.tax_code_id || undefined : undefined, assets: assetsPayload(l), assets_for: undefined })),
+        amounts_are:        taxCodes ? amountsAre : undefined,
         cash_back_amount:       parseFloat(cashBackAmount) || 0,
         cash_back_account_id:   cashBackAccId || null,
         attachments:            attachments(files),
@@ -1169,7 +1183,10 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
                 {formType === 'journal' ? 'JOURNAL ENTRY LINES' : formType === 'transfer' ? 'TRANSFER TO' : 'LINE ITEMS'}
               </p>
 
-              {formType !== 'transfer' && <ColumnsButton cols={cols} toggle={toggleCol} />}
+              <div className="flex items-center gap-3">
+                {taxCodes && <AmountsAre value={amountsAre} onChange={setAmountsAre} />}
+                {formType !== 'transfer' && <ColumnsButton cols={cols} toggle={toggleCol} />}
+              </div>
             </div>
 
         <fieldset disabled={locked} className="space-y-3" style={lockBox}>
@@ -1188,8 +1205,9 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
                   showCostCentre={cols.costCentre} showProject={cols.project}
                   showLocation={cols.location}     showPayee={cols.payee}
                   showService={MONEY_IN.includes(formType)} payeeSide={def.party === 'customer' ? 'customer' : 'vendor'}
-                  showBillable={!['cash_payment', 'bank_payment'].includes(formType)} />
+                  showBillable={!['cash_payment', 'bank_payment'].includes(formType)} taxCodes={taxCodes} />
             }
+            {taxCodes && <TaxSums fig={taxFigures(lines.filter(l => l.account_id || num(l.amount)), taxCodes, amountsAre)} currency={currency} />}
           </div>
 
           {/* Memo, and the buttons on its bottom line */}

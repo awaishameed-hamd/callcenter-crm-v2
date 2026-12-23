@@ -705,6 +705,7 @@ model Account {
   bankTransactions    BankTransaction[]
   paymentVouchers     Voucher[]            @relation("VoucherPaymentAccount")
   budgets             AccountingBudget[]
+  taxCodes            TaxCode[]
 
   @@index([level1, level2, level3])
   @@index([accountType])
@@ -806,6 +807,8 @@ model Voucher {
   reversalOf         Voucher?             @relation("VoucherReversal", fields: [reversalOfId], references: [id], onDelete: SetNull)
   reversals          Voucher[]            @relation("VoucherReversal")
   isAdjusting        Boolean              @default(false)
+  /// Sales tax on the lines: exclusive (added on top), inclusive (inside the amounts) or none
+  amountsAre         String               @default("none")
   isRecurring        Boolean              @default(false)
   recurringFrequency String?
   recurringEndDate   DateTime?            @db.Date
@@ -868,9 +871,15 @@ model VoucherLine {
   assetEvent       String?
   cleared          String           @default("uncleared") // bank and card lines: uncleared | cleared | reconciled
   reconciliationId String?
+  /// The tax code on this line. A taxed line keeps its tax (taxAmount, voucher currency, negative for withholding); the tax itself is a line of its own with isTax
+  taxCodeId        String?
+  taxCode          TaxCode?         @relation(fields: [taxCodeId], references: [id], onDelete: Restrict)
+  taxAmount        Decimal?         @db.Decimal(18, 2)
+  isTax            Boolean          @default(false)
   createdAt        DateTime         @default(now())
   updatedAt        DateTime         @updatedAt
 
+  @@index([taxCodeId])
   @@index([accountId, cleared])
   @@index([reconciliationId])
   @@index([accountId, voucherId])
@@ -1092,6 +1101,25 @@ model InterviewEvent {
 // ─────────────────────────────────────────────────────────────────────────────
 
 /// Small settings kept in the database: the WhatsApp link's state and QR, the Gemini key.
+/// Sales tax and withholding codes (Phase 3). kind: sales (output tax) | purchase (input tax) | wht_deducted (we deduct when paying) | wht_suffered (customers deduct from us)
+model TaxCode {
+  id        String        @id @default(cuid())
+  name      String        @unique
+  kind      String
+  rate      Decimal       @db.Decimal(7, 4)
+  /// Withholding: the Income Tax Ordinance section, for the certificate and the returns
+  section   String?
+  accountId String
+  account   Account       @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  isActive  Boolean       @default(true)
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+  lines     VoucherLine[]
+
+  @@index([accountId])
+  @@map("tax_codes")
+}
+
 model AppSetting {
   key       String   @id
   value     String   @db.Text

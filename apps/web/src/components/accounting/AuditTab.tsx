@@ -19,7 +19,7 @@ export const RECORD = {
   vouchers: 'Entry', voucher_lines: 'Entry line', voucher_applications: 'Payment applied', accounts: 'Account',
   accounting_parties: 'Customer or vendor', exchange_rates: 'Exchange rate', fixed_assets: 'Fixed asset', fixed_asset_classes: 'Asset class',
   payroll_items: 'Payroll column', payroll_runs: 'Payroll month', payroll_lines: 'Payroll line', payroll_payments: 'Salary payment', app_settings: 'Settings',
-  bank_reconciliations: 'Bank reconciliation', bank_transactions: 'Bank statement line', bank_rules: 'Bank rule',
+  bank_reconciliations: 'Bank reconciliation', bank_transactions: 'Bank statement line', bank_rules: 'Bank rule', tax_codes: 'Tax code',
 }
 const ACTION = { insert: ['Added', ['#166534', '#DCFCE7']], update: ['Changed', [TEAL, '#E0F2F4']], delete: ['Deleted', ['#B91C1C', '#FEE2E2']] }
 const FIELD = {

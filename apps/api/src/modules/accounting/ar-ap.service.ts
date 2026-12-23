@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client'
 import { PrismaService } from '../prisma/prisma.service'
 import { AccountingService, toPkr } from './accounting.service'
 import { V, fail } from '../../common/utils/validate'
+import { taxOn } from './tax'
 import { PKT_TZ, todayIn, dateOnly, fmtDateOnly, diffDays, parseYmd, addDays, addMonths, monthStart } from '../../common/utils/time'
 
 /**
@@ -26,6 +27,8 @@ import { PKT_TZ, todayIn, dateOnly, fmtDateOnly, diffDays, parseYmd, addDays, ad
 type Tx = Prisma.TransactionClient
 export type Side = 'customer' | 'vendor'
 type App = { targetId: string; amount: number }
+/** Income tax withheld on a payment (Phase 3): the code and the amount, in the payment's currency. */
+type Wht = { code: { id: string; name: string; accountId: string }; amount: number } | null
 type PaymentLike = { id: string; voucherNumber: string; voucherType: string; partyId: string | null; currency: string; exchangeRate: Prisma.Decimal | number; total: Prisma.Decimal | number; date: Date }
 
 const n = (v: unknown) => Number(v ?? 0)
@@ -36,6 +39,9 @@ const SIDES = {
   customer: { doc: 'INV',  pay: 'RP', credits: ['RP', 'CM', 'WO'], control: 'ar', partyTypes: ['customer', 'both'], docName: 'invoice', partyName: 'Customer' },
   vendor:   { doc: 'BILL', pay: 'BP', credits: ['BP', 'VC'], control: 'ap', partyTypes: ['supplier', 'both'], docName: 'bill',    partyName: 'Vendor' },
 } as const
+/** What a payment put into Undeposited Funds, in its own currency: its total less any tax withheld. */
+const ufAmount = (v: { currency: string; total: Prisma.Decimal | number; lines: { debitPkr: Prisma.Decimal | number; foreignDebit: Prisma.Decimal | number | null }[] }) =>
+  v.currency === 'PKR' ? v.lines.reduce((s, l) => s + Number(l.debitPkr), 0) : v.lines.reduce((s, l) => s + Number(l.foreignDebit ?? 0), 0) || Number(v.total)
 const sideOf = (type: string): Side => (type === 'BILL' || type === 'BP' || type === 'VC' ? 'vendor' : 'customer')
 /** What can settle a document: a payment, or a credit memo. */
 const isCredit = (side: Side, type: string) => (SIDES[side].credits as readonly string[]).includes(type)
@@ -47,6 +53,7 @@ const DOC_INCLUDE = {
   deposit:        { select: { id: true, voucherNumber: true, status: true } },
   appliedFrom:    { include: { payment: { select: { id: true, voucherNumber: true, voucherType: true, date: true, status: true } } } },
   applications:   { include: { target:  { select: { id: true, voucherNumber: true, date: true, status: true } } } },
+  lines:          { where: { isTax: false, taxAmount: { not: null } }, select: { taxAmount: true } },   // on a payment: the tax withheld, stored negative on its control line
 } satisfies Prisma.VoucherInclude
 type Doc = Prisma.VoucherGetPayload<{ include: typeof DOC_INCLUDE }>
 export type DocRow = ReturnType<typeof shape>
@@ -75,6 +82,7 @@ function shape(v: Doc, today: string, ufId: string | null) {
   return {
     id: v.id, number: v.voucherNumber, type: v.voucherType, date: fmtDateOnly(v.date)!, dueDate: due,
     party: v.party, currency: v.currency, exchangeRate: n(v.exchangeRate), total, open, applied, status,
+    withheld: v.voucherType === 'RP' || v.voucherType === 'BP' ? r2(Math.abs(v.lines.reduce((s, l) => s + n(l.taxAmount ?? 0), 0))) : 0,
     unapplied: isPay && live ? r2(total - used) : 0,
     daysOverdue: overdue ? diffDays(due!, today) : 0,
     memo: v.memo, reference: v.referenceNumber, method: v.paymentMethod,
@@ -136,8 +144,9 @@ export class ArApService {
       notDue:  bucket(notDue,  d => inPkr(d, d.open)),
       paid:    bucket(paid,    d => inPkr(d, d.total)),
       ...(side === 'customer' ? {
-        undeposited: bucket(paid.filter(d => d.status === 'Undeposited'), d => inPkr(d, d.total)),
-        deposited:   bucket(paid.filter(d => d.status === 'Deposited'),   d => inPkr(d, d.total)),
+        // The money itself: the tax a customer withheld never reaches Undeposited Funds or the bank
+        undeposited: bucket(paid.filter(d => d.status === 'Undeposited'), d => inPkr(d, d.total - d.withheld)),
+        deposited:   bucket(paid.filter(d => d.status === 'Deposited'),   d => inPkr(d, d.total - d.withheld)),
       } : {}),
     }
   }
@@ -190,13 +199,13 @@ export class ArApService {
     if (!uf) return []
     const vs = await this.prisma.voucher.findMany({
       where: { paymentAccountId: uf, status: 'posted', depositId: null, voucherType: { in: ['RP', 'BRV', 'CRV'] } },
-      include: { party: { select: { id: true, name: true } }, lines: { where: { accountId: uf }, select: { debitPkr: true } } },
+      include: { party: { select: { id: true, name: true } }, lines: { where: { accountId: uf }, select: { debitPkr: true, foreignDebit: true } } },
       orderBy: [{ date: 'asc' }, { createdAt: 'asc' }],
     })
     return vs.map(v => ({
       id: v.id, number: v.voucherNumber, type: v.voucherType, date: fmtDateOnly(v.date), party: v.party,
       method: v.paymentMethod, reference: v.referenceNumber, memo: v.memo, currency: v.currency,
-      total: n(v.total), amountPkr: sum(v.lines, l => n(l.debitPkr)),
+      total: ufAmount(v), amountPkr: sum(v.lines, l => n(l.debitPkr)),
     })).filter(v => v.amountPkr > 0)
   }
 
@@ -233,21 +242,28 @@ export class ArApService {
 
   private async createPayment(tx: Tx, actorId: string, side: Side, p: {
     party: { id: string; name: string; currency: string }; date: string; amount: number; rate: number
-    accountId: string; method: string | null; reference: string | null; memo: string | null; apps: App[]
+    accountId: string; method: string | null; reference: string | null; memo: string | null; apps: App[]; wht?: Wht
   }) {
     const S = SIDES[side]
     const control = await this.acc.systemAccount(S.control)
     const pkr = toPkr(p.amount, p.rate)
+    // Tax withheld: the documents are settled in full, the money that moves is the amount less the tax, and the tax sits on its own account
+    const w = p.wht?.amount ? p.wht : null
+    const wPkr = w ? toPkr(w.amount, p.rate) : 0, cash = r2(p.amount - (w?.amount ?? 0))
     const fx = (d: number, c: number) => (p.party.currency === 'PKR' ? {} : { foreignDebit: d || null, foreignCredit: c || null })
     const voucherNumber = await this.acc.nextNumber(tx, S.pay, parseYmd(p.date).y)
+    const onControl = w ? { taxCodeId: w.code.id, taxAmount: -w.amount } : {}
+    const taxLine = (debit: boolean) => (w ? [{ accountId: w.code.accountId, debitPkr: debit ? wPkr : 0, creditPkr: debit ? 0 : wPkr, ...fx(debit ? w.amount : 0, debit ? 0 : w.amount), taxCodeId: w.code.id, isTax: true, description: `${w.code.name}, ${p.party.name}` }] : [])
     const lines = side === 'customer'
       ? [
-          { accountId: p.accountId, debitPkr: pkr, creditPkr: 0, ...fx(p.amount, 0), description: `Payment from ${p.party.name}` },
-          { accountId: control.id,  debitPkr: 0, creditPkr: pkr, ...fx(0, p.amount), partyId: p.party.id, description: `Payment ${voucherNumber}` },
+          { accountId: p.accountId, debitPkr: r2(pkr - wPkr), creditPkr: 0, ...fx(cash, 0), description: `Payment from ${p.party.name}` },
+          ...taxLine(true),
+          { accountId: control.id,  debitPkr: 0, creditPkr: pkr, ...fx(0, p.amount), partyId: p.party.id, description: `Payment ${voucherNumber}`, ...onControl },
         ]
       : [
-          { accountId: control.id,  debitPkr: pkr, creditPkr: 0, ...fx(p.amount, 0), partyId: p.party.id, description: `Bill payment ${voucherNumber}` },
-          { accountId: p.accountId, debitPkr: 0, creditPkr: pkr, ...fx(0, p.amount), description: `Paid to ${p.party.name}` },
+          { accountId: control.id,  debitPkr: pkr, creditPkr: 0, ...fx(p.amount, 0), partyId: p.party.id, description: `Bill payment ${voucherNumber}`, ...onControl },
+          { accountId: p.accountId, debitPkr: 0, creditPkr: r2(pkr - wPkr), ...fx(0, cash), description: `Paid to ${p.party.name}` },
+          ...taxLine(false),
         ]
     const payment = await tx.voucher.create({
       data: {
@@ -322,6 +338,24 @@ export class ArApService {
     })
   }
 
+  /**
+   * Tax withheld on a payment: a code of the right kind, and the amount (the rate on what is settled unless
+   * typed). It must leave something to pay.
+   */
+  private async whtOf(b: Record<string, any>, side: Side, base: number, typedOk = true): Promise<Wht> {
+    const id = V.str(b.whtCodeId, 'Tax withheld') ?? null
+    if (!id) return null
+    const code = await this.prisma.taxCode.findUnique({ where: { id } })
+    const kind = side === 'customer' ? 'wht_suffered' : 'wht_deducted'
+    if (!code || !code.isActive) fail('That withholding code is not available.')
+    if (code!.kind !== kind) fail(`${code!.name} is not ${side === 'customer' ? 'withholding a customer deducts' : 'withholding we deduct'}.`)
+    const typed = V.num(b.whtAmount, 'Tax withheld', { min: 0 })
+    if (typed !== undefined && typed !== null && !typedOk) fail('Type the tax withheld one vendor at a time, or leave it to the rate.')
+    const amount = typed ?? -taxOn(base, Number(code!.rate), kind, 'exclusive').tax
+    if (amount >= base - EPS) fail('The tax withheld must be less than the amount paid.')
+    return { code: code!, amount: r2(amount) }
+  }
+
   /** Receive Payment: from a customer into Undeposited Funds (default) or straight into a bank, applied to invoices. */
   async receivePayment(actorId: string, b: Record<string, any>) {
     const party = await this.partyOf(b.partyId, 'customer')
@@ -332,8 +366,9 @@ export class ArApService {
     await this.cashAccount(accountId, 'Deposit to')
     const apps = this.readApps(b.applications)
     if (sum(apps, a => a.amount) > amount + EPS) fail('Amount applied is more than the payment received.')
+    const wht = await this.whtOf(b, 'customer', amount)
     const payment = await this.prisma.$transaction(tx => this.createPayment(tx, actorId, 'customer', {
-      party, date, amount, rate, accountId,
+      party, date, amount, rate, accountId, wht,
       method: V.str(b.method, 'Payment method', { max: 50 }) ?? null,
       reference: V.str(b.reference, 'Reference', { max: 100 }) ?? null,
       memo: V.str(b.memo, 'Memo') ?? null, apps,
@@ -362,11 +397,13 @@ export class ArApService {
       reference: V.str(b.reference, 'Reference', { max: 100 }) ?? null,
       memo: V.str(b.memo, 'Memo') ?? null,
     }
+    const whts = new Map<string, Wht>()
+    for (const [vendorId, list] of byVendor) whts.set(vendorId, await this.whtOf(b, 'vendor', sum(list, a => a.amount), byVendor.size === 1))
     return this.prisma.$transaction(async tx => {
       const made: { id: string; voucherNumber: string }[] = []
       for (const [vendorId, list] of byVendor) {
         const party = bills.find(x => x.partyId === vendorId)!.party!
-        const p = await this.createPayment(tx, actorId, 'vendor', { ...common, party, amount: sum(list, a => a.amount), apps: list })
+        const p = await this.createPayment(tx, actorId, 'vendor', { ...common, party, amount: sum(list, a => a.amount), apps: list, wht: whts.get(vendorId) })
         made.push({ id: p.id, voucherNumber: p.voucherNumber })
       }
       return made
@@ -468,7 +505,7 @@ export class ArApService {
       if (ids.length) await tx.$queryRaw`SELECT id FROM vouchers WHERE id IN (${Prisma.join(ids)}) FOR UPDATE`
       const pays = ids.length ? await tx.voucher.findMany({
         where: { id: { in: ids } },
-        include: { party: { select: { name: true } }, lines: { where: { accountId: uf.id }, select: { debitPkr: true } } },
+        include: { party: { select: { name: true } }, lines: { where: { accountId: uf.id }, select: { debitPkr: true, foreignDebit: true } } },
       }) : []
       if (pays.length !== ids.length) fail('One or more payments were not found.')
       const stale = pays.find(p => p.status !== 'posted' || p.paymentAccountId !== uf.id || p.depositId)
@@ -479,11 +516,11 @@ export class ArApService {
       const rate = currency === 'PKR' ? 1 : extra.length ? this.rateOf(currency, b.exchangeRate) : (V.num(b.exchangeRate, 'Exchange rate', { min: 0 }) || n(pays[0]?.exchangeRate) || 1)
       const fx = (c: number) => (currency === 'PKR' ? {} : { foreignCredit: c || null })
       const credits = [
-        ...pays.map(p => ({ accountId: uf.id, debitPkr: 0, creditPkr: sum(p.lines, l => n(l.debitPkr)), ...fx(n(p.total)), partyId: p.partyId, description: `${p.voucherNumber}${p.party ? ` from ${p.party.name}` : ''}` })),
+        ...pays.map(p => ({ accountId: uf.id, debitPkr: 0, creditPkr: sum(p.lines, l => n(l.debitPkr)), ...fx(ufAmount(p)), partyId: p.partyId, description: `${p.voucherNumber}${p.party ? ` from ${p.party.name}` : ''}` })),
         ...extra.map(l => ({ accountId: l.accountId!, debitPkr: 0, creditPkr: toPkr(l.amount, rate), ...fx(l.amount), partyId: l.partyId, description: l.description })),
       ]
       const totalPkr = sum(credits, l => l.creditPkr)
-      const total = r2(sum(pays, p => n(p.total)) + sum(extra, l => l.amount))
+      const total = r2(sum(pays, p => ufAmount(p)) + sum(extra, l => l.amount))
       const dep = await tx.voucher.create({
         data: {
           voucherNumber: await this.acc.nextNumber(tx, 'DEP', parseYmd(date).y), voucherType: 'DEP', date: dateOnly(date),
