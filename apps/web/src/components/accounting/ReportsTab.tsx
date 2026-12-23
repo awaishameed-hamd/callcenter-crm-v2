@@ -1,14 +1,15 @@
 // @ts-nocheck
 'use client'
 
-// Reports: Profit & Loss, Balance Sheet, Cash Flow, Profit & Loss by segment, and AR and AP Ageing.
+// Reports: the list of every report, and the statements, segment and ageing screens. The rest of them are in ReportsPack.
 
 import { useState, useEffect, useCallback } from 'react'
 import api from './accApi'
-import { FilterSep, FilterPills } from '@/components/ui/PageChrome'
-import { P, usePeriod, PeriodPicker, COMPARE_PRESETS, AS_OF_PRESETS, pkr, fmt, makePDF, makeXLSX, ExportBtn, FilterBar, FilterLabel, EmptyState, Th, Td, THEAD_STYLE } from './shared'
+import { FilterSep, FilterPills, FilterSearch, SecondaryButton } from '@/components/ui/PageChrome'
+import { P, usePeriod, PeriodPicker, COMPARE_PRESETS, AS_OF_PRESETS, pkr, fmt, makePDF, makeXLSX, ExportBtn, FilterBar, FilterLabel, EmptyState, AccHeader, Th, Td, THEAD_STYLE } from './shared'
 import { Hero } from './scenes'
 import { get, errText } from './arShared'
+import { PackReport } from './ReportsPack'
 import { goAccounting } from '@/lib/accountingNav'
 // ══════════════════════════════════════════════════════════════════════════════
 // MODULE 6: REPORTS
@@ -441,99 +442,6 @@ function Ageing({ side }) {
   )
 }
 
-function CashFlowReport() {
-  const period = usePeriod('last30')
-  const { from, to } = period
-  const [data, setData] = useState(null)
-  const [loading, setLoading] = useState(false)
-
-  const fetch = useCallback(async () => {
-    setLoading(true)
-    try {
-      const r = await api.get('/accounting/reports/cash-flow', { params: { from, to } })
-      setData(r.data)
-    } finally { setLoading(false) }
-  }, [from, to])
-
-  useEffect(() => { fetch() }, [fetch])
-
-  const op = data?.operating
-
-  const doExportPDF = () => {
-    if (!op) return
-    const cols = [
-      { label: 'Description', width: 120 },
-      { label: 'Amount (PKR)', width: 48, right: true },
-    ]
-    const items = [
-      ['Net Profit / (Loss)',                            op.net_profit],
-      ['Add: Depreciation & Amortization (non-cash)',   op.depreciation],
-      ['Change in Accounts Receivable',                 op.ar_change],
-      ['Change in Accounts Payable',                    op.ap_change],
-      ['Net Cash from Operating Activities',            op.total],
-    ]
-    const body = items.map(([label, val]) => [label, fmt(val)])
-    const footerRow = ['NET CHANGE IN CASH', fmt(op.total)]
-    makePDF({ title: 'Cash Flow Statement', subtitle: `Period: ${from} → ${to}`, cols, body, footerRow, orientation: 'portrait' })
-  }
-
-  const doExportXLSX = () => {
-    if (!op) return
-    makeXLSX({
-      filename: `Cash_Flow_${from}_to_${to}.xlsx`,
-      sheetName: 'Cash Flow',
-      title: 'Cash Flow Statement',
-      subtitle: `Period: ${from} → ${to}`,
-      headers: ['Description', 'Amount (PKR)'],
-      rows: [
-        ['Net Profit / (Loss)',                           op.net_profit],
-        ['Add: Depreciation & Amortization (non-cash)',  op.depreciation],
-        ['Change in Accounts Receivable',                op.ar_change],
-        ['Change in Accounts Payable',                   op.ap_change],
-        ['Net Cash from Operating Activities',           op.total],
-      ],
-      footerRow: ['NET CHANGE IN CASH', op.total],
-      colWidths: [50, 18],
-    })
-  }
-
-  return (
-    <div>
-      <FilterBar>
-        <FilterLabel>Period</FilterLabel>
-        <PeriodPicker p={period} />
-        <div style={{ marginLeft: 'auto' }}><ExportBtn onPDF={doExportPDF} onXLSX={doExportXLSX} disabled={!op} /></div>
-      </FilterBar>
-
-      <div className="bg-white rounded-xl border shadow-sm overflow-hidden" style={{ borderColor: P.border }}>
-        {loading ? <EmptyState msg="Loading…" /> : op && (
-          <>
-            <div className="flex items-center" style={GOLD_HEAD}>
-              <span className="flex-1">A. Cash from operating activities</span>
-              <span>Amount</span>
-            </div>
-            {[
-              ['Net Profit / (Loss)', op.net_profit, op.net_profit >= 0 ? P.tealGr : P.red],
-              ['Add: Depreciation & Amortization (non-cash)', op.depreciation, P.muted],
-              ['Change in Accounts Receivable', op.ar_change, op.ar_change >= 0 ? P.tealGr : P.red],
-              ['Change in Accounts Payable', op.ap_change, op.ap_change >= 0 ? P.tealGr : P.red],
-            ].map(([label, val, color], i) => (
-              <div key={label} className={`flex items-center px-6 py-0.5 border-b ${i % 2 === 0 ? 'bg-white' : 'bg-gray-50/30'}`} style={{ borderColor: P.border + '60' }}>
-                <span className="flex-1 text-xs" style={{ color: P.text }}>{label}</span>
-                <span className="text-xs font-bold" style={{ color }}>{val >= 0 ? '' : '('}{fmt(Math.abs(val))}{val < 0 ? ')' : ''}</span>
-              </div>
-            ))}
-            <div className="flex items-center" style={TOTAL_ROW}>
-              <span className="flex-1">NET CASH FROM OPERATING ACTIVITIES</span>
-              <span style={{ color: op.total >= 0 ? '#15803D' : '#B91C1C' }}>{pkr(op.total)}</span>
-            </div>
-          </>
-        )}
-      </div>
-    </div>
-  )
-}
-
 // ── Profit & Loss by segment (user, 2026-12-17) ─────────────────────────────────
 // QuickBooks' P&L by Class / Location: Summary is a row per cost centre (project, location, service, customer or
 // vendor) with its income, expenses and net; By account splits every income and expense account across them.
@@ -670,45 +578,76 @@ function SegmentReport({ by, label }) {
   )
 }
 
-// The reports in three groups (user, 2026-12-17), so each is easy to find: the statements, P&L by a segment, and what is owed
+// Every report by group, as QuickBooks lists them (user's gap plan, Phase 6): [key, name], or [key, name, tab] for one that lives on its own screen
 const REPORT_GROUPS = [
-  { title: 'Financial statements', items: [['pnl', 'Profit & Loss'], ['bs', 'Balance Sheet'], ['cf', 'Cash Flow']] },
-  { title: 'Profit & Loss by', items: Object.entries(SEGMENTS).map(([k, s]) => [k, s.label]) },
-  { title: 'Owed to and by you', items: [['ar', 'AR Ageing'], ['ap', 'AP Ageing']] },
+  { title: 'Business overview', items: [['pnl', 'Profit and loss'], ['pnl-months', 'Profit and loss by month'], ['bs', 'Balance sheet'], ['bs-compare', 'Balance sheet comparison'], ['cash-flow', 'Statement of cash flows'],
+    ['equity', 'Statement of changes in equity'], ['ratios', 'Ratios'], ['budget', 'Budget against actual'], ['project-budget', 'Project budgets']] },
+  { title: 'Profit and loss by', items: Object.entries(SEGMENTS).map(([k, s]) => [k, s.label]) },
+  { title: 'Customers', items: [['ar', 'Receivables ageing'], ['customer-balances', 'Customer balance summary'], ['open-invoices', 'Open invoices'], ['invoice-list', 'Invoice list'],
+    ['sales-by-customer', 'Sales by customer'], ['collections', 'Collections'], ['x-statements', 'Customer statements', 'customers']] },
+  { title: 'Vendors', items: [['ap', 'Payables ageing'], ['vendor-balances', 'Vendor balance summary'], ['unpaid-bills', 'Unpaid bills'], ['bill-list', 'Bill list'], ['purchases-by-vendor', 'Purchases by vendor'], ['payments-made', 'Payments made']] },
+  { title: 'Banking', items: [['uncleared', 'Uncleared transactions'], ['deposits', 'Deposit detail'], ['cheques', 'Cheque register'], ['x-reconcile', 'Reconciliation reports', 'banking']] },
+  { title: 'Accountant', items: [['day-book', 'Journal'], ['txn-list', 'Transaction list by date'], ['account-list', 'Account list'], ['x-tb', 'Trial balance', 'tb'], ['tb-compare', 'Trial balance comparison'],
+    ['x-gl', 'General ledger', 'gl'], ['x-audit', 'Audit trail', 'audit'], ['voided', 'Reversed and deleted transactions'], ['x-tax', 'Sales tax and withholding', 'tax'], ['x-assets', 'Fixed assets', 'assets']] },
 ]
+const ALL = REPORT_GROUPS.flatMap(g => g.items.map(([key, name, tab]) => ({ key, name, tab, group: g.title })))
+const FAV_KEY = 'acc.reports.starred'   // kept in this browser, like column widths
 
-export function ReportsTab({ initialReport }) {
-  const [report, setReport] = useState(initialReport || 'pnl')
-  const seg = SEGMENTS[report]
+function ReportList({ title, items, starred, onStar }) {
+  return (
+    <section style={{ breakInside: 'avoid', marginBottom: 12, background: '#fff', borderRadius: 14, border: `1px solid ${P.border}`, boxShadow: '0 1px 6px rgba(19,46,87,0.06)', overflow: 'hidden' }}>
+      <h2 style={{ margin: 0, padding: '10px 14px 8px', fontSize: 14, fontWeight: 800, color: P.tealDk }}>{title}</h2>
+      {items.map(r => {
+        const on = starred.includes(r.key)
+        return (
+          <div key={r.key} className="hover:bg-[#EAF5F6]" style={{ display: 'flex', alignItems: 'center', height: 33, borderTop: `1px solid ${P.border}80` }}>
+            <button type="button" onClick={() => (r.tab ? goAccounting(r.tab) : goAccounting('reports', r.key))}
+              style={{ flex: 1, minWidth: 0, height: '100%', padding: '0 0 0 14px', textAlign: 'left', border: 'none', background: 'transparent', cursor: 'pointer', fontSize: 13, fontWeight: 600, color: P.navyGr, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{r.name}</button>
+            <button type="button" onClick={() => onStar(r.key)} aria-pressed={on} aria-label={`Star ${r.name}`} title={on ? 'Remove from starred' : 'Star this report'}
+              style={{ width: 40, height: '100%', border: 'none', background: 'transparent', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', color: on ? P.gold : '#8FB9C2' }}>
+              <svg width={15} height={15} viewBox="0 0 24 24" fill={on ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth={1.8}><path strokeLinecap="round" strokeLinejoin="round" d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.9L12 3.5z" /></svg>
+            </button>
+          </div>
+        )
+      })}
+    </section>
+  )
+}
 
+function ReportsHome() {
+  const [q, setQ] = useState(''), [starred, setStarred] = useState([])
+  useEffect(() => { try { setStarred(JSON.parse(localStorage.getItem(FAV_KEY) ?? '[]')) } catch { /* nothing starred */ } }, [])
+  const star = (key) => setStarred(s => {
+    const next = s.includes(key) ? s.filter(x => x !== key) : [...s, key]
+    try { localStorage.setItem(FAV_KEY, JSON.stringify(next)) } catch { /* private mode */ }
+    return next
+  })
+  const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean)
+  const hit = (r) => words.every(w => `${r.group} ${r.name}`.toLowerCase().includes(w))
+  const lists = [{ title: 'Starred', items: ALL.filter(r => starred.includes(r.key)) }, ...REPORT_GROUPS.map(g => ({ title: g.title, items: ALL.filter(r => r.group === g.title) }))]
+    .map(g => ({ ...g, items: g.items.filter(hit) })).filter(g => g.items.length)
   return (
     <div>
-      {/* No subtitle (user, 2026-12-05): title, then the report pills, one row per group */}
-      <Hero scene="reports" height={150} home style={{ margin: '0 0 6px' }}>
-        <div className="flex flex-col items-start gap-2" style={{ maxWidth: 760 }}>
-          <h1 style={{ margin: 0, minHeight: 52, display: 'flex', alignItems: 'center', fontFamily: "'Faster One', cursive", fontSize: 26, fontWeight: 400, textTransform: 'uppercase', color: P.tealGr, lineHeight: 1.15 }}>Reports</h1>
-          {REPORT_GROUPS.map(g => (
-            <div key={g.title} className="flex flex-wrap items-center gap-1.5">
-              <span style={{ width: 150, fontSize: 10, fontWeight: 900, letterSpacing: '0.1em', textTransform: 'uppercase', color: P.navyGr, opacity: 0.7 }}>{g.title}</span>
-              {g.items.map(([key, label]) => (
-                <button key={key} onClick={() => setReport(key)}
-                  className="px-3 py-1 text-xs font-bold transition-all"
-                  style={report === key
-                    ? { borderRadius: 30, background: P.navyGr, color: '#fff', border: '1px solid ' + P.navyGr }
-                    : { borderRadius: 30, background: '#fff', color: P.navyGr, border: '1px solid #DCE2EA' }}>
-                  {label}
-                </button>
-              ))}
-            </div>
-          ))}
-        </div>
+      <Hero scene="reports" height={110} home style={{ margin: '0 0 6px' }}>
+        <h1 style={{ margin: 0, minHeight: 52, display: 'flex', alignItems: 'center', fontFamily: "'Faster One', cursive", fontSize: 26, fontWeight: 400, textTransform: 'uppercase', color: P.tealGr, lineHeight: 1.15 }}>Reports</h1>
       </Hero>
-      {report === 'pnl'    && <PnLReport />}
-      {report === 'bs'     && <BalanceSheetReport />}
-      {report === 'ar'     && <Ageing key="ar" side="ar" />}
-      {report === 'ap'     && <Ageing key="ap" side="ap" />}
-      {report === 'cf'     && <CashFlowReport />}
-      {seg                 && <SegmentReport key={report} by={seg.by} label={seg.label} />}
+      <FilterBar><FilterSearch value={q} onChange={setQ} placeholder="Find a report" width={300} /></FilterBar>
+      {lists.length ? (
+        <div style={{ columns: '290px', columnGap: 12 }}>{lists.map(g => <ReportList key={g.title} {...g} starred={starred} onStar={star} />)}</div>
+      ) : <EmptyState msg={`No report is called "${q.trim()}".`} />}
+    </div>
+  )
+}
+
+export function ReportsTab({ initialReport }) {
+  const at = ALL.find(r => r.key === initialReport && !r.tab), key = at?.key
+  if (!at) return <ReportsHome />
+  const seg = SEGMENTS[key]
+  return (
+    <div>
+      <AccHeader title={seg ? `Profit and loss by ${seg.label.toLowerCase()}` : at.name} actions={<SecondaryButton onClick={() => goAccounting('reports')}>All Reports</SecondaryButton>} />
+      {key === 'pnl' ? <PnLReport /> : key === 'bs' ? <BalanceSheetReport /> : key === 'ar' || key === 'ap' ? <Ageing side={key} />
+        : seg ? <SegmentReport by={seg.by} label={seg.label} /> : <PackReport k={key} />}
     </div>
   )
 }

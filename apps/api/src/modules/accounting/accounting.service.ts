@@ -1103,51 +1103,6 @@ export class AccountingService {
     }
   }
 
-  async cashFlow(q: Record<string, string | undefined>) {
-    const from = V.date(q.from, 'From') ?? this.yearStart()
-    const to   = V.date(q.to, 'To') ?? todayIn(PKT_TZ)
-    const period: Prisma.VoucherWhereInput = { ...POSTED, date: { gte: dateOnly(from), lte: dateOnly(to) } }
-    const [pnl, dep, ar, ap] = await Promise.all([
-      this.pnlData(from, to),
-      this.prisma.voucherLine.aggregate({
-        where: { voucher: period, account: { OR: [{ level3: { in: ['Depreciation', 'Amortization'] } }, { level2: 'Depreciation and Amortization' }] } },
-        _sum: { debitPkr: true },
-      }),
-      this.prisma.voucherLine.aggregate({ where: { voucher: period, account: { level3: 'Accounts Receivable' } }, _sum: { debitPkr: true, creditPkr: true } }),
-      this.prisma.voucherLine.aggregate({ where: { voucher: period, account: { level3: 'Accounts Payable' } }, _sum: { debitPkr: true, creditPkr: true } }),
-    ])
-    const depreciation = n(dep._sum.debitPkr)
-    const arChange = n(ar._sum.debitPkr) - n(ar._sum.creditPkr)
-    const apChange = n(ap._sum.creditPkr) - n(ap._sum.debitPkr)
-    return {
-      from, to,
-      operating: {
-        netProfit: pnl.netProfit, depreciation: r2(depreciation), arChange: r2(-arChange), apChange: r2(apChange),
-        total: r2(pnl.netProfit + depreciation - arChange + apChange),
-      },
-    }
-  }
-
-  async budgetVsActuals(q: Record<string, string | undefined>) {
-    const year  = V.int(q.year, 'Year') ?? parseYmd(todayIn(PKT_TZ)).y
-    const month = V.int(q.month, 'Month', { min: 1, max: 12 }) ?? null
-    const start = month ? ymd(year, month, 1) : `${year}-01-01`
-    const end   = month ? ymd(year, month, new Date(Date.UTC(year, month, 0)).getUTCDate()) : `${year}-12-31`
-    const [actuals, budgets, accounts] = await Promise.all([
-      this.lineTotals({ voucher: { date: { gte: dateOnly(start), lte: dateOnly(end) } }, account: { accountType: { in: ['revenue', 'expense'] } } }),
-      this.prisma.accountingBudget.groupBy({ by: ['accountId'], where: { fiscalYear: year, ...(month ? { month } : {}) }, _sum: { amount: true } }),
-      this.prisma.account.findMany({ where: { accountType: { in: ['revenue', 'expense'] } }, orderBy: { accountCode: 'asc' } }),
-    ])
-    const budgetMap = new Map(budgets.map(b => [b.accountId, n(b._sum.amount)]))
-    const rows = accounts.map(a => {
-      const t = actuals.get(a.id)
-      const actual = t ? (a.normalBalance === 'debit' ? t.d - t.c : t.c - t.d) : 0
-      const budget = budgetMap.get(a.id) ?? 0
-      return { accountId: a.id, accountCode: a.accountCode, accountName: a.accountName, level2: a.level2, actual: r2(actual), budget: r2(budget), variance: r2(budget - actual) }
-    }).filter(r => r.actual !== 0 || r.budget !== 0)
-    return { year, month, rows }
-  }
-
   async budgetStore(b: Record<string, any>) {
     if (!Array.isArray(b.rows)) fail('Rows must be a list.')
     const rows = (b.rows as Record<string, any>[]).map(r => ({

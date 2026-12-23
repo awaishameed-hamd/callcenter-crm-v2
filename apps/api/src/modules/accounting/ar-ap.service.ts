@@ -105,7 +105,7 @@ export class ArApService {
   private today() { return todayIn(PKT_TZ) }
   private async ufId() { return (await this.acc.findSystemAccount('uf'))?.id ?? null }
 
-  private async rows(where: Prisma.VoucherWhereInput, orderBy: Prisma.VoucherOrderByWithRelationInput[] = [{ date: 'asc' }, { createdAt: 'asc' }]) {
+  async rows(where: Prisma.VoucherWhereInput, orderBy: Prisma.VoucherOrderByWithRelationInput[] = [{ date: 'asc' }, { createdAt: 'asc' }]) {
     const [docs, uf] = await Promise.all([this.prisma.voucher.findMany({ where, include: DOC_INCLUDE, orderBy }), this.ufId()])
     const today = this.today()
     return docs.map(d => shape(d, today, uf))
