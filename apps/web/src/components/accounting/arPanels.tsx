@@ -15,6 +15,7 @@ import {
 } from './arShared'
 import { MoneyInput } from './shared'
 import { LineItemsTable, ColumnsButton, useLineCols, useDimension, useParties } from './TransactionsTab'
+import { AssetPanel, assetLines, assetProblem, assetsPayload } from './AssetPanel'
 
 /** Deposit, Pay Bill, Bill and Credit Memo as Record Transaction's own screens, under its pills (user, 2026-12-19). `inbox`: recorded from WhatsApp. */
 export function RecordScreen({ kind, parties, inbox, ...rest }) {
@@ -152,6 +153,7 @@ const startLines = (inbox) => {
 const lineBody = (l) => ({
   accountId: l.account_id, amount: Number(l.amount), description: l.description || undefined, partyId: l.party_id || undefined,
   costCentreId: l.cost_centre_id || undefined, projectId: l.project_id || undefined, locationId: l.location_id || undefined, serviceId: l.service_id || undefined,
+  assets: assetsPayload(l),
 })
 /** `inbox`: a WhatsApp item: its vendor, date, reference, memo and lines. */
 export function DocumentPanel({ side, parties, partyId: initialParty, accounts, onClose, onSaved, inbox = null, pills = null }) {
@@ -176,9 +178,14 @@ export function DocumentPanel({ side, parties, partyId: initialParty, accounts, 
 
   const filled = lines.filter(l => l.account_id || Number(l.amount))
   const total = r2(filled.reduce((s, l) => s + (Number(l.amount) || 0), 0))
+  // A bill line on an asset class adds assets; an invoice line on one sells them (the asset box under the lines)
+  const faList = assetLines(lines, accounts.all, false, !isBill)
+  const setFaLine = (i, patch) => setLines(p => p.map((l, x) => (x === i ? { ...l, ...patch } : l)))
 
   async function save() {
     if (!party) { setError(`Choose a ${isBill ? 'vendor' : 'customer'}.`); return }
+    const faErr = assetProblem(faList)
+    if (faErr) { setError(faErr); return }
     if (!filled.length || filled.some(l => !l.account_id || !(Number(l.amount) > 0))) { setError('Every line needs an account and an amount.'); return }
     if (currency !== 'PKR' && !(Number(rate) > 0)) { setError('Enter the exchange rate.'); return }
     setSaving(true); setError('')
@@ -217,6 +224,7 @@ export function DocumentPanel({ side, parties, partyId: initialParty, accounts, 
         showCostCentre={cols.costCentre} showProject={cols.project} showLocation={cols.location} showPayee={cols.payee}
         costCentres={costCentres} projects={projects} locations={locations} services={services}
         showService={!isBill} showBillable={false} payeeSide={isBill ? 'vendor' : 'customer'} amountLabel={`Amount (${currency})`} />
+      <AssetPanel list={faList} setLine={setFaLine} date={date} />
 
       <Footer memo={memo} setMemo={setMemo}>
         <Totals rows={[
@@ -328,9 +336,13 @@ export function CreditMemoPanel({ parties, partyId: initialParty, accounts, onCl
     if (ours) { turn.current++; auto.current = 0; setLines([{ ...blank(), account_id: accountOf(reason) }, blank()]) }
   }
 
+  // A debit note back to a vendor on an asset class takes the asset's cost down or returns it; a credit note puts one back
+  const faList = assetLines(lines, accounts.all, false, vendor)
   async function save() {
     if (!party) { setError(`Choose a ${who}.`); return }
     if (!reason) { setError('Choose the reason.'); return }
+    const faErr = assetProblem(faList)
+    if (faErr) { setError(faErr); return }
     if (!filled.length || filled.some(l => !l.account_id || !(Number(l.amount) > 0))) { setError('Every line needs an account and an amount.'); return }
     if (left < -0.001) { setError(`More is put on ${docWord}s than the credit is for.`); return }
     if (writeOff && Math.abs(left) > 0.001) { setError('Put the whole write-off on the invoices it writes off.'); return }
@@ -375,6 +387,7 @@ export function CreditMemoPanel({ parties, partyId: initialParty, accounts, onCl
         showCostCentre={cols.costCentre} showProject={cols.project} showLocation={cols.location} showPayee={cols.payee}
         costCentres={costCentres} projects={projects} locations={locations} services={services}
         showService showBillable={false} payeeSide={who} amountLabel={`Amount (${currency})`} />
+      <AssetPanel list={faList} setLine={(i, patch) => setLines(p => p.map((l, x) => (x === i ? { ...l, ...patch } : l)))} date={date} />
 
       <Footer memo={memo} setMemo={setMemo}>
         <Totals rows={[

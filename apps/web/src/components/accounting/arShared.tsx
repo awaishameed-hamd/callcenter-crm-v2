@@ -78,6 +78,18 @@ export function useAccounts() {
   }
 }
 
+/**
+ * The company's accounting settings (Accounting Settings): reporting period, which dimensions entries use, the
+ * investment property model. Read once per page load; Settings reloads it after a save.
+ */
+let settingsReq = null
+export const loadAccSettings = (fresh = false) => (settingsReq = !fresh && settingsReq ? settingsReq : get('/accounting/settings').catch(() => { settingsReq = null; return null }))
+export function useAccSettings() {
+  const [s, setS] = useState(null)
+  useEffect(() => { let on = true; loadAccSettings().then(v => on && setS(v)); return () => { on = false } }, [])
+  return s
+}
+
 /** The rate saved for a currency on a date; blank when none is saved (the API answers 1). */
 export async function savedRate(currency, date) {
   if (currency === 'PKR') return '1'

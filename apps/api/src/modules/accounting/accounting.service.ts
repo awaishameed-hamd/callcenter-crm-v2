@@ -1,10 +1,11 @@
-import { Injectable, NotFoundException } from '@nestjs/common'
+import { Injectable, NotFoundException, Inject, Optional, forwardRef } from '@nestjs/common'
 import { randomUUID } from 'crypto'
 import { Prisma, Voucher } from '@prisma/client'
 import { PrismaService } from '../prisma/prisma.service'
 import { V, fail, pageArgs, toPage } from '../../common/utils/validate'
 import { PKT_TZ, todayIn, dateOnly, fmtDateOnly, parseYmd, ymd, addDays } from '../../common/utils/time'
 import { DEFAULT_COA, DEFAULT_SUBS, DEFAULT_EXTRA_CLASSES } from './default-coa'
+import { FixedAssetsService } from './fixed-assets.service'
 
 type Tx = Prisma.TransactionClient
 /** Vouchers Record Transaction and the invoice and bill forms make, which can be edited in place. */
@@ -53,11 +54,24 @@ export const SYSTEM_ACCOUNTS = {
   // What a vendor credit is booked to (user, 2026-12-23): a bill the vendor forgives, or a discount they give
   writtenBack:      { code: '463000002', name: 'Liabilities Written Back', l1: 'Revenue', l2: 'Other Income', l3: 'Other Income', type: 'revenue', match: 'written back' },
   discountReceived: { code: '463000003', name: 'Discount Received',        l1: 'Revenue', l2: 'Other Income', l3: 'Other Income', type: 'revenue', match: 'discount received' },
+  // Fixed asset registers (user, 2026-12-23): one gain/loss account for disposals, as asked; gains are other income, never revenue (IAS 16.68)
+  disposalGainLoss: { code: '463000004', name: 'Gain/Loss on Disposal of Fixed Assets',       l1: 'Revenue',  l2: 'Other Income',       l3: 'Other Income',             type: 'revenue', match: 'disposal of fixed assets' },
+  fvGainLoss:       { code: '463000005', name: 'Fair Value Gain/Loss on Investment Property', l1: 'Revenue',  l2: 'Other Income',       l3: 'Other Income',             type: 'revenue', match: 'fair value gain' },
+  impairmentLoss:   { code: '575000001', name: 'Impairment Loss on Assets',                   l1: 'Expenses', l2: 'Operating Expenses', l3: 'Other Operating Expenses', type: 'expense', match: 'impairment loss' },
+  revaluationLoss:  { code: '575000002', name: 'Revaluation Loss on Assets',                  l1: 'Expenses', l2: 'Operating Expenses', l3: 'Other Operating Expenses', type: 'expense', match: 'revaluation loss' },
+  // Other comprehensive income, kept in equity (IAS 16.39)
+  revalSurplus:     { code: '232000003', name: 'Revaluation Surplus',                         l1: 'Equity',   l2: 'Reserves',           l3: 'Revaluation Reserve',      type: 'equity',  match: 'revaluation surplus' },
+  retainedEarnings: { code: '232000001', name: 'Retained Earnings',                           l1: 'Equity',   l2: 'Share Capital',      l3: 'Retained Earnings',        type: 'equity',  match: 'retained earnings' },
+  openingBf:        { code: '232000002', name: 'Opening Balances Brought Forward',            l1: 'Equity',   l2: 'Share Capital',      l3: 'Retained Earnings',        type: 'equity',  match: 'opening balances' },
 } as const
 
 @Injectable()
 export class AccountingService {
-  constructor(private prisma: PrismaService) {}
+  readonly fa: FixedAssetsService
+  // The WhatsApp worker and the checks build this by hand: they get a register of their own (no nightly run there)
+  constructor(private prisma: PrismaService, @Optional() @Inject(forwardRef(() => FixedAssetsService)) fa?: FixedAssetsService) {
+    this.fa = fa ?? new FixedAssetsService(prisma, this)
+  }
 
   // ══ Chart of accounts ═══════════════════════════════════════════════════════
 
@@ -129,6 +143,7 @@ export class AccountingService {
     if (!p) fail('The selected parent account is invalid.')
     if (p.parentId) fail('A sub-account cannot have sub-accounts of its own.')
     if (NO_SUB_ACCOUNTS.includes(p.level3)) fail(`${p.level3} cannot have sub-accounts.`)
+    await this.fa.assertNoSubAccounts(p)
     const kids = await this.prisma.account.findMany({ where: { parentId }, select: { accountCode: true } })
     const next = Math.max(0, ...kids.map(k => Number(k.accountCode.split('-').pop()) || 0)) + 1
     const accountCode = `${p.accountCode}-${next}`
@@ -150,7 +165,7 @@ export class AccountingService {
   async coaUpdate(id: string, b: Record<string, any>) {
     const acc = await this.account(id)
     const isActive = V.bool(b.isActive) ?? true
-    if (acc.isActive && !isActive) await this.assertNotPayrollLinked(acc)
+    if (acc.isActive && !isActive) { await this.assertNotPayrollLinked(acc); await this.fa.assertNotLinked(acc) }
     if (acc.parentId) {
       // A sub-account keeps its code and its parent's classification: only its name, currency and notes change
       const p = await this.account(acc.parentId)
@@ -197,6 +212,7 @@ export class AccountingService {
     ].filter(Boolean)
     if (held.length) fail(`"${acc.accountName}" has ${held.join(', ')}. Deactivate it instead.`)
     await this.assertNotPayrollLinked(acc)
+    await this.fa.assertNotLinked(acc)
     await this.prisma.account.delete({ where: { id } })
     return { deleted: acc.accountName }
   }
@@ -528,6 +544,7 @@ export class AccountingService {
         projectId:    V.str(l.projectId, `Line ${i + 1} project`) ?? null,
         locationId:   V.str(l.locationId, `Line ${i + 1} location`) ?? null,
         serviceId:    V.str(l.serviceId, `Line ${i + 1} service`) ?? null,
+        assets:       l.assets as unknown,   // fixed asset register: the assets under a line on an asset class (checked by fa.checkVoucher)
       }))
       .filter(l => l.accountId || l.amount || l.debit || l.credit)
     if (!lines.length) fail('At least one line is required.')
@@ -543,6 +560,10 @@ export class AccountingService {
       fail('One or more selected parties are invalid.')
     }
 
+    // Lines on asset classes need their assets; the register's own accounts are not entered by hand
+    const creditSide = form === 'sales_receipt' || form === 'bank_deposit' || form === 'invoice' || form === 'vendor_credit'
+    await this.fa.checkVoucher(lines, l => (journal ? (l.debit > 0 ? 'dr' : 'cr') : creditSide ? 'cr' : 'dr'), { draft: !!opts.draft, currency })
+
     const year = parseYmd(date).y
     const common = { currency, exchangeRate: rate }
     // Lines keep the amount in the voucher's currency too when it is not rupees
@@ -550,6 +571,7 @@ export class AccountingService {
     const lineDims = (l: (typeof lines)[number]) => ({
       description: l.description, partyId: l.partyId, isBillable: l.isBillable,
       project: l.project, costCentreId: l.costCentreId, projectId: l.projectId, locationId: l.locationId, serviceId: l.serviceId,
+      ...(l.assets ? { _fa: l.assets } : {}),
     })
 
     if (journal) {
@@ -563,12 +585,19 @@ export class AccountingService {
       const lastCredit = [...pkrLines].reverse().find(l => l.c > 0)
       if (gap && lastCredit) lastCredit.c = r2(lastCredit.c + gap)
 
-      return this.prisma.$transaction(async tx => write(tx, {
-        voucherNumber: await numberFor(tx, 'JV', year), voucherType: 'JV',
-        date: dateOnly(date), memo, ...common, referenceNumber,
-        isAdjusting: V.bool(b.isAdjusting) ?? false, status, createdById: actorId,
-        lines: { create: pkrLines.map(l => ({ accountId: l.accountId!, debitPkr: l.d, creditPkr: l.c, ...foreign(l.debit, l.credit), ...common, ...lineDims(l) })) },
-      }))
+      return this.prisma.$transaction(async tx => {
+        const voucherNumber = await numberFor(tx, 'JV', year)
+        const ex = await this.fa.expand(tx, pkrLines.map(l => ({ accountId: l.accountId!, debitPkr: l.d, creditPkr: l.c, ...foreign(l.debit, l.credit), ...lineDims(l) })), { date, actorId, currency, except: keep?.id })
+        const saved = await write(tx, {
+          voucherNumber, voucherType: 'JV',
+          date: dateOnly(date), memo, ...common, referenceNumber,
+          isAdjusting: V.bool(b.isAdjusting) ?? false, status, createdById: actorId,
+          lines: { create: ex.lines.map(l => ({ ...(l as any), ...common })) },
+        })
+        await this.fa.afterWrite(tx, saved.id, ex.created)
+        await opts.after?.(tx, saved)
+        return saved
+      }, { timeout: 60000 })
     }
 
     const paymentAccount = paymentAccountId ? await this.account(paymentAccountId) : null
@@ -632,16 +661,18 @@ export class AccountingService {
         out.push({ accountId: paymentAccount!.id, debitPkr: 0, creditPkr: totalPkr, ...foreign(0, total), description: `${form === 'transfer' ? 'Transfer' : 'Payment'} from ${paymentAccount!.accountName}` })
       }
 
+      const ex = await this.fa.expand(tx, out as any, { date, actorId, currency, except: keep?.id })
       const saved = await write(tx, {
         voucherNumber, voucherType, date: dateOnly(date), partyId,
         total: r2(total), dueDate: dueDate ? dateOnly(dueDate) : null,
         paymentAccountId: paymentAccount?.id ?? null, paymentMethod, referenceNumber,
         ...common, memo, status, createdById: actorId,
-        lines: { createMany: { data: out.map(l => ({ ...l, ...common })) } },
+        lines: { createMany: { data: ex.lines.map(l => ({ ...(l as any), ...common })) } },
       })
+      await this.fa.afterWrite(tx, saved.id, ex.created)
       await opts.after?.(tx, saved)
       return saved
-    })
+    }, { timeout: 60000 })
   }
 
   /**
@@ -655,6 +686,7 @@ export class AccountingService {
     if (v.status !== 'posted' || v.reversalOfId || v.linkedVoucherId || !EDITABLE.includes(v.voucherType)) fail(`${v.voucherNumber} cannot be edited.`)
     if (await this.prisma.voucherApplication.count({ where: { targetId: id, payment: { status: 'posted' } } })) fail(`Payments are applied to ${v.voucherNumber}. Remove them from it first.`)
     if (v.deposit?.status === 'posted') fail(`${v.voucherNumber} is in deposit ${v.deposit.voucherNumber}. Reverse the deposit first.`)
+    await this.fa.assertEditable(id, v.voucherNumber)
     return this.vouchersStore(actorId, b, { replace: v })
   }
 
@@ -736,6 +768,7 @@ export class AccountingService {
     await tx.voucher.updateMany({ where: { depositId: { in: all } }, data: { depositId: null } })
     await tx.accountingAttachment.deleteMany({ where: { attachableType: 'voucher', attachableId: { in: all } } })
     await tx.voucher.deleteMany({ where: { id: { in: all } } })   // lines and applications go with them (cascade)
+    await this.fa.dropOrphans(tx, all)   // assets those vouchers brought in and nothing else holds
     return vs.map(v => v.voucherNumber)
   }
 
@@ -755,6 +788,7 @@ export class AccountingService {
               description: `Reversal: ${l.description ?? ''}`.trim(), partyId: l.partyId,
               currency: l.currency, exchangeRate: l.exchangeRate,
               costCentreId: l.costCentreId, projectId: l.projectId, locationId: l.locationId, serviceId: l.serviceId,
+              assetId: l.assetId, assetEvent: l.assetEvent,   // the register follows the ledger: a reversed entry is reversed on its asset too
             })),
           },
         },

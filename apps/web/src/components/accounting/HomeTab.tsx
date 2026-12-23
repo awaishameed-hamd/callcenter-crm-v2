@@ -124,6 +124,24 @@ const HOME_MODULES = [
       { label: 'Projects',     tab: 'dimensions' },
     ],
   },
+  {
+    key: 'assets',
+    label: 'Fixed Assets',
+    grad: `linear-gradient(135deg, #1B5E20 0%, #43A047 100%)`,
+    icon: (
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} style={{ width: 16, height: 16 }}>
+        <path strokeLinecap="round" strokeLinejoin="round" d="m21 7.5-9-5.25L3 7.5m18 0-9 5.25m9-5.25v9l-9 5.25M3 7.5l9 5.25M3 7.5v9l9 5.25m0-9v9" />
+      </svg>
+    ),
+    items: [
+      { label: 'Fixed Assets',        tab: 'assets' },
+      { label: 'Intangible Assets',   tab: 'assets', formType: 'intangible' },
+      { label: 'Investment Property', tab: 'assets', formType: 'investment' },
+      { label: 'Opening Register',    tab: 'assets', formType: 'opening' },
+      { label: 'Movement Schedule',   tab: 'assets', formType: 'schedule' },
+      { label: 'Accounting Settings', tab: 'settings' },
+    ],
+  },
 ]
 
 // ── Small building blocks ─────────────────────────────────────────────────────
@@ -145,6 +163,7 @@ const ICON = {
   ledger:  'M4 5h16M4 10h16M4 15h16M4 20h10',
   scale:   'M12 3v18m-7-4h14M5 7l-3 7a3 3 0 006 0L5 7zm14 0l-3 7a3 3 0 006 0l-3-7zM5 7h14',
   list:    'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01',
+  asset:   'M21 7.5l-9-5.25L3 7.5m18 0l-9 5.25m9-5.25v9l-9 5.25M3 7.5l9 5.25M3 7.5v9l9 5.25m0-9v9',
   clock:   'M12 7v5l3 2m6-2a9 9 0 11-18 0 9 9 0 0118 0z',
 }
 const Icon = ({ d, size = 20, color = 'currentColor' }) => (
@@ -307,6 +326,7 @@ export function HomeTab({ onNavigate }) {
     ['Bank receipt', ICON.receive, 'transactions', 'bank_receipt', 2], ['Cash receipt', ICON.cash, 'transactions', 'cash_receipt', 2],
     ['Journal entry', ICON.journal, 'transactions', 'journal', 2], ['Credit note', ICON.credit, 'transactions', 'credit', 2], ['Write-off', ICON.credit, 'transactions', 'writeoff', 2],
     ['General ledger', ICON.ledger, 'gl', null, 3], ['Trial balance', ICON.scale, 'tb', null, 3], ['Chart of accounts', ICON.list, 'coa', null, 3],
+    ['Fixed assets', ICON.asset, 'assets', null, 3],
     ['Profit and loss', ICON.income, 'reports', 'pnl', 4], ['Balance sheet', ICON.scale, 'reports', 'bs', 4],
     ['AR ageing', ICON.clock, 'reports', 'ar', 4], ['AP ageing', ICON.clock, 'reports', 'ap', 4],
   ]

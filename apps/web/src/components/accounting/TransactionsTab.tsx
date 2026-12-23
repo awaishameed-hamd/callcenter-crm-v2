@@ -17,6 +17,8 @@ import { ColumnGrip } from '@/components/ui/useColumnWidths'
 import ReceiptThumb, { receiptFrom, RECEIPT_PREFIX } from '@/components/inbox/ReceiptThumb'
 import AttachBox, { attachments } from './AttachBox'
 import { useKept } from '@/lib/drill'
+import { AssetPanel, assetLines, assetProblem, assetsPayload } from './AssetPanel'
+import { useAccSettings } from './arShared'
 // ══════════════════════════════════════════════════════════════════════════════
 // MODULE 2: RECORD TRANSACTIONS
 // ══════════════════════════════════════════════════════════════════════════════
@@ -201,13 +203,15 @@ function fromVoucher(v) {
   const dr = (l) => num(pkr ? l.debitPkr : l.foreignDebit), cr = (l) => num(pkr ? l.creditPkr : l.foreignCredit)
   const dims = (l) => ({ description: l.description ?? '', cost_centre_id: l.costCentreId ?? '', project_id: l.projectId ?? '', location_id: l.locationId ?? '', party_id: l.partyId ?? '', service_id: l.serviceId ?? '' })
   const moneyIn = MONEY_IN.includes(type)
+  // A line on a fixed asset keeps its asset, so the entry saves again as it was
+  const fa = (l, amount) => (l.assetId ? { assets: [{ action: l.assetEvent === 'reduction' ? 'reduce' : 'add', amount, asset_id: l.assetId }], assets_for: l.accountId } : {})
   const lines = v.lines.filter(l => (moneyIn ? cr(l) : dr(l)) > 0)
-    .map(l => ({ ...LINE(), ...dims(l), account_id: l.accountId, amount: amt(moneyIn ? cr(l) : dr(l)), is_billable: !!l.isBillable }))
+    .map(l => ({ ...LINE(), ...dims(l), account_id: l.accountId, amount: amt(moneyIn ? cr(l) : dr(l)), is_billable: !!l.isBillable, ...fa(l, amt(moneyIn ? cr(l) : dr(l))) }))
   const back = moneyIn && type !== 'invoice' ? v.lines.find(l => dr(l) > 0 && l.accountId !== v.paymentAccountId) : null
   return {
     type, paymentAccId: v.paymentAccountId ?? '',
     lines: type !== 'journal' && lines.length ? lines : [LINE()],
-    jvLines: type === 'journal' ? v.lines.map(l => ({ ...JV(), ...dims(l), account_id: l.accountId, debit: amt(dr(l)), credit: amt(cr(l)) })) : [JV(), JV()],
+    jvLines: type === 'journal' ? v.lines.map(l => ({ ...JV(), ...dims(l), account_id: l.accountId, debit: amt(dr(l)), credit: amt(cr(l)), ...fa(l, amt(dr(l) || cr(l))) })) : [JV(), JV()],
     date: String(v.date).slice(0, 10), memo: v.memo ?? '', currency: v.currency, exchangeRate: String(num(v.exchangeRate) || 1),
     partyId: v.partyId ?? '', paymentMethod: v.paymentMethod ?? 'bank_transfer', reference: v.referenceNumber ?? '',
     cashBackAccId: back?.accountId ?? '', cashBackAmount: back ? amt(dr(back)) : '',
@@ -334,7 +338,10 @@ export function useLineCols() {
     const h = hidden.includes(k) ? hidden.filter(x => x !== k) : [...hidden, k]
     setHidden(h); try { localStorage.setItem(key, JSON.stringify(h)) } catch { /* storage blocked: not kept */ }
   }
-  return [Object.fromEntries(LINE_COLS.map(([k]) => [k, !hidden.includes(k)])), toggle]
+  // Accounting Settings (user, 2026-12-23): a dimension switched off for the company shows on no entry at all
+  const s = useAccSettings()
+  const off = [s?.useCostCentres === false && 'costCentre', s?.useProjects === false && 'project', s?.useLocations === false && 'location'].filter(Boolean)
+  return [{ ...Object.fromEntries(LINE_COLS.map(([k]) => [k, !hidden.includes(k) && !off.includes(k)])), _off: off }, toggle]
 }
 
 const LINE_WIDTHS = { n: 28, code: 100, account: 169, service: 130, debit: 130, credit: 130, costCentre: 120, project: 120, location: 120, payee: 120, amount: 130, billable: 56, x: 24 }
@@ -405,7 +412,7 @@ export function ColumnsButton({ cols, toggle }) {
             style={{ borderColor: P.border }}>
             <p className="px-3 py-1 text-xs font-black uppercase tracking-wider mb-1"
               style={{ color: P.muted, fontFamily: "'Aptos', sans-serif" }}>Toggle Columns</p>
-            {LINE_COLS.map(([k, label]) => (
+            {LINE_COLS.filter(([k]) => !cols._off?.includes(k)).map(([k, label]) => (
               <label key={k} className="flex items-center gap-2.5 px-3 py-1.5 cursor-pointer hover:bg-teal-50 transition-colors">
                 <input type="checkbox" checked={cols[k]} onChange={() => toggle(k)} className="rounded"
                   style={{ accentColor: P.tealGr, width: 14, height: 14 }} />
@@ -839,6 +846,9 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
 
   // ── Optional column visibility ────────────────────────────────────────────
   const [cols, toggleCol] = useLineCols()
+  // ── Fixed assets on this entry (user, 2026-12-23): a line on an asset class picks its assets in the box below ──
+  const faList = formType === 'transfer' ? [] : assetLines(formType === 'journal' ? jvLines : lines, all, formType === 'journal', MONEY_IN.includes(formType))
+  const setFaLine = (i, patch) => (formType === 'journal' ? setJvLines : setLines)(p => p.map((l, x) => (x === i ? { ...l, ...patch } : l)))
   // ── Derived account lists ─────────────────────────────────────────────────
   // Cash accounts: match any common naming for physical cash
   const cashAccounts = all.filter(a =>
@@ -935,6 +945,8 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
     // Trigger native HTML5 validation
     if (!formRef.current?.checkValidity()) { formRef.current?.reportValidity(); return }
     const people = Object.entries(paid).map(([userId, v]) => ({ userId, amount: parseFloat(v) || 0, ...(link?.kind === 'salary' ? {} : { month: rowMonth[userId] || payMonth }) }))
+    const faErr = assetProblem(faList)
+    if (faErr) return setErrorMsg(faErr)
     if (showStaff) {
       const total = people.reduce((s, p) => s + p.amount, 0)
       if (!people.length) return setErrorMsg(`Tick the employees this pays, under the entry.`)
@@ -951,7 +963,7 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
         payment_account_id: showPayAcc ? paymentAccId : null,
         payment_method:     isCashType ? 'cash' : paymentMethod,
         reference_number:   refNumber,
-        lines:              formType === 'journal' ? jvLines : lines,
+        lines:              (formType === 'journal' ? jvLines : lines).map(l => ({ ...l, assets: assetsPayload(l), assets_for: undefined })),
         cash_back_amount:       parseFloat(cashBackAmount) || 0,
         cash_back_account_id:   cashBackAccId || null,
         attachments:            attachments(files),
@@ -1205,6 +1217,7 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
           </div>
         </fieldset>
       </form>
+      <AssetPanel list={faList} setLine={setFaLine} date={date} locked={locked} />
       {showStaff && <div style={locked ? { pointerEvents: 'none', opacity: 0.85 } : undefined}><SalaryPeople link={link} owed={owed} month={payMonth} setMonth={pickMonth} paid={paid} setPaid={setPaid} onGl={onGl} glName={glName} first={[...(recorded?.people?.map(x => x.user_id) ?? []), ...aiPicked, ...(payroll?.people ?? []).map(p => p.userId)]} rowMonth={rowMonth} setRowMonth={setRowMonth} owedBy={owedBy} /></div>}
     </Panel>
   )

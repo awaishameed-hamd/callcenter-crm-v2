@@ -4,10 +4,12 @@ import { AccountingService } from './accounting.service'
 import { DimensionsController } from './dimensions.controller'
 import { DimensionsService } from './dimensions.service'
 import { ArApService } from './ar-ap.service'
+import { FixedAssetsService } from './fixed-assets.service'
+import { FixedAssetsController } from './fixed-assets.controller'
 
 @Module({
-  controllers: [DimensionsController, AccountingController],
-  providers:   [AccountingService, DimensionsService, ArApService],
+  controllers: [DimensionsController, FixedAssetsController, AccountingController],
+  providers:   [AccountingService, DimensionsService, ArApService, FixedAssetsService],
   exports:     [AccountingService, ArApService],   // the WhatsApp Inbox saves its vouchers, bill payments and deposits through them
 })
 export class AccountingModule {}

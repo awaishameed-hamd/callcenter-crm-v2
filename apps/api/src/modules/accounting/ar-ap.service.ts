@@ -448,6 +448,7 @@ export class ArApService {
       }))
       .filter(l => l.accountId || l.amount)
     if (extra.some(l => !l.accountId || l.amount <= 0)) fail('Every added line needs an account and an amount.')
+    if (extra.length) await this.acc.fa.refuseRegisterAccounts(extra.map(l => l.accountId!))
     if (extra.length && (await this.prisma.account.count({ where: { id: { in: extra.map(l => l.accountId!) } } })) !== new Set(extra.map(l => l.accountId)).size) fail('One or more accounts are invalid.')
     if (!paymentIds.length && !invoices.length && !extra.length) fail('Select payments or invoices, or add a line.')
     const invDocs = invoices.length ? await this.prisma.voucher.findMany({ where: { id: { in: invoices.map(i => i.targetId) }, voucherType: 'INV', status: 'posted' }, include: { party: true } }) : []

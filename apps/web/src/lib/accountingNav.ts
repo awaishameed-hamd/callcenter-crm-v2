@@ -17,6 +17,8 @@ export const ACCOUNTING_SECTIONS = [
   { key: 'tb',              label: 'Trial Balance' },
   { key: 'reports',         label: 'Reports' },
   { key: 'dimensions',      label: 'Dimensions' },
+  { key: 'assets',          label: 'Fixed Assets' },
+  { key: 'settings',        label: 'Settings' },
 ]
 
 type Spot = { tab: string; intent: string | null }

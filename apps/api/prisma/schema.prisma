@@ -854,11 +854,17 @@ model VoucherLine {
   locationId    String?
   /// Invoices: the service sold (ServiceItem), so revenue can be reported by service
   serviceId     String?
+  /// Fixed asset registers (PPE, intangibles, investment property): the asset this line belongs to. Every line on a register account carries one, so the register and the ledger are the same numbers
+  assetId       String?
+  asset         FixedAsset?      @relation(fields: [assetId], references: [id], onDelete: Restrict)
+  /// addition | reduction | opening | depreciation | impairment | reversal | revaluation | fair_value | disposal | transfer | surplus_transfer
+  assetEvent    String?
   createdAt     DateTime         @default(now())
   updatedAt     DateTime         @updatedAt
 
   @@index([accountId, voucherId])
   @@index([voucherId])
+  @@index([assetId])
   @@map("voucher_lines")
 }
 
@@ -1194,22 +1200,22 @@ model InboxRule {
 // A payroll column besides the built-in ones (basic, punctuality, late dock): Arrears, Bonus, Fine,
 // EOBI, Provident Fund... Amounts are entered each month (manual), fixed, or a percent of basic/gross.
 model PayrollItem {
-  id        String   @id @default(cuid())
-  name      String   @unique
-  kind      String // earning | deduction
-  method    String   @default("manual") // manual | fixed | percent_basic | percent_gross
-  amount    Decimal? @db.Decimal(12, 2) // the fixed amount, or the percent for percent_*
-  roles     String[] @default([]) // who it applies to; empty = everyone
-  departments String[] @default([])
-  accountId String? // deduction posts here (e.g. Advances to Employees); null = reduces salary expense
-  isActive  Boolean  @default(true)
-  isSystem  Boolean  @default(false) // the five seeded columns (Arrears and Bonus are core: always on, never deleted)
-  category  String   @default("other") // bonus | arrears | fine | dock | advance | other: its Fines & Bonuses tab and who may enter it
-  needsApproval Boolean @default(false) // entries wait in General Approval for a director or admin before they count (user, 2026-12-22)
-  deletedAt DateTime? // deleted in Settings while it had amounts: hidden and not counted, kept for past payrolls
-  sortOrder Int      @default(0)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id            String    @id @default(cuid())
+  name          String    @unique
+  kind          String // earning | deduction
+  method        String    @default("manual") // manual | fixed | percent_basic | percent_gross
+  amount        Decimal?  @db.Decimal(12, 2) // the fixed amount, or the percent for percent_*
+  roles         String[]  @default([]) // who it applies to; empty = everyone
+  departments   String[]  @default([])
+  accountId     String? // deduction posts here (e.g. Advances to Employees); null = reduces salary expense
+  isActive      Boolean   @default(true)
+  isSystem      Boolean   @default(false) // the five seeded columns (Arrears and Bonus are core: always on, never deleted)
+  category      String    @default("other") // bonus | arrears | fine | dock | advance | other: its Fines & Bonuses tab and who may enter it
+  needsApproval Boolean   @default(false) // entries wait in General Approval for a director or admin before they count (user, 2026-12-22)
+  deletedAt     DateTime? // deleted in Settings while it had amounts: hidden and not counted, kept for past payrolls
+  sortOrder     Int       @default(0)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
 
   entries PayrollEntry[]
 
@@ -1218,23 +1224,23 @@ model PayrollItem {
 
 // One bonus, fine, arrears... for one employee in one payroll month
 model PayrollEntry {
-  id          String      @id @default(cuid())
-  month       String // YYYY-MM, the payroll it lands in
-  userId      String
-  user        User        @relation("PayrollEntryEmployee", fields: [userId], references: [id], onDelete: Restrict)
-  itemId      String
-  item        PayrollItem @relation(fields: [itemId], references: [id], onDelete: Restrict)
-  amount      Decimal     @db.Decimal(12, 2)
-  note        String?
-  voucherId   String? // the Accounting voucher it was booked with, from Record Transaction
+  id           String      @id @default(cuid())
+  month        String // YYYY-MM, the payroll it lands in
+  userId       String
+  user         User        @relation("PayrollEntryEmployee", fields: [userId], references: [id], onDelete: Restrict)
+  itemId       String
+  item         PayrollItem @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  amount       Decimal     @db.Decimal(12, 2)
+  note         String?
+  voucherId    String? // the Accounting voucher it was booked with, from Record Transaction
   // approved = counts on payroll; pending = waiting for a director or admin; posting = waiting for the accountant to
   // book it in Accounting (its column has a GL and it was entered without Accounting); rejected = turned down
-  status      String      @default("approved")
-  decidedById String?
-  decidedAt   DateTime?
+  status       String      @default("approved")
+  decidedById  String?
+  decidedAt    DateTime?
   decisionNote String?
-  createdById String
-  createdAt   DateTime    @default(now())
+  createdById  String
+  createdAt    DateTime    @default(now())
 
   @@index([month])
   @@index([userId, month])
@@ -1291,9 +1297,9 @@ model PayrollRun {
 
 // An employee's frozen row. Numbers only: names and bank details stay encrypted on the user.
 model PayrollLine {
-  id     String     @id @default(cuid())
-  runId  String
-  run    PayrollRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+  id        String          @id @default(cuid())
+  runId     String
+  run       PayrollRun      @relation(fields: [runId], references: [id], onDelete: Cascade)
   userId    String
   data      Json
   net       Decimal         @db.Decimal(12, 2)
@@ -1340,4 +1346,136 @@ model PayrollPaymentLine {
   @@index([paymentId])
   @@index([userId])
   @@map("payroll_payment_lines")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Fixed asset registers (IAS 16 PPE, IAS 38 intangibles, IAS 40 investment property)
+// Money lives only in voucher lines tagged with the asset; these tables hold what the ledger cannot.
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// A room or area inside an office (HR office, CEO office, hall), optionally under an accounting Location (the office or city)
+model AssetSubLocation {
+  id         String   @id @default(cuid())
+  name       String
+  locationId String?
+  isActive   Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  assets FixedAsset[]
+
+  @@unique([locationId, name])
+  @@map("asset_sub_locations")
+}
+
+/// Register settings for one cost account (the asset class): where depreciation goes, and the class's measurement model
+model FixedAssetClass {
+  id               String   @id @default(cuid())
+  accountId        String   @unique
+  accDepAccountId  String?
+  expenseAccountId String?
+  /// cost | revaluation (IAS 16.29 / IAS 38.72: one model for the whole class)
+  model            String   @default("cost")
+  /// Defaults for new assets in the class
+  method           String   @default("slm")
+  lifeMonths       Int?
+  rate             Decimal? @db.Decimal(9, 4)
+  /// Revaluation model: move the realised surplus to retained earnings as the asset is used (IAS 16.41)
+  transferSurplus  Boolean  @default(false)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@map("fixed_asset_classes")
+}
+
+model FixedAsset {
+  id              String            @id @default(cuid())
+  code            String            @unique
+  name            String
+  description     String?           @db.Text
+  /// The cost account of its class
+  accountId       String
+  locationId      String?
+  subLocationId   String?
+  subLocation     AssetSubLocation? @relation(fields: [subLocationId], references: [id], onDelete: SetNull)
+  /// Dimensions its depreciation, impairment and disposal carry, so P&L by project or location includes them
+  projectId       String?
+  /// Depreciation split across expense accounts: [{ accountId, percent }] summing to 100 (admin, cost of sales…). Empty: the class account
+  expenseSplit    Json?
+  serialNo        String?
+  purchaseDate    DateTime?         @db.Date
+  /// Available for use (IAS 16.55): depreciation starts here. Empty while under construction
+  availableDate   DateTime?         @db.Date
+  /// slm | wdv | uop | none
+  method          String            @default("slm")
+  lifeMonths      Int?
+  /// Written down value: yearly rate in percent
+  rate            Decimal?          @db.Decimal(9, 4)
+  /// Units of production: units expected from the start (or from the last change)
+  totalUnits      Decimal?          @db.Decimal(18, 2)
+  residual        Decimal           @default(0) @db.Decimal(18, 2)
+  /// A significant part depreciated on its own (IAS 16.43)
+  parentId        String?
+  parent          FixedAsset?       @relation("AssetParts", fields: [parentId], references: [id], onDelete: SetNull)
+  parts           FixedAsset[]      @relation("AssetParts")
+  /// IFRS 5: held for sale from this date, depreciation stops
+  heldForSaleAt   DateTime?         @db.Date
+  /// Cost model investment property: fair value to disclose (IAS 40.79e)
+  fairValue       Decimal?          @db.Decimal(18, 2)
+  fairValueDate   DateTime?         @db.Date
+  /// The voucher that brought it in, so an asset made there goes when that voucher no longer holds it
+  sourceVoucherId String?
+  createdById     String?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  lines   VoucherLine[]
+  changes FixedAssetChange[]
+  usage   FixedAssetUsage[]
+
+  @@index([accountId])
+  @@map("fixed_assets")
+}
+
+/// A change in method, life, rate, units or residual: estimate = prospective (IAS 8.36), correction = retrospective (IAS 8.42)
+model FixedAssetChange {
+  id          String     @id @default(cuid())
+  assetId     String
+  asset       FixedAsset @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  kind        String
+  date        DateTime   @db.Date
+  method      String
+  lifeMonths  Int?
+  rate        Decimal?   @db.Decimal(9, 4)
+  totalUnits  Decimal?   @db.Decimal(18, 2)
+  residual    Decimal    @default(0) @db.Decimal(18, 2)
+  note        String?    @db.Text
+  voucherId   String?
+  createdById String?
+  createdAt   DateTime   @default(now())
+
+  @@index([assetId])
+  @@map("fixed_asset_changes")
+}
+
+/// Units of production: units used in a month
+model FixedAssetUsage {
+  id      String     @id @default(cuid())
+  assetId String
+  asset   FixedAsset @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  month   DateTime   @db.Date
+  units   Decimal    @db.Decimal(18, 2)
+
+  @@unique([assetId, month])
+  @@map("fixed_asset_usage")
+}
+
+/// A depreciation period already posted (the period's last day)
+model FixedAssetRun {
+  id        String   @id @default(cuid())
+  periodEnd DateTime @unique @db.Date
+  voucherId String?
+  createdAt DateTime @default(now())
+
+  @@map("fixed_asset_runs")
 }
