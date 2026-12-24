@@ -3,6 +3,7 @@
 import type { Prisma, PrismaClient, TaxCode, TaxCodeRate } from '@prisma/client'
 import { V, fail } from '../../common/utils/validate'
 import { PKT_TZ, dateOnly, fmtDateOnly, todayIn } from '../../common/utils/time'
+import { PROVINCES } from './fbr'
 import { taxYearRange, withhold, type Payee, type Section, type SectionRate, type YearSoFar } from './tax'
 
 type Db = PrismaClient | Prisma.TransactionClient
@@ -134,6 +135,8 @@ export function readPartyTax(b: Record<string, any>) {
     ...(has('salesTaxNo') ? { salesTaxNo: V.str(b.salesTaxNo, 'Sales tax number', { max: 50 }) ?? null } : {}),
     ...(has('cnic') ? { cnic: digits ? `${digits.slice(0, 5)}-${digits.slice(5, 12)}-${digits.slice(12)}` : null } : {}),
     ...(has('city') ? { city: V.str(b.city, 'City', { max: 80 }) ?? null } : {}),
+    ...(has('province') ? { province: V.oneOf(b.province, 'Province', PROVINCES) ?? null } : {}),
+    ...(has('fbrRegistered') ? { fbrRegistered: V.bool(b.fbrRegistered) ?? null } : {}),
     ...(has('exemptNo') ? { exemptNo: V.str(b.exemptNo, 'Exemption certificate', { max: 80 }) ?? null } : {}),
     ...(has('exemptFrom') ? { exemptFrom: from ? dateOnly(from) : null } : {}),
     ...(has('exemptUntil') ? { exemptUntil: until ? dateOnly(until) : null } : {}),

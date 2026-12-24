@@ -27,7 +27,7 @@ const monthName = (m) => (m ? new Date(`${m}-01T00:00:00Z`).toLocaleDateString('
 const months = (l) => [{ value: '', label: 'All months' }, ...[...new Set(l.map(x => x.month))].sort().reverse().map(m => ({ value: m, label: monthName(m) }))]
 
 /** Ticks on a list: only rows on screen count, so nothing hidden by a filter is ever sent. */
-function useTicks(list) {
+export function useTicks(list) {
   const [on, setOn] = useState({})
   const picked = list.filter(r => on[r.id])
   const all = list.length > 0 && picked.length === list.length

@@ -12,8 +12,8 @@ import { ENCRYPTED_FIELDS } from '../../common/crypto/prisma-encryption'
  */
 type Row = { id: bigint; at: Date; user_id: string | null; txid: bigint; entity: string; entity_id: string; group_id: string | null; action: string; before: any; after: any }
 
-const ENTITIES = ['vouchers', 'voucher_lines', 'voucher_applications', 'accounts', 'accounting_parties', 'exchange_rates', 'fixed_assets', 'fixed_asset_classes', 'payroll_items', 'payroll_runs', 'payroll_lines', 'payroll_payments', 'payroll_loans', 'payroll_loan_repayments', 'payroll_settlements', 'app_settings', 'bank_reconciliations', 'bank_transactions', 'bank_rules', 'tax_codes', 'tax_code_rates', 'tax_deposits'] as const
-const HIDDEN = new Set(['updatedAt', 'createdAt', 'id', ...ENCRYPTED_FIELDS.AccountingParty ?? []])   // noise, or stored encrypted: shown as "changed" only
+const ENTITIES = ['vouchers', 'voucher_lines', 'voucher_applications', 'accounts', 'accounting_parties', 'exchange_rates', 'fixed_assets', 'fixed_asset_classes', 'payroll_items', 'payroll_runs', 'payroll_lines', 'payroll_payments', 'payroll_loans', 'payroll_loan_repayments', 'payroll_settlements', 'app_settings', 'bank_reconciliations', 'bank_transactions', 'bank_rules', 'tax_codes', 'tax_code_rates', 'tax_deposits', 'fbr_invoices'] as const
+const HIDDEN = new Set(['updatedAt', 'createdAt', 'id', ...ENCRYPTED_FIELDS.AccountingParty ?? [], ...ENCRYPTED_FIELDS.FbrInvoice])   // noise, or stored encrypted: shown as "changed" only
 const PER = 25
 
 /** Field by field what changed; settings rows hold JSON text, so their keys are compared instead */
@@ -114,6 +114,7 @@ function label(r: Row) {
     case 'tax_codes': return o.name ?? ''
     case 'tax_code_rates': return `From ${String(o.from ?? '').slice(0, 10)}`
     case 'tax_deposits': return o.title ?? ''
+    case 'fbr_invoices': return o.fbrNumber ?? o.status ?? ''
     case 'payroll_loans': case 'payroll_loan_repayments': return `PKR ${Number(o.amount ?? 0).toLocaleString('en-US')}`
     case 'payroll_settlements': return `Last day ${String(o.lastDay ?? '').slice(0, 10)}`
     case 'app_settings': return String(o.key ?? '').replace(/_/g, ' ').replace(/^./, c => c.toUpperCase())   // "Accounting settings", never the raw key

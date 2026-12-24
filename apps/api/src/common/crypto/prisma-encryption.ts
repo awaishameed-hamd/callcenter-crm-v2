@@ -18,6 +18,7 @@ export const ENCRYPTED_FIELDS: Record<string, readonly string[]> = {
   AccountingParty: ['phone', 'address', 'cnic'],
   Message: ['content'],
   InboxItem: ['text'],
+  FbrInvoice: ['request'],
 }
 
 /** Which fields feed each model's searchIdx. */
@@ -28,7 +29,7 @@ export const INDEXED: Record<string, { names: string[]; phones: string[]; cnic?:
 }
 
 /** app_settings rows whose value is a secret. */
-export const SECRET_SETTINGS = ['gemini.key', 'groq.key']
+export const SECRET_SETTINGS = ['gemini.key', 'groq.key', 'fbr.token.sandbox', 'fbr.token.production']
 
 const indexFields = (model: string) => { const i = INDEXED[model]; return i ? [...i.names, ...i.phones, ...(i.cnic ? [i.cnic] : [])] : [] }
 

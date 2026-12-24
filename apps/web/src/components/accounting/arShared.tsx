@@ -11,7 +11,7 @@ import { HEAD_BTN } from '@/components/ui/PageChrome'
 import { NAVY, TEAL, F, fmtDate, inputStyle, labelStyle, btn } from '@/components/invoices/invoiceShared'
 import { P } from '@/lib/palette'
 import { goAccounting } from '@/lib/accountingNav'
-import { PayeeFields, payeeForm, payeeBody } from './PayeeFields'
+import { PayeeFields, BuyerFields, payeeForm, payeeBody } from './PayeeFields'
 
 export { NAVY, TEAL, F, fmtDate, inputStyle, labelStyle, btn }
 
@@ -173,20 +173,21 @@ export function PartyModal({ side, party, name = '', onClose, onSaved }) {
     currency: party?.currency ?? 'PKR', termsDays: String(party?.termsDays ?? 0), taxNumber: party?.taxNumber ?? '', address: party?.address ?? '',
   })
   // Withholding tax on what this vendor is paid (user, 2026-12-24)
-  const taxed = !!useAccSettings()?.taxEnabled && (isVendor || f.type === 'both'), [tax, setTax] = useState(() => payeeForm(party))
+  const settings = useAccSettings(), taxed = !!settings?.taxEnabled && (isVendor || f.type === 'both'), atFbr = !!settings?.fbr?.on && (!isVendor || f.type === 'both')
+  const [tax, setTax] = useState(() => payeeForm(party))
   const [saving, setSaving] = useState(false), [error, setError] = useState('')
   const set = (k) => (v) => setF(p => ({ ...p, [k]: v }))
   async function save() {
     if (!f.name.trim()) { setError('Name is required.'); return }
     setSaving(true); setError('')
-    const body = { ...f, ...(taxed ? payeeBody(tax, party) : {}), termsDays: Number(f.termsDays), email: f.email || undefined, isActive: party?.isActive ?? true }
+    const body = { ...f, ...(taxed || atFbr ? payeeBody(tax, party) : {}), termsDays: Number(f.termsDays), email: f.email || undefined, isActive: party?.isActive ?? true }
     try { onSaved(party ? await put(`/accounting/parties/${party.id}`, body) : await post('/accounting/parties', body)) }
     catch (e) { setError(errText(e, 'Could not save.')) } finally { setSaving(false) }
   }
   const who = isVendor ? 'Vendor' : 'Customer'
   return (
     <div style={{ position: 'fixed', inset: 0, zIndex: 60, background: 'rgba(0,0,0,0.45)', display: 'flex', alignItems: 'flex-start', justifyContent: 'center', paddingTop: 50, overflowY: 'auto' }}>
-      <div style={{ width: '100%', maxWidth: taxed ? 680 : 560, margin: '0 16px 32px' }}>
+      <div style={{ width: '100%', maxWidth: taxed || atFbr ? 680 : 560, margin: '0 16px 32px' }}>
         <Panel title={party ? `Edit ${who}` : `New ${who}`} onClose={onClose} home={false}>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
             <Field label={`${who} name`} required style={{ gridColumn: 'span 2' }}><input value={f.name} onChange={e => set('name')(e.target.value)} style={inputStyle} autoFocus /></Field>
@@ -203,6 +204,10 @@ export function PartyModal({ side, party, name = '', onClose, onSaved }) {
           {taxed && <>
             <p style={{ margin: '16px 0 10px', fontSize: 12, fontWeight: 900, color: NAVY, letterSpacing: '0.04em' }}>WITHHOLDING TAX</p>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }}><PayeeFields f={tax} set={x => setTax(o => ({ ...o, ...x }))} full /></div>
+          </>}
+          {atFbr && <>
+            <p style={{ margin: '16px 0 10px', fontSize: 12, fontWeight: 900, color: NAVY, letterSpacing: '0.04em' }}>FBR DIGITAL INVOICING</p>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }}><BuyerFields f={tax} set={x => setTax(o => ({ ...o, ...x }))} cnic={!taxed} /></div>
           </>}
           <Actions onClose={onClose} onSave={save} saving={saving} label={party ? 'Save changes' : `Add ${who.toLowerCase()}`} error={error} />
         </Panel>

@@ -755,6 +755,8 @@ model AccountingParty {
   salesTaxActive Boolean?
   cnic           String?
   city           String?
+  province       String? // FBR digital invoices: the province of the buyer, as FBR spells it
+  fbrRegistered  Boolean? // registered for sales tax with FBR (an invoice says Registered or Unregistered)
   exemptNo       String? // an exemption certificate: no income tax is withheld while it lasts
   exemptFrom     DateTime? @db.Date
   exemptUntil    DateTime? @db.Date
@@ -841,6 +843,7 @@ model Voucher {
   made               Voucher[]            @relation("VoucherSource")
   withholdings       Withholding[]
   taxDeposit         TaxDeposit?
+  fbrInvoice         FbrInvoice?
   /// Last emailed: when and to whom
   sentAt             DateTime?
   sentTo             String?
@@ -1008,6 +1011,10 @@ model ServiceItem {
   code        String   @unique
   name        String
   description String?  @db.Text
+  /// FBR digital invoices: HS code, sale type and unit of this service; empty uses the ones in Accounting Settings
+  hsCode      String?
+  saleType    String?
+  uom         String?
   isActive    Boolean  @default(true)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
@@ -1159,6 +1166,7 @@ model TaxCode {
   hints        String?           @db.Text // words that point to this section when nobody has chosen one
   note         String?           @db.Text
   endsOn       DateTime?         @db.Date // the section stops after this day
+  fbrCode      String? // the payment section code in FBR's withholding statement
   sort         Int               @default(0)
   rates        TaxCodeRate[]
   withholdings Withholding[]
@@ -1222,6 +1230,26 @@ model Withholding {
 }
 
 /// Withheld tax paid to the government: the payment slip (PSID) first, then the CPR once the bank has the money.
+/// An invoice's place in FBR's digital invoicing: the last thing sent and what FBR answered
+model FbrInvoice {
+  id        String    @id @default(cuid())
+  voucherId String    @unique
+  voucher   Voucher   @relation(fields: [voucherId], references: [id], onDelete: Restrict)
+  mode      String // sandbox | production
+  status    String // sending | sent | failed | unsure (no answer came back: it may or may not be at FBR)
+  fbrNumber String?   @unique
+  error     String?   @db.Text
+  request   String?   @db.Text // what was sent, as it was sent (JSON, encrypted: it names the buyer)
+  response  Json?
+  sentById  String?
+  sentAt    DateTime? // when FBR took it
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@index([status])
+  @@map("fbr_invoices")
+}
+
 model TaxDeposit {
   id          String    @id @default(cuid())
   kind        String // vendor | salary

@@ -93,7 +93,7 @@ export class TaxService {
         levy: V.oneOf(b.levy, 'Tax', ['income', 'sales'] as const) ?? 'income', authority: V.str(b.authority, 'Paid to', { max: 20 }) ?? 'FBR',
         basis: V.oneOf(b.basis, 'Worked out on', ['amount', 'sales_tax', 'rent'] as const) ?? 'amount', floor: V.num(b.floor, 'Yearly minimum', { min: 0 }) || null,
         hints: V.str(b.hints, 'Words', { max: 2000 }) ?? null, note: V.str(b.note, 'Note', { max: 1000 }) ?? null,
-        endsOn: (d => (d ? dateOnly(d) : null))(V.date(b.endsOn, 'Last day')),
+        endsOn: (d => (d ? dateOnly(d) : null))(V.date(b.endsOn, 'Last day')), ...(b.fbrCode !== undefined ? { fbrCode: V.str(b.fbrCode, 'FBR code', { max: 20 }) ?? null } : {}),
       } : {}),
     }
   }

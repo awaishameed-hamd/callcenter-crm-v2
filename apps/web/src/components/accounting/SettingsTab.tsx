@@ -18,6 +18,7 @@ import { METHOD_OPTS } from './AssetPanel'
 import { uploadFile, fileHref } from '@/lib/storage'
 import { useAuth } from '@/contexts/AuthContext'
 import { todayPk } from './arShared'
+import { PROVINCES, SALE_TYPES } from './fbrShared'
 
 const NAVY = P.navyGr, TEAL = P.tealGr
 const lab = { ...labelStyle, color: TEAL }
@@ -109,6 +110,7 @@ export function SettingsTab() {
             <input type="number" min={1} max={90} step={1} value={s.reminderDays ?? ''} placeholder="Off"
               onChange={e => set({ reminderDays: e.target.value === '' ? null : Math.round(Number(e.target.value)) })} style={{ ...inputStyle, width: 120 }} />
           </Section>
+          {s.fbr && <Fbr v={s.fbr} set={p => set({ fbr: { ...s.fbr, ...p } })} boss={boss} />}
         </>
       )}
       {locking && <LockPopup current={saved.lockDate} onClose={() => setLocking(false)} onSaved={x => { setLocking(false); setS(v => ({ ...v, lockDate: x.lockDate, lockedBy: x.lockedBy, lockedAt: x.lockedAt })); setSaved(x); loadAccSettings(true) }} />}
@@ -120,6 +122,58 @@ export function SettingsTab() {
 }
 
 const longDate = (d) => (d ? new Date(`${d}T00:00:00Z`).toLocaleDateString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric' }) : '')
+
+// ── FBR digital invoicing ─────────────────────────────────────────────────────
+function Fbr({ v, set, boss }) {
+  const live = v.mode === 'production'
+  return (
+    <Section n={10} title="FBR digital invoicing" note="Sends invoices to FBR and prints its number, QR code and logo on them. FBR gives the tokens in IRIS once this system and its internet address are registered there. Start with the sandbox: its numbers are tests only.">
+      {!boss
+        ? <p style={{ margin: 0, fontSize: 13, color: NAVY }}>{v.on ? `On, ${live ? 'live' : 'sandbox'}.` : 'Off.'} Only an admin or director can change this.</p>
+        : (
+          <div style={{ display: 'grid', gap: 12 }}>
+            <div style={{ display: 'flex', gap: 28, flexWrap: 'wrap' }}>
+              <div><label style={lab}>Digital invoicing</label><Choice value={v.on} onChange={on => set({ on })} options={[[true, 'On'], [false, 'Off']]} /></div>
+              <div><label style={lab}>FBR system</label><Choice value={v.mode} onChange={mode => set({ mode })} options={[['sandbox', 'Sandbox'], ['production', 'Live']]} /></div>
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(145px, 1fr))', gap: 12 }}>
+              <div><label style={lab}>Your province</label><StyledSelect compact value={v.province ?? ''} onChange={province => set({ province: province || null })} options={PROVINCES} placeholder="Choose" /></div>
+              <div><label style={lab}>Usual sale type</label><StyledSelect compact value={v.saleType} onChange={saleType => set({ saleType })} options={SALE_TYPES} /></div>
+              <div><label style={lab}>Usual HS code</label><input value={v.hsCode ?? ''} onChange={e => set({ hsCode: e.target.value })} placeholder="9815.6000" style={box} /></div>
+              <div><label style={lab}>Usual unit</label><input value={v.uom} onChange={e => set({ uom: e.target.value })} style={box} /></div>
+              <div><label style={lab}>Sandbox scenario</label><input value={v.scenario ?? ''} onChange={e => set({ scenario: e.target.value })} placeholder="SN019" style={box} /></div>
+              <div><label style={lab}>FBR code for salaries</label><input value={v.salaryCode ?? ''} onChange={e => set({ salaryCode: e.target.value })} placeholder="From FBR's template" style={box} /></div>
+            </div>
+            <Tokens />
+          </div>
+        )}
+    </Section>
+  )
+}
+
+/** The tokens are saved on their own and never shown again. */
+function Tokens() {
+  const [at, setAt] = useState(null), [typed, setTyped] = useState({}), [busy, setBusy] = useState(''), [err, setErr] = useState('')
+  useEffect(() => { get('/accounting/fbr/tokens').then(setAt).catch(e => setErr(errText(e))) }, [])
+  async function save(mode) {
+    setBusy(mode); setErr('')
+    try { setAt(await put('/accounting/fbr/tokens', { mode, token: typed[mode] })); setTyped(t => ({ ...t, [mode]: '' })) } catch (e) { setErr(errText(e)) } finally { setBusy('') }
+  }
+  return (
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 12 }}>
+      {[['sandbox', 'Sandbox token'], ['production', 'Live token']].map(([k, l]) => (
+        <div key={k}>
+          <label style={lab}>{l}{at ? (at[k] ? `, saved ${longDate(String(at[k]).slice(0, 10))}` : ', not saved yet') : ''}</label>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <input type="password" autoComplete="new-password" value={typed[k] ?? ''} onChange={e => setTyped(t => ({ ...t, [k]: e.target.value }))} placeholder={at?.[k] ? 'Type a new one to replace it' : 'Paste it here'} aria-label={l} style={box} />
+            <SecondaryButton onClick={() => save(k)} disabled={!typed[k]?.trim() || !!busy}>{busy === k ? 'Saving…' : 'Save Token'}</SecondaryButton>
+          </div>
+        </div>
+      ))}
+      {err && <p style={{ margin: 0, color: '#DC2626', fontSize: 12.5 }}>{err}</p>}
+    </div>
+  )
+}
 
 // ── Company profile: name, address, contacts, tax numbers, logo ───────────────
 function Company({ s, set }) {
@@ -218,7 +272,7 @@ function Classes() {
   const load = () => get('/accounting/fixed-assets/classes').then(setRows).catch(() => setRows([]))
   useEffect(() => { load() }, [])
   return (
-    <Section n={10} title="Asset classes" note="Every cost account under Property, Plant & Equipment, Intangible Assets and Investment Properties is a class. Click one to set its accounts, model and the method new assets start with.">
+    <Section n={11} title="Asset classes" note="Every cost account under Property, Plant & Equipment, Intangible Assets and Investment Properties is a class. Click one to set its accounts, model and the method new assets start with.">
       <DataTable id="far-classes" rows={rows ?? []} loading={!rows} rowKey={r => r.accountId} minWidth={1150} onRowClick={r => setEdit(r)} rowStyle={() => ({ cursor: 'pointer' })}
         emptyText="No asset classes in the chart of accounts yet."
         columns={[
@@ -296,7 +350,7 @@ function Rooms({ useLocations }) {
   const list = (rows ?? []).slice().sort((a, b) => (multi ? office(a.locationId).localeCompare(office(b.locationId)) : 0) || a.name.localeCompare(b.name))
   const toggle = async (r) => { await put(`/accounting/fixed-assets/sub-locations/${r.id}`, { name: r.name, locationId: r.locationId, isActive: !r.isActive }); load() }
   return (
-    <Section n={11} title="Asset locations" action={<PrimaryButton onClick={() => setEdit({ name: '', locationId: '' })}><PlusIcon /> Add Location</PrimaryButton>}
+    <Section n={12} title="Asset locations" action={<PrimaryButton onClick={() => setEdit({ name: '', locationId: '' })}><PlusIcon /> Add Location</PrimaryButton>}
       note={multi ? 'Rooms and areas inside each office (HR office, Admin office, Hall), kept apart from the offices themselves.' : 'Rooms and areas where assets sit (HR office, Admin office, CEO office, Hall).'}>
       <DataTable id="far-rooms" rows={list} loading={!rows} rowKey={r => r.id} minWidth={560} emptyText="No asset locations yet."
         onRowContextMenu={(e, r) => menu.open(e, r)} rowStyle={r => ({ cursor: 'context-menu', ...(r.isActive ? {} : { opacity: 0.55 }) })}
@@ -352,7 +406,7 @@ function Runs() {
   }
   const due = d?.due ?? []
   return (
-    <Section n={12} title="Depreciation runs" action={due.length > 0 && <PrimaryButton onClick={postDue} disabled={busy}>{busy ? 'Posting…' : `Post ${due.length} Due Period${due.length === 1 ? '' : 's'}`}</PrimaryButton>}
+    <Section n={13} title="Depreciation runs" action={due.length > 0 && <PrimaryButton onClick={postDue} disabled={busy}>{busy ? 'Posting…' : `Post ${due.length} Due Period${due.length === 1 ? '' : 's'}`}</PrimaryButton>}
       note={due.length ? `Due now: ${due.join(', ')}. They also post by themselves overnight.` : 'Every finished period is posted. The next posts by itself the night after the period ends.'}>
       {err && <p style={{ color: '#DC2626', fontSize: 12.5 }}>{err}</p>}
       {msg && <p style={{ color: '#16A34A', fontSize: 12.5, fontWeight: 700 }}>{msg}</p>}

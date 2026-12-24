@@ -7,6 +7,7 @@ import { PrismaService } from '../prisma/prisma.service'
 import { V, fail } from '../../common/utils/validate'
 import { PKT_TZ, todayIn, dateOnly, fmtDateOnly, parseYmd, ymd, addDays, monthEnd } from '../../common/utils/time'
 import { AccountingService } from './accounting.service'
+import { fbrSettings, readFbrSettings, type FbrSettings } from './fbr'
 import { runEngine, posOf, posAfter, Params, Method, Ev, EngineIn } from './fa-engine'
 
 /**
@@ -56,7 +57,7 @@ export type Settings = {
   companyName: string; address: string | null; phone: string | null; email: string | null; ntn: string | null; strn: string | null; logoKey: string | null
   frequency: (typeof FREQS)[number]; ipModel: 'cost' | 'fair_value'; useLocations: boolean; useProjects: boolean; useCostCentres: boolean
   currencies: string[]; lockDate: string | null; lockedBy: string | null; lockedAt: string | null; require2fa: boolean
-  taxEnabled: boolean; reminderDays: number | null
+  taxEnabled: boolean; reminderDays: number | null; fbr: FbrSettings
 }
 export const DEFAULT_CURRENCIES = ['PKR', 'USD', 'GBP', 'EUR']
 const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v : null)
@@ -96,6 +97,8 @@ export class FixedAssetsService {
       taxEnabled: s.taxEnabled === true,
       // Payment reminders (Phase 4): days after the due date an overdue invoice is emailed once; off when empty
       reminderDays: Number.isInteger(s.reminderDays) && s.reminderDays > 0 ? s.reminderDays : null,
+      // FBR digital invoicing: off until switched on; its tokens are kept apart and never read out
+      fbr: fbrSettings(s.fbr),
       frequency: FREQS.includes(s.frequency) ? s.frequency : 'monthly', ipModel: s.ipModel === 'fair_value' ? 'fair_value' : 'cost',
       // Dimensions stay on until switched off, as entries showed them before this setting existed
       useLocations: s.useLocations !== false, useProjects: s.useProjects !== false, useCostCentres: s.useCostCentres !== false,
@@ -121,6 +124,8 @@ export class FixedAssetsService {
     }
     const require2fa = V.bool(b.require2fa) ?? cur.require2fa
     if (require2fa !== cur.require2fa && (!actor || !['ADMIN', 'DIRECTOR'].includes(actor.role))) fail('Only an admin or director can change the two-step sign-in rule.')
+    const fbr = readFbrSettings(b.fbr, cur.fbr)
+    if (JSON.stringify(fbr) !== JSON.stringify(cur.fbr) && (!actor || !['ADMIN', 'DIRECTOR'].includes(actor.role))) fail('Only an admin or director can change the FBR settings.')
     let currencies = cur.currencies
     if (b.currencies !== undefined) {
       if (!Array.isArray(b.currencies)) fail('Currencies must be a list.')
@@ -143,7 +148,7 @@ export class FixedAssetsService {
       companyName: V.str(b.companyName, 'Company name', { max: 120 }) ?? cur.companyName,
       address: text('address', 'Address', 300), phone: text('phone', 'Phone', 40), email, ntn: text('ntn', 'NTN', 30), strn: text('strn', 'STRN', 30), logoKey,
       currencies, lockDate, lockedBy, lockedAt, require2fa, taxEnabled: V.bool(b.taxEnabled) ?? cur.taxEnabled,
-      reminderDays: b.reminderDays === undefined ? cur.reminderDays : V.int(b.reminderDays, 'Reminder days', { min: 1, max: 90 }) ?? null,
+      reminderDays: b.reminderDays === undefined ? cur.reminderDays : V.int(b.reminderDays, 'Reminder days', { min: 1, max: 90 }) ?? null, fbr,
       frequency, ipModel,
       useLocations: V.bool(b.useLocations) ?? cur.useLocations, useProjects: V.bool(b.useProjects) ?? cur.useProjects, useCostCentres: V.bool(b.useCostCentres) ?? cur.useCostCentres,
     }

@@ -3,6 +3,8 @@ import { BankingService } from './banking.service'
 import { TaxController } from './tax.controller'
 import { TaxService } from './tax.service'
 import { WithholdingService } from './withholding.service'
+import { FbrController } from './fbr.controller'
+import { FbrService } from './fbr.service'
 import { PapersController } from './papers.controller'
 import { PapersService } from './papers.service'
 import { ImportsController } from './imports.controller'
@@ -24,8 +26,8 @@ import { FixedAssetsController } from './fixed-assets.controller'
 
 @Module({
   imports:     [JwtModule.register({}), AuthModule],
-  controllers: [DimensionsController, FixedAssetsController, AssetScanController, AuditController, BankingController, TaxController, PapersController, ImportsController, ReportsPackController, AccountingController],
-  providers:   [AccountingService, DimensionsService, ArApService, FixedAssetsService, BankingService, TaxService, WithholdingService, PapersService, ImportsService, ReportsPackService],
+  controllers: [DimensionsController, FixedAssetsController, AssetScanController, AuditController, BankingController, TaxController, FbrController, PapersController, ImportsController, ReportsPackController, AccountingController],
+  providers:   [AccountingService, DimensionsService, ArApService, FixedAssetsService, BankingService, TaxService, WithholdingService, FbrService, PapersService, ImportsService, ReportsPackService],
   exports:     [AccountingService, ArApService],   // the WhatsApp Inbox saves its vouchers, bill payments and deposits through them
 })
 export class AccountingModule {}

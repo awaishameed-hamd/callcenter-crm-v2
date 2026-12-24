@@ -12,6 +12,8 @@ import { FilterBar, FilterSearch, FilterCount, PrimaryButton, PlusIcon, pillBtn 
 import { DeleteConfirm } from '@/components/ui/DeleteConfirm'
 import { RowMenu, useRowMenu } from '@/components/ui/RowMenu'
 import { P, Btn, Input, Select, Modal, AccHeader } from './shared'
+import { useAccSettings } from './arShared'
+import { SALE_TYPES } from './fbrShared'
 // ══════════════════════════════════════════════════════════════════════════════
 // DIMENSIONS TAB: Locations, Cost Centres, Projects
 // ══════════════════════════════════════════════════════════════════════════════
@@ -149,8 +151,8 @@ function LocationsPanel({ nav }) {
         width="max-w-lg" headerStyle={{ background: `linear-gradient(135deg, ${P.tealDk} 0%, ${P.tealGr} 100%)` }}>
         <form onSubmit={save} className="space-y-3 p-1">
           <div className={editing ? 'grid grid-cols-2 gap-3' : ''}>
-            {editing && <Input label="Location Code *" value={form.code} onChange={v => setF('code', v)} required />}
-            <Input label="Location Name *" value={form.name} onChange={v => setF('name', v)} required placeholder="e.g. Lahore Branch" />
+            {editing && <Input label="Location Code" value={form.code} onChange={v => setF('code', v)} required />}
+            <Input label="Location Name" value={form.name} onChange={v => setF('name', v)} required placeholder="e.g. Lahore Branch" />
           </div>
           <Input label="Address" value={form.address} onChange={v => setF('address', v)} placeholder="Street address…" />
           <div className="grid grid-cols-2 gap-3">
@@ -179,7 +181,9 @@ function SimplePanel({ nav, kind }) {
   const [saving, setSaving]   = useState(false)
   const [msg, setMsg]         = useState(null)
 
-  const blank = { code: '', name: '', description: '' }
+  // What FBR's digital invoice asks about a service; empty takes what is in Settings
+  const fbr = useAccSettings()?.fbr, atFbr = kind === 'services' && !!fbr?.on
+  const blank = { code: '', name: '', description: '', ...(atFbr ? { hs_code: '', sale_type: '', uom: '' } : {}) }
   const [form, setForm] = useState(blank)
   const setF = (k, v) => setForm(p => ({ ...p, [k]: v }))
 
@@ -193,7 +197,7 @@ function SimplePanel({ nav, kind }) {
   useEffect(() => { fetchRows() }, [fetchRows])
 
   const openAdd  = () => { setEditing(null); setForm(blank); setModal(true) }
-  const openEdit = (row) => { setEditing(row); setForm({ code: row.code, name: row.name, description: row.description ?? '' }); setModal(true) }
+  const openEdit = (row) => { setEditing(row); setForm({ code: row.code, name: row.name, description: row.description ?? '', ...(atFbr ? { hs_code: row.hs_code ?? '', sale_type: row.sale_type ?? '', uom: row.uom ?? '' } : {}) }); setModal(true) }
 
   const save = async (e) => {
     e.preventDefault(); setSaving(true)
@@ -240,10 +244,17 @@ function SimplePanel({ nav, kind }) {
         width="max-w-md" headerStyle={{ background: `linear-gradient(135deg, ${P.tealDk} 0%, ${P.tealGr} 100%)` }}>
         <form onSubmit={save} className="space-y-3 p-1">
           <div className={editing ? 'grid grid-cols-2 gap-3' : ''}>
-            {editing && <Input label="Code *" value={form.code} onChange={v => setF('code', v)} required />}
-            <Input label="Name *" value={form.name} onChange={v => setF('name', v)} required placeholder={S.name} />
+            {editing && <Input label="Code" value={form.code} onChange={v => setF('code', v)} required />}
+            <Input label="Name" value={form.name} onChange={v => setF('name', v)} required placeholder={S.name} />
           </div>
           <Input label="Description" value={form.description} onChange={v => setF('description', v)} placeholder={S.desc} />
+          {atFbr && 'hs_code' in form && <>
+            <Select label="FBR sale type" value={form.sale_type} onChange={v => setF('sale_type', v)} options={SALE_TYPES} placeholder={`As in Settings (${fbr.saleType})`} />
+            <div className="grid grid-cols-2 gap-3">
+              <Input label="FBR HS code" value={form.hs_code} onChange={v => setF('hs_code', v)} placeholder={fbr.hsCode ?? '9815.6000'} />
+              <Input label="FBR unit" value={form.uom} onChange={v => setF('uom', v)} placeholder={fbr.uom} />
+            </div>
+          </>}
           <div className="flex justify-end gap-2 pt-1">
             <Btn variant="ghost" type="button" onClick={() => setModal(false)}>Cancel</Btn>
             <Btn type="submit" disabled={saving}>{saving ? 'Saving…' : `${editing ? 'Update' : 'Add'} ${S.Noun}`}</Btn>
@@ -336,8 +347,8 @@ function ProjectsPanel({ nav }) {
         width="max-w-xl" headerStyle={{ background: `linear-gradient(135deg, ${P.tealDk} 0%, ${P.tealGr} 100%)` }}>
         <form onSubmit={save} className="space-y-3 p-1">
           <div className={editing ? 'grid grid-cols-2 gap-3' : ''}>
-            {editing && <Input label="Project Code *" value={form.code} onChange={v => setF('code', v)} required />}
-            <Input label="Project Name *" value={form.name} onChange={v => setF('name', v)} required placeholder="e.g. Website Redesign" />
+            {editing && <Input label="Project Code" value={form.code} onChange={v => setF('code', v)} required />}
+            <Input label="Project Name" value={form.name} onChange={v => setF('name', v)} required placeholder="e.g. Website Redesign" />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <Input label="Client Name" value={form.client_name} onChange={v => setF('client_name', v)} placeholder="e.g. ABC Corp" />

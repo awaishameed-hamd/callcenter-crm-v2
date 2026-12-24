@@ -2,6 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common'
 import { PrismaService } from '../prisma/prisma.service'
 import { V, fail } from '../../common/utils/validate'
 import { dateOnly } from '../../common/utils/time'
+import { readHsCode } from './fbr'
 
 const PROJECT_STATUSES = ['active', 'completed', 'on_hold', 'cancelled']
 type Kind = 'location' | 'costCentre' | 'project' | 'service'
@@ -59,7 +60,15 @@ export class DimensionsService {
         notes:   V.str(b.notes, 'Notes') ?? null,
       }
     }
-    if (kind === 'costCentre' || kind === 'service') return { ...base, description: V.str(b.description, 'Description') ?? null }
+    if (kind === 'service') {
+      return {
+        ...base, description: V.str(b.description, 'Description') ?? null,
+        // FBR digital invoices; not sent, they stay as they are
+        ...(b.hsCode !== undefined ? { hsCode: readHsCode(b.hsCode) } : {}), ...(b.saleType !== undefined ? { saleType: V.str(b.saleType, 'Sale type', { max: 100 }) ?? null } : {}),
+        ...(b.uom !== undefined ? { uom: V.str(b.uom, 'Unit', { max: 60 }) ?? null } : {}),
+      }
+    }
+    if (kind === 'costCentre') return { ...base, description: V.str(b.description, 'Description') ?? null }
     const start = V.date(b.startDate, 'Start date') ?? null
     const end   = V.date(b.endDate, 'End date') ?? null
     if (start && end && end < start) fail('End date must be on or after the start date.')

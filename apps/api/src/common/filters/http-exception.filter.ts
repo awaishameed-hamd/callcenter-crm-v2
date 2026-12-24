@@ -13,6 +13,8 @@ function fromTrigger(exception: unknown): string | null {
   const rec = /RECONCILED:([^\s]*)/.exec(msg)
   if (rec) return `${rec[1] || 'This entry'} is in a finished bank reconciliation, so it cannot be changed or deleted. Undo that reconciliation first (Banking, Reconcile, History).`
   if (msg.includes('TAX_DEPOSITED:')) return 'The tax on this is in a tax deposit already, so it cannot be changed or deleted. Take it out in Tax, Tax Deposits first.'
+  const fbr = /AT_FBR:([0-9DI]*)/.exec(msg)
+  if (fbr) return `This invoice is at FBR${fbr[1] ? ` as ${fbr[1]}` : ''}, so it cannot be edited, reversed or deleted. Make a credit note for it instead.`
   return null
 }
 

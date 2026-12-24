@@ -13,6 +13,7 @@ import { RowMenu, useRowMenu } from '@/components/ui/RowMenu'
 import { P, fmt, AccHeader, ExportBtn, makePDF, makeXLSX, usePeriod, PeriodPicker } from './shared'
 import { WhtSections } from './WhtSections'
 import { TaxDeposits } from './TaxDeposits'
+import { FbrTab } from './FbrTab'
 import { get, post, put, del, errText, F, inputStyle, labelStyle, Chip, useAccounts, useAccSettings, todayPk, TYPE_LABEL } from './arShared'
 
 const NAVY = P.navyGr, TEAL = P.tealGr, RED = '#B91C1C'
@@ -108,7 +109,7 @@ export const whtAmountOf = (codes, codeId, amount, base) => {
 
 // ══ Tax tab ═══════════════════════════════════════════════════════════════════
 
-const TABS = [['summary', 'Summary'], ['sales', 'Sales Tax Detail'], ['wht', 'Withholding'], ['deposits', 'Tax Deposits'], ['sections', 'Withholding Sections'], ['codes', 'Tax Codes']]
+const TABS = [['summary', 'Summary'], ['sales', 'Sales Tax Detail'], ['wht', 'Withholding'], ['deposits', 'Tax Deposits'], ['fbr', 'FBR'], ['sections', 'Withholding Sections'], ['codes', 'Tax Codes']]
 
 function Figure({ label, value, tone = NAVY }) {
   return (
@@ -133,6 +134,7 @@ export function TaxTab() {
       {tab === 'sales' && <Detail from={from} to={to} period={period} />}
       {tab === 'wht' && <Withholding p={p} period={period} />}
       {tab === 'deposits' && <TaxDeposits />}
+      {tab === 'fbr' && <FbrTab />}
       {tab === 'sections' && <WhtSections />}
       {tab === 'codes' && <Codes />}
     </>

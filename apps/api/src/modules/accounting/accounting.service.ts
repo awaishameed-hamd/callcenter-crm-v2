@@ -855,6 +855,8 @@ export class AccountingService {
     const tied = await tx.voucher.findMany({ where: { OR: [{ linkedVoucherId: { in: ids }, voucherType: 'JV' }, { reversalOfId: { in: ids } }] }, select: { id: true } })
     const all = [...new Set([...ids, ...tied.map(t => t.id)])]
     await tx.voucher.updateMany({ where: { depositId: { in: all } }, data: { depositId: null } })
+    // FBR: tests and refusals go with the invoice; one FBR holds keeps its record, and the database refuses the delete
+    await tx.fbrInvoice.deleteMany({ where: { voucherId: { in: all }, OR: [{ mode: 'sandbox' }, { status: 'failed' }] } })
     await tx.accountingAttachment.deleteMany({ where: { attachableType: 'voucher', attachableId: { in: all } } })
     await tx.voucher.deleteMany({ where: { id: { in: all } } })   // lines and applications go with them (cascade)
     await this.fa.dropOrphans(tx, all)   // assets those vouchers brought in and nothing else holds

@@ -85,7 +85,7 @@ function SectionDialog({ code: first, onClose, reload }) {
   const [code, setCode] = useState(first), isNew = !code.id, used = code.used > 0
   const [v, setV] = useState({
     name: first.name ?? '', section: first.section ?? '', levy: first.levy ?? 'income', authority: first.authority ?? 'FBR', basis: first.basis ?? 'amount', accountId: first.accountId ?? '',
-    floor: first.floor ? String(first.floor) : '', endsOn: first.endsOn ?? '', isActive: first.isActive ?? true, hints: first.hints ?? '', note: first.note ?? '',
+    floor: first.floor ? String(first.floor) : '', endsOn: first.endsOn ?? '', isActive: first.isActive ?? true, hints: first.hints ?? '', note: first.note ?? '', fbrCode: first.fbrCode ?? '',
   })
   const [rate, setRate] = useState(first.id ? null : rateForm(null, todayPk()))   // open while a rate is typed
   const [busy, setBusy] = useState(false), [err, setErr] = useState(''), [dropping, setDropping] = useState(null)
@@ -129,10 +129,10 @@ function SectionDialog({ code: first, onClose, reload }) {
         {head(2, 'When it applies')}
         <div><label style={lab}>Yearly minimum (PKR)</label><MoneyInput value={v.floor} onChange={x => set({ floor: x })} placeholder="0.00" style={{ ...box, textAlign: 'right' }} /></div>
         <div><label style={lab}>Last day</label><input type="date" value={v.endsOn} onChange={e => set({ endsOn: e.target.value })} style={box} /></div>
+        <div><label style={lab}>FBR code</label><input value={v.fbrCode} onChange={e => set({ fbrCode: e.target.value })} placeholder="From FBR's template" style={box} /></div>
         <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 12.5, color: NAVY, cursor: 'pointer', alignSelf: 'end', height: 33 }}>
           <input type="checkbox" checked={v.isActive} onChange={e => set({ isActive: e.target.checked })} style={{ width: 15, height: 15, accentColor: TEAL }} />Section is on
         </label>
-        <span />
 
         {head(3, 'Rates', !rate && <button type="button" onClick={() => setRate(rateForm(code.rates?.[0], todayPk()))} style={dialogBtn('#fff', TEAL, TEAL)}>Change Rate</button>)}
         {rate && (

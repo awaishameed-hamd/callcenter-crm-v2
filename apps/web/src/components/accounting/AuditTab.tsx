@@ -21,7 +21,7 @@ export const RECORD = {
   payroll_items: 'Payroll column', payroll_runs: 'Payroll month', payroll_lines: 'Payroll line', payroll_payments: 'Salary payment',
   payroll_loans: 'Employee loan', payroll_loan_repayments: 'Loan paid back', payroll_settlements: 'Final settlement', app_settings: 'Settings',
   bank_reconciliations: 'Bank reconciliation', bank_transactions: 'Bank statement line', bank_rules: 'Bank rule', tax_codes: 'Tax code',
-  tax_code_rates: 'Withholding rate', tax_deposits: 'Tax deposit',
+  tax_code_rates: 'Withholding rate', tax_deposits: 'Tax deposit', fbr_invoices: 'FBR invoice',
 }
 const ACTION = { insert: ['Added', ['#166534', '#DCFCE7']], update: ['Changed', [TEAL, '#E0F2F4']], delete: ['Deleted', ['#B91C1C', '#FEE2E2']] }
 const FIELD = {

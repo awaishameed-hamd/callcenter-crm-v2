@@ -114,6 +114,15 @@ function footer(doc, s, text = null) {
   }
 }
 
+/** FBR's logo, the QR code of its number at the one inch it asks for, and the number, left of the totals. */
+async function fbrSeal(doc, y, f) {
+  const logo = await loadImage('/fbr-digital-invoicing.png')
+  doc.addImage(logo.dataUrl, 'PNG', M, y, 25.4, 25.4); doc.addImage(f.qr, 'PNG', M + 28, y, 25.4, 25.4)
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(...C.soft); doc.text(f.test ? 'FBR invoice number (sandbox test, not valid)' : 'FBR invoice number', M, y + 29)
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5); doc.setTextColor(...C.ink); doc.text(t(f.number), M, y + 33)
+  return y + 35
+}
+
 /** The PDF of a paper. 'save' downloads it; 'base64' returns it for email. */
 export async function buildPdf(paper, mode = 'save') {
   const [{ jsPDF }, { default: autoTable }] = await Promise.all([import('jspdf'), import('jspdf-autotable')])
@@ -122,7 +131,10 @@ export async function buildPdf(paper, mode = 'save') {
   let y = await header(doc, s, paper.title, paper.meta)
   y = partyBlock(doc, y, paper.partyLabel, paper.party)
   y = table(doc, autoTable, y, paper.cols, paper.rows, paper.boldRows)
+  if (paper.fbr && y + 42 > 279) { doc.addPage(); y = 14 }
+  const seal = paper.fbr ? await fbrSeal(doc, y + 5, paper.fbr) : 0
   if (paper.totals?.length) y = totals(doc, y + 7, paper.totals)
+  y = Math.max(y, seal)
   if (paper.ageing) {
     autoTable(doc, { ...TABLE, startY: y + 4, head: [paper.ageing.head], body: [paper.ageing.row],
       columnStyles: Object.fromEntries(paper.ageing.head.map((_, i) => [i, { halign: 'right' }])) })
@@ -166,13 +178,14 @@ export async function voucherPaper(id, open = null) {
       ],
     }
   }
+  const fbr = type === 'INV' ? await get(`/accounting/fbr/paper/${id}`) : null   // a failure stops the paper: an invoice FBR knows must not go out without its number
   const own = OWN_CREDIT.includes(type) ? cr : dr
   const lines = v.lines.filter(l => !l.isTax && own(l) > 0)
   const tax = r2(v.lines.filter(l => l.isTax).reduce((s, l) => s + own(l), 0))
   const taxed = lines.some(l => l.taxCode), net = r2(lines.reduce((s, l) => s + own(l), 0))
   const owing = open !== null && open !== undefined && (type === 'INV' || type === 'BILL')
   return {
-    ...base, partyLabel: type === 'BILL' || type === 'VC' ? 'Vendor' : 'Bill to',
+    ...base, fbr, partyLabel: type === 'BILL' || type === 'VC' ? 'Vendor' : 'Bill to',
     cols: [{ label: '#', w: 12, center: true }, { label: 'Description' }, taxed && { label: 'Tax', w: 42 }, { label: `Amount (${cur})`, w: 40, right: true }].filter(Boolean),
     rows: lines.map((l, i) => [String(i + 1), l.description || l.account?.accountName || '', ...(taxed ? [l.taxCode?.name ?? ''] : []), fm(own(l))]),
     totals: [
