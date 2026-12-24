@@ -71,9 +71,6 @@ try {
   check('Quote: a receivables line is refused', (await call('POST', '/accounting/papers/quotes', { token: T, body: { ...qBody, lines: [{ accountId: ar.id, amount: 5 }] } })).status === 422)
   const shown = await call('GET', `/accounting/papers/item/${q.data?.id}`, { token: T })
   check('Quote: opens with its lines and account names', shown.data?.lines?.length === 2 && !!shown.data.lines[0].account?.accountName && shown.data.status === 'Open', JSON.stringify(shown.data?.status))
-  const entries = await call('GET', '/accounting/vouchers?perPage=10000', { token: T })
-  const entryList = entries.data?.data ?? entries.data
-  check('Quote: not listed among entries', Array.isArray(entryList) && entryList.length > 0 && !entryList.some(v => v.id === q.data?.id), JSON.stringify(entries.message))
   const edited = await call('PUT', `/accounting/papers/item/${q.data?.id}`, { token: T, body: { ...qBody, kind: 'quote', lines: [{ accountId: inc.id, amount: 1200, description: 'Setup' }] } })
   check('Quote: can be changed while open (now 1,200)', near(edited.data?.total, 1200), JSON.stringify(edited.message))
   check('Quote: marked accepted', (await call('POST', `/accounting/papers/item/${q.data?.id}/status`, { token: T, body: { status: 'accepted' } })).data?.status === 'accepted')
@@ -87,6 +84,9 @@ try {
   const invRow = inv.data?.id ? await db.voucher.findUnique({ where: { id: inv.data.id } }) : null
   check('Convert: the quote becomes a posted invoice tied to it', invRow?.voucherType === 'INV' && invRow.status === 'posted' && invRow.sourceId === q.data?.id, JSON.stringify(inv.message))
   check('Convert: the quote now shows Converted', (await call('GET', `/accounting/papers/item/${q.data?.id}`, { token: T })).data?.status === 'Converted')
+  const entries = await call('GET', '/accounting/vouchers?perPage=10000', { token: T })
+  const entryList = entries.data?.data ?? entries.data
+  check('Quote: only its invoice is listed among entries', Array.isArray(entryList) && entryList.some(v => v.id === inv.data?.id) && !entryList.some(v => v.id === q.data?.id), JSON.stringify(entries.message))
   check('Convert: twice is refused', (await call('POST', `/accounting/papers/item/${q.data?.id}/convert`, { token: T, body: invBody })).status === 422)
   check('Convert: the converted quote cannot change or be deleted',
     (await call('PUT', `/accounting/papers/item/${q.data?.id}`, { token: T, body: { ...qBody, kind: 'quote' } })).status === 422 && (await call('DELETE', `/accounting/papers/item/${q.data?.id}`, { token: T })).status === 422)

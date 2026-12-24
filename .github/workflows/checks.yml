@@ -1,0 +1,67 @@
+# Every push: both apps typecheck, then every apps/api/test/*.check.mjs runs on a throwaway database.
+name: Checks
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @crm/shared build
+      - run: pnpm --filter @crm/web type-check
+
+  api:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:18
+        env: { POSTGRES_USER: crm, POSTGRES_PASSWORD: crmtest, POSTGRES_DB: callcenter_v2 }
+        ports: ['5433:5432']
+        options: --health-cmd "pg_isready -U crm" --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      DATABASE_URL: postgresql://crm:crmtest@localhost:5433/callcenter_v2?schema=public
+      UPLOAD_DIR: /tmp/uploads
+      CLIENT_URL: http://localhost:3000
+      SOCKET_CORS_ORIGIN: http://localhost:3000
+      TZ: UTC
+    defaults:
+      run: { working-directory: apps/api }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+        working-directory: .
+      - run: pnpm --filter @crm/shared build
+        working-directory: .
+      - name: Keys for this run only
+        run: |
+          for k in MASTER_KEY JWT_ACCESS_SECRET JWT_REFRESH_SECRET; do v=$(openssl rand -base64 32); echo "::add-mask::$v"; echo "$k=$v" >> "$GITHUB_ENV"; done
+          mkdir -p /tmp/uploads
+      - run: npx prisma generate
+      - run: pnpm type-check
+      - run: npx nest build
+      - run: npx prisma migrate deploy && npx ts-node prisma/seed.ts && node test/fixture.mjs
+      - name: Checks
+        run: |
+          bad=0
+          for f in test/*.check.mjs; do
+            if timeout 300 node "$f" > /tmp/out.log 2>&1; then echo "ok    $(basename "$f")"; else bad=1; echo "::error::$(basename "$f")"; grep -v '^\(PASS\|ok\)' /tmp/out.log | tail -40; fi
+          done
+          exit $bad
