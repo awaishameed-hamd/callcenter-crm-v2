@@ -82,7 +82,7 @@ async function saveChat(jid: string, name: string | null, isGroup: boolean) {
 }
 
 /**
- * Names from WhatsApp's chat list and contacts. A person is kept under their phone number when WhatsApp
+ * Names of groups, and of people whose chat is linked; no one else is stored. A person is kept under their phone number when WhatsApp
  * gives one (messages carry it as remoteJid or remoteJidAlt); one without a name or number is skipped.
  */
 async function saveNames(list: any[]) {
@@ -90,6 +90,7 @@ async function saveNames(list: any[]) {
     const jid: string | undefined = c?.phoneNumber && String(c.id ?? '').endsWith('@lid') ? c.phoneNumber : c?.id
     if (!jid || ignoredJid(jid)) continue
     const isGroup = jid.endsWith('@g.us')
+    if (!isGroup && !linked.has(jid)) continue   // the phone's contact list stays on the phone (user, 2026-12-23)
     const name = c.name || c.subject || c.notify || c.verifiedName || null
     if (!name && (isGroup || jid.endsWith('@lid'))) continue
     if (!name && named.has(jid)) continue

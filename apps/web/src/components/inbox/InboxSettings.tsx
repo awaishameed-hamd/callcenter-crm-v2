@@ -66,9 +66,9 @@ export default function InboxSettings({ onClose, notify }: { onClose: () => void
   const W = st?.words ?? { entry: 'Meta', question: 'Ask', action: 'Task' }
 
   const linked = wa?.chats.filter(c => c.linked).length ?? 0
-  // Fetch the groups and the saved contacts again without a new QR link; the list reloads when they are in
+  // Fetch the groups again without a new QR link; the list reloads when they are in
   const refreshBtn = (
-    <button disabled={busy || wa?.status !== 'connected'} title={wa?.status === 'connected' ? 'Fetch the groups and saved contacts again' : 'Connect WhatsApp first'}
+    <button disabled={busy || wa?.status !== 'connected'} title={wa?.status === 'connected' ? 'Fetch the groups again' : 'Connect WhatsApp first'}
       onClick={async () => {
         await act(() => apiPost('/inbox/whatsapp/refresh'))
         notify('Refreshing the chat list. It updates in a few seconds.')
@@ -162,7 +162,7 @@ export default function InboxSettings({ onClose, notify }: { onClose: () => void
               ) : (
                 <div style={{ border: `1px dashed ${P.border}`, borderRadius: 10, padding: 12 }}>
                   <div style={{ display: 'flex', gap: 8 }}>
-                    <input autoFocus value={q} onChange={e => setQ(e.target.value)} placeholder="Search a chat or group by name or number, for example Meta Voice or Yasin" style={input} />
+                    <input autoFocus value={q} onChange={e => setQ(e.target.value)} placeholder="Search a group by name, or type a person's number with the country code" style={input} />
                     {refreshBtn}
                     <button onClick={() => { setAdding(false); setQ('') }} style={btn('#fff', '#475569', `1px solid ${P.border}`)}>Done</button>
                   </div>
@@ -189,7 +189,7 @@ export default function InboxSettings({ onClose, notify }: { onClose: () => void
                     )
                   })()}
                   <p style={{ margin: '8px 0 0', fontSize: 11.5, color: P.textMuted }}>
-                    Groups and saved contacts come from the spare WhatsApp. Missing one? Press Refresh list. A number that is not saved in the spare phone: type it to link it.
+                    Groups come from the spare WhatsApp. Missing one? Press Refresh list. For a person, type the number: the phone's contact list is not saved here.
                   </p>
                 </div>
               )}
