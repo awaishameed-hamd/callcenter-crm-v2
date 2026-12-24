@@ -284,7 +284,9 @@ export class ArApService {
     if (!apps.length) return
     const S = SIDES[sideOf(payment.voucherType)]
     const ids = apps.map(a => a.targetId)
-    await tx.$queryRaw`SELECT id FROM vouchers WHERE id IN (${Prisma.join(ids)}) FOR UPDATE`
+    // Lock the payment too, not only its targets: two applies of the same payment at once then serialize,
+    // so the second reads what the first already used and can no longer spend past the payment's total.
+    await tx.$queryRaw`SELECT id FROM vouchers WHERE id IN (${Prisma.join([payment.id, ...ids])}) FOR UPDATE`
     const targets = await tx.voucher.findMany({ where: { id: { in: ids } }, include: { appliedFrom: { include: { payment: { select: { status: true } } } } } })
     const used = n((await tx.voucherApplication.aggregate({ where: { paymentId: payment.id }, _sum: { amount: true } }))._sum.amount)
     const left = r2(n(payment.total) - used)

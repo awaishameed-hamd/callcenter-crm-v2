@@ -36,10 +36,10 @@ export class AuthController {
   lookupForReset(@Body('identifier') identifier: string) { return this.auth.lookupForReset(identifier) }
 
   @Post('forgot-password')
-  forgotPassword(@Body('identifier') identifier: string) { return this.auth.forgotPassword(identifier) }
+  forgotPassword(@Req() req: Request, @Body('identifier') identifier: string) { return this.auth.forgotPassword(identifier, String(req.headers['x-real-ip'] ?? req.ip ?? '')) }
 
   @Post('verify-reset-otp')
-  verifyResetOtp(@Body('identifier') identifier: string, @Body('otp') otp: string) { return this.auth.verifyResetOtp(identifier, otp) }
+  verifyResetOtp(@Req() req: Request, @Body('identifier') identifier: string, @Body('otp') otp: string) { return this.auth.verifyResetOtp(identifier, otp, String(req.headers['x-real-ip'] ?? req.ip ?? '')) }
 
   @Post('reset-password')
   resetPassword(@Body('resetToken') resetToken: string, @Body('password') password: string) { return this.auth.resetPassword(resetToken, password) }

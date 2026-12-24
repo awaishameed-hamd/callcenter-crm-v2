@@ -70,6 +70,7 @@ export class AccountingController {
   @Post('vouchers')             async vouchersStore(@CurrentUser() u: any, @Body() b: Record<string, any>) {
     // "Repeat" on the form: the recurring template is saved with the entry, or neither is
     const repeat = this.papers.readRepeat(b.recurring)
+    this.acc.validateAttachments(b.attachments)   // refuse a bad file before the entry is posted, not after
     const v = await this.acc.vouchersStore(u.id, b, repeat ? { after: (tx, x) => this.papers.templateIn(tx, u.id, b, x, repeat) } : {})
     await this.acc.attachFiles([v.id], b.attachments, u.id); return v
   }
@@ -77,7 +78,7 @@ export class AccountingController {
   @Post('vouchers/:id/reverse') vouchersReverse(@CurrentUser() u: any, @Param('id') id: string) { return this.acc.vouchersReverse(u.id, id) }
   // Opened from the General Ledger on its entry screen and saved there (user, 2026-12-11)
   @Delete('vouchers/:id/attachments/:fileId') detachFile(@Param('id') id: string, @Param('fileId') fileId: string) { return this.acc.detachFile(id, fileId) }
-  @Put('vouchers/:id')          async vouchersUpdate(@CurrentUser() u: any, @Param('id') id: string, @Body() b: Record<string, any>) { const v = await this.acc.vouchersUpdate(u.id, id, b); await this.acc.attachFiles([v.id], b.attachments, u.id); return v }
+  @Put('vouchers/:id')          async vouchersUpdate(@CurrentUser() u: any, @Param('id') id: string, @Body() b: Record<string, any>) { this.acc.validateAttachments(b.attachments); const v = await this.acc.vouchersUpdate(u.id, id, b); await this.acc.attachFiles([v.id], b.attachments, u.id); return v }
 
   // Ledgers
   @Get('gl') generalLedger(@Query() q: Record<string, string>) { return this.acc.generalLedger(q) }

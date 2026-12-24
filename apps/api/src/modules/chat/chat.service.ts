@@ -4,6 +4,7 @@ import { fullName } from '@crm/shared'
 import { PrismaService } from '../prisma/prisma.service'
 import { PresenceService } from './presence.service'
 import { byDisplayName } from '../../common/crypto/prisma-encryption'
+import { kickFromConversation } from '../live/chat-events'
 
 const CONTACT_SELECT = { id: true, displayName: true, role: true, managerType: true, agentType: true, avatar: true, lastSeenAt: true }
 
@@ -143,6 +144,7 @@ export class ChatService {
     await this.assertGroupAdmin(conversationId, userId)
     if (memberId === userId) throw new ForbiddenException('Use leave group to remove yourself')
     await this.prisma.conversationParticipant.deleteMany({ where: { conversationId, userId: memberId } })
+    kickFromConversation(conversationId, memberId)   // stop their open tabs receiving this group now
     return this.getGroupInfo(conversationId, userId)
   }
 
@@ -154,6 +156,7 @@ export class ChatService {
     if (!conv.isGroup) throw new ForbiddenException('Not a group')
 
     await this.prisma.conversationParticipant.deleteMany({ where: { conversationId, userId } })
+    kickFromConversation(conversationId, userId)   // leave its room now, not on the next reconnect
     const remaining = conv.participants.filter(p => p.userId !== userId)
 
     if (remaining.length === 0) {
@@ -241,6 +244,12 @@ export class ChatService {
       where: { conversationId_userId: { conversationId, userId: senderId } }, select: { userId: true },
     })
     if (!member) throw new ForbiddenException('You are not part of this conversation')
+    if (typeof content === 'string' && content.length > 5000) throw new BadRequestException('The message is too long')
+    // A reply may only point at a message in this same conversation (never read one from another chat)
+    if (replyToId) {
+      const r = await this.prisma.message.findUnique({ where: { id: replyToId }, select: { conversationId: true } })
+      if (!r || r.conversationId !== conversationId) replyToId = undefined
+    }
 
     const tagged = type === 'TEXT' ? await this.validMentions(conversationId, senderId, mentions) : []
     const msg = await this.prisma.message.create({

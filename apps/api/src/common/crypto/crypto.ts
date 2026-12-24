@@ -42,22 +42,33 @@ export function assertEncryptionKey() { loadKeys() }
 
 export const isEncrypted = (v: unknown): v is string => typeof v === 'string' && v.startsWith(PREFIX)
 
+/** Decrypts an "enc:k1:" value, or null when it is not a genuine one (bad base64, wrong tag, poison typed by a user). */
+function tryDecrypt(value: string): string | null {
+  try {
+    const buf = Buffer.from(value.slice(PREFIX.length), 'base64')
+    const d = crypto.createDecipheriv('aes-256-gcm', loadKeys().enc, buf.subarray(0, NONCE))
+    d.setAuthTag(buf.subarray(buf.length - TAG))
+    return Buffer.concat([d.update(buf.subarray(NONCE, buf.length - TAG)), d.final()]).toString('utf8')
+  } catch { return null }
+}
+
 /** "enc:k1:" + base64(nonce | ciphertext | tag). Empty and null values stay as they are. */
 export function encryptText(plain: string): string {
-  if (plain === '' || isEncrypted(plain)) return plain
+  if (plain === '') return plain
+  // Keep a value only when it is really one of ours; text a user typed that merely starts with the
+  // prefix (e.g. "enc:k1:AAAA") is encrypted like any other, so it can never poison a decrypt later.
+  if (isEncrypted(plain) && tryDecrypt(plain) !== null) return plain
   const nonce = crypto.randomBytes(NONCE)
   const c = crypto.createCipheriv('aes-256-gcm', loadKeys().enc, nonce)
   const body = Buffer.concat([c.update(plain, 'utf8'), c.final()])
   return PREFIX + Buffer.concat([nonce, body, c.getAuthTag()]).toString('base64')
 }
 
-/** Plain values (rows written before encryption) come back unchanged. A tampered value throws. */
+/** Plain values (rows written before encryption) come back unchanged. A value that does not decrypt
+ * is returned as it is rather than thrown, so one bad field never breaks a whole list. */
 export function decryptText(value: string): string {
   if (!isEncrypted(value)) return value
-  const buf = Buffer.from(value.slice(PREFIX.length), 'base64')
-  const d = crypto.createDecipheriv('aes-256-gcm', loadKeys().enc, buf.subarray(0, NONCE))
-  d.setAuthTag(buf.subarray(buf.length - TAG))
-  return Buffer.concat([d.update(buf.subarray(NONCE, buf.length - TAG)), d.final()]).toString('utf8')
+  return tryDecrypt(value) ?? value
 }
 
 export const isEncryptedFile = (buf: Buffer) => buf.length >= FILE_MAGIC.length && buf.subarray(0, FILE_MAGIC.length).equals(FILE_MAGIC)

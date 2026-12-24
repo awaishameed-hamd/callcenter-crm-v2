@@ -1306,6 +1306,7 @@ model InboxItem {
   chatJid          String
   chatName         String
   senderName       String?
+  fromMe           Boolean   @default(false) // sent from the linked WhatsApp itself (key.fromMe); only these may give commands
   kind             String // image | pdf | text
   text             String?   @db.Text // caption, or the instruction after "Meta"
   fileKey          String? // accounting-inbox/<uuid>.<ext>

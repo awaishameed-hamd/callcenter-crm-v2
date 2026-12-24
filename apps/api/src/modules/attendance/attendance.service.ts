@@ -97,6 +97,16 @@ export class AttendanceService {
   }
 
   async updateSetting(key: string, value: string, label?: string) {
+    // Only known settings, with a valid value: a stray key or "login_time: abc" is refused, not stored.
+    if (!(key in DEFAULT_SETTINGS) && key !== SHIFT_KEY) fail('That is not a setting that can be changed.')
+    if (key === 'reporting_time' || key === 'login_time' || key === 'cutoff_time') {
+      if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(String(value ?? ''))) fail('Enter a time as HH:MM (24 hour).')
+    }
+    if (key === 'grace_period_minutes') {
+      const n = Number(value)
+      if (!Number.isInteger(n) || n < 0 || n > 240) fail('Grace minutes must be a whole number from 0 to 240.')
+    }
+    if (key === 'auto_mark_on_login') value = value === 'true' || value === true as any ? 'true' : 'false'
     if (key === 'edit_days') {
       let parsed: Record<string, unknown> = {}
       try { parsed = JSON.parse(value) } catch { fail('Edit days must be a list of days per role.') }

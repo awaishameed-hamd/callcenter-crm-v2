@@ -260,7 +260,9 @@ export class PayrollService {
       if (booked) fail('This type needs approval first. Save it without a voucher; Accounting books it once approved.')
       return 'pending'
     }
-    if (!booked && !hasBooks(actor) && await this.glOf(item)) return 'posting'
+    // A GL-linked entry counts on payroll only once Accounting has booked it, so the two never disagree
+    // (even for an accountant: entering it with no voucher leaves it waiting to be booked).
+    if (!booked && await this.glOf(item)) return 'posting'
     return 'approved'
   }
 
@@ -327,7 +329,7 @@ export class PayrollService {
           createdById: request?.createdById ?? actor.id, ...(request ? { decidedById: actor.id, decidedAt: new Date() } : {}),
         })) })])
     } catch (e) {
-      if (voucher && !entry?.existing) await this.acc.vouchersReverse(actor.id, voucher.id).catch(() => {})
+      if (voucher && !entry?.existing) await this.acc.vouchersReverse(actor.id, voucher.id, { fromPayroll: true }).catch(() => {})
       throw e
     }
     if (voucher && !entry?.existing) await this.acc.attachFiles([voucher.id], b.voucher.attachments, actor.id)
@@ -342,6 +344,8 @@ export class PayrollService {
     const e = await this.prisma.payrollEntry.findUnique({ where: { id }, include: { item: { select: { id: true, category: true } } } })
     if (!e) throw new NotFoundException('Entry not found.')
     if (!mayEnter(scope, e.item)) throw new ForbiddenException('You cannot change this entry.')
+    // A manager may touch only entries they added, never one on themselves or one a director set.
+    if (scope && (e.userId === actor.id || e.createdById !== actor.id)) throw new ForbiddenException('You can only change entries you added for your own staff.')
     if (e.voucherId) fail('This entry was booked with an Accounting voucher. Edit that voucher instead.')
     const month = this.month(b.month)
     await this.assertDraft(e.month)
@@ -371,7 +375,10 @@ export class PayrollService {
   async deleteEntry(actor: Actor, id: string) {
     const e = await this.prisma.payrollEntry.findUnique({ where: { id }, include: { item: { select: { id: true, category: true } } } })
     if (!e) throw new NotFoundException('Entry not found.')
-    if (!mayEnter(entryScope(actor), e.item)) throw new ForbiddenException('You cannot delete this entry.')
+    const scope = entryScope(actor)
+    if (!mayEnter(scope, e.item)) throw new ForbiddenException('You cannot delete this entry.')
+    // A manager may delete only entries they added, never one on themselves or one a director set.
+    if (scope && (e.userId === actor.id || e.createdById !== actor.id)) throw new ForbiddenException('You can only delete entries you added for your own staff.')
     const all = e.voucherId ? await this.prisma.payrollEntry.findMany({ where: { voucherId: e.voucherId } }) : [e]
     for (const m of new Set(all.map(x => x.month))) await this.assertDraft(m)
     if (e.voucherId && await this.prisma.payrollPayment.findFirst({ where: { voucherId: e.voucherId }, select: { id: true } })) {
@@ -1278,50 +1285,58 @@ export class PayrollService {
     const rs = (n: number) => `PKR ${n.toLocaleString('en-US')}`
     // Payments do not wait for approval. Each person gets what is typed for them, up to what is left of their net pay
     // (their full balance, or part of it: user, 2026-12-14)
-    const sheet = await this.sheet(month)
-    const lineOf = new Map(sheet.lines.map(l => [l.userId, l]))
-    // An edited voucher replaces what it paid before, so that is owed again while checking
-    const old = b.replaces ? await this.recordedBy(String(b.replaces)) : null
-    const back = (userId: string) => (old?.payment?.run.month === month ? num(old.payment.people.find(p => p.userId === userId)?.amount) : 0)
-    const list: any[] = Array.isArray(b.people) ? b.people : []
-    if (!list.length) fail('Pick who is being paid.')
-    if (new Set(list.map(x => String(x?.userId))).size !== list.length) fail('An employee is picked twice.')
-    const people = list.map(x => {
-      const l = lineOf.get(String(x?.userId))
-      const left = l ? r2(l.balance + back(l.userId)) : 0
-      if (!l || left <= 0) fail(`${l?.name ?? 'One of the employees picked'} has nothing left to be paid for ${label}.`)
-      const amount = Math.round(V.num(x.amount, `Amount for ${l.name}`, { required: true, min: 1 })!)   // whole rupees, like the sheet
-      if (amount > left + 0.01) fail(`${l.name} is owed ${rs(left)} for ${label}, less than ${rs(amount)}.`)
-      return { userId: l.userId, name: l.name, amount }
-    })
-    const amount = r2(people.reduce((t, p) => t + p.amount, 0))
-
-    const gl = (await this.payableAccount()).id
-    const { existing, form, vLines } = await this.onGl(gl, b, amount)
-    if (existing && existing.id !== b.replaces && await this.prisma.payrollPayment.findFirst({ where: { voucherId: existing.id }, select: { id: true } })) fail('That entry already pays salaries.')
     const v = (b.voucher ?? {}) as Record<string, any>
-    if (b.check) return { ok: true }   // checked before the Inbox posts its entry
+    return this.prisma.$transaction(async tx => {
+      // One salary payment for a month at a time: two "Pay" clicks serialize here, so the second reads
+      // the first's committed payment and can no longer pay a person more than their net balance.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'payroll-pay:' + month})::bigint)`
+      const sheet = await this.sheet(month)
+      const lineOf = new Map(sheet.lines.map(l => [l.userId, l]))
+      // An edited voucher replaces what it paid before, so that is owed again while checking
+      const old = b.replaces ? await this.recordedBy(String(b.replaces)) : null
+      const back = (userId: string) => (old?.payment?.run.month === month ? num(old.payment.people.find(p => p.userId === userId)?.amount) : 0)
+      const list: any[] = Array.isArray(b.people) ? b.people : []
+      if (!list.length) fail('Pick who is being paid.')
+      if (new Set(list.map(x => String(x?.userId))).size !== list.length) fail('An employee is picked twice.')
+      const people = list.map(x => {
+        const l = lineOf.get(String(x?.userId))
+        const left = l ? r2(l.balance + back(l.userId)) : 0
+        if (!l || left <= 0) fail(`${l?.name ?? 'One of the employees picked'} has nothing left to be paid for ${label}.`)
+        const amount = Math.round(V.num(x.amount, `Amount for ${l.name}`, { required: true, min: 1 })!)   // whole rupees, like the sheet
+        if (amount > left + 0.01) fail(`${l.name} is owed ${rs(left)} for ${label}, less than ${rs(amount)}.`)
+        return { userId: l.userId, name: l.name, amount }
+      })
+      const amount = r2(people.reduce((t, p) => t + p.amount, 0))
 
-    const voucher = existing ?? await this.acc.vouchersStore(actor.id, {
-      ...v, memo: String(v.memo ?? '').trim() || `Salary ${label}, ${people.length === 1 ? people[0].name : `${people.length} employees`}`,
-    })
-    if (!existing) await this.acc.attachFiles([voucher.id], v.attachments, actor.id)
-    // What the payment list shows: how it was paid, and the bank or cash account (for a journal, the account credited)
-    const pm = existing ? existing.paymentMethod : v.paymentMethod
-    const method = form === 'journal' ? 'journal' : pm === 'cash' || voucher.voucherType === 'CPV' ? 'cash' : pm === 'online' ? 'online_transfer' : pm === 'other' ? 'other' : 'bank_transfer'
-    const creditLine = existing
-      ? existing.lines.find(l => Number(l.creditPkr) > 0 && l.accountId !== gl)?.accountId
-      : vLines.find(l => Number(l.credit || 0) > 0 && l.accountId !== gl)?.accountId
-    const paymentAccountId = form === 'journal' ? creditLine ?? gl : (existing ? existing.paymentAccountId : v.paymentAccountId)
-    const run = await this.prisma.payrollRun.upsert({ where: { month }, update: {}, create: { month } })
-    const done = await this.prisma.$transaction([...(old?.drop ?? []), this.prisma.payrollPayment.create({
-      data: {
-        runId: run.id, date: voucher.date, method, paymentAccountId, reference: voucher.referenceNumber ?? null, amount, note: null, voucherId: voucher.id, createdById: actor.id,
-        people: { create: people.map(p => ({ userId: p.userId, amount: p.amount })) },
-      },
-    })])
-    const payment = done[done.length - 1] as { id: string }
-    return { id: payment.id, count: people.length, amount, voucherNumber: voucher.voucherNumber }
+      const gl = (await this.payableAccount()).id
+      const { existing, form, vLines } = await this.onGl(gl, b, amount)
+      if (existing && existing.id !== b.replaces && await tx.payrollPayment.findFirst({ where: { voucherId: existing.id }, select: { id: true } })) fail('That entry already pays salaries.')
+      if (b.check) return { ok: true }   // checked before the Inbox posts its entry
+
+      // An edited voucher's old payment and column entries go, then the new payment is written (was old.drop)
+      if (old?.payment) await tx.payrollPayment.delete({ where: { id: old.payment.id } })
+      if (old && b.replaces) await tx.payrollEntry.deleteMany({ where: { voucherId: String(b.replaces) } })
+
+      const voucher = existing ?? await this.acc.vouchersStore(actor.id, {
+        ...v, memo: String(v.memo ?? '').trim() || `Salary ${label}, ${people.length === 1 ? people[0].name : `${people.length} employees`}`,
+      }, { tx })
+      if (!existing) await this.acc.attachFiles([voucher.id], v.attachments, actor.id, tx)
+      // What the payment list shows: how it was paid, and the bank or cash account (for a journal, the account credited)
+      const pm = existing ? existing.paymentMethod : v.paymentMethod
+      const method = form === 'journal' ? 'journal' : pm === 'cash' || voucher.voucherType === 'CPV' ? 'cash' : pm === 'online' ? 'online_transfer' : pm === 'other' ? 'other' : 'bank_transfer'
+      const creditLine = existing
+        ? existing.lines.find(l => Number(l.creditPkr) > 0 && l.accountId !== gl)?.accountId
+        : vLines.find(l => Number(l.credit || 0) > 0 && l.accountId !== gl)?.accountId
+      const paymentAccountId = form === 'journal' ? creditLine ?? gl : (existing ? existing.paymentAccountId : v.paymentAccountId)
+      const run = await tx.payrollRun.upsert({ where: { month }, update: {}, create: { month } })
+      const payment = await tx.payrollPayment.create({
+        data: {
+          runId: run.id, date: voucher.date, method, paymentAccountId, reference: voucher.referenceNumber ?? null, amount, note: null, voucherId: voucher.id, createdById: actor.id,
+          people: { create: people.map(p => ({ userId: p.userId, amount: p.amount })) },
+        },
+      })
+      return { id: payment.id, count: people.length, amount, voucherNumber: voucher.voucherNumber }
+    }, { timeout: 60000 })
   }
 
   /**
@@ -1435,7 +1450,7 @@ export class PayrollService {
     const p = await this.prisma.payrollPayment.findUnique({ where: { id: paymentId } })
     if (!p) throw new NotFoundException('Payment not found.')
     const v = p.voucherId ? await this.prisma.voucher.findUnique({ where: { id: p.voucherId }, select: { status: true } }) : null
-    if (v?.status === 'posted') await this.acc.vouchersReverse(actor.id, p.voucherId!)
+    if (v?.status === 'posted') await this.acc.vouchersReverse(actor.id, p.voucherId!, { fromPayroll: true })
     await this.prisma.payrollPayment.delete({ where: { id: p.id } })   // who it paid goes with it (cascade)
     return { ok: true }
   }

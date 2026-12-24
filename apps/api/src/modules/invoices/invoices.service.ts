@@ -550,28 +550,33 @@ export class InvoicesService {
    */
   async create(b: Record<string, any>, userId: string) {
     const line = await this.lineFor(V.str(b.lineId ?? b.clientId, 'Line', { required: true })!)
-    const lines = await this.readLines(line.id, b.items ?? [])
     const discount = V.num(b.discount, 'Discount', { min: 0 }) ?? 0
     const adjustment = V.num(b.adjustment, 'Adjustment') ?? 0
-    if (!lines.length && adjustment <= 0) fail('Pick at least one sale, or enter an adjustment to bill.')
     const today = todayIn(BUSINESS_TZ)
     const start = V.date(b.periodStart, 'Period start') ?? today
     const end = V.date(b.periodEnd, 'Period end') ?? start
     if (end < start) fail('Period end must be on or after the period start.')
     const invoiceDate = V.date(b.issueDate, 'Invoice date') ?? today
     const dueDate = V.date(b.dueDate, 'Due date') ?? addDays(invoiceDate, DUE_AFTER_DAYS)
-    const t = this.totals(lines.reduce((s, l) => s + l.amount, 0), discount, adjustment)
-    if (t.totalAmount < 0) fail('The invoice total cannot be below zero.')
-    const inv = await this.prisma.invoice.create({
-      data: {
-        invoiceNumber: await this.next('INV'), companyId: line.companyId, clientId: line.id, kind: 'MANUAL', status: 'DRAFT', ...t,
-        description: V.str(b.description, 'Description', { max: 500 }) ?? `${lines.length} sale${lines.length === 1 ? '' : 's'}, ${start === end ? fmtShortDate(start) : `${fmtShortDate(start)} to ${fmtShortDate(end)}`}`,
-        billingPeriodStart: dateOnly(start), billingPeriodEnd: dateOnly(end),
-        invoiceDate: dateOnly(invoiceDate), dueDate: dateOnly(dueDate),
-        notes: V.str(b.notes, 'Notes', { max: 2000 }), createdById: userId,
-        items: { create: lines },
-      },
-      include: INVOICE_INCLUDE,
+    const inv = await this.prisma.$transaction(async tx => {
+      // One invoice for a line at a time: two "Create" clicks serialize here, so the second reads the
+      // first's items and readLines rejects the already-billed sales instead of billing them twice.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'invoice:' + line.id})::bigint)`
+      const lines = await this.readLines(line.id, b.items ?? [])
+      if (!lines.length && adjustment <= 0) fail('Pick at least one sale, or enter an adjustment to bill.')
+      const t = this.totals(lines.reduce((s, l) => s + l.amount, 0), discount, adjustment)
+      if (t.totalAmount < 0) fail('The invoice total cannot be below zero.')
+      return tx.invoice.create({
+        data: {
+          invoiceNumber: await this.next('INV'), companyId: line.companyId, clientId: line.id, kind: 'MANUAL', status: 'DRAFT', ...t,
+          description: V.str(b.description, 'Description', { max: 500 }) ?? `${lines.length} sale${lines.length === 1 ? '' : 's'}, ${start === end ? fmtShortDate(start) : `${fmtShortDate(start)} to ${fmtShortDate(end)}`}`,
+          billingPeriodStart: dateOnly(start), billingPeriodEnd: dateOnly(end),
+          invoiceDate: dateOnly(invoiceDate), dueDate: dateOnly(dueDate),
+          notes: V.str(b.notes, 'Notes', { max: 2000 }), createdById: userId,
+          items: { create: lines },
+        },
+        include: INVOICE_INCLUDE,
+      })
     })
     return this.shape(inv)
   }
@@ -743,14 +748,19 @@ export class InvoicesService {
     const cash = allocs.reduce((s, a) => s + a.amount, 0)
     if (cash > f.amount! + 0.001) fail('Cash applied to invoices is more than the payment received.')
     await this.assertClient(clientId)
-    await this.validateAllocations(clientId, allocs)
-    const payment = await this.prisma.payment.create({
-      data: {
-        companyId: clientId, paymentNumber: await this.next('PMT'), amount: r2(f.amount!), method: f.method!,
-        reference: f.reference ?? null, proofUrl: f.proofUrl ?? null, notes: f.notes ?? null,
-        paidAt: f.paidAt ? dateOnly(f.paidAt) : this.today(), overpaymentType: f.overpaymentType ?? 'ADVANCE', recordedById: userId,
-        allocations: { create: allocs.map(a => ({ invoiceId: a.invoiceId, amount: a.amount, discount: a.discount })) },
-      },
+    const payment = await this.prisma.$transaction(async tx => {
+      // One payment for a client at a time, so two receipts cannot both apply to the same invoice
+      // and over-pay it: the second runs validateAllocations after the first has committed.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'invpay:' + clientId})::bigint)`
+      await this.validateAllocations(clientId, allocs)
+      return tx.payment.create({
+        data: {
+          companyId: clientId, paymentNumber: await this.next('PMT'), amount: r2(f.amount!), method: f.method!,
+          reference: f.reference ?? null, proofUrl: f.proofUrl ?? null, notes: f.notes ?? null,
+          paidAt: f.paidAt ? dateOnly(f.paidAt) : this.today(), overpaymentType: f.overpaymentType ?? 'ADVANCE', recordedById: userId,
+          allocations: { create: allocs.map(a => ({ invoiceId: a.invoiceId, amount: a.amount, discount: a.discount })) },
+        },
+      })
     })
     await this.recomputeInvoices(allocs.map(a => a.invoiceId))
     return { ok: true, paymentId: payment.id, applied: allocs.length, unapplied: r2(f.amount! - cash) }
@@ -758,18 +768,26 @@ export class InvoicesService {
 
   /** Puts an advance payment's leftover credit against invoices raised since. */
   async applyPayment(paymentId: string, b: Record<string, any>) {
-    const payment = await this.prisma.payment.findUnique({ where: { id: paymentId }, include: { allocations: true } })
-    if (!payment) throw new NotFoundException('Payment not found.')
-    const unapplied = num(payment.amount) - payment.allocations.reduce((s, a) => s + num(a.amount), 0)
+    const head = await this.prisma.payment.findUnique({ where: { id: paymentId }, select: { companyId: true } })
+    if (!head) throw new NotFoundException('Payment not found.')
     const allocs = this.readAllocs(b.allocations)
     if (!allocs.length) fail('Nothing to apply.')
-    if (allocs.reduce((s, a) => s + a.amount, 0) > unapplied + 0.001) fail('Applied amount is more than this payment has left.')
-    await this.validateAllocations(payment.companyId, allocs)
-    for (const a of allocs) {
-      const existing = payment.allocations.find(x => x.invoiceId === a.invoiceId)
-      if (existing) await this.prisma.paymentAllocation.update({ where: { id: existing.id }, data: { amount: r2(num(existing.amount) + a.amount), discount: r2(num(existing.discount) + a.discount) } })
-      else await this.prisma.paymentAllocation.create({ data: { paymentId, invoiceId: a.invoiceId, amount: a.amount, discount: a.discount } })
-    }
+    const unapplied = await this.prisma.$transaction(async tx => {
+      // Serialize per client and re-read inside the lock, so two applies of the same leftover credit
+      // cannot both pass the "more than this payment has left" check.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'invpay:' + head.companyId})::bigint)`
+      const payment = await tx.payment.findUnique({ where: { id: paymentId }, include: { allocations: true } })
+      if (!payment) throw new NotFoundException('Payment not found.')
+      const unapplied = num(payment.amount) - payment.allocations.reduce((s, a) => s + num(a.amount), 0)
+      if (allocs.reduce((s, a) => s + a.amount, 0) > unapplied + 0.001) fail('Applied amount is more than this payment has left.')
+      await this.validateAllocations(payment.companyId, allocs)
+      for (const a of allocs) {
+        const existing = payment.allocations.find(x => x.invoiceId === a.invoiceId)
+        if (existing) await tx.paymentAllocation.update({ where: { id: existing.id }, data: { amount: r2(num(existing.amount) + a.amount), discount: r2(num(existing.discount) + a.discount) } })
+        else await tx.paymentAllocation.create({ data: { paymentId, invoiceId: a.invoiceId, amount: a.amount, discount: a.discount } })
+      }
+      return unapplied
+    })
     await this.recomputeInvoices(allocs.map(a => a.invoiceId))
     return { ok: true, applied: allocs.length, remaining: r2(unapplied - allocs.reduce((s, a) => s + a.amount, 0)) }
   }

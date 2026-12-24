@@ -65,6 +65,8 @@ export class WorkingDaysController {
     @Body('value') value: string,
   ) {
     assertHrDesk(user)
+    // Same rule as /attendance/settings: who edits attendance, and how far back, is an admin/director decision
+    if ((key === 'edit_days' || key === 'working_days_edit') && user.role !== Role.ADMIN && user.role !== Role.DIRECTOR) fail('Only an admin or director can change who edits attendance.')
     return this.attendance.updateSetting(key, value)
   }
 }

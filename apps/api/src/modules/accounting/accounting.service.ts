@@ -545,7 +545,10 @@ export class AccountingService {
     const paymentMethod    = V.str(b.paymentMethod, 'Payment method') ?? null
     const referenceNumber  = V.str(b.referenceNumber, 'Reference number', { max: 100 }) ?? null
     const journal = form === 'journal'
-    if (currency !== 'PKR' && !(exchangeRate > 0)) fail('Exchange rate is required for a foreign currency.')
+    // The books are in PKR, so any foreign currency is worth more than one rupee: a rate of 1 means the
+    // box was left at its default, which would book e.g. USD 1,000 as PKR 1,000.
+    // shortcut: assumes no supported currency trades at or below 1 PKR; revisit if one ever does.
+    if (currency !== 'PKR' && !(exchangeRate > 1)) fail(`Enter the ${currency} to PKR exchange rate.`)
     const rate = currency === 'PKR' ? 1 : exchangeRate
 
     // Invoices, credit memos and bills belong to a customer or vendor, in that party's currency; invoices and bills fall due by its terms
@@ -580,10 +583,13 @@ export class AccountingService {
     if (lines.some(l => !l.accountId)) fail('Every line needs an account.')
 
     const accountIds = [...new Set([...lines.map(l => l.accountId!), ...(paymentAccountId ? [paymentAccountId] : [])])]
-    const found = await this.prisma.account.findMany({ where: { id: { in: accountIds } }, select: { id: true, accountName: true, isPosting: true } })
+    const found = await this.prisma.account.findMany({ where: { id: { in: accountIds } }, select: { id: true, accountName: true, isPosting: true, currency: true, accountType: true, level3: true, level4: true } })
     if (found.length !== accountIds.length) fail('One or more selected accounts are invalid.')
     const heading = found.find(a => !a.isPosting)
     if (heading) fail(`${heading.accountName} is a heading with sub-accounts. Pick one of its sub-accounts.`)
+    // A bank or cash account holds one currency: a PKR entry must not land on a USD account, or Banking shows the wrong figure.
+    const wrongCur = found.find(a => isMoneyAccount(a) && a.currency !== currency)
+    if (wrongCur) fail(`${wrongCur.accountName} is a ${wrongCur.currency} account. Use ${wrongCur.currency} for an entry on it.`)
     const partyIds = [...new Set([partyId, ...lines.map(l => l.partyId)].filter((x): x is string => !!x))]
     if (partyIds.length && (await this.prisma.accountingParty.count({ where: { id: { in: partyIds } } })) !== partyIds.length) {
       fail('One or more selected parties are invalid.')
@@ -779,10 +785,11 @@ export class AccountingService {
   }
 
   /** Files attached on an entry screen (user, 2026-12-11), already uploaded to accounting/ through /files/upload. */
-  async attachFiles(voucherIds: string[], files: unknown, userId: string) {
-    if (!Array.isArray(files) || !files.length || !voucherIds.length) return
+  /** Checks the attachment list and shapes the rows. Call before posting so a bad file is refused up front, never after the entry is already saved. */
+  validateAttachments(files: unknown) {
+    if (!Array.isArray(files) || !files.length) return []
     if (files.length > 20) fail('Attach at most 20 files.')
-    const rows = files.map((f: any, i) => {
+    return files.map((f: any, i) => {
       const key = V.str(f?.key, `Attachment ${i + 1}`, { required: true })!
       if (!/^accounting\/[0-9a-f-]{36}(\.[a-z0-9]{1,8})?$/.test(key)) fail(`Attachment ${i + 1} is not a file uploaded here.`)
       return {
@@ -790,7 +797,12 @@ export class AccountingService {
         filePath: key, fileSize: Math.max(0, Math.round(Number(f.size) || 0)), mimeType: V.str(f.mimeType, `Attachment ${i + 1} type`, { max: 100 }) ?? null,
       }
     })
-    await this.prisma.accountingAttachment.createMany({ data: voucherIds.flatMap(attachableId => rows.map(r => ({ ...r, attachableType: 'voucher', attachableId, uploadedById: userId }))) })
+  }
+
+  async attachFiles(voucherIds: string[], files: unknown, userId: string, tx?: Tx) {
+    const rows = this.validateAttachments(files)
+    if (!rows.length || !voucherIds.length) return
+    await (tx ?? this.prisma).accountingAttachment.createMany({ data: voucherIds.flatMap(attachableId => rows.map(r => ({ ...r, attachableType: 'voucher', attachableId, uploadedById: userId }))) })
   }
 
   /**
@@ -814,11 +826,17 @@ export class AccountingService {
     })
   }
 
-  async vouchersReverse(actorId: string, id: string) {
+  async vouchersReverse(actorId: string, id: string, opts: { fromPayroll?: boolean } = {}) {
     const v = await this.prisma.voucher.findUnique({ where: { id }, include: { lines: true } })
     if (!v) throw new NotFoundException('Voucher not found.')
     if (v.status !== 'posted') fail('Only posted vouchers can be reversed.')
     await this.assertNotLoanOrSettlement(id, v.voucherNumber)
+    // A salary payment or payroll entry is undone in Payroll, which clears both sides; reversing it here
+    // alone would leave Payroll still showing it paid.
+    if (!opts.fromPayroll) {
+      if (await this.prisma.payrollPayment.count({ where: { voucherId: id } })) fail(`${v.voucherNumber} pays salaries. Undo it in Payroll, Payments.`)
+      if (await this.prisma.payrollEntry.count({ where: { voucherId: id } })) fail(`${v.voucherNumber} is a payroll entry. Change it in Payroll.`)
+    }
     // QuickBooks keeps documents and their payments consistent: undo the later step first
     if ((v.voucherType === 'INV' || v.voucherType === 'BILL') && (await this.prisma.voucherApplication.count({ where: { targetId: id, payment: { status: 'posted' } } }))) {
       fail(`Payments are applied to ${v.voucherNumber}. Reverse those payments (or remove them from it) first.`)
@@ -828,6 +846,10 @@ export class AccountingService {
       if (dep?.status === 'posted') fail(`${v.voucherNumber} is in deposit ${dep.voucherNumber}. Reverse the deposit first.`)
     }
     return this.prisma.$transaction(async tx => {
+      // Lock the row and re-check: two "Reverse" clicks at once serialize here, so the second sees
+      // 'reversed' and stops instead of booking a second reversal.
+      const [row] = await tx.$queryRaw<{ status: string }[]>`SELECT status FROM vouchers WHERE id = ${id} FOR UPDATE`
+      if (!row || row.status !== 'posted') fail('Only posted vouchers can be reversed.')
       // A reversed deposit puts its payments back in Undeposited Funds
       if (v.voucherType === 'DEP') await tx.voucher.updateMany({ where: { depositId: v.id }, data: { depositId: null } })
       // Exchange differences booked for a payment go with it

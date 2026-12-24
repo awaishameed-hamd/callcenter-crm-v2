@@ -228,7 +228,7 @@ async function onMessage(m: any) {
 
   // Kept under the linked chat, so replies and "may this chat ask questions" use it
   const base = {
-    messageId, chatJid, senderName: m.key.fromMe ? 'Me' : (m.pushName ?? null),
+    messageId, chatJid, senderName: m.key.fromMe ? 'Me' : (m.pushName ?? null), fromMe: !!m.key.fromMe,
     chatName: (await prisma.waChat.findUnique({ where: { jid: chatJid }, select: { name: true } }))?.name ?? chatJid,
     receivedAt: new Date(ts ? ts * 1000 : Date.now()),
   }
@@ -332,7 +332,7 @@ async function readNext() {
     intent ||= 'entry'   // pictures and PDFs, and items from before the words
     if (spoken && intent === 'action') {   // a command: only from the linked WhatsApp itself, never an entry to review
       const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' })
-      const text = item.senderName !== 'Me' ? 'Only messages sent from the linked WhatsApp itself can give commands.' : await runAction(prisma, ai.action ?? {}, today)
+      const text = !item.fromMe ? 'Only messages sent from the linked WhatsApp itself can give commands.' : await runAction(prisma, ai.action ?? {}, today)
       await prisma.inboxItem.update({ where: { id: item.id }, data: { status: 'answered', ai: ai as object, error: null } })
       await reply(item, text, true)
       return

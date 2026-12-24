@@ -37,9 +37,23 @@ function extensionFor(originalName: string, mime: string) {
  * Files are stored encrypted (AES-256-GCM) and decrypted only while being sent. Byte ranges are
  * answered from the decrypted bytes, so audio and video can still seek (Safari needs this).
  */
+// Only these open in the browser; everything else (html, svg, scripts) downloads, so an uploaded
+// file can never run as a page on the CRM's own domain and steal the logged-in user's token.
+const INLINE_EXT = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp', '.avif', '.pdf', '.mp3', '.m4a', '.wav', '.ogg', '.webm', '.mp4', '.mov'])
+const canInline = (file: string) => INLINE_EXT.has(path.extname(file).toLowerCase())
+
+/** A file name safe for a header: ASCII fallback plus RFC 5987 UTF-8 for names with Urdu or other non-ASCII letters. */
+function dispositionName(name: string) {
+  const ascii = name.replace(/[^\x20-\x7e]/g, '_').replace(/["\\\r\n]/g, '')
+  return `filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(name)}`
+}
+
 function sendDecrypted(req: Request, res: Response, file: string) {
   const data = readDecryptedFile(file)
   res.type(path.extname(file) || 'application/octet-stream')
+  // A browser must not sniff a type we did not set, and a served file may not run scripts or frame anything.
+  res.setHeader('X-Content-Type-Options', 'nosniff')
+  res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox; frame-ancestors 'none'")
   res.setHeader('Accept-Ranges', 'bytes')
   const m = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range ?? ''))
   if (!m || (!m[1] && !m[2])) return res.send(data)
@@ -105,8 +119,8 @@ export class FilesController {
 
     res.setHeader('Referrer-Policy', 'no-referrer')
     res.setHeader('Cache-Control', 'private, max-age=3600')
-    const safeName = (name ?? path.basename(file)).replace(/["\r\n]/g, '')
-    res.setHeader('Content-Disposition', `${download === 'true' ? 'attachment' : 'inline'}; filename="${safeName}"`)
+    const inline = download !== 'true' && canInline(file)
+    res.setHeader('Content-Disposition', `${inline ? 'inline' : 'attachment'}; ${dispositionName(name ?? path.basename(file))}`)
     return sendDecrypted(req, res, file)
   }
 }

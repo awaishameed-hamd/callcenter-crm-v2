@@ -17,6 +17,7 @@ import { PresenceService } from './presence.service'
 import { NotificationsService } from '../notifications/notifications.service'
 import { salesChanged$ } from '../live/sales-events'
 import { userEvents$ } from '../live/user-events'
+import { chatKicks$ } from '../live/chat-events'
 
 interface AuthenticatedSocket extends Socket {
   userId: string
@@ -48,6 +49,13 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
     salesChanged$.subscribe(() => this.server.emit('sales_changed'))
     // Pushes meant for one user from other modules (e.g. the 30 minute interview reminder)
     userEvents$.subscribe(e => this.emitToUser(e.userId, e.event, e.data))
+    // Someone removed from a group (or who left) is taken out of its room now, so they stop receiving it
+    chatKicks$.subscribe(async k => {
+      try {
+        const sockets = await this.server.in(`conv:${k.conversationId}`).fetchSockets()
+        for (const s of sockets) if ((s as any).userId === k.userId) s.leave(`conv:${k.conversationId}`)
+      } catch (err) { console.error('chat kick failed', err) }
+    })
   }
 
   async handleConnection(client: AuthenticatedSocket) {
@@ -137,6 +145,9 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
     @MessageBody() data: { conversationId: string },
     @ConnectedSocket() client: AuthenticatedSocket,
   ) {
+    // Only a member may join the room, or an outsider who knew the id would receive every message
+    const members = await this.chatService.getConversationParticipants(data.conversationId)
+    if (!members.some(p => p.userId === client.userId)) return { error: 'You are not part of this conversation' }
     client.join(`conv:${data.conversationId}`)
     const lastReadAt = await this.chatService.markRead(data.conversationId, client.userId)
     this.server.to(`conv:${data.conversationId}`).emit('read_receipt', {

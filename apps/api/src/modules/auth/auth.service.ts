@@ -58,6 +58,18 @@ function ipFailed(ip: string) {
 }
 const tooMany = (min: number) => new HttpException(`Too many failed attempts. Try again in ${min} minute${min === 1 ? '' : 's'}.`, HttpStatus.TOO_MANY_REQUESTS)
 
+// Password reset limits: one address and one account can only ask for and try so many codes an hour, so
+// the 6-digit code cannot be brute-forced by requesting fresh codes over and over.
+const RESET_WINDOW_MS = 60 * 60_000
+const resetHits = new Map<string, { n: number; first: number }>()
+function resetOverLimit(key: string, max: number) {
+  if (resetHits.size > 10_000) resetHits.clear()   // shortcut: per process memory, fine for one API process
+  const r = resetHits.get(key)
+  if (!r || Date.now() - r.first > RESET_WINDOW_MS) { resetHits.set(key, { n: 1, first: Date.now() }); return false }
+  r.n++
+  return r.n > max
+}
+
 @Injectable()
 export class AuthService {
   private logger = new Logger(AuthService.name)
@@ -326,11 +338,14 @@ export class AuthService {
   }
 
   /** Step 1: emails a 6-digit code. Answers the same either way, so it cannot reveal who has an account. */
-  async forgotPassword(identifier: unknown) {
+  async forgotPassword(identifier: unknown, ip = '') {
     const generic = { message: 'If that account exists, a reset code has been sent to its email address.' }
+    // Cap codes per address and per account per hour, so new codes cannot be requested without limit
+    if (resetOverLimit(`forgot-ip:${ip}`, 20)) return generic
     const user = await this.findByIdentifier(identifier)
     // Inactive accounts are a deliberate lockout; a reset must not undo it
     if (!user || !user.isActive || !user.email) return generic
+    if (resetOverLimit(`forgot-acct:${user.id}`, 5)) return generic
 
     const otp = String(crypto.randomInt(100000, 1000000))
     await this.prisma.user.update({
@@ -349,15 +364,18 @@ export class AuthService {
   }
 
   /** Step 2: a correct code buys a single-use ticket, so the new password never travels with the code. */
-  async verifyResetOtp(identifier: unknown, otpIn: unknown) {
+  async verifyResetOtp(identifier: unknown, otpIn: unknown, ip = '') {
     const otp = V.str(otpIn, 'Code', { required: true })!
     if (!/^\d{6}$/.test(otp)) fail('The code is 6 digits.')
+    if (resetOverLimit(`verify-ip:${ip}`, 50)) throw tooMany(60)
     const user = await this.findByIdentifier(identifier)
     if (!user || !user.resetOtpHash || !user.resetOtpExp) fail('That code is not valid. Please check it and try again.')
     if (user!.resetOtpExp! < new Date()) fail('That code has expired. Please request a new one.')
-    if (user!.resetOtpTries >= MAX_OTP_TRIES) fail('Too many incorrect attempts. Please request a new code.')
+    // Count the attempt first, then check: parallel guesses each get their own number, so at most
+    // MAX_OTP_TRIES of them can ever reach the verify instead of all reading tries = 0 and passing.
+    const tries = (await this.prisma.user.update({ where: { id: user!.id }, data: { resetOtpTries: { increment: 1 } }, select: { resetOtpTries: true } })).resetOtpTries
+    if (tries > MAX_OTP_TRIES) fail('Too many incorrect attempts. Please request a new code.')
     if (!(await verifySecret(otp, user!.resetOtpHash!)).ok) {
-      await this.prisma.user.update({ where: { id: user!.id }, data: { resetOtpTries: { increment: 1 } } })
       fail('That code is not valid. Please check it and try again.')
     }
     const resetToken = newToken()

@@ -14,10 +14,10 @@ import { cleanCode } from '../../common/utils/staff-code'
 const TABLES: Record<string, string[]> = {
   users: ['email', 'phone', 'password', 'fatherName', 'dateOfBirth', 'address', 'cnic', 'permanentAddress', 'currentAddress', 'bank', 'accountTitle', 'bankAccountNo', 'ibanNo',
     'basicSalary', 'punctualityAllowance', 'travellingAllowance', 'otherAllowance', 'extraFields', 'resetOtpHash', 'resetOtpExp', 'resetOtpTries', 'failedLogins', 'lockedUntil',
-    'searchIdx', 'resetToken', 'resetTokenExp', 'avatar'],
+    'searchIdx', 'resetToken', 'resetTokenExp', 'avatar', 'totpSecret', 'recoveryCodes', 'totpLastStep'],
   customers: ['firstName', 'midName', 'lastName', 'dateOfBirth', 'phone', 'address', 'postalCode', 'extraFields', 'searchIdx'],
   candidates: ['fullName', 'fatherName', 'email', 'phone', 'altPhone', 'cnic', 'dateOfBirth', 'address', 'currentSalary', 'expectedSalary', 'cvKey', 'searchIdx'],
-  accounting_parties: ['email', 'phone', 'address'],
+  accounting_parties: ['email', 'phone', 'address', 'cnic', 'taxNumber', 'salesTaxNo', 'exemptNo'],
   payments: ['proofUrl'],
   inbox_items: ['fileKey', 'fileHash'],
   ...Object.fromEntries(['attendances', 'attendance_openings', 'working_days', 'leave_applications', 'verticals', 'dids', 'companies', 'clients', 'invoices',
@@ -27,8 +27,10 @@ const TABLES: Record<string, string[]> = {
     'payroll_runs', 'payroll_lines', 'payroll_payments', 'payroll_payment_lines'].map(t => [t, []])),   // salary sheets and payments: any CRM question answered (user, 2026-12-17)
 }
 const MAX_ROWS = 50
-// Functions that read files, settings or other tables by name, out of the plan's sight
-const BLOCKED = /\b(pg_\w+|lo_\w+|dblink\w*|\w*to_xml\w*|ts_stat|ts_rewrite|set_config|current_setting)\s*\(/i
+// Functions that read files, settings or other tables by name, out of the plan's sight. Matched as
+// whole identifiers anywhere (not only right before "("), so quoting them ("query_to_xml"(...)) or
+// putting a comment before the bracket (query_to_xml/**/(...)) no longer slips past.
+const BLOCKED = /\b(pg_[a-z0-9_]*|lo_[a-z0-9_]*|dblink[a-z0-9_]*|[a-z_]*to_xml[a-z_]*|xmltable|xmlforest|xmlelement|ts_stat|ts_rewrite|set_config|current_setting|copy)\b/i
 
 /** The allowed tables from prisma/schema.prisma, with their comments, minus private and list fields. */
 let schemaText = ''
