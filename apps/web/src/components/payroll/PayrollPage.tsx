@@ -31,6 +31,7 @@ import { voucherEntry, VoucherView } from '@/components/accounting/GeneralLedger
 import { StaffView } from './PayrollStaff'
 import { EntriesView, PaymentsView } from './PayrollTabs'
 import { SettingsView } from './PayrollSetup'
+import { LoansView, SettlementsView } from './PayrollStatutory'
 import { useKept } from '@/lib/drill'
 
 const COLS_KEY = 'payroll:columns'
@@ -89,6 +90,13 @@ export default function PayrollPage() {
         )}
         {view.name === 'entries' && sheet && <EntriesView {...common} items={items} preset={view.preset} />}
         {view.name === 'payments' && sheet && <PaymentsView {...common} preset={view.preset} />}
+        {/* Kept behind an entry opened from them, like the sheet */}
+        {(view.name === 'loans' || view.name === 'settlements') && (
+          <div style={{ display: voucher?.edit ? 'none' : undefined }}>
+            {view.name === 'loans' ? <LoansView flash={flash} onBack={back} onChanged={load} onVoucher={openVoucher} />
+              : <SettlementsView canApprove={canApprove} flash={flash} onBack={back} onChanged={load} onVoucher={openVoucher} />}
+          </div>
+        )}
         {view.name === 'settings' && <SettingsView month={month} items={items} departments={departments} flash={flash} onBack={back} onChanged={() => { loadItems(); load() }} />}
 
         {view.name === 'sheet' && month && (
@@ -161,6 +169,9 @@ function SheetHome({ sheet, month, setMonth, canApprove, canSubmit, departments,
           {sheet?.status === 'submitted' && <Btn icon={ICON.bank} onClick={() => setShowJournal(true)}>Salary Journal</Btn>}
           <Btn icon={ICON.gift} onClick={() => go('entries')}>Fines & Bonuses</Btn>
           <Btn icon={ICON.cash} onClick={() => go('payments')}>Payments</Btn>
+          {/* Phase 7: only once switched on in Settings, Statutory */}
+          {sheet?.features?.loans && <Btn icon={ICON.wallet} onClick={() => go('loans')}>Loans</Btn>}
+          {sheet?.features?.settlement && <Btn icon={ICON.people} onClick={() => go('settlements')}>Final Settlement</Btn>}
           <Btn icon={ICON.cog} onClick={() => go('settings')}>Settings</Btn>
         </div>
       </Hero>
@@ -205,6 +216,7 @@ function SheetHome({ sheet, month, setMonth, canApprove, canSubmit, departments,
           {sheet.salaryMissing.slice(0, 8).map(s => s.name).join(', ')}{sheet.salaryMissing.length > 8 ? ` and ${sheet.salaryMissing.length - 8} more` : ''}. Add it under Users.
         </Strip>
       )}
+      {sheet && draft && sheet.taxYearMissing && <Strip tone="amber" icon={ICON.alert}><b>No income tax slabs for tax year {sheet.taxYearMissing} yet:</b> last year&apos;s are used. Add them in Settings, Statutory.</Strip>}
       {sheet?.status === 'submitted' && <Strip tone="teal" icon={ICON.clock}><b>Waiting for the director.</b> Sent{sheet.meta.submittedBy ? ` by ${sheet.meta.submittedBy}` : ''}; the figures are frozen.</Strip>}
       {showJournal && (
         <DialogShell width={1000}>

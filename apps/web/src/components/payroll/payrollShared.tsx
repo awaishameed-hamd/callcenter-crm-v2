@@ -186,3 +186,16 @@ export function Toggle({ checked, onChange, disabled = false }) {
     </button>
   )
 }
+
+/** A numbered step inside a form. */
+export function FormGroup({ n, title, children }) {
+  return (
+    <div style={{ background: '#fff', border: '1px solid #EEF1F5', borderRadius: 14, padding: '14px 16px' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
+        <span style={{ width: 22, height: 22, borderRadius: 7, display: 'flex', alignItems: 'center', justifyContent: 'center', background: `linear-gradient(135deg, ${TEAL}, #0E5F6E)`, color: '#fff', fontSize: 11.5, fontWeight: 800 }}>{n}</span>
+        <span style={{ fontFamily: "'Outfit', sans-serif", fontSize: 14, fontWeight: 700, color: NAVY }}>{title}</span>
+      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: 14 }}>{children}</div>
+    </div>
+  )
+}

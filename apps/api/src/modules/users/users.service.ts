@@ -292,9 +292,11 @@ export class UsersService {
     // Anything other records lean on keeps the profile (user, 2026-12-18): even one sale, approval, payroll row,
     // attendance day, leave, invoice, payment or voucher. Payroll rows hold the user's id without a database link,
     // so deleting would leave them pointing at nobody. Only a profile made by mistake, with nothing on it, goes.
-    const [payrollMonths, salaryPayments] = await Promise.all([
+    const [payrollMonths, salaryPayments, loans, settlements] = await Promise.all([
       this.prisma.payrollLine.count({ where: { userId: id } }),
       this.prisma.payrollPaymentLine.count({ where: { userId: id } }),
+      this.prisma.payrollLoan.count({ where: { userId: id } }),
+      this.prisma.payrollSettlement.count({ where: { userId: id } }),
     ])
     const c = user._count, n = (v: number, one: string, many: string) => `${v} ${v === 1 ? one : many}`
     const held = [
@@ -302,6 +304,7 @@ export class UsersService {
       c.approvedSales + c.finalActedSales && n(c.approvedSales + c.finalActedSales, 'sale approval', 'sale approvals'),
       payrollMonths && n(payrollMonths, 'payroll month', 'payroll months'),
       salaryPayments && n(salaryPayments, 'salary payment', 'salary payments'),
+      loans && n(loans, 'loan', 'loans'), settlements && n(settlements, 'final settlement', 'final settlements'),
       c.payrollEntries && n(c.payrollEntries, 'fine, bonus or advance', 'fines, bonuses or advances'),
       c.attendances && n(c.attendances, 'attendance day', 'attendance days'),
       c.leaveApplications && n(c.leaveApplications, 'leave request', 'leave requests'),

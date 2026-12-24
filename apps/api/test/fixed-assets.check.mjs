@@ -26,6 +26,11 @@ check('SLM: a full month is cost / life', near(runEngine(E({}), posAfter('2026-0
 check('SLM: whole life is the whole cost', near(runEngine(E({}), posAfter('2026-12-31')).dep, 1200))
 check('SLM: never past cost', near(runEngine(E({}), posAfter('2027-06-30')).dep, 1200))
 check('SLM: part first month by days', near(runEngine(E({ start: posOf('2026-01-16'), events: [{ pos: posOf('2026-01-16'), cost: 1200, acc: 0, kind: 'addition' }] }), posAfter('2026-01-31')).dep, 100 * 16 / 31))
+{
+  const events = [{ pos: posOf('2026-01-01'), cost: 1200, acc: 0, kind: 'addition' }, { pos: posOf('2026-07-01'), cost: 600, acc: 0, kind: 'addition' }, { pos: posOf('2026-10-01'), cost: -300, acc: 0, kind: 'revaluation' }]
+  const dep = list => runEngine(E({ events: list }), posAfter('2026-11-30')).dep
+  check('The order the entries are read in changes nothing', near(dep(events), dep([...events].reverse())) && near(dep(events), dep([events[1], events[2], events[0]])), [dep(events), dep([...events].reverse())].join())
+}
 check('SLM: residual left alone', near(runEngine(E({ base: P({ residual: 240 }) }), posAfter('2026-12-31')).dep, 960))
 check('WDV: 12% a year, month 1 then month 2 on what is left', near(runEngine(E({ base: P({ method: 'wdv', rate: 12, lifeMonths: null }), events: [{ pos: posOf('2026-01-01'), cost: 1000, acc: 0, kind: 'addition' }] }), posAfter('2026-02-28')).dep, 10 + 9.9))
 check('Units: 10 of 100 units is a tenth, at month end', near(runEngine(E({ base: P({ method: 'uop', totalUnits: 100, lifeMonths: null }), events: [{ pos: posOf('2026-01-01'), cost: 1000, acc: 0, kind: 'addition' }], usage: [{ pos: posOf('2026-01-01') + 1, units: 10 }] }), posAfter('2026-01-31')).dep, 100))

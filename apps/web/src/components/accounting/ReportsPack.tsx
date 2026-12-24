@@ -11,14 +11,16 @@ import { goAccounting } from '@/lib/accountingNav'
 import { P, usePeriod, PeriodPicker, AS_OF_PRESETS, fmt, makePDF, makeXLSX, ExportBtn, FilterBar, FilterLabel, EmptyState } from './shared'
 import { get, errText } from './arShared'
 import { VoucherView } from './GeneralLedgerTab'
+import { buildPdf } from './papers'
+import { RowMenu, useRowMenu } from '@/components/ui/RowMenu'
 
 /** What each report asks for: a period, one date, one date and another to compare it with, or nothing (today). */
 const ASKS = {
   'bs-compare': 'compare', 'tb-compare': 'compare', uncleared: 'asOf', 'account-list': 'asOf', 'project-budget': 'asOf',
-  'customer-balances': 'today', 'vendor-balances': 'today', 'open-invoices': 'today', 'unpaid-bills': 'today',
+  'customer-balances': 'today', 'vendor-balances': 'today', 'open-invoices': 'today', 'unpaid-bills': 'today', 'staff-loans': 'today',
 }
 const WIDTH = { money: 135, date: 100, num: 100, pct: 100 }
-const NARROW = { number: 130, currency: 85, code: 115, type: 130, status: 100, cleared: 100, what: 120, method: 110, kind: 100 }
+const NARROW = { number: 130, currency: 85, code: 115, type: 130, status: 100, cleared: 100, what: 120, method: 110, kind: 100, cnic: 150, month: 130 }
 const signed = (v) => (v < -0.004 ? `(${fmt(-v)})` : fmt(Math.abs(v) < 0.005 ? 0 : v))
 const isRight = (c) => c.kind === 'money' || c.kind === 'num' || c.kind === 'pct'
 const show = (r, c) => {
@@ -41,6 +43,7 @@ export function PackReport({ k }) {
   const [by, setBy] = useState('month')
   const [data, setData] = useState(null), [loading, setLoading] = useState(true), [error, setError] = useState('')
   const [voucher, setVoucher] = useState(null)
+  const menu = useRowMenu()
   const { from, to } = period, cmpAsOf = compare.to
 
   useEffect(() => {
@@ -63,6 +66,23 @@ export function PackReport({ k }) {
   const click = (r) => {
     if (r._voucher) get(`/accounting/vouchers/${r._voucher}`).then(setVoucher).catch(e => setError(errText(e, 'Could not open the entry.')))
     else if (r._account) openLedger(r)
+  }
+
+  /** The salary tax certificate of the person on the row, for the tax year the report ends in */
+  async function certificate(r) {
+    setError('')
+    try {
+      const c = await get(`/payroll/certificate/${r._person}`, { year: Number(to.slice(0, 4)) + (Number(to.slice(5, 7)) >= 7 ? 1 : 0) })
+      const sum = (key) => c.rows.reduce((t, x) => t + x[key], 0)
+      await buildPdf({
+        title: 'Salary Tax Certificate', number: '', filename: `Salary Tax Certificate ${c.name} ${c.year}`, partyLabel: 'Employee', foot: 'Certificate of collection or deduction of income tax from salary, section 149',
+        party: { name: c.name, address: [c.cnic && `CNIC ${c.cnic}`, c.designation].filter(Boolean).join('\n') },
+        meta: [['Tax year', String(c.year)], ['Employer', c.company.name], c.company.ntn && ['Employer NTN', c.company.ntn]],
+        cols: [{ label: '#', w: 12, center: true }, { label: 'Month' }, { label: 'Taxable salary (PKR)', w: 48, right: true }, { label: 'Income tax deducted (PKR)', w: 52, right: true }],
+        rows: c.rows.map((x, i) => [String(i + 1), x.label, fmt(x.taxable), fmt(x.tax)]),
+        totals: [['Taxable salary', `PKR ${fmt(sum('taxable'))}`], ['Income tax deducted', `PKR ${fmt(sum('tax'))}`, true]],
+      })
+    } catch (e) { setError(errText(e, 'The certificate could not be made.')) }
   }
 
   const kinds = rows.map(r => (r._kind === 'head' ? 'group' : r._kind ? 'total' : null))
@@ -124,9 +144,11 @@ export function PackReport({ k }) {
         )
       ) : !error && (
         <DataTable id={`pack-${k}`} columns={columns} rows={rows} loading={loading} minWidth={minWidth} emptyText="Nothing to show for these dates."
-          rowKey={(r, i) => `${i}`} onRowClick={click} stickyHeader
+          rowKey={(r, i) => `${i}`} onRowClick={click} stickyHeader onRowContextMenu={(e, r) => { if (r._person) menu.open(e, r) }}
           rowStyle={r => KIND_STYLE[r._kind] ?? (r._voucher || r._account ? undefined : { cursor: 'default' })} />
       )}
+      {rows.some(r => r._person) && <p style={{ margin: '8px 0 0', fontSize: 12, color: P.tealDk }}>Right-click a person for their salary tax certificate.</p>}
+      {menu.menu && <RowMenu at={menu.menu} onClose={menu.close} actions={[{ label: 'Salary tax certificate', onClick: () => certificate(menu.menu.row) }]} />}
       {voucher && <VoucherView v={voucher} onClose={() => setVoucher(null)} />}
     </div>
   )

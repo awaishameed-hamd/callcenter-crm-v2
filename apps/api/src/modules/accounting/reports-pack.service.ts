@@ -5,12 +5,15 @@ import { AccountingService, isMoneyAccount, POSTED } from './accounting.service'
 import { ArApService } from './ar-ap.service'
 import { V, fail } from '../../common/utils/validate'
 import { PKT_TZ, todayIn, dateOnly, fmtDateOnly, parseYmd, addDays, ymd, diffDays } from '../../common/utils/time'
+import { byStaffOrder, fullName } from '@crm/shared'
+import { loanBook, paidLines, taxOf, type PaidLine } from '../payroll/payroll-lines'
 
 type Q = Record<string, string | undefined>
 /** from and to: the dates a figure in this column covers, for its drill-down, when they differ from the report's */
 type Col = { key: string; label: string; kind?: 'money' | 'text' | 'date' | 'num' | 'pct'; from?: string; to?: string }
 /** _kind marks heading and total rows; _account and _voucher are what a click on the row opens */
-type Row = Record<string, unknown> & { _kind?: 'head' | 'total' | 'grand'; _account?: string; _voucher?: string }
+type Row = Record<string, unknown> & { _kind?: 'head' | 'total' | 'grand'; _account?: string; _voucher?: string; _person?: string }
+/** _person: whose salary tax certificate a right-click on the row makes */
 export type PackReport = { title: string; sub: string; columns: Col[]; rows: Row[]; note?: string }
 type Acc = { id: string; accountCode: string; accountName: string; accountType: string; normalBalance: string; level1: string; level2: string; level3: string; level4: string | null; currency: string; isPosting: boolean; isActive: boolean }
 
@@ -29,7 +32,8 @@ const isCash = (a: Acc) => isMoneyAccount(a) || a.level3 === 'Undeposited Funds'
 
 export const PACK_KEYS = ['pnl-months', 'bs-compare', 'equity', 'cash-flow', 'ratios', 'budget', 'project-budget', 'customer-balances', 'vendor-balances', 'open-invoices', 'unpaid-bills',
   'invoice-list', 'bill-list', 'sales-by-customer', 'purchases-by-vendor', 'collections', 'payments-made', 'uncleared', 'deposits', 'cheques',
-  'day-book', 'txn-list', 'account-list', 'tb-compare', 'voided'] as const
+  'day-book', 'txn-list', 'account-list', 'tb-compare', 'voided',
+  'payroll-summary', 'payroll-tax', 'payroll-eobi', 'payroll-pessi', 'staff-loans'] as const
 type Key = (typeof PACK_KEYS)[number]
 
 /**
@@ -90,6 +94,80 @@ export class ReportsPackService {
     'account-list': q => this.accountList(q),
     'tb-compare': q => this.tbCompare(q),
     voided: q => this.voided(q),
+    'payroll-summary': q => this.payrollSummary(q),
+    'payroll-tax': q => this.payrollTax(q),
+    'payroll-eobi': q => this.payrollEobi(q),
+    'payroll-pessi': q => this.payrollPessi(q),
+    'staff-loans': () => this.staffLoans(),
+  }
+
+  // ══ Payroll (Phase 7) ═══════════════════════════════════════════════════════
+  // From the months sent or approved and the approved final settlements, never a draft month still changing
+
+  private async payroll(q: Q) {
+    const { from, to } = this.range(q), a = from.slice(0, 7), b = to.slice(0, 7)
+    const name = (m: string) => `${MON[Number(m.slice(5)) - 1]} ${m.slice(0, 4)}`
+    return { lines: await paidLines(this.prisma, { from: a, to: b }), name, sub: `${a === b ? name(a) : `${name(a)} to ${name(b)}`}, payroll sent or approved` }
+  }
+
+  private async payrollSummary(q: Q): Promise<PackReport> {
+    const { lines, name, sub } = await this.payroll(q)
+    const sum = (list: PaidLine[], label: string) => {
+      const paid = list.filter(l => !l.line.excluded), t = (f: (l: PaidLine['line']) => number) => r2(paid.reduce((s, l) => s + n(f(l.line)), 0))
+      const top = r2(list.reduce((s, l) => s + Object.values(l.line.employer ?? {}).reduce((x, v) => x + v, 0), 0)), gross = t(l => l.gross)
+      return { month: label, staff: new Set(paid.map(l => l.userId)).size, basic: t(l => l.basicForMonth), gross, deductions: t(l => l.deductions), net: t(l => l.net), top, cost: r2(gross + top) }
+    }
+    const months = [...new Set(lines.map(l => l.month))]
+    return {
+      title: 'Payroll summary', sub,
+      columns: [{ key: 'month', label: 'Month' }, { key: 'staff', label: 'Staff', kind: 'num' }, { key: 'basic', label: 'Basic for month', kind: 'money' }, { key: 'gross', label: 'Gross salary', kind: 'money' }, { key: 'deductions', label: 'Deductions', kind: 'money' },
+        { key: 'net', label: 'Net pay', kind: 'money' }, { key: 'top', label: 'Company pays on top', kind: 'money' }, { key: 'cost', label: 'Gross and on top', kind: 'money' }],
+      rows: months.length ? [...months.map(m => sum(lines.filter(l => l.month === m), name(m))), { ...sum(lines, 'Total'), _kind: 'grand' }] : [],
+    }
+  }
+
+  /** One row for each person with a column in their lines, in the usual staff order, and a total. */
+  private async perPerson(q: Q, title: string, item: string, cols: Col[], work: (list: PaidLine[]) => Record<string, number>, note?: string, certificate = false): Promise<PackReport> {
+    const { lines, sub } = await this.payroll(q)
+    const mine = lines.filter(l => l.line.items?.[item] !== undefined || l.line.employer?.[item] !== undefined)
+    const people = await this.prisma.user.findMany({ where: { id: { in: [...new Set(mine.map(l => l.userId))] } }, select: { id: true, displayName: true, firstName: true, midName: true, lastName: true, userCode: true, cnic: true, role: true, managerType: true, agentType: true } })
+    const rows: Row[] = people.sort(byStaffOrder).map(p => {
+      const list = mine.filter(l => l.userId === p.id)
+      return { name: fullName(p) || p.displayName, code: p.userCode, cnic: p.cnic ?? '', months: new Set(list.map(l => l.month)).size, ...work(list), ...(certificate ? { _person: p.id } : {}) }
+    }).filter(r => cols.some(c => n((r as Row)[c.key]) !== 0))
+    return {
+      title, sub, note,
+      columns: [{ key: 'name', label: 'Name' }, { key: 'code', label: 'ID' }, { key: 'cnic', label: 'CNIC' }, { key: 'months', label: 'Months', kind: 'num' }, ...cols],
+      rows: rows.length ? [...rows, { name: 'Total', ...Object.fromEntries(cols.map(c => [c.key, r2(rows.reduce((s, r) => s + n(r[c.key]), 0))])), _kind: 'grand' }] : [],
+    }
+  }
+  private payrollTax(q: Q) {
+    return this.perPerson(q, 'Income tax deducted from salaries', 'payroll_item_income_tax', [{ key: 'taxable', label: 'Taxable salary', kind: 'money' }, { key: 'tax', label: 'Income tax', kind: 'money' }],
+      list => { const t = list.map(taxOf); return { taxable: r2(t.reduce((s, x) => s + x.taxable, 0)), tax: r2(t.reduce((s, x) => s + x.tax, 0)) } }, undefined, true)
+  }
+  private payrollEobi(q: Q) {
+    const of = (list: PaidLine[], get: (l: PaidLine['line']) => number | undefined) => r2(list.reduce((s, l) => s + n(get(l.line)), 0))
+    return this.perPerson(q, 'EOBI contributions', 'payroll_item_eobi', [{ key: 'own', label: 'From employee', kind: 'money' }, { key: 'company', label: 'From company', kind: 'money' }, { key: 'total', label: 'Total', kind: 'money' }],
+      list => { const own = of(list, l => l.items.payroll_item_eobi), company = of(list, l => l.employer?.payroll_item_eobi_employer); return { own, company, total: r2(own + company) } })
+  }
+  private payrollPessi(q: Q) {
+    return this.perPerson(q, 'Social security contributions', 'payroll_item_pessi', [{ key: 'wages', label: 'Wages', kind: 'money' }, { key: 'paid', label: 'Contribution', kind: 'money' }],
+      list => { const on = list.filter(l => n(l.line.employer?.payroll_item_pessi) > 0); return { wages: r2(on.reduce((s, l) => s + n(l.line.basicForMonth) + n(l.line.punctuality) + n(l.line.travelling) + n(l.line.other), 0)), paid: r2(on.reduce((s, l) => s + n(l.line.employer!.payroll_item_pessi), 0)) } },
+      'Only people whose monthly pay is within the limit set in Payroll Settings, Statutory.')
+  }
+
+  private async staffLoans(): Promise<PackReport> {
+    const book = await loanBook(this.prisma)
+    const people = new Map((await this.prisma.user.findMany({ where: { id: { in: book.map(l => l.userId) } }, select: { id: true, displayName: true, firstName: true, midName: true, lastName: true, userCode: true, role: true, managerType: true, agentType: true } })).map(p => [p.id, p]))
+    const rows: Row[] = book.map(l => ({ l, p: people.get(l.userId) })).sort((a, b) => (a.p && b.p ? byStaffOrder(a.p, b.p) : 0))
+      .map(({ l, p }) => ({ name: p ? fullName(p) || p.displayName : 'Former employee', code: p?.userCode ?? '', date: fmtDateOnly(l.date), amount: l.amount, monthly: l.instalment, recovered: l.recovered, repaid: l.repaid, balance: l.balance, _voucher: l.voucherId ?? undefined }))
+    const keys = ['amount', 'recovered', 'repaid', 'balance']
+    return {
+      title: 'Employee loans', sub: `As of ${day(this.today())}`,
+      columns: [{ key: 'name', label: 'Name' }, { key: 'code', label: 'ID' }, { key: 'date', label: 'Given on', kind: 'date' }, { key: 'amount', label: 'Loan', kind: 'money' }, { key: 'monthly', label: 'Each month', kind: 'money' },
+        { key: 'recovered', label: 'Taken from pay', kind: 'money' }, { key: 'repaid', label: 'Paid back', kind: 'money' }, { key: 'balance', label: 'Left', kind: 'money' }],
+      rows: rows.length ? [...rows, { name: 'Total', ...Object.fromEntries(keys.map(k => [k, r2(rows.reduce((s, r) => s + n(r[k]), 0))])), _kind: 'grand' }] : [],
+    }
   }
 
   // ══ Business overview ═══════════════════════════════════════════════════════

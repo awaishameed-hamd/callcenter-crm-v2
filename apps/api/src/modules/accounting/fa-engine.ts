@@ -52,7 +52,7 @@ const EPS = 1e-9
 
 export function runEngine(e: EngineIn, upTo: number): EngineOut {
   const skip = new Set(e.skip ?? [])
-  const events = e.events.filter(v => !skip.has(v.kind) && v.pos <= upTo + EPS)
+  const events = e.events.filter(v => !skip.has(v.kind) && v.pos <= upTo + EPS).sort((a, b) => a.pos - b.pos)   // the ledger lines come in no set order
   const changes = e.changes.filter(c => c.pos <= upTo + EPS).sort((a, b) => a.pos - b.pos)
   const usage = e.usage.filter(u => u.pos <= upTo + EPS).sort((a, b) => a.pos - b.pos)
   const first = Math.min(upTo, ...events.map(v => v.pos), ...changes.map(c => c.pos), ...(e.start != null ? [e.start] : []))

@@ -18,7 +18,8 @@ const NAVY = P.navyGr, TEAL = P.tealGr
 export const RECORD = {
   vouchers: 'Entry', voucher_lines: 'Entry line', voucher_applications: 'Payment applied', accounts: 'Account',
   accounting_parties: 'Customer or vendor', exchange_rates: 'Exchange rate', fixed_assets: 'Fixed asset', fixed_asset_classes: 'Asset class',
-  payroll_items: 'Payroll column', payroll_runs: 'Payroll month', payroll_lines: 'Payroll line', payroll_payments: 'Salary payment', app_settings: 'Settings',
+  payroll_items: 'Payroll column', payroll_runs: 'Payroll month', payroll_lines: 'Payroll line', payroll_payments: 'Salary payment',
+  payroll_loans: 'Employee loan', payroll_loan_repayments: 'Loan paid back', payroll_settlements: 'Final settlement', app_settings: 'Settings',
   bank_reconciliations: 'Bank reconciliation', bank_transactions: 'Bank statement line', bank_rules: 'Bank rule', tax_codes: 'Tax code',
 }
 const ACTION = { insert: ['Added', ['#166534', '#DCFCE7']], update: ['Changed', [TEAL, '#E0F2F4']], delete: ['Deleted', ['#B91C1C', '#FEE2E2']] }
@@ -27,6 +28,7 @@ const FIELD = {
   voucherType: 'Type', accountId: 'Account', partyId: 'Customer or vendor', paymentAccountId: 'Paid from or into', referenceNumber: 'Reference',
   exchangeRate: 'Exchange rate', dueDate: 'Due date', costCentreId: 'Cost centre', projectId: 'Project', locationId: 'Location',
   accountCode: 'Code', accountName: 'Name', isActive: 'Active', isPosting: 'Posting', termsDays: 'Terms (days)', taxNumber: 'Tax number',
+  lastDay: 'Last day', instalment: 'Taken each month', startMonth: 'First month taken', skipMonths: 'Skipped months', net: 'Net',
   lockDate: 'Books locked up to', require2fa: 'Two-step sign-in required', companyName: 'Company name', ntn: 'NTN', strn: 'STRN',
 }
 // Bookkeeping columns nobody needs to read: ids, timestamps, search indexes

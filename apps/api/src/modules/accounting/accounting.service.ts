@@ -68,6 +68,17 @@ export const SYSTEM_ACCOUNTS = {
   inputTax:   { code: '126000003', name: 'Sales Tax Receivable',    l1: 'Assets',      l2: 'Current Assets',      l3: 'Other Current Assets', type: 'asset',     match: 'sales tax receivable' },
   whtPayable: { code: '354000001', name: 'Withholding Tax Payable', l1: 'Liabilities', l2: 'Current Liabilities', l3: 'Tax Liabilities',      type: 'liability', match: 'withholding tax payable' },
   advanceTax: { code: '126000002', name: 'Advance Income Tax',      l1: 'Assets',      l2: 'Current Assets',      l3: 'Other Current Assets', type: 'asset',     match: 'advance income tax' },
+  // Payroll statutory items (Phase 7), made the first time one is switched on: what is owed, and the company's own cost
+  salaryTax:       { code: '354000004', name: 'Income Tax on Salaries Payable',        l1: 'Liabilities', l2: 'Current Liabilities',     l3: 'Tax Liabilities',               type: 'liability', match: 'income tax on salaries' },
+  eobiPayable:     { code: '352000002', name: 'EOBI Payable',                          l1: 'Liabilities', l2: 'Current Liabilities',     l3: 'Accrued Liabilities',           type: 'liability', match: 'eobi payable' },
+  pessiPayable:    { code: '352000003', name: 'Social Security Payable',               l1: 'Liabilities', l2: 'Current Liabilities',     l3: 'Accrued Liabilities',           type: 'liability', match: 'social security payable' },
+  pfPayable:       { code: '352000004', name: 'Provident Fund Payable',                l1: 'Liabilities', l2: 'Current Liabilities',     l3: 'Accrued Liabilities',           type: 'liability', match: 'provident fund payable' },
+  gratuityPayable: { code: '344000001', name: 'Gratuity Payable',                      l1: 'Liabilities', l2: 'Non-Current Liabilities', l3: 'Other Non-Current Liabilities', type: 'liability', match: 'gratuity payable' },
+  staffLoans:      { code: '126000004', name: 'Loans to Employees',                    l1: 'Assets',      l2: 'Current Assets',          l3: 'Other Current Assets',          type: 'asset',     match: 'loans to employees' },
+  eobiCost:        { code: '591000002', name: 'EOBI Contribution',                     l1: 'Expenses',    l2: 'Administrative Expenses', l3: 'Salaries and Wages',            type: 'expense',   match: 'eobi contribution' },
+  pessiCost:       { code: '591000003', name: 'Social Security Contribution',          l1: 'Expenses',    l2: 'Administrative Expenses', l3: 'Salaries and Wages',            type: 'expense',   match: 'social security contribution' },
+  pfCost:          { code: '591000004', name: 'Provident Fund Contribution',           l1: 'Expenses',    l2: 'Administrative Expenses', l3: 'Salaries and Wages',            type: 'expense',   match: 'provident fund contribution' },
+  gratuityCost:    { code: '591000005', name: 'Gratuity Expense',                      l1: 'Expenses',    l2: 'Administrative Expenses', l3: 'Salaries and Wages',            type: 'expense',   match: 'gratuity expense' },
 } as const
 
 @Injectable()
@@ -240,7 +251,7 @@ export class AccountingService {
       [S.payableAccountId, 'Salaries Payable', 'salaries payable, where salaries are paid from'],
     ]
     const reasons = slots.filter(([id, name]) => (id ? id === acc.id : named(name))).map(([, , why]) => why)
-    const items = await this.prisma.payrollItem.findMany({ where: { accountId: acc.id }, select: { name: true } })
+    const items = await this.prisma.payrollItem.findMany({ where: { OR: [{ accountId: acc.id }, { expenseAccountId: acc.id }] }, select: { name: true } })
     if (items.length) reasons.push(`the ${items.map(i => i.name).join(', ')} column`)
     if (Object.values(S.rules ?? {}).some((r: any) => r?.accountId === acc.id)) reasons.push('a payroll rule')
     const waiting = await this.prisma.payrollRun.findMany({ where: { status: 'submitted' }, select: { settings: true } })
@@ -726,7 +737,18 @@ export class AccountingService {
     if (await this.prisma.voucherApplication.count({ where: { targetId: id, payment: { status: 'posted' } } })) fail(`Payments are applied to ${v.voucherNumber}. Remove them from it first.`)
     if (v.deposit?.status === 'posted') fail(`${v.voucherNumber} is in deposit ${v.deposit.voucherNumber}. Reverse the deposit first.`)
     await this.fa.assertEditable(id, v.voucherNumber)
+    await this.assertNotLoanOrSettlement(id, v.voucherNumber)
     return this.vouchersStore(actorId, b, { replace: v })
+  }
+
+  /** The entries of an employee loan or a final settlement change only in Payroll, so the two always agree. */
+  private async assertNotLoanOrSettlement(id: string, number: string) {
+    const [loans, repaid, settled] = await Promise.all([
+      this.prisma.payrollLoan.count({ where: { voucherId: id } }), this.prisma.payrollLoanRepayment.count({ where: { voucherId: id } }),
+      this.prisma.payrollSettlement.count({ where: { OR: [{ voucherId: id }, { paymentVoucherId: id }] } }),
+    ])
+    if (loans + repaid) fail(`${number} belongs to an employee loan. Change it in Payroll, Loans.`)
+    if (settled) fail(`${number} belongs to a final settlement. Undo it in Payroll, Final Settlement.`)
   }
 
   /** Files attached on an entry screen (user, 2026-12-11), already uploaded to accounting/ through /files/upload. */
@@ -769,6 +791,7 @@ export class AccountingService {
     const v = await this.prisma.voucher.findUnique({ where: { id }, include: { lines: true } })
     if (!v) throw new NotFoundException('Voucher not found.')
     if (v.status !== 'posted') fail('Only posted vouchers can be reversed.')
+    await this.assertNotLoanOrSettlement(id, v.voucherNumber)
     // QuickBooks keeps documents and their payments consistent: undo the later step first
     if ((v.voucherType === 'INV' || v.voucherType === 'BILL') && (await this.prisma.voucherApplication.count({ where: { targetId: id, payment: { status: 'posted' } } }))) {
       fail(`Payments are applied to ${v.voucherNumber}. Reverse those payments (or remove them from it) first.`)

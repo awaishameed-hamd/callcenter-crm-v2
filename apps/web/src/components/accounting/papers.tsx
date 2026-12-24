@@ -104,12 +104,12 @@ function notes(doc, y, text) {
   doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(...C.ink); doc.text(lines, M, y + 5)
 }
 
-function footer(doc, s) {
+function footer(doc, s, text = null) {
   const n = doc.getNumberOfPages()
   for (let i = 1; i <= n; i++) {
     doc.setPage(i)
     doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(...C.soft)
-    doc.text(t(`${s.companyName || 'Meta Voice'}. Thank you for your business.`), M, 289)
+    doc.text(t(text ?? `${s.companyName || 'Meta Voice'}. Thank you for your business.`), M, 289)
     doc.text(`Page ${i} of ${n}`, W - M, 289, { align: 'right' })
   }
 }
@@ -129,7 +129,7 @@ export async function buildPdf(paper, mode = 'save') {
     y = doc.lastAutoTable.finalY
   }
   if (paper.notes) notes(doc, y + 8, paper.notes)
-  footer(doc, s)
+  footer(doc, s, paper.foot)
   const filename = `${t(paper.filename).replace(/[\\/:*?"<>|_]/g, ' ').replace(/\s+/g, ' ').trim()}.pdf`
   if (mode === 'save') { doc.save(filename); return null }
   return { base64: doc.output('datauristring').split(',')[1], filename }
@@ -242,10 +242,10 @@ const lab = { ...labelStyle, color: TEAL }
 const box = { ...inputStyle, padding: '7px 10px', fontSize: 12.5 }
 
 export function emailDefaults(paper, company) {
-  const what = paper.number ? `${paper.title.toLowerCase()} ${paper.number}` : paper.title.toLowerCase()
+  const what = paper.what ?? `our ${paper.title.toLowerCase()}${paper.number ? ` ${paper.number}` : ''}`   // what: said another way, as "your pay slip for May"
   return {
     subject: `${paper.title}${paper.number ? ` ${paper.number}` : ''} from ${company}`,
-    message: `Dear ${paper.party?.name ?? 'Sir or Madam'},\n\nPlease find our ${what} attached${paper.total ? `, for ${money(paper.total, paper.currency)}` : ''}.\n\nRegards,\n${company}`,
+    message: `Dear ${paper.party?.name ?? 'Sir or Madam'},\n\nPlease find ${what} attached${paper.total ? `, for ${money(paper.total, paper.currency)}` : ''}.\n\nRegards,\n${company}`,
   }
 }
 

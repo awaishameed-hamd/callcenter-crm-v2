@@ -3,6 +3,7 @@ import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard'
 import { CurrentUser } from '../../common/decorators/current-user.decorator'
 import { AccountantGuard } from '../accounting/accounting.controller'
 import { PayrollService } from './payroll.service'
+import { PayrollStatutoryService } from './payroll-statutory.service'
 
 // Anyone signed in: their own pay slips only, for the Profile page (user, 2026-12-17)
 @UseGuards(JwtAuthGuard)
@@ -32,6 +33,36 @@ export class PayrollDeskController {
   @Post('requests/:id/reject')  reject(@CurrentUser() u: any, @Param('id') id: string, @Body('note') note: unknown) { return this.payroll.decide(u, id, false, note) }
 }
 
+// Statutory deductions, employee loans and final settlements (Phase 7): Accountant, Director and Admin.
+// Approving or undoing a settlement is the director's (checked in the service).
+@UseGuards(JwtAuthGuard, AccountantGuard)
+@Controller('payroll')
+export class PayrollStatutoryController {
+  constructor(private st: PayrollStatutoryService) {}
+
+  @Get('statutory')                     setup() { return this.st.setup() }
+  @Put('statutory')                     save(@Body() b: Record<string, any>) { return this.st.save(b) }
+
+  @Get('certificate/:userId')           certificate(@Param('userId') id: string, @Query('year') year: string) { return this.st.certificate(id, year) }
+
+  @Get('loans')                         loans() { return this.st.loans() }
+  @Post('loans')                        createLoan(@CurrentUser() u: any, @Body() b: Record<string, any>) { return this.st.createLoan(u, b) }
+  @Delete('loans/repayments/:id')       deleteRepayment(@Param('id') id: string) { return this.st.deleteRepayment(id) }
+  @Put('loans/:id')                     updateLoan(@Param('id') id: string, @Body() b: Record<string, any>) { return this.st.updateLoan(id, b) }
+  @Post('loans/:id/repay')              repay(@CurrentUser() u: any, @Param('id') id: string, @Body() b: Record<string, any>) { return this.st.repay(u, id, b) }
+  @Delete('loans/:id')                  deleteLoan(@Param('id') id: string) { return this.st.deleteLoan(id) }
+
+  @Get('settlements')                   settlements() { return this.st.settlements() }
+  @Post('settlements/preview')          preview(@Body() b: Record<string, any>) { return this.st.preview(b) }
+  @Post('settlements')                  createSettlement(@CurrentUser() u: any, @Body() b: Record<string, any>) { return this.st.saveSettlement(u, b) }
+  @Put('settlements/:id')               updateSettlement(@CurrentUser() u: any, @Param('id') id: string, @Body() b: Record<string, any>) { return this.st.saveSettlement(u, b, id) }
+  @Delete('settlements/:id')            deleteSettlement(@Param('id') id: string) { return this.st.deleteSettlement(id) }
+  @Post('settlements/:id/approve')      approve(@CurrentUser() u: any, @Param('id') id: string) { return this.st.approveSettlement(u, id) }
+  @Post('settlements/:id/undo')         undo(@CurrentUser() u: any, @Param('id') id: string) { return this.st.undoSettlement(u, id) }
+  @Post('settlements/:id/pay')          pay(@CurrentUser() u: any, @Param('id') id: string, @Body() b: Record<string, any>) { return this.st.paySettlement(u, id, b) }
+  @Post('settlements/:id/undo-payment') undoPayment(@Param('id') id: string) { return this.st.undoSettlementPayment(id) }
+}
+
 // Payroll: Accountant, Director and Admin, as Accounting. Approving or sending back is the director's (checked in the service).
 @UseGuards(JwtAuthGuard, AccountantGuard)
 @Controller('payroll')
@@ -58,7 +89,7 @@ export class PayrollController {
   @Delete('rules/:id')    deleteRule(@Param('id') id: string) { return this.payroll.deleteRule(id) }
 
   @Get('history')         history() { return this.payroll.history() }
-  @Get('staff')           staff() { return this.payroll.staff() }
+  @Get('staff')           staff(@Query('all') all?: string) { return this.payroll.staff(!!all) }
   @Get('payment-accounts') paymentAccounts() { return this.payroll.paymentAccounts() }
   @Get('links')            links() { return this.payroll.links() }
   @Get('by-voucher/:id')   byVoucher(@Param('id') id: string) { return this.payroll.byVoucher(id) }

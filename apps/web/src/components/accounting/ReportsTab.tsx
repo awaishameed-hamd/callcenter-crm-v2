@@ -590,6 +590,7 @@ const REPORT_GROUPS = [
     ['sales-by-customer', 'Sales by customer'], ['collections', 'Collections'], ['x-statements', 'Customer statements', 'customers']] },
   { title: 'Vendors', items: [['ap', 'Payables ageing'], ['vendor-balances', 'Vendor balance summary'], ['unpaid-bills', 'Unpaid bills'], ['bill-list', 'Bill list'], ['purchases-by-vendor', 'Purchases by vendor'], ['payments-made', 'Payments made']] },
   { title: 'Banking', items: [['uncleared', 'Uncleared transactions'], ['deposits', 'Deposit detail'], ['cheques', 'Cheque register'], ['x-reconcile', 'Reconciliation reports', 'banking']] },
+  { title: 'Payroll', items: [['payroll-summary', 'Payroll summary'], ['payroll-tax', 'Income tax deducted from salaries'], ['payroll-eobi', 'EOBI contributions'], ['payroll-pessi', 'Social security contributions'], ['staff-loans', 'Employee loans']] },
   { title: 'Accountant', items: [['day-book', 'Journal'], ['txn-list', 'Transaction list by date'], ['account-list', 'Account list'], ['x-tb', 'Trial balance', 'tb'], ['tb-compare', 'Trial balance comparison'],
     ['x-gl', 'General ledger', 'gl'], ['x-audit', 'Audit trail', 'audit'], ['voided', 'Reversed and deleted transactions'], ['x-tax', 'Sales tax and withholding', 'tax'], ['x-assets', 'Fixed assets', 'assets']] },
 ]

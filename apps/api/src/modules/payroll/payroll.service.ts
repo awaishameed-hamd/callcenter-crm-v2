@@ -12,7 +12,8 @@ import { asOf } from '../performance/performance-calc'
 import { RULE_MEASURES, RULE_PER, RULE_PERIODS, ruleHits, type RuleHit, type RuleIn } from './payroll-rules'
 import { BUSINESS_TZ, PKT_TZ, addDays, addMonths, dateOnly, dayRangeUtc, fmtDateOnly, todayIn } from '../../common/utils/time'
 import { dayTypeFor, partialHoliday } from '../../common/day-type'
-import { BUILTIN_COLUMNS, BUILTIN_ENTRY_ITEMS, BUILTIN_METHODS, BUILTIN_SALARY, type BuiltinSalary, CORE_ITEMS, DEFAULT_SETTINGS, INFO_SOURCES, SHAPE_INFO, columnOn, SLAB_TYPES, computeLine, periodOf, type DayIn, type ItemIn, type Line, type PayrollSettings } from './payroll-calc'
+import { BUILTIN_COLUMNS, BUILTIN_ENTRY_ITEMS, BUILTIN_METHODS, BUILTIN_SALARY, type BuiltinSalary, CORE_ITEMS, DEFAULT_SETTINGS, INFO_SOURCES, SHAPE_INFO, columnOn, SLAB_TYPES, computeLine, periodOf, DEFAULT_STATUTORY, isStatutory, taxYearOf, type DayIn, type ItemIn, type Line, type PayrollSettings } from './payroll-calc'
+import { counts, loansDue, taxSoFar } from './payroll-lines'
 
 const SETTINGS_KEY = 'payroll_settings'
 const KINDS   = ['earning', 'deduction', 'info'] as const   // info: shown on the sheet only
@@ -23,7 +24,7 @@ const ROLE_ORDER = STAFF_ROLES as string[]
 // A sheet line in the shared staff order: an agent's designation is their agent type
 const staffKey = (l: { role: string; designation: string; userCode: string; name: string }) => ({ role: l.role, agentType: l.role === 'AGENT' ? l.designation : null, userCode: l.userCode, displayName: l.name })
 const ARREARS_ITEM = 'payroll_item_arrears'
-const ROLE_LABEL: Record<string, string> = { ADMIN: 'Admin', DIRECTOR: 'Director', MANAGER: 'Manager', AGENT: 'Agent', SUPPORT: 'Support Staff', IT: 'IT Team' }
+export const ROLE_LABEL: Record<string, string> = { ADMIN: 'Admin', DIRECTOR: 'Director', MANAGER: 'Manager', AGENT: 'Agent', SUPPORT: 'Support Staff', IT: 'IT Team' }
 // Default chart of accounts: agents are a direct cost, everyone else an admin expense
 const ACCOUNTS = { agent: 'Agent Salaries', staff: 'Staff Salaries', payable: 'Salaries Payable' }
 /** The salary journal's own lines (user, 2026-12-18): staff = Management on the profile, agent = everyone else. */
@@ -54,7 +55,7 @@ export function entryScope(a: Actor): Scope {
 const mayEnter = (s: Scope, item: { id: string; category: string }) => !s || (s.categories.includes(item.category) && (!s.items || s.items.includes(item.id)))
 const decNum = (d: Prisma.Decimal | null) => (d == null ? null : Number(d))
 type Override = { extraPaidLeaves?: number; spareHalfDays?: number; excluded?: boolean; held?: boolean }
-type Column = { id: string; name: string; kind: string; method: string; amount: number; accountId: string | null; isActive: boolean; category?: string }
+type Column = { id: string; name: string; kind: string; method: string; amount: number; accountId: string | null; expenseAccountId?: string | null; isActive: boolean; category?: string }
 type Payment = Awaited<ReturnType<PayrollService["paymentsOf"]>>[number]
 
 @Injectable()
@@ -77,7 +78,7 @@ export class PayrollService {
     // The forgiven minutes are the attendance grace period (Daily Attendance › Attendance Time), not a payroll setting
     const grace = await this.prisma.attendanceSetting.findUnique({ where: { key: 'grace_period_minutes' } })
     const spareMinutes = parseInt(grace?.value ?? '15', 10) || 15
-    return { ...DEFAULT_SETTINGS, ...saved, punctuality: { ...DEFAULT_SETTINGS.punctuality, ...punctuality }, late: { ...DEFAULT_SETTINGS.late, ...saved.late, spareMinutes }, columns: { ...DEFAULT_SETTINGS.columns, ...saved.columns } }
+    return { ...DEFAULT_SETTINGS, ...saved, punctuality: { ...DEFAULT_SETTINGS.punctuality, ...punctuality }, late: { ...DEFAULT_SETTINGS.late, ...saved.late, spareMinutes }, columns: { ...DEFAULT_SETTINGS.columns, ...saved.columns }, statutory: { ...DEFAULT_STATUTORY, ...saved.statutory } }
   }
 
   async saveSettings(b: Record<string, any>) {
@@ -144,6 +145,7 @@ export class PayrollService {
         return v ? [[k, v]] : []
       })) as PayrollSettings['labels'],
       rules,
+      statutory: current.statutory,   // changed only under Settings, Statutory
     }
     const value = JSON.stringify(s)
     await this.prisma.appSetting.upsert({ where: { key: SETTINGS_KEY }, update: { value }, create: { key: SETTINGS_KEY, value } })
@@ -152,13 +154,14 @@ export class PayrollService {
 
   // ── Columns ────────────────────────────────────────────────────────────────
 
-  async items() {
+  /** The columns; the statutory ones (Phase 7) only when asked for: they are set up apart and never typed in. */
+  async items(statutory = false) {
     const [rows, S] = await Promise.all([
       this.prisma.payrollItem.findMany({ where: { deletedAt: null }, orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }], include: { _count: { select: { entries: true } } } }),
       this.settings(),
     ])
     // Travelling, Other allowance and Late coming entry types follow their column's switch in Settings
-    return rows.map(i => (BUILTIN_ENTRY_ITEMS[i.id] ? { ...i, isActive: columnOn(S, BUILTIN_ENTRY_ITEMS[i.id]), builtin: BUILTIN_ENTRY_ITEMS[i.id] } : i))
+    return rows.filter(i => statutory || !isStatutory(i.id)).map(i => (BUILTIN_ENTRY_ITEMS[i.id] ? { ...i, isActive: columnOn(S, BUILTIN_ENTRY_ITEMS[i.id]), builtin: BUILTIN_ENTRY_ITEMS[i.id] } : i))
   }
 
   private async readItem(b: Record<string, any>, current?: { id: string; kind: string; isSystem: boolean; category: string; needsApproval: boolean; _count?: { entries: number } }) {
@@ -206,6 +209,7 @@ export class PayrollService {
     const cur = await this.prisma.payrollItem.findUnique({ where: { id }, include: { _count: { select: { entries: true } } } })
     if (!cur) throw new NotFoundException('Column not found.')
     if (BUILTIN_ENTRY_ITEMS[id]) fail(`${cur.name} follows its column: switch it on or off in Settings, Columns.`)
+    if (isStatutory(id)) fail(`${cur.name} is set up in Settings, Statutory.`)
     const data = await this.readItem(b, cur)
     if (CORE_ITEMS.includes(id)) data.isActive = true   // core: always on
     await this.uniqueName(data.name, id)
@@ -216,6 +220,7 @@ export class PayrollService {
     const cur = await this.prisma.payrollItem.findUnique({ where: { id }, include: { _count: { select: { entries: true } } } })
     if (!cur) throw new NotFoundException('Column not found.')
     if (BUILTIN_ENTRY_ITEMS[id]) fail(`${cur.name} follows its column: switch it on or off in Settings, Columns.`)
+    if (isStatutory(id)) fail(`${cur.name} is set up in Settings, Statutory. Switch it off there.`)
     if (CORE_ITEMS.includes(id)) fail(`${cur.name} is a core column and stays on the sheet.`)
     if (await this.prisma.payrollRule.count({ where: { itemId: id } })) fail(`An auto rule adds to ${cur.name}. Delete that rule or point it at another column first.`)
     // With amounts entered it is hidden rather than removed, so past payrolls and those amounts stay intact
@@ -564,9 +569,20 @@ export class PayrollService {
     }))
   }
 
-  /** Works the month out from today's data: attendance, profiles, columns and entries. */
-  private async live(month: string, run: { overrides: Prisma.JsonValue; status: string; returnNote: string | null } | null, payments: Payment[]) {
+  /** One person's last month, up to the day they leave, for a final settlement; extraTaxable is what else the settlement pays that is taxed. */
+  async lastMonth(month: string, userId: string, left: string, extraTaxable: number) {
+    const run = await this.prisma.payrollRun.findUnique({ where: { month } })
+    const s = await this.live(this.month(month), run, [], { userId, left, extraTaxable })
+    return { line: s.lines[0], columns: s.columns, settings: { ...s.settings, period: s.period, workingDays: s.workingDays } }
+  }
+
+  /**
+   * Works the month out from today's data: attendance, profiles, columns and entries.
+   * only = one person up to their last day (a final settlement), whether or not they are still active.
+   */
+  private async live(month: string, run: { overrides: Prisma.JsonValue; status: string; returnNote: string | null } | null, payments: Payment[], only?: { userId: string; left: string; extraTaxable: number }) {
     const S = await this.settings()
+    const st = S.statutory!
     const { from, to } = periodOf(month, S.cycleStartDay)
     const today = todayIn(PKT_TZ)
 
@@ -587,10 +603,15 @@ export class PayrollService {
       return datesByDept.get(k)!
     }
 
+    // Settled people are paid by their final settlement: off its month when it carries that salary, and off every later one
+    const settled = only ? [] : await this.prisma.payrollSettlement.findMany({ where: { status: 'approved', month: { lte: month } }, select: { userId: true, month: true, data: true, lastDay: true } })
+    const rejoined = new Map((settled.length ? await this.prisma.user.findMany({ where: { id: { in: settled.map(s => s.userId) } }, select: { id: true, dateOfJoining: true } }) : []).map(u => [u.id, u.dateOfJoining]))
+    const gone = settled.filter(s => (s.month < month || (s.data as any).line) && !((rejoined.get(s.userId) ?? new Date(0)) > s.lastDay)).map(s => s.userId)
+
     const users = await this.prisma.user.findMany({
-      where: {
+      where: only ? { id: only.userId } : {
         role: { in: STAFF_ROLES },
-        id: { notIn: S.notOnPayroll ?? [] },   // salary not applicable (Settings › Staff)
+        id: { notIn: [...(S.notOnPayroll ?? []), ...gone] },   // salary not applicable (Settings › Staff), or settled
         isActive: true,   // active staff only (user, 2026-12-14); a month already submitted keeps its own lines
         OR: [{ dateOfJoining: null }, { dateOfJoining: { lte: dateOnly(to) } }],
       },
@@ -616,7 +637,7 @@ export class PayrollService {
         : { status: a.status, minutes: a.isLate ? Math.max(a.lateMinutes ?? 0, 1) + S.late.spareMinutes : 0, half: a.halfDay })
     }
 
-    const allItems = await this.items()
+    const allItems = await this.items(true)
     const sums = await this.prisma.payrollEntry.groupBy({ by: ['userId', 'itemId'], where: { month, status: 'approved' }, _sum: { amount: true } })
     const entriesOf = new Map<string, Record<string, number>>()
     // A column switched off or deleted in Settings is neither shown nor counted
@@ -636,9 +657,15 @@ export class PayrollService {
     }
     const autoOf = await this.autoAmounts({ month, from, to, users, live, entriesOf, datesFor })
     const columns: Column[] = allItems.filter(i => i.isActive && !BUILTIN_ENTRY_ITEMS[i.id])
-      .map(i => ({ id: i.id, name: i.name, kind: i.kind, method: i.method, amount: num(i.amount), accountId: i.accountId, isActive: i.isActive, category: i.category }))
-    const itemsIn: ItemIn[] = allItems.filter(i => i.isActive && i.kind !== 'info' && !BUILTIN_ENTRY_ITEMS[i.id]).map(i => ({ id: i.id, kind: i.kind as ItemIn['kind'], method: i.method, amount: num(i.amount), roles: i.roles, departments: i.departments }))
+      .map(i => ({ id: i.id, name: i.name, kind: i.kind, method: i.method, amount: num(i.amount), accountId: i.accountId, isActive: i.isActive, category: i.category, ...(i.expenseAccountId ? { expenseAccountId: i.expenseAccountId } : {}) }))
+    const itemsIn: ItemIn[] = allItems.filter(i => i.isActive && i.kind !== 'info' && !BUILTIN_ENTRY_ITEMS[i.id]).map(i => ({ id: i.id, kind: i.kind as ItemIn['kind'], method: i.method, amount: num(i.amount), roles: i.roles, departments: i.departments, accountId: i.accountId }))
     const overrides = (run?.overrides ?? {}) as Record<string, Override>
+
+    // Statutory items, only for the ones switched on
+    const leftOn = (u: { isActive: boolean; inactiveSince: Date | null }) => (only ? only.left : u.isActive ? null : fmtDateOnly(u.inactiveSince) ?? null)
+    const tax = live.has('payroll_item_income_tax')
+      ? await taxSoFar(this.prisma, month, users.map(u => ({ id: u.id, joined: fmtDateOnly(u.dateOfJoining) ?? null, left: leftOn(u) })), st.tax) : null
+    const due = live.has('payroll_item_loan') && !only ? await loansDue(this.prisma, month, ids) : null
 
     // Information columns: counts of each person's sales dated in the payroll month, and profile facts
     const infoCols = allItems.filter(i => i.isActive && i.kind === 'info')
@@ -685,10 +712,11 @@ export class PayrollService {
           basic: num(u.basicSalary), punctuality: u.punctualityAllowance == null ? null : num(u.punctualityAllowance),
           travelling: num(u.travellingAllowance), other: num(u.otherAllowance),
           attendance: u.attendanceApplicable,
-          joined: fmtDateOnly(u.dateOfJoining), left: u.isActive ? null : fmtDateOnly(u.inactiveSince),
+          joined: fmtDateOnly(u.dateOfJoining), left: leftOn(u),
         },
         workingDates: datesFor(u.department), days: days.get(u.id) ?? new Map(), today, settings: S, items: itemsIn,
-        entries: entriesOf.get(u.id) ?? {}, override: overrides[u.id], extra: extraOf.get(u.id),
+        entries: entriesOf.get(u.id) ?? {}, override: only ? { ...overrides[u.id], excluded: false, held: false } : overrides[u.id], extra: extraOf.get(u.id),
+        ...(tax || due ? { statutory: { slabs: tax?.slabs ?? [], so: tax?.so.get(u.id) ?? { taxable: 0, tax: 0, before: 0, after: 0 }, loans: due?.get(u.id) ?? [], extraTaxable: only?.extraTaxable } } : {}),
       })
       return {
         ...line,
@@ -702,6 +730,7 @@ export class PayrollService {
       month, status: run?.status ?? 'draft', returnNote: run?.returnNote ?? null, period: { from, to },
       workingDays: workingDates.length, upcomingDays: workingDates.filter(d => d > today).length,
       settings: S, columns, lines, payments, meta: {},
+      taxYearMissing: tax && !tax.own ? tax.year : null,   // its slabs are not entered yet: an earlier year's are used
     })
   }
 
@@ -726,7 +755,7 @@ export class PayrollService {
   private async people(ids: string[]) {
     const rows = await this.prisma.user.findMany({
       where: { id: { in: ids } },
-      select: { id: true, displayName: true, firstName: true, midName: true, lastName: true, userCode: true, bank: true, accountTitle: true, bankAccountNo: true, ibanNo: true },
+      select: { id: true, displayName: true, firstName: true, midName: true, lastName: true, userCode: true, email: true, bank: true, accountTitle: true, bankAccountNo: true, ibanNo: true },
     })
     return new Map(rows.map(r => [r.id, r]))
   }
@@ -735,7 +764,7 @@ export class PayrollService {
     month: string; status: string; returnNote: string | null; period: { from: string; to: string }
     workingDays: number; upcomingDays: number; settings: PayrollSettings; columns: Column[]
     lines: (Line & { department: string | null; role: string; designation: string })[]
-    payments: Payment[]; meta: Record<string, any>; peopleCache?: Map<string, any>
+    payments: Payment[]; meta: Record<string, any>; peopleCache?: Map<string, any>; taxYearMissing?: number | null
   }) {
     const people = s.peopleCache ?? await this.people(s.lines.map(l => l.userId))
     const paidOf = new Map<string, number>()
@@ -759,7 +788,7 @@ export class PayrollService {
       if (!p) missing.add(l.userId)
       const out = {
         ...l, info: (l as any).info as Record<string, number | string> | undefined, paid: r2(paidOf.get(l.userId) ?? 0), balance: l.excluded ? 0 : r2(l.net - (paidOf.get(l.userId) ?? 0)),
-        name: (p && fullName(p)) || 'Unknown', userCode: p?.userCode ?? '',
+        name: (p && fullName(p)) || 'Unknown', userCode: p?.userCode ?? '', email: p?.email ?? null,
         bank: p?.bank ?? null, accountTitle: p?.accountTitle ?? null, accountNo: p?.bankAccountNo ?? null, iban: p?.ibanNo ?? null,
         vouchers: vouchersOf(l.userId),
       }
@@ -770,6 +799,7 @@ export class PayrollService {
       return out
     }).sort((a, b) => byStaffOrder(staffKey(a), staffKey(b)))   // directors, managers, support, verifiers, fronters; by ID
 
+    const now = (await this.settings()).statutory!
     const counted = lines.filter(l => !l.excluded)
     const sum = (f: (l: (typeof lines)[number]) => number) => r2(counted.reduce((t, l) => t + f(l), 0))
     const totals = {
@@ -779,11 +809,13 @@ export class PayrollService {
       items: Object.fromEntries(s.columns.map(c => [c.id, sum(l => l.items[c.id] ?? 0)])),
       paid: r2(s.payments.reduce((t, p) => t + p.amount, 0)), paidCount: counted.filter(l => l.paid > 0 && l.balance <= 0).length,
       toPay: counted.filter(l => l.balance > 0).length, left: sum(l => Math.max(l.balance, 0)),
+      employer: sum(l => Object.values(l.employer ?? {}).reduce((t, v) => t + v, 0)),
     }
     return {
       month: s.month, label: monthLabel(s.month), status: s.status, returnNote: s.returnNote, period: s.period,
       workingDays: s.workingDays, upcomingDays: s.upcomingDays, settings: s.settings, columns: s.columns,
-      lines, totals, payments: s.payments, meta: s.meta,
+      features: { loans: !!now.loans?.on, settlement: !!now.settlement?.on },   // as set today, whatever month is open
+      lines, totals, payments: s.payments, meta: s.meta, taxYearMissing: s.taxYearMissing ?? null,
       salaryMissing: lines.filter(l => l.salaryMissing && !l.excluded).map(l => ({ id: l.userId, name: l.name })),
     }
   }
@@ -811,12 +843,13 @@ export class PayrollService {
 
   /** Every month that has been touched, newest first, for the history list. */
   /** Everyone who could be on the payroll, for Settings › Staff (salary applies or not). */
-  async staff() {
+  /** all: inactive people too, for a final settlement made after someone left */
+  async staff(all = false) {
     const rows = await this.prisma.user.findMany({
-      where: { role: { in: STAFF_ROLES }, isActive: true },
-      select: { id: true, displayName: true, userCode: true, role: true, department: true, managerType: true, agentType: true, basicSalary: true },
+      where: { role: { in: STAFF_ROLES }, ...(all ? {} : { isActive: true }) },
+      select: { isActive: true, id: true, displayName: true, userCode: true, role: true, department: true, managerType: true, agentType: true, basicSalary: true },
     })
-    return rows.sort(byStaffOrder).map(u => ({ id: u.id, name: u.displayName, userCode: u.userCode, role: u.role, department: u.department, designation: u.managerType ?? u.agentType ?? ROLE_LABEL[u.role], basic: num(u.basicSalary) }))
+    return rows.sort(byStaffOrder).map(u => ({ id: u.id, name: u.displayName, userCode: u.userCode, role: u.role, department: u.department, designation: u.managerType ?? u.agentType ?? ROLE_LABEL[u.role], basic: num(u.basicSalary), isActive: u.isActive }))
   }
 
   async history() {
@@ -842,14 +875,14 @@ export class PayrollService {
     const s = await this.sheet(month)
     const l = s.lines.find(x => x.userId === userId)
     if (!l || (l.excluded && !(l.paid > 0))) return null
-    const { vouchers, ...line } = l as typeof l & { vouchers?: unknown }
-    void vouchers
+    const { vouchers, employer, email, ...line } = l as typeof l & { vouchers?: unknown }
+    void vouchers; void employer; void email
     // The journal and its accounts are the books', never on a slip
     const settings: any = { ...s.settings }
-    for (const k of ['notOnPayroll', 'payableAccountId', 'rules', 'agentExpenseAccountId', 'staffExpenseAccountId', 'journalSides', 'journalAccounts', 'journalLines', 'journalDescriptions']) delete settings[k]
+    for (const k of ['notOnPayroll', 'payableAccountId', 'rules', 'agentExpenseAccountId', 'staffExpenseAccountId', 'journalSides', 'journalAccounts', 'journalLines', 'journalDescriptions', 'statutory']) delete settings[k]
     const payments = s.payments.filter(p => p.people.some(x => x.userId === userId))
       .map(p => ({ id: p.id, date: p.date, methodLabel: p.methodLabel, reference: p.reference, people: p.people.filter(x => x.userId === userId) }))
-    return { sheet: { month: s.month, label: s.label, status: s.status, period: s.period, settings, columns: s.columns, payments }, line }
+    return { sheet: { month: s.month, label: s.label, status: s.status, period: s.period, settings, columns: s.columns.filter(c => c.kind !== 'employer'), payments }, line }
   }
 
   async mySlips(userId: string) {
@@ -904,8 +937,8 @@ export class PayrollService {
     const settings = { ...sheet.settings, period: sheet.period, workingDays: sheet.workingDays, upcomingDays: sheet.upcomingDays }
     const keep = (l: (typeof sheet.lines)[number]) => {
       // Names and bank details are left out: they stay encrypted on the user. Paid amounts are read live.
-      const { name, userCode, bank, accountTitle, accountNo, iban, paid, balance, vouchers, ...numbers } = l
-      void name; void userCode; void bank; void accountTitle; void accountNo; void iban; void paid; void balance; void vouchers
+      const { name, userCode, email, bank, accountTitle, accountNo, iban, paid, balance, vouchers, ...numbers } = l
+      void name; void userCode; void email; void bank; void accountTitle; void accountNo; void iban; void paid; void balance; void vouchers
       return numbers
     }
     await this.prisma.$transaction(async tx => {
@@ -1070,7 +1103,7 @@ export class PayrollService {
    * clears Advances to Employees); Salaries Payable = net pay, which the payments made so far are set against.
    * Late docks, fines and other deductions with no account simply lower the expense.
    */
-  private async salaryJournal(run: Prisma.PayrollRunGetPayload<{ include: { lines: true } }>) {
+  async salaryJournal(run: { month: string; columns: Prisma.JsonValue; settings: Prisma.JsonValue; lines: { data: Prisma.JsonValue }[] }) {
     const columns = run.columns as unknown as Column[]
     const settings = run.settings as any
     const month = run.month
@@ -1088,7 +1121,7 @@ export class PayrollService {
     for (const l of run.lines) {
       const d = l.data as any
       const held = d.held && d.net > 0
-      if (d.excluded && !held) continue
+      if (!counts(d)) continue
       // Held: the net pay is next month's arrears, but what was taken off it (an advance) is cleared this month
       const pay = held ? 0 : d.net
       let own = 0
@@ -1101,6 +1134,11 @@ export class PayrollService {
       for (const k of BUILTIN_SALARY) {
         const signed = Number(d[k] ?? 0) * signOf(k, BUILTIN_KIND[k])
         if (ruleAcc(k) && signed) { own += signed; post(ruleAcc(k), signed) }
+      }
+      // What the company pays on top (Phase 7): charged to its own expense account and owed on its payable, never part of the pay
+      for (const c of columns.filter(c => c.kind === 'employer')) {
+        const v = Number(d.employer?.[c.id] ?? 0)
+        post(c.accountId, v); post(c.expenseAccountId, -v)
       }
       const expense = pay + own
       // Management is the profile's department; with none filled in, anyone but an agent (user, 2026-12-18)
@@ -1119,7 +1157,7 @@ export class PayrollService {
     add(staffExp, staff, `${JOURNAL_LABEL.staff}, ${label}`, 'debit', true)
     add(agentExp, agent, `${JOURNAL_LABEL.agent}, ${label}`, 'debit', true)
     add(payable, net, `Salaries payable, ${label}`, 'credit')
-    const namesOn = (id: string) => [...columns.filter(c => c.accountId === id).map(c => c.name),
+    const namesOn = (id: string) => [...columns.filter(c => c.accountId === id || c.expenseAccountId === id).map(c => c.name),
       ...Object.keys(BUILTIN_NAME).filter(k => ruleAcc(k) === id).map(k => settings.labels?.[k] ?? BUILTIN_NAME[k])]
     for (const [accountId, v] of toAccount) add(accountId, v, `${namesOn(accountId).join(', ')}, ${label}`, 'credit')
     // The journal as changed before approval (user, 2026-12-18): the salary expense lines stay worked out from the
@@ -1166,6 +1204,15 @@ export class PayrollService {
       await this.patchSettings({ agentExpenseAccountId: S.agentExpenseAccountId ?? agent, staffExpenseAccountId: S.staffExpenseAccountId ?? staff, payableAccountId: S.payableAccountId ?? payable })
     }
     return { agent, staff, payable }
+  }
+
+  /** Settings, Statutory: the switches and their columns change together. */
+  async patchStatutory(statutory: PayrollSettings['statutory'], columns: (tx: Prisma.TransactionClient) => Promise<void>) {
+    const value = JSON.stringify({ ...(await this.settings()), statutory })
+    await this.prisma.$transaction(async tx => {
+      await columns(tx)
+      await tx.appSetting.upsert({ where: { key: SETTINGS_KEY }, update: { value }, create: { key: SETTINGS_KEY, value } })
+    })
   }
 
   private async patchSettings(patch: Partial<PayrollSettings>) {

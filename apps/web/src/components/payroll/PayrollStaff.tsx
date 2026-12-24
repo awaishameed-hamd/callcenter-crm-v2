@@ -7,6 +7,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Panel, get, put, errText } from '@/components/accounting/arShared'
+import { usePaperActions } from '@/components/accounting/papers'
 import { EntryDelete } from './PayrollTabs'
 import { RowMenu, useRowMenu, ROW_HINT } from '@/components/ui/RowMenu'
 import { HEAD_BTN } from '@/components/ui/PageChrome'
@@ -52,6 +53,22 @@ export function printSlip(node, title) {
   })
 }
 
+/** The pay slip as a paper, for the PDF attached to an email. */
+function slipPaper(sheet, l) {
+  const on = (k) => (sheet.settings?.columns?.[k] ?? 'on') === 'on', of = (kind) => sheet.columns.filter(c => c.kind === kind).map(c => [c.name, l.items[c.id] ?? 0])
+  const earn = [['Basic for the month', l.basicForMonth], ['Punctuality', l.punctuality], [colName(sheet.settings, 'travelling', 'Travelling allowance'), l.travelling], [colName(sheet.settings, 'other', 'Other allowance'), l.other], ...of('earning')].filter(([, v]) => v)
+  const ded = [[colName(sheet.settings, 'lateDock', 'Late coming'), on('lateDock') ? l.lateDock : 0], ...of('deduction')].filter(([, v]) => v)
+  return {
+    title: 'Pay Slip', number: '', what: `your pay slip for ${sheet.label}`, filename: `Pay Slip ${l.name} ${sheet.label}`, partyLabel: 'Employee', foot: 'This is a system generated payslip.',
+    party: { name: l.name, email: l.email, address: [l.designation, l.department].filter(Boolean).join('\n') },
+    meta: [['Month', sheet.label], ['Employee ID', l.userCode], ['Paid days', `${l.paidDays} of ${l.workingDays}`]],
+    cols: [{ label: 'Earnings' }, { label: 'Amount (PKR)', w: 32, right: true }, { label: 'Deductions' }, { label: 'Amount (PKR)', w: 32, right: true }],
+    rows: Array.from({ length: Math.max(earn.length, ded.length, 1) }, (_, i) => [...(earn[i] ? [earn[i][0], amount(earn[i][1])] : ['', '']), ...(ded[i] ? [ded[i][0], amount(ded[i][1])] : ['', ''])]),
+    totals: [['Gross earnings', whole(l.gross)], ['Total deductions', whole(l.deductions)], ['Net payable', whole(l.net), true]],
+    notes: `Rupees ${inWords(l.net)} only`,
+  }
+}
+
 export function StaffView({ sheet, month, line: l, flash, onBack, onChanged, onAddEntry, onPay }) {
   const [entries, setEntries] = useState([])
   const [saving, setSaving] = useState(false)
@@ -60,6 +77,7 @@ export function StaffView({ sheet, month, line: l, flash, onBack, onChanged, onA
   const [deleting, setDeleting] = useState(null)   // the red popup, as every delete (user, 2026-12-14)
   const menu = useRowMenu()   // Delete on right-click, no cross on the row (user, 2026-12-17)
   const slipRef = useRef(null)
+  const paper = usePaperActions(() => flash('Pay slip emailed.'))
   if (!l) return <Panel title="Not found" onClose={onBack} home={false}><p style={{ margin: 0, fontSize: 13 }}>This person is not on {sheet.label}.</p></Panel>
 
   const draft = sheet.status === 'draft'
@@ -70,7 +88,11 @@ export function StaffView({ sheet, month, line: l, flash, onBack, onChanged, onA
 
   return (
     <Panel title="Pay Slip" chip={`${l.name}, ${sheet.label}`} onClose={onBack} home={false}
-      right={<Btn icon={ICON.download} style={HEAD_BTN} onClick={() => printSlip(slipRef.current, `Payslip ${l.name} ${sheet.label}`)}>Print / PDF</Btn>}>
+      right={<div style={{ display: 'flex', gap: 8 }}>
+        <Btn icon={ICON.send} style={HEAD_BTN} onClick={() => paper.emailPaper(slipPaper(sheet, l))}>Email</Btn>
+        <Btn icon={ICON.download} style={HEAD_BTN} onClick={() => printSlip(slipRef.current, `Payslip ${l.name} ${sheet.label}`)}>Print / PDF</Btn>
+      </div>}>
+      {paper.popups}
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 20, alignItems: 'flex-start' }}>
         <div ref={slipRef} style={{ flex: '999 1 660px', minWidth: 0, background: '#E9EDF2', borderRadius: 14, padding: 18, display: 'flex', justifyContent: 'center' }}>
           <Slip sheet={sheet} l={l} />
@@ -83,6 +105,14 @@ export function StaffView({ sheet, month, line: l, flash, onBack, onChanged, onA
             <Row k={l.balance < 0 ? 'Overpaid' : 'Balance'} v={whole(Math.abs(l.balance))} color={l.balance > 0 ? '#B45309' : l.balance < 0 ? '#B91C1C' : '#15803D'} strong />
             {l.balance > 0 && <Btn kind="teal" icon={ICON.cash} style={{ width: '100%', justifyContent: 'center', marginTop: 10 }} onClick={() => onPay(l.userId)}>Pay {whole(l.balance)}</Btn>}
           </div>
+
+          {l.employer && (
+            <div style={{ ...card, boxShadow: 'none', padding: 16 }}>
+              <Title>Company pays on top</Title>
+              {sheet.columns.filter(c => c.kind === 'employer' && l.employer[c.id] !== undefined).map(c => <Row key={c.id} k={c.name} v={whole(l.employer[c.id])} />)}
+              <Row k="Total" v={whole(Object.values(l.employer).reduce((t, v) => t + v, 0))} strong />
+            </div>
+          )}
 
           {draft && (
             <div style={{ ...card, boxShadow: 'none', padding: 16 }}>

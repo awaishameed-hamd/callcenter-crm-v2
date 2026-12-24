@@ -11,10 +11,11 @@ import { useVerticals } from '@/lib/verticals'
 import { Panel, get, post, put, del, errText, useAccounts } from '@/components/accounting/arShared'
 import {
   F, NAVY, TEAL, P, monthLabel, shortDate, ordinal, amount, periodOf, lateDock, SLAB_TYPES, METHOD_LABEL, ROLE_OPTS, EARN, DEDUCT, ICON, Icon,
-  Btn, Chip, Choice, MultiChips, Field, inputCss, MiniTable, td, card, Toggle, colName,
+  Btn, Chip, Choice, MultiChips, Field, FormGroup, inputCss, MiniTable, td, card, Toggle, colName,
 } from './payrollShared'
 import { useKept } from '@/lib/drill'
 import { AutoRules } from './PayrollRules'
+import { StatutorySettings } from './PayrollStatutory'
 
 export function SettingsView({ month, items, departments, flash, onBack, onChanged }) {
   const [part, setPart] = useKept('part', 'rules')
@@ -22,7 +23,7 @@ export function SettingsView({ month, items, departments, flash, onBack, onChang
     <Panel title="Payroll Settings" onClose={onBack} home={false}
       right={<div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
         <div style={{ display: 'flex', gap: 2, background: 'rgba(255,255,255,0.15)', borderRadius: 8, padding: 4 }}>{/* sized as the dashboard's pills (user, 2026-12-18) */}
-        {[['rules', 'Rules'], ['columns', 'Columns'], ['auto', 'Auto Rules'], ['staff', 'Staff'], ['journal', 'Journal']].map(([k, l]) => (
+        {[['rules', 'Rules'], ['columns', 'Columns'], ['auto', 'Auto Rules'], ['staff', 'Staff'], ['journal', 'Journal'], ['statutory', 'Statutory']].map(([k, l]) => (
           <button key={k} onClick={() => setPart(k)} style={{ padding: '5px 13px', borderRadius: 6, border: 'none', cursor: 'pointer', fontSize: 11, fontWeight: part === k ? 600 : 400, whiteSpace: 'nowrap', fontFamily: F, background: part === k ? '#fff' : 'transparent', color: part === k ? NAVY : '#E2E8F0' }}>{l}</button>
         ))}
         </div>
@@ -30,6 +31,7 @@ export function SettingsView({ month, items, departments, flash, onBack, onChang
       {part === 'rules' ? <Rules month={month} flash={flash} onSaved={onChanged} />
         : part === 'staff' ? <StaffApplies flash={flash} onChanged={onChanged} />
         : part === 'journal' ? <JournalAccounts flash={flash} onChanged={onChanged} />
+        : part === 'statutory' ? <StatutorySettings flash={flash} onChanged={onChanged} />
         : part === 'auto' ? <AutoRules items={items} flash={flash} onChanged={onChanged} />
         : <Columns items={items} departments={departments} flash={flash} onChanged={onChanged} />}
     </Panel>
@@ -609,19 +611,6 @@ function ColumnForm({ item, departments, accounts, onBuiltin, onCancel, onSaved,
         <Btn onClick={onCancel} disabled={saving}>Cancel</Btn>
         <Btn kind="teal" icon={ICON.check} onClick={save} disabled={saving || !f.name.trim() || (!isInfo && needsAmount && f.amount === '')}>{saving ? 'Saving…' : 'Save column'}</Btn>
       </div>
-    </div>
-  )
-}
-
-/** A numbered step inside the column form. */
-function FormGroup({ n, title, children }) {
-  return (
-    <div style={{ background: '#fff', border: '1px solid #EEF1F5', borderRadius: 14, padding: '14px 16px' }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
-        <span style={{ width: 22, height: 22, borderRadius: 7, display: 'flex', alignItems: 'center', justifyContent: 'center', background: `linear-gradient(135deg, ${TEAL}, #0E5F6E)`, color: '#fff', fontSize: 11.5, fontWeight: 800 }}>{n}</span>
-        <span style={{ fontFamily: "'Outfit', sans-serif", fontSize: 14, fontWeight: 700, color: NAVY }}>{title}</span>
-      </div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: 14 }}>{children}</div>
     </div>
   )
 }

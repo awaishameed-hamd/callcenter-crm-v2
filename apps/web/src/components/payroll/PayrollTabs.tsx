@@ -233,6 +233,20 @@ export function PaymentsView({ sheet, month, preset, flash, onBack, onChanged })
   const toggle = (id) => setPicked(p => (p.includes(id) ? p.filter(x => x !== id) : [...p, id]))
   const done = () => { setPaying(null); setPicked([]); onChanged() }
 
+  /** What the bank's bulk transfer upload asks for: one line for each person ticked, or everyone left to pay. */
+  function bankFile() {
+    const list = picked.length ? unpaid.filter(l => picked.includes(l.userId)) : unpaid
+    const ready = list.filter(l => l.iban || l.accountNo), left = list.length - ready.length
+    if (!ready.length) { flash('None of them has a bank account on the profile.', false); return }
+    const cell = (v) => { const s = String(v ?? '').replace(/^[=+\-@\t\r]+/, ''); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s }   // a name can never run as a formula
+    const rows = [['Account Title', 'Account Number', 'IBAN', 'Bank', 'Amount', 'Employee ID', 'Name', 'Details'],
+      ...ready.map(l => [l.accountTitle || l.name, l.accountNo ?? '', l.iban ?? '', l.bank ?? '', Math.round(l.balance), l.userCode, l.name, `Salary ${sheet.label}`])]
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(new Blob(['\uFEFF' + rows.map(r => r.map(cell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' }))
+    a.download = `Bank Transfer ${sheet.label}.csv`; a.click(); URL.revokeObjectURL(a.href)
+    flash(`${ready.length} ${ready.length === 1 ? 'person' : 'people'} in the file, ${whole(ready.reduce((s, l) => s + l.balance, 0))}.${left ? ` ${left} left out: no bank account on the profile.` : ''} Upload it as it is: Excel drops the zeros an account number starts with.`)
+  }
+
   // Pay opens Record Transaction (bank payment, cash payment or journal entry) with the payroll GL debited
   // Full pays each person's balance; partial ticks them with the amounts left blank to type (user, 2026-12-14)
   if (paying && gl) {
@@ -257,6 +271,7 @@ export function PaymentsView({ sheet, month, preset, flash, onBack, onChanged })
         <FilterBar style={{ marginBottom: 0 }}>
           <FilterSearch value={q} onChange={setQ} placeholder="Name, ID, bank or account" width={260} />
           <FilterButton onClick={() => setLinkTo(linkTo == null ? gl : null)}><Icon d={ICON.bank} size={13} />Linked Account</FilterButton>
+          <FilterButton onClick={bankFile} disabled={!unpaid.length}><Icon d={ICON.download} size={13} />Bank File</FilterButton>
           <FilterCount>{shown.length} of {unpaid.length} left to pay</FilterCount>
         </FilterBar>
         {/* The account payroll posts to and pays from (Salaries Payable until changed here) */}
