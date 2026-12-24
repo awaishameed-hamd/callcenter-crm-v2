@@ -14,6 +14,8 @@ const { AccountingService } = require('../dist/modules/accounting/accounting.ser
 const { PrismaService } = require('../dist/modules/prisma/prisma.service.js')
 const { withhold, rateFor, byWords, taxYearRange } = require('../dist/modules/accounting/tax.js')
 const { WHT_CARD, CARD_FROM } = require('../dist/modules/accounting/wht-card.js')
+const { readSection } = require('../dist/modules/accounting/withholding.js')
+const { callAi } = require('../dist/modules/inbox/inbox-core.js')
 
 let ok = 0, bad = 0
 const check = (name, cond, extra = '') => { cond ? ok++ : bad++; console.log(`${cond ? 'PASS' : 'FAIL'} ${name}${cond ? '' : '  ' + (typeof extra === 'string' ? extra : JSON.stringify(extra))}`) }
@@ -25,6 +27,14 @@ const none = { paid: 0, base: 0, tax: 0 }
 const co = { name: 'X', company: true, filer: true, exempt: null }, person = { ...co, company: false }, coNon = { ...co, filer: false }, personNon = { ...person, filer: false }
 const w = (section, amount, payee = co, year = none, o = {}) => withhold({ section, date: '2026-12-01', amount, salesTax: 0, payee, year, ...o })
 check('Card: every name is there once and short enough', new Set(WHT_CARD.map(c => c.name)).size === WHT_CARD.length && WHT_CARD.every(c => c.name.length <= 80 && c.section.length <= 30))
+{ // The free models answer in three shapes; no real one is called here
+  const say = async (text) => { const real = globalThis.fetch; globalThis.fetch = async () => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text }] } }] })); try { return await callAi({ gemini: 'x' }, 'q', null, { list: true }) } finally { globalThis.fetch = real } }
+  const two = [{ i: 1, section: 1 }, { i: 2, section: 0 }]
+  check('AI: a bare list is read like { items }', (await say(JSON.stringify(two))).items?.length === 2 && (await say(JSON.stringify({ items: two }))).items?.length === 2)
+  const only = WHT_CARD.find(c => WHT_CARD.filter(x => x.section === c.section).length === 1), i = WHT_CARD.indexOf(only)
+  check('AI: a section by its line number, or by a code only one has', readSection(i + 1, WHT_CARD) === only && readSection(String(i + 1), WHT_CARD) === only && readSection(only.section, WHT_CARD) === only)
+  check('AI: a code several share, zero, nothing or nonsense picks none', ['153(1)(b)', 0, '', null, undefined, 'x', 9999].every(v => readSection(v, WHT_CARD) === undefined))
+}
 const goods = card('153(1)(a)', 'Goods')
 check('Goods 100,000: 5,000 / 10,000 / 5,500 / 11,000 by payee', [w(goods, 100000), w(goods, 100000, coNon), w(goods, 100000, person), w(goods, 100000, personNon)].map(x => x.tax).join() === '5000,10000,5500,11000')
 check('Goods 74,999 is below the yearly minimum, 75,000 is not', w(goods, 74999).tax === 0 && /Below 75,000/.test(w(goods, 74999).why) && w(goods, 75000).tax === 3750)

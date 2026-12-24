@@ -163,12 +163,12 @@ function prompt(accounts: Acc[], parties: string[], text: string | null, receive
   ].filter(Boolean).join('\n')
 }
 
-const parseJson = (out: string, who: string): any => {
+const parseJson = (out: string, who: string, list = false): any => {
   const s = out.replace(/^```(?:json)?\s*|\s*```$/g, '')
   for (const text of [s, s.slice(s.indexOf('{'), s.lastIndexOf('}') + 1)]) {   // the second: JSON with words around it
     try {
       const parsed = JSON.parse(text)
-      return Array.isArray(parsed) ? parsed[0] ?? {} : parsed
+      return !Array.isArray(parsed) ? parsed : list ? { items: parsed } : parsed[0] ?? {}
     } catch { /* try the next */ }
   }
   throw new Error(`${who} did not return readable JSON.`)
@@ -234,9 +234,10 @@ export function scaleSplit(parts: number[], total: number) {
  * One JSON answer from the free AIs, for every use (receipts, questions): Gemini's models in turn (when
  * one's free limit is used up, the next, which has its own), then Groq's free tier as a backup when a
  * Groq key is set (pictures, text and voice notes through Whisper; it cannot read PDFs). All used up:
- * RetryLater, asked again later.
+ * RetryLater, asked again later. `list`: the answer is { items: [...] }, which some models send as the bare list.
+ * `wait`: how long one model may take.
  */
-export async function callAi(keys: AiKeys, ask: string, file: { data: Buffer; mimeType: string } | null = null): Promise<any> {
+export async function callAi(keys: AiKeys, ask: string, file: { data: Buffer; mimeType: string } | null = null, { list = false, wait = 45_000 } = {}): Promise<any> {
   let limited = false, refused = ''
 
   if (keys.gemini) {
@@ -250,7 +251,7 @@ export async function callAi(keys: AiKeys, ask: string, file: { data: Buffer; mi
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-goog-api-key': keys.gemini },
         body: JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig: { responseMimeType: 'application/json', temperature: 0.1 } }),
-        signal: AbortSignal.timeout(45_000),
+        signal: AbortSignal.timeout(wait),
       }).catch(() => null)
       if (!res) { resting.set(model, Date.now() + 10 * 60_000); limited = true; continue }
       if (!res.ok) {
@@ -264,7 +265,7 @@ export async function callAi(keys: AiKeys, ask: string, file: { data: Buffer; mi
       }
       const json: any = await res.json()
       // Gemma sends its reasoning as "thought" parts before the answer: only the answer is read
-      return parseJson((json?.candidates?.[0]?.content?.parts ?? []).filter((p: any) => !p.thought).map((p: any) => p.text ?? '').join(''), 'Gemini')
+      return parseJson((json?.candidates?.[0]?.content?.parts ?? []).filter((p: any) => !p.thought).map((p: any) => p.text ?? '').join(''), 'Gemini', list)
     }
   }
 
@@ -294,7 +295,7 @@ export async function callAi(keys: AiKeys, ask: string, file: { data: Buffer; mi
     }).catch(() => null)
     if (res?.ok) {
       const json: any = await res.json()
-      return parseJson(String(json?.choices?.[0]?.message?.content ?? ''), 'Groq')
+      return parseJson(String(json?.choices?.[0]?.message?.content ?? ''), 'Groq', list)
     }
     limited = true
   }

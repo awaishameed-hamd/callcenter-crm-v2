@@ -120,6 +120,15 @@ export async function recordWithheld(tx: Prisma.TransactionClient, v: { voucherI
 /** What a tax line in the ledger says: "153(1)(a) Goods". */
 export const sectionLabel = (c: { section: string | null; name: string }) => [c.section, c.name].filter(Boolean).join(' ')
 
+/** The section an AI answer means: its number in the list it was given or, as some models answer, the section's own code or name when only one has it. */
+export function readSection<T extends { section: string | null; name: string }>(answer: unknown, list: T[]): T | undefined {
+  const byNumber = list[Number(answer) - 1]
+  if (byNumber) return byNumber
+  const said = String(answer ?? '').trim().toLowerCase()
+  const same = said ? list.filter(s => [s.section, s.name, sectionLabel(s)].some(x => x?.toLowerCase() === said)) : []
+  return same.length === 1 ? same[0] : undefined
+}
+
 /** What an entry's payee needs for the rate, and what FBR's statement asks for. Only the keys sent are touched. */
 export function readPartyTax(b: Record<string, any>) {
   const has = (k: string) => b[k] !== undefined
