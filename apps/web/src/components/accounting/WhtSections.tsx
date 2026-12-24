@@ -12,6 +12,7 @@ import { DeleteConfirm, DialogShell, DialogHead, dialogBtn } from '@/components/
 import { RowMenu, useRowMenu } from '@/components/ui/RowMenu'
 import { P, fmt, MoneyInput, ExportBtn, makePDF, makeXLSX, Th, THEAD_STYLE } from './shared'
 import { post, put, del, errText, F, inputStyle, labelStyle, Chip, useAccounts, todayPk } from './arShared'
+import { sectionName } from './fbrShared'
 import { loadCodes } from './TaxTab'
 
 const NAVY = P.navyGr, TEAL = P.tealGr, RED = '#B91C1C'
@@ -68,7 +69,7 @@ export function WhtSections() {
       ]} />}
       {edit && <SectionDialog code={edit} onClose={() => setEdit(null)} reload={load} />}
       {removing && (
-        <DeleteConfirm eyebrow="WITHHOLDING SECTION" title="Delete this section?" name={`${removing.section ?? ''} ${removing.name}`.trim()} confirmLabel="Delete"
+        <DeleteConfirm eyebrow="WITHHOLDING SECTION" title="Delete this section?" name={sectionName(removing.section, removing.name)} confirmLabel="Delete"
           onClose={() => setRemoving(null)} onConfirm={async () => { await del(`/accounting/tax/codes/${removing.id}`); setRemoving(null); load() }}>
           No payment uses it, so nothing in the books changes. Its rates go with it.
         </DeleteConfirm>

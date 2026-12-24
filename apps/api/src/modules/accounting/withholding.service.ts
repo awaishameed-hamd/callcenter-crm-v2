@@ -228,7 +228,7 @@ Answer with JSON only: {"items":[{"i":1,"section":1,"sales":0,"why":"..."}]}`
         const d = await tx.taxDeposit.create({
           data: {
             kind: f.kind, taxCodeId: f.kind === 'salary' ? null : f.codeId, month: f.month, amount: r2(list.reduce((s, r) => s + r.tax, 0)), createdById: actorId,
-            title: [`${f.section ?? ''} ${f.code}`.trim(), each === 'payee' ? f.payee : null].filter(Boolean).join(', ').slice(0, 250),
+            title: [!f.section || f.code.includes(f.section) ? f.code : `${f.section} ${f.code}`, each === 'payee' ? f.payee : null].filter(Boolean).join(', ').slice(0, 250),
           },
         })
         // Claimed only while still free, so two people preparing at once cannot put one payment in two slips

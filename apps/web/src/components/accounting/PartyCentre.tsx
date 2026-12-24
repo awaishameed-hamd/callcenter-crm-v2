@@ -75,7 +75,7 @@ function Card({ title, sub, right, children, style = {} }) {
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14, flexWrap: 'wrap' }}>
           <div style={{ flex: 1, minWidth: 140 }}>
             <h3 style={{ margin: 0, fontSize: 15.5, fontWeight: 800, color: NAVY, fontFamily: F }}>{title}</h3>
-            {sub && <p style={{ margin: '2px 0 0', fontSize: 11.5, color: '#64748B' }}>{sub}</p>}
+            {sub && <p style={{ margin: '2px 0 0', fontSize: 11.5, color: '#132E57' }}>{sub}</p>}
           </div>
           {right}
         </div>
@@ -256,11 +256,11 @@ function Overview({ S, isVendor, phone, parties, summary, docs, filter, setFilte
           }>
           {parties.length === 0 ? (
             <div style={{ padding: '28px 12px', textAlign: 'center' }}>
-              <p style={{ margin: '0 0 12px', fontSize: 13, color: '#64748B' }}>No {S.path} yet.</p>
+              <p style={{ margin: '0 0 12px', fontSize: 13, color: '#132E57' }}>No {S.path} yet.</p>
               <button style={lightBtn(true)} onClick={onNewParty}><Ico d={I.userPlus} size={15} />Add your first {S.who}</button>
             </div>
           ) : shown.length === 0 ? (
-            <p style={{ margin: 0, padding: 20, textAlign: 'center', fontSize: 12.5, color: '#64748B' }}>No {S.who} matches “{search}”.</p>
+            <p style={{ margin: 0, padding: 20, textAlign: 'center', fontSize: 12.5, color: '#132E57' }}>No {S.who} matches “{search}”.</p>
           ) : (
             <div style={{ maxHeight: 392, overflowY: 'auto', margin: '0 -8px' }}>
               {shown.map(p => (
@@ -270,16 +270,16 @@ function Overview({ S, isVendor, phone, parties, summary, docs, filter, setFilte
                   <Avatar name={p.name} />
                   <span style={{ flex: 1, minWidth: 0 }}>
                     <span style={{ display: 'block', fontSize: 13.5, fontWeight: 700, color: NAVY, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{p.name}</span>
-                    <span style={{ display: 'block', fontSize: 11.5, color: '#94A3B8', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{p.email || p.phone || `${p.currency}, ${termsLabel(p.termsDays)}`}</span>
+                    <span style={{ display: 'block', fontSize: 11.5, color: '#0E5F6E', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{p.email || p.phone || `${p.currency}, ${termsLabel(p.termsDays)}`}</span>
                   </span>
                   {p.overdueCount > 0 && <span style={{ fontSize: 10.5, fontWeight: 800, padding: '2px 8px', borderRadius: 20, color: '#B91C1C', background: '#FDECEC', whiteSpace: 'nowrap' }}>{p.overdueCount} overdue</span>}
                   <span style={{ textAlign: 'right', minWidth: 104 }}>
                     <span style={{ display: 'block', fontSize: 13, fontWeight: 800, whiteSpace: 'nowrap', color: p.balance > 0 ? NAVY : p.balance < 0 ? '#5B21B6' : '#16A34A' }}>
                       {p.balance < 0 ? `${money(-p.balance, p.currency)} cr` : p.balance > 0 ? money(p.balance, p.currency) : 'Settled'}
                     </span>
-                    <span style={{ display: 'block', fontSize: 10.5, color: '#94A3B8' }}>{p.balance > 0 ? 'open balance' : p.balance < 0 ? 'credit' : 'nothing open'}</span>
+                    <span style={{ display: 'block', fontSize: 10.5, color: '#0E5F6E' }}>{p.balance > 0 ? 'open balance' : p.balance < 0 ? 'credit' : 'nothing open'}</span>
                   </span>
-                  <span style={{ color: '#CBD5E1' }}><Ico d={I.chevron} size={15} width={2.2} /></span>
+                  <span style={{ color: '#1E8496' }}><Ico d={I.chevron} size={15} width={2.2} /></span>
                 </button>
               ))}
             </div>
@@ -288,7 +288,7 @@ function Overview({ S, isVendor, phone, parties, summary, docs, filter, setFilte
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0 }}>
           <Card title="Needs attention" sub={overdue.length ? `${overdue.length} overdue, oldest first` : `Every ${S.doc} is on time`}>
-            {docs === null ? <p style={{ margin: 0, fontSize: 12, color: '#94A3B8' }}>Loading…</p>
+            {docs === null ? <p style={{ margin: 0, fontSize: 12, color: '#0E5F6E' }}>Loading…</p>
               : overdue.length === 0 ? (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '6px 2px', color: '#15803D' }}>
                   <span style={{ width: 36, height: 36, borderRadius: 12, background: '#DCF5E5', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Ico d={I.check} size={20} /></span>
@@ -297,10 +297,10 @@ function Overview({ S, isVendor, phone, parties, summary, docs, filter, setFilte
               ) : overdue.slice(0, 5).map(d => (
                 <div key={d.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 0', borderTop: '1px solid #F1F4F8' }}>
                   <span style={{ width: 4, alignSelf: 'stretch', borderRadius: 2, background: '#E57373' }} />
-                  <span style={{ flex: 1, minWidth: 0, cursor: 'pointer' }} onClick={() => onOpenParty(d.party.id)}>
+                  <button type="button" style={{ flex: 1, minWidth: 0, cursor: 'pointer', background: 'none', border: 'none', padding: 0, textAlign: 'left', font: 'inherit' }} onClick={() => onOpenParty(d.party.id)}>
                     <span style={{ display: 'block', fontSize: 12.5, fontWeight: 700, color: NAVY, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{d.party?.name}</span>
-                    <span style={{ display: 'block', fontSize: 11, color: '#94A3B8' }}>{d.number}, {d.daysOverdue} days late</span>
-                  </span>
+                    <span style={{ display: 'block', fontSize: 11, color: '#0E5F6E' }}>{d.number}, {d.daysOverdue} days late</span>
+                  </button>
                   <span style={{ fontSize: 12.5, fontWeight: 800, color: '#B91C1C', whiteSpace: 'nowrap' }}>{money(d.open, d.currency)}</span>
                   <button style={small('#16a34a')} onClick={() => onSettle(d)}>{isVendor ? 'Pay' : 'Receive'}</button>
                 </div>
@@ -340,8 +340,8 @@ function Overview({ S, isVendor, phone, parties, summary, docs, filter, setFilte
             columns={[
               { key: 'party', label: isVendor ? 'Vendor' : 'Customer', width: 170, render: r => r.party?.name },
               { key: 'number', label: 'No.', width: 120, cellStyle: { color: TEAL, fontWeight: 700 } },
-              { key: 'date', label: 'Date', width: 96, cellStyle: { color: '#64748B' }, render: r => fmtDate(r.date) },
-              { key: 'dueDate', label: 'Due date', width: 96, render: r => <span style={{ color: r.status === 'Overdue' ? '#B91C1C' : '#64748B' }}>{fmtDate(r.dueDate)}</span> },
+              { key: 'date', label: 'Date', width: 96, cellStyle: { color: '#132E57' }, render: r => fmtDate(r.date) },
+              { key: 'dueDate', label: 'Due date', width: 96, render: r => <span style={{ color: r.status === 'Overdue' ? '#B91C1C' : '#132E57' }}>{fmtDate(r.dueDate)}</span> },
               { key: 'status', label: 'Status', width: 120, align: 'center', render: r => <StatusChip status={r.status} days={r.daysOverdue} /> },
               { key: 'total', label: 'Total', width: 124, align: 'right', render: r => money(r.total, r.currency) },
               { key: 'open', label: 'Open balance', width: 124, align: 'right', render: r => <span style={{ color: '#D62828' }}>{money(r.open, r.currency)}</span> },
@@ -370,7 +370,7 @@ function Account({ S, isVendor, phone, detail, party, tab, setTab, onBack, onEdi
   if (!detail) return (
     <div>
       {header}
-      <div style={{ ...card, padding: 40, textAlign: 'center', color: '#94A3B8', fontSize: 13 }}>Loading…</div>
+      <div style={{ ...card, padding: 40, textAlign: 'center', color: '#0E5F6E', fontSize: 13 }}>Loading…</div>
     </div>
   )
   const t = detail.totals, cur = party.currency
@@ -396,7 +396,7 @@ function Account({ S, isVendor, phone, detail, party, tab, setTab, onBack, onEdi
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginTop: 5 }}>
             <Chip tone={['#0E5F6E', '#E0F2F4']}>{cur}</Chip>
             <Chip tone={['#92400E', '#FEF3C7']}>{termsLabel(party.termsDays)}</Chip>
-            {contact.map(c => <span key={c} style={{ fontSize: 12, color: '#64748B' }}>{c}</span>)}
+            {contact.map(c => <span key={c} style={{ fontSize: 12, color: '#132E57' }}>{c}</span>)}
           </div>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -410,7 +410,7 @@ function Account({ S, isVendor, phone, detail, party, tab, setTab, onBack, onEdi
       {/* ── Their figures ── */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 14, marginTop: 16 }}>
         <Kpi icon={I.stack} label="Open balance" value={money(t.open, cur)} tone={[NAVY, '#E3E9F3']} onClick={() => setTab('transactions')} />
-        <Kpi icon={I.alert} label="Overdue" value={money(t.overdue, cur)} tone={t.overdue > 0 ? ['#C0392B', '#FDECEC'] : ['#64748B', '#F1F5F9']} onClick={() => setTab('transactions')} />
+        <Kpi icon={I.alert} label="Overdue" value={money(t.overdue, cur)} tone={t.overdue > 0 ? ['#C0392B', '#FDECEC'] : ['#0E5F6E', '#E8F4F6']} onClick={() => setTab('transactions')} />
         {t.credit > 0 && <Kpi icon={I.tray} label="Unused credit" value={money(t.credit, cur)} tone={['#6D28D9', '#EFE8FD']} onClick={() => setTab('transactions')} />}
         <Kpi icon={I.doc} label={isVendor ? 'Billed, 12 months' : 'Invoiced, 12 months'} value={money(t.billed, cur)} tone={['#B7791F', '#FBF0D6']} onClick={() => setTab('statement')} />
         <Kpi icon={I.check} label="Paid, 12 months" value={money(t.paid, cur)} tone={['#15803D', '#DCF5E5']} onClick={() => setTab('statement')} />
@@ -430,14 +430,14 @@ function Account({ S, isVendor, phone, detail, party, tab, setTab, onBack, onEdi
             rowStyle={r => (r.status === 'Voided' ? { opacity: 0.5 } : undefined)} onRowContextMenu={(e, r) => menu.open(e, r)}
             emptyText={`No transactions yet. Start with a new ${S.doc}.`}
             columns={[
-              { key: 'date', label: 'Date', width: 96, cellStyle: { color: '#64748B' }, render: r => fmtDate(r.date) },
+              { key: 'date', label: 'Date', width: 96, cellStyle: { color: '#132E57' }, render: r => fmtDate(r.date) },
               { key: 'number', label: 'Transaction', width: 170, render: r => (
                 <div title={[r.reference, r.memo, r.method].filter(Boolean).join(', ') || undefined} style={{ overflow: 'hidden' }}>
                   <span style={{ color: TEAL, fontWeight: 700 }}>{r.number}</span>
-                  <div style={{ fontSize: 10.5, fontWeight: 400, color: '#94A3B8', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{[TYPE_LABEL[r.type] ?? r.type, r.type === 'CM' && r.method, r.reference, r.memo].filter(Boolean).join(', ')}</div>
+                  <div style={{ fontSize: 10.5, fontWeight: 400, color: '#0E5F6E', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{[TYPE_LABEL[r.type] ?? r.type, r.type === 'CM' && r.method, r.reference, r.memo].filter(Boolean).join(', ')}</div>
                 </div>
               ) },
-              { key: 'dueDate', label: 'Due date', width: 96, render: r => <span style={{ color: r.status === 'Overdue' ? '#B91C1C' : '#64748B' }}>{r.dueDate ? fmtDate(r.dueDate) : ''}</span> },
+              { key: 'dueDate', label: 'Due date', width: 96, render: r => <span style={{ color: r.status === 'Overdue' ? '#B91C1C' : '#132E57' }}>{r.dueDate ? fmtDate(r.dueDate) : ''}</span> },
               { key: 'total', label: 'Total', width: 120, align: 'right', render: r => money(r.total, r.currency) },
               { key: 'open', label: 'Open', width: 120, align: 'right', render: r => (r.open > 0 ? <span style={{ color: '#D62828' }}>{money(r.open, r.currency)}</span> : r.unapplied > 0 ? <span style={{ color: '#5B21B6' }} title="Credit not yet applied">{money(r.unapplied, r.currency)} cr</span> : money(0, r.currency)) },
               { key: 'status', label: 'Status', width: 120, align: 'center', render: r => <span title={r.deposit ? `In ${r.deposit.number}` : undefined}><StatusChip status={r.status} days={r.daysOverdue} /></span> },
@@ -446,7 +446,7 @@ function Account({ S, isVendor, phone, detail, party, tab, setTab, onBack, onEdi
                   {r.links.map(l => (
                     <span key={l.applicationId} title={`${money(l.amount, r.currency)} on ${fmtDate(l.date)}`} style={{ display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: 10.5, fontWeight: 700, padding: '1px 6px', borderRadius: 6, background: '#E0F2F4', color: '#0E5F6E' }}>
                       {l.number}
-                      {r.status !== 'Voided' && <button onClick={() => onUnapply(l, r)} title="Remove this link" style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#0E5F6E', padding: 0, fontSize: 12, lineHeight: 1 }}>×</button>}
+                      {r.status !== 'Voided' && <button onClick={() => onUnapply(l, r)} title="Remove this link" aria-label="Remove this link" style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#0E5F6E', padding: 0, fontSize: 12, lineHeight: 1 }}>×</button>}
                     </span>
                   ))}
                   {r.deposit && <span style={{ fontSize: 10.5, fontWeight: 700, padding: '1px 6px', borderRadius: 6, background: '#EDE9FE', color: '#5B21B6' }}>{r.deposit.number}</span>}
@@ -456,7 +456,7 @@ function Account({ S, isVendor, phone, detail, party, tab, setTab, onBack, onEdi
                 <div style={{ display: 'flex', gap: 4, justifyContent: 'flex-end' }}>
                   {r.open > 0 && <button style={small('#16a34a')} onClick={onSettle}>{isVendor ? 'Pay' : 'Receive'}</button>}
                   {r.unapplied > 0 && <button style={small('#7B2D8E')} onClick={() => onApply(r)}>Apply</button>}
-                  {['INV', 'BILL', 'RP', 'BP', 'DEP', 'CM', 'VC', 'WO'].includes(r.type) && <button style={small('#94A3B8')} onClick={() => onVoid(r)} title="Void with a reversing entry">Void</button>}
+                  {['INV', 'BILL', 'RP', 'BP', 'DEP', 'CM', 'VC', 'WO'].includes(r.type) && <button style={small('#0E5F6E')} onClick={() => onVoid(r)} title="Void with a reversing entry">Void</button>}
                 </div>
               ) },
             ]} />
@@ -471,7 +471,7 @@ function Account({ S, isVendor, phone, detail, party, tab, setTab, onBack, onEdi
           <DataTable id={`acc-${S.path}-statement2`} minWidth={800} rows={detail.statement} rowKey={r => r.id}
             emptyText="Nothing to show yet."
             columns={[
-              { key: 'date', label: 'Date', width: 96, cellStyle: { color: '#64748B' }, render: r => fmtDate(r.date) },
+              { key: 'date', label: 'Date', width: 96, cellStyle: { color: '#132E57' }, render: r => fmtDate(r.date) },
               { key: 'type', label: 'Type', width: 110, render: r => <TypeChip type={r.type} /> },
               { key: 'number', label: 'No.', width: 124, cellStyle: { color: TEAL, fontWeight: 700 } },
               { key: 'memo', label: 'Memo', width: 170, cellStyle: { fontWeight: 400 } },

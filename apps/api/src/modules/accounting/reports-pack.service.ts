@@ -26,6 +26,8 @@ const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct
 const TYPE: Record<string, string> = { INV: 'Invoice', BILL: 'Bill', RP: 'Payment received', BP: 'Bill payment', CM: 'Credit note', VC: 'Vendor credit', WO: 'Write-off', JV: 'Journal', BPV: 'Bank payment', CPV: 'Cash payment', BRV: 'Bank receipt', CRV: 'Cash receipt', TRF: 'Transfer', DEP: 'Deposit', SR: 'Sales receipt' }
 const typeName = (t: string) => TYPE[t] ?? t
 const ACC_DEP = (a: Acc) => /accumulated (depreciation|amorti[sz]ation)|accumulated impairment/i.test(`${a.level4 ?? ''} ${a.accountName}`)
+// Long-term sums set aside from profit, not borrowed: their change is part of operating, no money came in (IAS 7.20)
+const SET_ASIDE = (a: Acc) => a.level2 === 'Non-Current Liabilities' && /gratuity|provision|pension|end of service|deferred tax/i.test(a.accountName)
 /** Income outside the main business (discounts received, exchange gains): below gross profit, never in it */
 const isOther = (a: Acc) => a.accountType === 'revenue' && a.level2 === 'Other Income'
 const isCash = (a: Acc) => isMoneyAccount(a) || a.level3 === 'Undeposited Funds'
@@ -332,7 +334,7 @@ export class ReportsPackService {
   }
 
   /**
-   * Cash flow, indirect method (IAS 7): net profit, then depreciation added back and working capital, then
+   * Cash flow, indirect method (IAS 7): net profit, then depreciation added back, sums set aside (gratuity) and working capital, then
    * investing (non-current assets) and financing (non-current liabilities and equity). Every account that is not
    * cash lands in one section, so the sections always add up to the change in cash.
    * shortcut: a revaluation shows as an investing outflow and a financing inflow that cancel; split it out if revaluations get common
@@ -346,7 +348,7 @@ export class ReportsPackService {
     const bs = accounts.filter(a => !pl.includes(a) && !isCash(a) && Math.abs(effect(a)) > EPS)
     const label = (a: Acc, x: number) => (a.level1 === 'Assets' ? (x < 0 ? `Increase in ${a.accountName}` : `Decrease in ${a.accountName}`) : (x > 0 ? `Increase in ${a.accountName}` : `Decrease in ${a.accountName}`))
     const dep = bs.filter(ACC_DEP)
-    const working = bs.filter(a => !ACC_DEP(a) && (a.level2 === 'Current Assets' || a.level2 === 'Current Liabilities'))
+    const working = bs.filter(a => !ACC_DEP(a) && (a.level2 === 'Current Assets' || a.level2 === 'Current Liabilities' || SET_ASIDE(a)))
     const investing = bs.filter(a => !ACC_DEP(a) && a.level1 === 'Assets' && a.level2 !== 'Current Assets')
     const financing = bs.filter(a => !dep.includes(a) && !working.includes(a) && !investing.includes(a))
     const rowsOf = (list: Acc[], name: (a: Acc, x: number) => string) => list.map(a => ({ item: name(a, effect(a)), amount: effect(a), _account: a.id } as Row))

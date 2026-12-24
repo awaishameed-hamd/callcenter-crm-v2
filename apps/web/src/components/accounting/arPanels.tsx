@@ -89,7 +89,7 @@ const pickFor = (amount, docs) => {
   return { amounts, picked: Object.fromEntries(Object.entries(amounts).map(([id, a]) => [id, !!a])) }
 }
 
-const sectionTitle = { fontSize: 10, fontWeight: 900, letterSpacing: '0.12em', color: '#94A3B8', fontFamily: F, margin: '18px 0 8px' }
+const sectionTitle = { fontSize: 10, fontWeight: 900, letterSpacing: '0.12em', color: '#0E5F6E', fontFamily: F, margin: '18px 0 8px' }
 const box = { border: `1px solid ${P.border}`, borderRadius: 8, overflow: 'auto' }
 const check = { accentColor: TEAL, cursor: 'pointer', width: 15, height: 15 }
 const empty = (text) => <div style={{ padding: '16px 20px', textAlign: 'center', border: `1px solid ${P.border}`, borderRadius: 8, background: '#F8FAFC', fontSize: 12, color: P.textMuted }}>{text}</div>
@@ -131,8 +131,8 @@ function InvoicePicks({ list, currency, picked, toggle, toggleAll, amounts, setA
             <tr key={d.id} style={{ opacity: picked[d.id] ? 1 : 0.55 }}>
               <td style={{ ...cell, textAlign: 'center' }}><input type="checkbox" checked={!!picked[d.id]} onChange={() => toggle(d.id)} style={check} /></td>
               <td title={d.memo ?? undefined} style={{ ...cell, fontWeight: 700, color: TEAL, whiteSpace: 'nowrap' }}>{d.number}</td>
-              <td style={{ ...cell, textAlign: 'center', color: '#64748B' }}>{fmtDate(d.date)}</td>
-              <td style={{ ...cell, textAlign: 'center', color: d.status === 'Overdue' ? '#B91C1C' : '#64748B' }}>{fmtDate(d.dueDate)}</td>
+              <td style={{ ...cell, textAlign: 'center', color: '#132E57' }}>{fmtDate(d.date)}</td>
+              <td style={{ ...cell, textAlign: 'center', color: d.status === 'Overdue' ? '#B91C1C' : '#132E57' }}>{fmtDate(d.dueDate)}</td>
               <td style={{ ...cell, textAlign: 'center' }}><StatusChip status={d.status} days={d.daysOverdue} /></td>
               <td style={{ ...cell, textAlign: 'right' }}>{money(d.total, currency)}</td>
               <td style={{ ...cell, textAlign: 'right', fontWeight: 700 }}>{money(d.open, currency)}</td>
@@ -574,7 +574,7 @@ export function ApplyCreditPanel({ side, payment, onClose, onSaved }) {
               {docs.map(d => (
                 <tr key={d.id}>
                   <td style={{ ...cell, fontWeight: 700, color: TEAL }}>{d.number}</td>
-                  <td style={{ ...cell, textAlign: 'center', color: '#64748B' }}>{fmtDate(d.dueDate)}</td>
+                  <td style={{ ...cell, textAlign: 'center', color: '#132E57' }}>{fmtDate(d.dueDate)}</td>
                   <td style={{ ...cell, textAlign: 'right', fontWeight: 700 }}>{money(d.open, cur)}</td>
                   <td style={cell}><MoneyInput value={amounts[d.id] ?? ''} placeholder="0.00" onChange={v => setAmounts(a => ({ ...a, [d.id]: v }))} style={numIn} /></td>
                 </tr>
@@ -671,8 +671,8 @@ export function PayBillsPanel({ vendor, accounts, onClose, onSaved, inbox = null
                   <tr key={b.id} style={{ opacity: picked[b.id] ? 1 : blocked ? 0.35 : 0.7 }} title={blocked ? `Pay ${currency} bills and ${b.currency} bills separately` : undefined}>
                     <td style={{ ...cell, textAlign: 'center' }}><input type="checkbox" disabled={blocked} checked={!!picked[b.id]} onChange={() => toggle(b)} style={check} /></td>
                     <td style={{ ...cell, fontWeight: 700 }}>{b.party?.name}</td>
-                    <td style={{ ...cell, textAlign: 'center', color: TEAL, fontWeight: 700 }}>{b.number}{b.reference ? <div style={{ fontSize: 10.5, color: '#94A3B8', fontWeight: 400 }}>{b.reference}</div> : null}</td>
-                    <td style={{ ...cell, textAlign: 'center', color: b.status === 'Overdue' ? '#B91C1C' : '#64748B' }}>{fmtDate(b.dueDate)}</td>
+                    <td style={{ ...cell, textAlign: 'center', color: TEAL, fontWeight: 700 }}>{b.number}{b.reference ? <div style={{ fontSize: 10.5, color: '#0E5F6E', fontWeight: 400 }}>{b.reference}</div> : null}</td>
+                    <td style={{ ...cell, textAlign: 'center', color: b.status === 'Overdue' ? '#B91C1C' : '#132E57' }}>{fmtDate(b.dueDate)}</td>
                     <td style={{ ...cell, textAlign: 'center' }}><StatusChip status={b.status} days={b.daysOverdue} /></td>
                     <td style={{ ...cell, textAlign: 'right', fontWeight: 700 }}>{money(b.open, b.currency)}</td>
                     <td style={cell}><MoneyInput disabled={!picked[b.id]} value={amounts[b.id] ?? ''} placeholder="0.00" onChange={v => setAmounts(a => ({ ...a, [b.id]: v }))} style={numIn} /></td>
@@ -773,10 +773,10 @@ export function DepositPanel({ accounts, parties, onClose, onSaved, inbox = null
               {payments.map(p => (
                 <tr key={p.id} style={{ opacity: picked[p.id] ? 1 : blocked(p.currency) ? 0.35 : 0.75 }}>
                   <td style={{ ...cell, textAlign: 'center' }}><input type="checkbox" disabled={!picked[p.id] && blocked(p.currency)} checked={!!picked[p.id]} onChange={() => setPicked(x => ({ ...x, [p.id]: !x[p.id] }))} style={check} /></td>
-                  <td style={{ ...cell, textAlign: 'center', color: '#64748B' }}>{fmtDate(p.date)}</td>
+                  <td style={{ ...cell, textAlign: 'center', color: '#132E57' }}>{fmtDate(p.date)}</td>
                   <td style={{ ...cell, textAlign: 'center', color: TEAL, fontWeight: 700 }}>{p.number}</td>
                   <td style={{ ...cell, fontWeight: 700 }}>{p.party?.name ?? ''}</td>
-                  <td style={{ ...cell, textAlign: 'center', color: '#64748B' }}>{[p.method, p.reference].filter(Boolean).join(', ')}</td>
+                  <td style={{ ...cell, textAlign: 'center', color: '#132E57' }}>{[p.method, p.reference].filter(Boolean).join(', ')}</td>
                   <td style={{ ...cell, textAlign: 'right', fontWeight: 700 }}>{money(p.total, p.currency)}</td>
                 </tr>
               ))}
@@ -796,7 +796,7 @@ export function DepositPanel({ accounts, parties, onClose, onSaved, inbox = null
                   <td style={{ ...cell, textAlign: 'center' }}><input type="checkbox" disabled={!picked[i.id] && blocked(i.currency)} checked={!!picked[i.id]} onChange={() => toggleInv(i)} style={check} /></td>
                   <td style={{ ...cell, fontWeight: 700 }}>{i.party?.name}</td>
                   <td style={{ ...cell, textAlign: 'center', color: TEAL, fontWeight: 700 }}>{i.number}</td>
-                  <td style={{ ...cell, textAlign: 'center', color: i.status === 'Overdue' ? '#B91C1C' : '#64748B' }}>{fmtDate(i.dueDate)}</td>
+                  <td style={{ ...cell, textAlign: 'center', color: i.status === 'Overdue' ? '#B91C1C' : '#132E57' }}>{fmtDate(i.dueDate)}</td>
                   <td style={{ ...cell, textAlign: 'right', fontWeight: 700 }}>{money(i.open, i.currency)}</td>
                   <td style={cell}><MoneyInput disabled={!picked[i.id]} value={invAmounts[i.id] ?? ''} placeholder="0.00" onChange={v => setInvAmounts(a => ({ ...a, [i.id]: v }))} style={numIn} /></td>
                 </tr>
@@ -820,7 +820,7 @@ export function DepositPanel({ accounts, parties, onClose, onSaved, inbox = null
                   <td style={cell}><StyledSelect compact value={l.accountId} onChange={v => setLine(i, 'accountId', v)} options={otherAccs.map(a => ({ value: a.id, label: a.accountName }))} placeholder="Choose account" /></td>
                   <td style={cell}><input value={l.description} onChange={e => setLine(i, 'description', e.target.value)} style={{ ...inputStyle, padding: '5px 8px', fontSize: 12 }} /></td>
                   <td style={cell}><MoneyInput value={l.amount} onChange={v => setLine(i, 'amount', v)} placeholder="0.00" style={numIn} /></td>
-                  <td style={{ ...cell, textAlign: 'center' }}><button onClick={() => setLines(ls => ls.filter((_, j) => j !== i))} title="Remove line" style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#94A3B8', fontSize: 16 }}>×</button></td>
+                  <td style={{ ...cell, textAlign: 'center' }}><button onClick={() => setLines(ls => ls.filter((_, j) => j !== i))} title="Remove line" style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#0E5F6E', fontSize: 16 }}>×</button></td>
                 </tr>
               ))}
             </tbody>

@@ -10,12 +10,13 @@ import { DialogShell, DialogHead, dialogBtn } from '@/components/ui/DeleteConfir
 import { P, fmt, MoneyInput, TableSelect, Th, THEAD_STYLE } from './shared'
 import { post, put, errText, F, inputStyle, Chip, useAccSettings } from './arShared'
 import { loadCodes } from './TaxTab'
+import { sectionName } from './fbrShared'
 import { PayeeFields, payeeStatus, payeeForm, payeeBody } from './PayeeFields'
 
 const NAVY = P.navyGr, TEAL = P.tealGr, RED = '#B91C1C'
 const box = { ...inputStyle, padding: '6px 9px', fontSize: 12.5 }
 const td = { padding: '3px 6px', height: 33, fontSize: 12, fontFamily: F, color: NAVY, borderBottom: `1px solid ${P.border}`, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }
-const sectionName = (c) => (c ? [c.section, c.name].filter(Boolean).join(' ') : '')
+const nameOf = (c) => (c ? sectionName(c.section, c.name) : '')
 const PICKED = { last: 'Last time', rules: 'Words', ai: 'AI', person: 'You' }
 
 /**
@@ -95,7 +96,7 @@ export const picksOf = (list, exchangeRate = 1) => {
 export function WithholdBox({ w, payments, currency = 'PKR', vendors = true }) {
   const [who, setWho] = useState(null)
   if (!w.on || !payments.length) return null
-  const options = w.sections.filter(c => c.isActive && !c.ended).map(c => ({ value: c.id, label: sectionName(c) }))
+  const options = w.sections.filter(c => c.isActive && !c.ended).map(c => ({ value: c.id, label: nameOf(c) }))
   const AI = { asking: 'AI is reading the payments', busy: "The free AI limit is used up for now, so the words on the bill were used", off: 'Add a free AI key in WhatsApp Settings to let AI choose' }
   return (
     <div style={{ marginTop: 12, fontFamily: F }}>
@@ -131,7 +132,7 @@ export function WithholdBox({ w, payments, currency = 'PKR', vendors = true }) {
                       {offer ? (
                         <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center', maxWidth: '100%' }}>
                           <button type="button" onClick={() => w.change(p.key, [s.income, s.sales].filter(Boolean).map(c => ({ codeId: c.codeId, by: c.by, on: '', amount: '' })))} style={{ border: 0, background: TEAL, color: '#fff', borderRadius: 6, padding: '3px 9px', fontSize: 11, fontWeight: 700, fontFamily: F, cursor: 'pointer', flexShrink: 0 }}>Use</button>
-                          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{PICKED[s.income.by]}: {sectionName(offer)}{s.income.why ? `, ${s.income.why}` : ''}</span>
+                          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{PICKED[s.income.by]}: {nameOf(offer)}{s.income.why ? `, ${s.income.why}` : ''}</span>
                         </span>
                       ) : !x.codeId ? (list.length === 1 && s?.none !== undefined ? `AI: no tax is withheld${s.none ? `, ${s.none}` : ''}` : '')
                         : <><Chip tone={[TEAL, '#E0F2F4']}>{PICKED[x.by] ?? 'You'}</Chip> <span style={{ color: r?.problem ? RED : NAVY }}>{[r?.rate ? `${r.rate}%` : '', why].filter(Boolean).join('. ')}</span></>}

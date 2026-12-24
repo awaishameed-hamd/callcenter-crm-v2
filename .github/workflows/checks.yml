@@ -65,3 +65,8 @@ jobs:
             if timeout 300 node "$f" > /tmp/out.log 2>&1; then echo "ok    $(basename "$f")"; else bad=1; echo "::error::$(basename "$f")"; grep -v '^\(PASS\|ok\)' /tmp/out.log | tail -40; fi
           done
           exit $bad
+      - name: One full business month on an empty database, every report ties out
+        env: { DATABASE_URL: 'postgresql://crm:crmtest@localhost:5433/full_month?schema=public' }
+        run: |
+          PGPASSWORD=crmtest psql -h localhost -p 5433 -U crm -d postgres -c 'CREATE DATABASE full_month'
+          npx prisma migrate deploy && npx ts-node prisma/seed.ts && node test/fixture.mjs && node test/full-month.mjs

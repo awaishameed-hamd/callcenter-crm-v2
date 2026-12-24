@@ -9,3 +9,6 @@ export const SALE_TYPES = opts([
   'Goods as per SRO.297(|)/2023', 'Non-Adjustable Supplies', 'Processing/Conversion of Goods', 'Toll Manufacturing', 'Mobile Phones', 'Petroleum Products', 'Electricity Supply to Retailers', 'Gas to CNG stations', 'CNG Sales',
   'Electric Vehicle', 'Cement /Concrete Block', 'Potassium Chlorate', 'Cotton Ginners', 'Steel melting and re-rolling', 'Ship breaking',
 ])
+
+/** "153(1)(a) Goods"; a name that already carries its section is left as it is */
+export const sectionName = (section: string | null | undefined, name: string) => (!section || name.includes(section) ? name : `${section} ${name}`)

@@ -15,6 +15,7 @@ import { WhtSections } from './WhtSections'
 import { TaxDeposits } from './TaxDeposits'
 import { FbrTab } from './FbrTab'
 import { get, post, put, del, errText, F, inputStyle, labelStyle, Chip, useAccounts, useAccSettings, todayPk, TYPE_LABEL } from './arShared'
+import { sectionName } from './fbrShared'
 
 const NAVY = P.navyGr, TEAL = P.tealGr, RED = '#B91C1C'
 const lab = { ...labelStyle, color: TEAL }
@@ -148,7 +149,7 @@ function useReport(path, params) {
   return [data, err]
 }
 
-const codeName = (r) => (r.kind === 'wht_deducted' ? `${r.section ?? ''} ${r.name}`.trim() : r.name)
+const codeName = (r) => (r.kind === 'wht_deducted' ? sectionName(r.section, r.name) : r.name)
 
 function Summary({ from, to, period, onOpen }) {
   const [d, err] = useReport('/accounting/tax/summary', { from, to })
@@ -224,14 +225,14 @@ const deductedCols = (ticks) => [
   ticks,
   { key: 'n', label: '#', width: 40, align: 'center', resizable: false, render: (_, i) => i + 1 },
   { key: 'date', label: 'Date', width: 96, align: 'center', render: r => longDate(r.date) },
-  { key: 'number', label: 'Entry', width: 110, align: 'center', render: r => r.number },
+  { key: 'number', label: 'Entry', width: 124, align: 'center', render: r => r.number },
   { key: 'party', label: 'Vendor', width: 118, render: r => r.party ?? '' },
   { key: 'section', label: 'Section', width: 140, render: r => <span title={codeName({ ...r, name: r.code })}>{codeName({ ...r, name: r.code })}</span> },
   { key: 'base', label: 'Taxed amount', width: 112, align: 'right', render: r => fmt(r.base) },
   { key: 'rate', label: 'Rate', width: 58, align: 'center', render: r => `${r.rate}%` },
   { key: 'tax', label: 'Tax', width: 84, align: 'right', render: r => fmt(r.tax) },
   { key: 'why', label: 'Reason', width: 98, render: r => <span title={r.why ?? ''}>{[PICKED_BY[r.pickedBy], r.why].filter(Boolean).join(', ')}</span> },
-  { key: 'cpr', label: 'CPR number', width: 140, align: 'center', render: r => r.deposit?.cprNo ?? '' },
+  { key: 'cpr', label: 'CPR number', width: 126, align: 'center', render: r => r.deposit?.cprNo ?? '' },
   { key: 'reviewed', label: 'Review', width: 88, align: 'center', render: r => <Chip tone={r.reviewed ? [TEAL, '#E0F2F4'] : [RED, '#FEE2E2']}>{r.reviewed ? 'Reviewed' : 'To review'}</Chip> },
 ]
 

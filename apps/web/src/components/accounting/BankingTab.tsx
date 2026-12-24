@@ -233,7 +233,7 @@ function LineDialog({ acc, row, onClose, onDone }) {
               <div key={i} style={{ display: 'grid', gridTemplateColumns: '1fr 150px 28px', gap: 8, alignItems: 'end' }}>
                 <div><label style={lab}>{i ? 'Split account' : 'Account'}</label><StyledSelect compact value={l.accountId} onChange={v => setLine(i, { accountId: v })} options={others} /></div>
                 <div><label style={lab}>Amount</label><MoneyInput value={l.amount} onChange={v => setLine(i, { amount: v })} style={{ ...box, textAlign: 'right' }} /></div>
-                {i ? <button type="button" onClick={() => setLines(ls => ls.filter((_, j) => j !== i))} title="Remove split" style={{ border: 'none', background: 'none', color: RED, fontSize: 18, cursor: 'pointer' }}>×</button> : <span />}
+                {i ? <button type="button" onClick={() => setLines(ls => ls.filter((_, j) => j !== i))} title="Remove split" aria-label="Remove split" style={{ border: 'none', background: 'none', color: RED, fontSize: 18, cursor: 'pointer' }}>×</button> : <span />}
               </div>
             ))}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>

@@ -25,7 +25,7 @@ export default function Toast({ message, type = 'info', onClose, duration = 3500
   const icons = { success: '✓', error: '✕', info: 'i' }
 
   return (
-    <div className={cn(
+    <div role={type === 'error' ? 'alert' : 'status'} className={cn(
       'fixed bottom-6 right-6 z-50 flex items-center gap-3 px-4 py-3 rounded-xl border shadow-xl text-white text-sm font-medium',
       'animate-in slide-in-from-bottom-4 duration-200',
       styles[type],
@@ -34,7 +34,7 @@ export default function Toast({ message, type = 'info', onClose, duration = 3500
         {icons[type]}
       </span>
       {message}
-      <button onClick={onClose} className="ml-2 text-white/60 hover:text-white text-xs">✕</button>
+      <button onClick={onClose} aria-label="Close" className="ml-2 text-white/60 hover:text-white text-xs">✕</button>
     </div>
   )
 }

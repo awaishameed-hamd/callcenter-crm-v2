@@ -53,12 +53,12 @@ export const TYPE_LABEL = { INV: 'Invoice', RP: 'Payment', BILL: 'Bill', BP: 'Bi
 const TYPE_TONE = { INV: ['#1E40AF', '#DBEAFE'], BILL: ['#92400E', '#FEF3C7'], RP: ['#166534', '#DCFCE7'], BP: ['#166534', '#DCFCE7'], DEP: ['#0E5F6E', '#E0F2F4'], CM: ['#6D28D9', '#EFE8FD'], VC: ['#6D28D9', '#EFE8FD'], WO: ['#B91C1C', '#FDECEC'] }
 export const STATUS_TONE = {
   Open: ['#1E40AF', '#DBEAFE'], Overdue: ['#B91C1C', '#FEE2E2'], 'Partially paid': ['#92400E', '#FEF3C7'],
-  Paid: ['#166534', '#DCFCE7'], Voided: ['#64748B', '#F1F5F9'], Undeposited: ['#5B21B6', '#EDE9FE'],
-  Deposited: ['#0E5F6E', '#E0F2F4'], Posted: ['#475569', '#F1F5F9'],
+  Paid: ['#166534', '#DCFCE7'], Voided: ['#0E5F6E', '#E8F4F6'], Undeposited: ['#5B21B6', '#EDE9FE'],
+  Deposited: ['#0E5F6E', '#E0F2F4'], Posted: ['#132E57', '#F1F5F9'],
   Credited: ['#6D28D9', '#EFE8FD'], Applied: ['#166534', '#DCFCE7'], 'Partially applied': ['#92400E', '#FEF3C7'], Unapplied: ['#6D28D9', '#EFE8FD'],
 }
 
-export function Chip({ children, tone = ['#475569', '#F1F5F9'], title }) {
+export function Chip({ children, tone = ['#132E57', '#F1F5F9'], title }) {
   return <span title={title} style={{ display: 'inline-flex', padding: '2px 9px', borderRadius: 9999, fontSize: 10.5, fontWeight: 800, color: tone[0], background: tone[1], whiteSpace: 'nowrap' }}>{children}</span>
 }
 export const TypeChip   = ({ type }) => <Chip tone={TYPE_TONE[type]}>{TYPE_LABEL[type] ?? type}</Chip>
@@ -134,7 +134,7 @@ export function Field({ label, required, children, style }) {
 }
 
 export const cell: any = { padding: '8px 10px', fontSize: 12.5, fontFamily: F, borderBottom: `1px solid ${P.border}50` }
-export const headCell: any = { ...cell, fontWeight: 900, fontSize: 9.5, letterSpacing: '0.06em', color: '#64748B', textTransform: 'uppercase', textAlign: 'center', background: '#F8FAFC' }
+export const headCell: any = { ...cell, fontWeight: 900, fontSize: 9.5, letterSpacing: '0.06em', color: '#132E57', textTransform: 'uppercase', textAlign: 'center', background: '#F8FAFC' }
 export const numIn: any = { ...inputStyle, padding: '5px 7px', textAlign: 'right', fontSize: 12, fontWeight: 700 }
 
 export function Totals({ rows }) {
@@ -143,7 +143,7 @@ export function Totals({ rows }) {
       <div style={{ width: 320 }}>
         {rows.filter(Boolean).map(([label, value, color, strong], i) => (
           <div key={i} style={{ display: 'flex', justifyContent: 'space-between', padding: '5px 0', fontSize: 13, borderTop: strong ? `1px solid ${P.border}` : 'none' }}>
-            <span style={{ color: strong ? NAVY : '#64748B', fontWeight: strong ? 700 : 400 }}>{label}</span>
+            <span style={{ color: strong ? NAVY : '#132E57', fontWeight: strong ? 700 : 400 }}>{label}</span>
             <span style={{ fontWeight: 700, color: color ?? NAVY }}>{value}</span>
           </div>
         ))}
@@ -157,7 +157,7 @@ export function Actions({ onClose, onSave, saving, disabled, label, color = TEAL
     <>
       {error && <p style={{ fontSize: 12, color: '#ef4444', margin: '12px 0 0' }}>{error}</p>}
       <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 18 }}>
-        <button onClick={onClose} disabled={saving} style={{ ...btn('#fff', '#475569'), border: `1px solid ${P.border}` }}>Cancel</button>
+        <button onClick={onClose} disabled={saving} style={{ ...btn('#fff', '#132E57'), border: `1px solid ${P.border}` }}>Cancel</button>
         <button onClick={onSave} disabled={saving || disabled} style={{ ...btn(color), opacity: saving || disabled ? 0.6 : 1 }}>{saving ? 'Saving…' : label}</button>
       </div>
     </>

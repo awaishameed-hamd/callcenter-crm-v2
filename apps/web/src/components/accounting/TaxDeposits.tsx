@@ -13,6 +13,7 @@ import { DeleteConfirm, DialogShell, DialogHead, dialogBtn } from '@/components/
 import { RowMenu, useRowMenu } from '@/components/ui/RowMenu'
 import { P, fmt, ExportBtn, makePDF, makeXLSX } from './shared'
 import { get, post, put, del, errText, F, inputStyle, labelStyle, Chip, useAccounts, todayPk } from './arShared'
+import { sectionName } from './fbrShared'
 
 const NAVY = P.navyGr, TEAL = P.tealGr, RED = '#B91C1C'
 const lab = { ...labelStyle, color: TEAL }
@@ -60,7 +61,7 @@ function Owed({ rows, pills, onDone }) {
   const list = (rows ?? []).filter(r => (!month || r.month === month) && (kind === 'all' || r.kind === kind) && `${r.payee} ${r.ntn ?? ''} ${r.section} ${r.code} ${r.number ?? ''}`.toLowerCase().includes(q.trim().toLowerCase()))
   const ticks = useTicks(list), { picked } = ticks
   const heads = ['Month', 'Date', 'Entry', 'Payee', 'NTN or CNIC', 'Section', 'Paid to', 'Amount paid', 'Tax']
-  const body = () => list.map(r => [monthName(r.month), longDate(r.date), r.number ?? '', r.payee, r.ntn ?? '', `${r.section ?? ''} ${r.code}`.trim(), r.authority ?? '', fmt(r.amount), fmt(r.tax)])
+  const body = () => list.map(r => [monthName(r.month), longDate(r.date), r.number ?? '', r.payee, r.ntn ?? '', sectionName(r.section, r.code), r.authority ?? '', fmt(r.amount), fmt(r.tax)])
   const foot = () => ['Total', '', '', '', '', '', '', fmt(sum(list, 'amount')), fmt(sum(list, 'tax'))]
   const title = 'Withheld Tax to Deposit'
   return (
@@ -89,7 +90,7 @@ function Owed({ rows, pills, onDone }) {
           { key: 'number', label: 'Entry', width: 115, align: 'center', render: r => r.number ?? '' },
           { key: 'payee', label: 'Payee', width: 170, render: r => r.payee },
           { key: 'ntn', label: 'NTN or CNIC', width: 130, align: 'center', render: r => r.ntn ?? '' },
-          { key: 'section', label: 'Section', width: 200, render: r => `${r.section ?? ''} ${r.code}`.trim() },
+          { key: 'section', label: 'Section', width: 200, render: r => sectionName(r.section, r.code) },
           { key: 'authority', label: 'Paid to', width: 75, align: 'center', render: r => r.authority ?? '' },
           { key: 'amount', label: 'Amount paid', width: 115, align: 'right', render: r => fmt(r.amount) },
           { key: 'tax', label: 'Tax', width: 100, align: 'right', render: r => fmt(r.tax) },

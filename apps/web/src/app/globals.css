@@ -230,3 +230,11 @@ table:not(.mv-doc) > tbody > tr:not(:has(input, textarea, select)):not(:only-chi
 .mv-drill, .mv-drill:hover { cursor: pointer; text-decoration: none; }
 .mv-pick { cursor: pointer; border-radius: 4px; transition: background .15s; }
 .mv-pick:hover { background: rgba(30, 132, 150, 0.08); }
+
+/* Moving through the page with the Tab key shows where you are; a mouse click shows nothing */
+:where(button, a, [role="button"], input[type="checkbox"], input[type="radio"]):focus-visible { outline: 2px solid #1E8496; outline-offset: 2px; }
+
+/* Less movement for anyone whose computer asks for it */
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}

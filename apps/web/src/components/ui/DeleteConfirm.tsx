@@ -24,7 +24,7 @@ export function DialogHead({ color, eyebrow, title, sub, onClose, right }: { col
         <p style={{ margin: 0, ...POP_EYEBROW }}>{eyebrow}</p>
         <p style={{ margin: '3px 0 0', display: 'flex', alignItems: 'baseline', gap: 10, minWidth: 0 }}>
           <span style={{ ...POP_TITLE }}>{title}</span>
-          <span style={{ fontSize: 12, opacity: 0.9, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{sub}</span>
+          <span style={{ flexShrink: 50, fontSize: 12, opacity: 0.9, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{sub}</span>
         </p>
       </div>
       {right && <div style={{ flexShrink: 0, marginRight: 12 }}>{right}</div>}
@@ -36,7 +36,7 @@ export function DialogHead({ color, eyebrow, title, sub, onClose, right }: { col
 export function DialogShell({ width, children }: { width: number; children: React.ReactNode }) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45" style={{ backdropFilter: 'blur(2px)' }}>
-      <div style={{ background: '#fff', borderRadius: 16, width: '100%', maxWidth: width, maxHeight: 'calc(100vh - 32px)', display: 'flex', flexDirection: 'column', overflow: 'hidden', boxShadow: '0 30px 60px -20px rgba(19,46,87,0.45)', fontFamily: FONT }}>
+      <div role="dialog" aria-modal="true" style={{ overscrollBehavior: 'contain', background: '#fff', borderRadius: 16, width: '100%', maxWidth: width, maxHeight: 'calc(100vh - 32px)', display: 'flex', flexDirection: 'column', overflow: 'hidden', boxShadow: '0 30px 60px -20px rgba(19,46,87,0.45)', fontFamily: FONT }}>
         {children}
       </div>
     </div>
