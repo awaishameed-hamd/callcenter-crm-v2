@@ -18,6 +18,7 @@ import { LineItemsTable, ColumnsButton, useLineCols, useDimension, useParties } 
 import { AssetPanel, assetLines, assetProblem, assetsPayload } from './AssetPanel'
 import { useTaxCodes, useWhtCodes, AmountsAre, taxFigures, TaxSums, whtAmountOf } from './TaxTab'
 import { RepeatBox, NO_REPEAT, repeatBody } from './papers'
+import { useWithholding, WithholdBox } from './WithholdBox'
 
 /** Deposit, Pay Bill, Bill and Credit Memo as Record Transaction's own screens, under its pills (user, 2026-12-19). `inbox`: recorded from WhatsApp. */
 export function RecordScreen({ kind, parties, inbox, ...rest }) {
@@ -469,7 +470,7 @@ export function ReceivePaymentPanel({ party, accounts, onClose, onSaved }) {
   const [date, setDate] = useState(todayPk()), [method, setMethod] = useState('Bank transfer'), [reference, setReference] = useState('')
   const [depositTo, setDepositTo] = useState(''), [rate, setRate] = useState(''), [memo, setMemo] = useState('')
   const [saving, setSaving] = useState(false), [error, setError] = useState(''), [files, setFiles] = useState([])
-  const whtCodes = useWhtCodes('customer'), [whtCode, setWhtCode] = useState(''), [whtAmt, setWhtAmt] = useState('')
+  const whtCodes = useWhtCodes(), [whtCode, setWhtCode] = useState(''), [whtAmt, setWhtAmt] = useState('')
 
   useEffect(() => {
     get(`/accounting/open-items/customers/${party.id}`).then(d => {
@@ -596,7 +597,6 @@ export function PayBillsPanel({ vendor, accounts, onClose, onSaved, inbox = null
   const [account, setAccount] = useState(''), [date, setDate] = useState(inbox?.date ?? todayPk()), [method, setMethod] = useState('Bank transfer')
   const [reference, setReference] = useState(inbox?.reference ?? ''), [memo, setMemo] = useState(inbox?.memo ?? ''), [rate, setRate] = useState('')
   const [saving, setSaving] = useState(false), [error, setError] = useState(''), [files, setFiles] = useState([])
-  const whtCodes = useWhtCodes('vendor'), [whtCode, setWhtCode] = useState(''), [whtAmt, setWhtAmt] = useState('')
   useEffect(() => {
     get('/accounting/open-documents/vendors').then(list => {
       setBills(list)
@@ -611,9 +611,12 @@ export function PayBillsPanel({ vendor, accounts, onClose, onSaved, inbox = null
   useEffect(() => { savedRate(currency, date).then(r => setRate(r)) }, [currency, date])
   const total = r2(chosen.reduce((s, b) => s + (Number(amounts[b.id]) || 0), 0))
   const vendors = new Set(chosen.map(b => b.party?.id)).size
-  // The tax withheld: typed for one vendor, else the rate on each vendor's payment (as the API works it out)
-  const perVendor = Object.values(chosen.reduce((m, b) => ({ ...m, [b.party?.id]: r2((m[b.party?.id] ?? 0) + (Number(amounts[b.id]) || 0)) }), {}))
-  const withheld = !whtCode ? 0 : vendors === 1 ? whtAmountOf(whtCodes, whtCode, whtAmt, total) : r2(perVendor.reduce((s, a) => s + whtAmountOf(whtCodes, whtCode, '', a), 0))
+  // One payment for each vendor, each with its own withholding (user, 2026-12-24)
+  const payments = Object.values(chosen.reduce((m, b) => {
+    const p = m[b.party?.id] ?? { key: b.party?.id, partyId: b.party?.id, name: b.party?.name, amount: 0, bills: [] }, amount = Number(amounts[b.id]) || 0
+    return { ...m, [p.key]: { ...p, amount: r2(p.amount + amount), bills: [...p.bills, { id: b.id, amount }] } }
+  }, {}))
+  const wht = useWithholding({ payments, date, currency, rate, auto: true }), withheld = wht.total
   const toggle = (b) => {
     const on = !picked[b.id]
     setPicked(p => ({ ...p, [b.id]: on }))
@@ -629,7 +632,7 @@ export function PayBillsPanel({ vendor, accounts, onClose, onSaved, inbox = null
         paymentAccountId: account, date, method, reference: reference || undefined, memo: memo || undefined,
         exchangeRate: currency === 'PKR' ? undefined : Number(rate),
         applications: chosen.map(b => ({ targetId: b.id, amount: r2(amounts[b.id]) })).filter(a => a.amount > 0),
-        whtCodeId: whtCode || undefined, whtAmount: whtCode && vendors === 1 && whtAmt !== '' ? Number(whtAmt) : undefined,
+        withholding: wht.on ? wht.body() : undefined,
         attachments: attachments(files),
       }))
     } catch (e) { setError(errText(e, 'Could not pay the bills.')) } finally { setSaving(false) }
@@ -653,8 +656,6 @@ export function PayBillsPanel({ vendor, accounts, onClose, onSaved, inbox = null
         <BalanceBox accountId={account} />
         <Field label="Reference"><input value={reference} onChange={e => setReference(e.target.value)} placeholder="Cheque or transfer no." style={inputStyle} /></Field>
         <RateField currency={currency} rate={rate} setRate={setRate} />
-        {whtCodes && <Field label="Tax withheld"><StyledSelect value={whtCode} onChange={v => { setWhtCode(v); setWhtAmt('') }} options={[{ value: '', label: 'None' }, ...whtCodes.map(c => ({ value: c.id, label: c.name }))]} /></Field>}
-        {whtCodes && whtCode && vendors <= 1 && <Field label={`Tax withheld (${currency})`}><MoneyInput value={whtAmt} onChange={setWhtAmt} placeholder={withheld.toFixed(2)} style={inputStyle} /></Field>}
       </HeadFields>
       {bills === null ? empty('Loading…') : !shown.length ? empty('No open bills.') : (
         <div style={box}>
@@ -682,6 +683,7 @@ export function PayBillsPanel({ vendor, accounts, onClose, onSaved, inbox = null
           </table>
         </div>
       )}
+      <WithholdBox w={wht} payments={payments} currency={currency} />
       <Footer memo={memo} setMemo={setMemo}>
         <Totals rows={[
           ['Bills selected', String(chosen.length)],

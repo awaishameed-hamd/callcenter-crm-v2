@@ -23,6 +23,8 @@ const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', '
 const LEVEL1: Record<string, string> = { asset: 'Assets', liability: 'Liabilities', equity: 'Equity', revenue: 'Revenue', expense: 'Expenses' }
 const word = (v: unknown) => String(v ?? '').trim().toLowerCase().replace(/[\s_-]+/g, ' ')
 const TYPE_WORDS: Record<string, string> = { asset: 'asset', assets: 'asset', liability: 'liability', liabilities: 'liability', equity: 'equity', revenue: 'revenue', income: 'revenue', expense: 'expense', expenses: 'expense' }
+const PAYEE_WORDS: Record<string, string> = { company: 'company', individual: 'individual', aop: 'aop', partnership: 'aop', 'association of persons': 'aop' }
+const YES_WORDS: Record<string, boolean> = { yes: true, y: true, active: true, no: false, n: false, inactive: false, 'not active': false }
 const PARTY_WORDS: Record<string, string> = { customer: 'customer', supplier: 'supplier', vendor: 'supplier', both: 'both' }
 const METHOD_WORDS: Record<string, string> = { slm: 'slm', 'straight line': 'slm', wdv: 'wdv', 'written down value': 'wdv', 'reducing balance': 'wdv', uop: 'uop', 'units of production': 'uop', none: 'none', 'no depreciation': 'none' }
 
@@ -162,7 +164,10 @@ export class ImportsService {
       const done = await this.step(tx, problems, r._row, async () => {
         const type = PARTY_WORDS[word(r.type)]
         if (!type) fail('Type must be Customer, Vendor or Both.')
-        const data = this.acc.readParty({ ...r, type }, currencies)
+        const entityType = word(r.entityType) ? PAYEE_WORDS[word(r.entityType)] : undefined, onAtl = word(r.onAtl) ? YES_WORDS[word(r.onAtl)] : undefined
+        if (word(r.entityType) && !entityType) fail('Kind of payee must be Company, Individual or AOP.')
+        if (word(r.onAtl) && onAtl === undefined) fail('Active taxpayer must be Yes or No.')
+        const data = this.acc.readParty({ ...r, type, entityType, onAtl }, currencies)
         if (await tx.accountingParty.findFirst({ where: { type, name: { equals: data.name, mode: 'insensitive' } }, select: { id: true } })) return 'skip'
         await tx.accountingParty.create({ data })
         return 'add'

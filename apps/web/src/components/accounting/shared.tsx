@@ -716,7 +716,7 @@ export function EmptyState({ msg = 'No data found.' }) {
 // Typing filters the list below; click a line, or use the arrow keys and Enter (Tab takes the highlighted
 // line once something is typed). The list opens downward in a fixed layer so table overflow never clips it.
 // `onAdd`: an Add new line at the bottom, given what was typed (user, 2026-12-18).
-export function TableSelect({ value, onChange, options, placeholder = 'Select', onAdd = null }) {
+export function TableSelect({ value, onChange, options, placeholder = 'Select', onAdd = null, menuWidth = 200 }) {
   const [open, setOpen] = useState(false)
   const [q, setQ]       = useState('')
   const [hi, setHi]     = useState(0)
@@ -767,7 +767,7 @@ export function TableSelect({ value, onChange, options, placeholder = 'Select', 
 
       {open && (
         <div ref={menu} className="fixed z-[9999] bg-white rounded-lg shadow-2xl border overflow-y-auto"
-          style={{ top: pos.top, left: pos.left, width: Math.max(pos.width, 200), maxHeight: 240, borderColor: P.border }}>
+          style={{ top: pos.top, left: pos.left, width: Math.max(pos.width, menuWidth), maxHeight: 240, borderColor: P.border }}>
           {/* A click picks before the box loses focus */}
           {!q && (
             <div onMouseDown={e => { e.preventDefault(); pick('') }}

@@ -6,7 +6,7 @@ import { loanDue, slabsFor, taxYearMonths, taxYearOf, taxableOf, type Line, type
 
 type Db = PrismaClient | Prisma.TransactionClient
 export type PaidColumn = { id: string; name: string; kind: string; accountId: string | null; expenseAccountId?: string | null }
-export type PaidLine = { month: string; userId: string; line: Line & { department: string | null; role: string; designation: string }; columns: PaidColumn[]; settings: any; settlementId: string | null }
+export type PaidLine = { month: string; userId: string; line: Line & { department: string | null; role: string; designation: string }; columns: PaidColumn[]; settings: any; settlementId: string | null; lineId: string | null; taxDepositId: string | null }
 
 /** Held pay is next month's arrears: it is on the payroll, though the line is left out of the month's totals. */
 export const counts = (l: { excluded: boolean; held: boolean; net: number }) => !l.excluded || (l.held && l.net > 0)
@@ -15,12 +15,12 @@ export async function paidLines(db: Db, where: { from?: string; to?: string; use
   const month = { ...(where.from ? { gte: where.from } : {}), ...(where.to ? { lte: where.to } : {}) }
   const userId = where.userIds ? { in: where.userIds } : undefined
   const [runs, settled] = await Promise.all([
-    db.payrollRun.findMany({ where: { month, status: { not: 'draft' } }, select: { month: true, columns: true, settings: true, lines: { where: { userId }, select: { userId: true, data: true } } }, orderBy: { month: 'asc' } }),
-    db.payrollSettlement.findMany({ where: { month, status: 'approved', userId }, select: { id: true, month: true, userId: true, data: true } }),
+    db.payrollRun.findMany({ where: { month, status: { not: 'draft' } }, select: { month: true, columns: true, settings: true, lines: { where: { userId }, select: { id: true, taxDepositId: true, userId: true, data: true } } }, orderBy: { month: 'asc' } }),
+    db.payrollSettlement.findMany({ where: { month, status: 'approved', userId }, select: { id: true, taxDepositId: true, month: true, userId: true, data: true } }),
   ])
   return [
-    ...runs.flatMap(r => r.lines.map(l => ({ month: r.month, userId: l.userId, line: l.data as any, columns: r.columns as any, settings: r.settings, settlementId: null }))),
-    ...settled.filter(s => (s.data as any).line).map(s => { const d = s.data as any; return { month: s.month, userId: s.userId, line: d.line, columns: d.columns, settings: d.settings, settlementId: s.id } }),
+    ...runs.flatMap(r => r.lines.map(l => ({ month: r.month, userId: l.userId, line: l.data as any, columns: r.columns as any, settings: r.settings, settlementId: null, lineId: l.id, taxDepositId: l.taxDepositId }))),
+    ...settled.filter(s => (s.data as any).line).map(s => { const d = s.data as any; return { month: s.month, userId: s.userId, line: d.line, columns: d.columns, settings: d.settings, settlementId: s.id, lineId: null, taxDepositId: s.taxDepositId } }),
   ].filter(l => counts(l.line)).sort((a, b) => a.month.localeCompare(b.month))
 }
 

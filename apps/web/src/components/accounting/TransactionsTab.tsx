@@ -21,6 +21,7 @@ import { AssetPanel, assetLines, assetProblem, assetsPayload } from './AssetPane
 import { useAccSettings, useCurrencies } from './arShared'
 import { HistoryButton } from './AuditTab'
 import { useTaxCodes, AmountsAre, taxFigures, TaxSums } from './TaxTab'
+import { useWithholding, WithholdBox, picksOf } from './WithholdBox'
 import { RepeatBox, NO_REPEAT, repeatBody } from './papers'
 // ══════════════════════════════════════════════════════════════════════════════
 // MODULE 2: RECORD TRANSACTIONS
@@ -220,6 +221,7 @@ function fromVoucher(v) {
     partyId: v.partyId ?? '', paymentMethod: v.paymentMethod ?? 'bank_transfer', reference: v.referenceNumber ?? '',
     cashBackAccId: back?.accountId ?? '', cashBackAmount: back ? amt(dr(back)) : '',
     amountsAre: v.amountsAre && v.amountsAre !== 'none' ? v.amountsAre : 'exclusive',
+    withheld: picksOf(v.withholdings ?? [], num(v.exchangeRate)),
   }
 }
 
@@ -884,6 +886,13 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
   const def = FORM_TYPES.find(f => f.key === formType) ?? FORM_TYPES[0]
   const taxCodes = useTaxCodes(BACKEND_TYPE[formType] ?? formType, lines.some(l => l.tax_code_id))
 
+  // Tax withheld from the person paid at the top (user, 2026-12-24); salaries have their own tax on payroll
+  const fig = taxFigures(lines.filter(l => l.account_id || num(l.amount)), taxCodes ?? [], amountsAre)
+  const payees = [...new Set(lines.map(l => l.party_id).filter(Boolean))]   // tax withheld is for one payee
+  const paying = ['cash_payment', 'bank_payment'].includes(formType) && !payroll && !showStaff && fig.total > 0
+    ? [{ key: 'entry', partyId: payees.length > 1 ? '' : payees[0] ?? partyId, amount: fig.total, salesTax: fig.tax, memo, lines: lines.map(l => ({ accountId: l.account_id || undefined, description: l.description || undefined })) }] : []
+  const wht = useWithholding({ payments: paying, date, currency, rate: exchangeRate, initial: start?.withheld, voucherId: voucher?.id, propose: !locked })
+
   const moneyAccounts = [...cashAccounts, ...bankAccounts.filter(b => !cashAccounts.includes(b))]
   const paymentAccounts = def.payAccFilter === 'cash' ? cashAccounts
     : def.payAccFilter === 'bank' ? bankAccounts
@@ -947,7 +956,7 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
       { account_id: '', debit: '', credit: '', description: '', cost_centre_id: '', project_id: '', location_id: '', party_id: '' },
       { account_id: '', debit: '', credit: '', description: '', cost_centre_id: '', project_id: '', location_id: '', party_id: '' },
     ])
-    setCashBackAccId(''); setCashBackAmount(''); setFiles([]); setPaid({})
+    setCashBackAccId(''); setCashBackAmount(''); setFiles([]); setPaid({}); wht.reset()
     // ref number refetched by useEffect on type change
   }
 
@@ -984,6 +993,7 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
         // Tax only where the form has a tax column (tax on, or an entry that already carries it)
         lines:              (formType === 'journal' ? jvLines : lines).map(l => ({ ...l, tax_code_id: taxCodes ? l.tax_code_id || undefined : undefined, assets: assetsPayload(l), assets_for: undefined })),
         amounts_are:        taxCodes ? amountsAre : undefined,
+        withholding:        wht.on ? wht.body() : undefined,
         cash_back_amount:       parseFloat(cashBackAmount) || 0,
         cash_back_account_id:   cashBackAccId || null,
         attachments:            attachments(files),
@@ -1212,7 +1222,8 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
                   showService={MONEY_IN.includes(formType)} payeeSide={def.party === 'customer' ? 'customer' : 'vendor'}
                   showBillable={!['cash_payment', 'bank_payment'].includes(formType)} taxCodes={taxCodes} />
             }
-            {taxCodes && <TaxSums fig={taxFigures(lines.filter(l => l.account_id || num(l.amount)), taxCodes, amountsAre)} currency={currency} />}
+            {taxCodes && <TaxSums fig={{ ...fig, wht: fig.wht + wht.total, total: fig.total - wht.total }} currency={currency} />}
+            <WithholdBox w={wht} payments={paying} currency={currency} vendors={false} />
             {canRepeat && <RepeatBox value={repeat} onChange={setRepeat} />}
           </div>
 

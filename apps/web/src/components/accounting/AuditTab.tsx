@@ -21,6 +21,7 @@ export const RECORD = {
   payroll_items: 'Payroll column', payroll_runs: 'Payroll month', payroll_lines: 'Payroll line', payroll_payments: 'Salary payment',
   payroll_loans: 'Employee loan', payroll_loan_repayments: 'Loan paid back', payroll_settlements: 'Final settlement', app_settings: 'Settings',
   bank_reconciliations: 'Bank reconciliation', bank_transactions: 'Bank statement line', bank_rules: 'Bank rule', tax_codes: 'Tax code',
+  tax_code_rates: 'Withholding rate', tax_deposits: 'Tax deposit',
 }
 const ACTION = { insert: ['Added', ['#166534', '#DCFCE7']], update: ['Changed', [TEAL, '#E0F2F4']], delete: ['Deleted', ['#B91C1C', '#FEE2E2']] }
 const FIELD = {
@@ -30,6 +31,10 @@ const FIELD = {
   accountCode: 'Code', accountName: 'Name', isActive: 'Active', isPosting: 'Posting', termsDays: 'Terms (days)', taxNumber: 'Tax number',
   lastDay: 'Last day', instalment: 'Taken each month', startMonth: 'First month taken', skipMonths: 'Skipped months', net: 'Net',
   lockDate: 'Books locked up to', require2fa: 'Two-step sign-in required', companyName: 'Company name', ntn: 'NTN', strn: 'STRN',
+  entityType: 'Kind of payee', onAtl: 'On the Active Taxpayers List', atlCheckedAt: 'Filer status checked', salesTaxActive: 'Active for sales tax', salesTaxNo: 'Sales tax number', cnic: 'CNIC',
+  exemptNo: 'Exemption certificate', exemptFrom: 'Certificate from', exemptUntil: 'Certificate until', whtCodeId: 'Section used last', stwCodeId: 'Sales tax section used last',
+  from: 'Applies from', company: 'Company rate', companyNon: 'Company rate, not active', other: 'Others rate', otherNon: 'Others rate, not active', levy: 'Tax', authority: 'Paid to', basis: 'Worked out on',
+  floor: 'Yearly minimum', hints: 'Words', endsOn: 'Last day', psid: 'PSID', cprNo: 'CPR number', depositedOn: 'Deposited on', voucherId: 'Entry', taxCodeId: 'Tax code',
 }
 // Bookkeeping columns nobody needs to read: ids, timestamps, search indexes
 const NOISE = /^(id|createdAt|updatedAt|lockedAt|lockedBy|tagToken)$|ById$|Index$|Tokens?$|Hash$/

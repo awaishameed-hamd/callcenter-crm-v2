@@ -747,8 +747,25 @@ model AccountingParty {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  // Withholding: what sets the rate, and what the FBR statement asks for. Null means nobody has said yet.
+  entityType     String? // company | individual | aop
+  onAtl          Boolean? // on the income tax Active Taxpayers List (a filer)
+  atlCheckedAt   DateTime? @db.Date
+  salesTaxNo     String?
+  salesTaxActive Boolean?
+  cnic           String?
+  city           String?
+  exemptNo       String? // an exemption certificate: no income tax is withheld while it lasts
+  exemptFrom     DateTime? @db.Date
+  exemptUntil    DateTime? @db.Date
+  whtCodeId      String? // the sections used for it last, offered again
+  whtCode        TaxCode?  @relation("PartyIncomeSection", fields: [whtCodeId], references: [id], onDelete: SetNull)
+  stwCodeId      String?
+  stwCode        TaxCode?  @relation("PartySalesSection", fields: [stwCodeId], references: [id], onDelete: SetNull)
+
   vouchers     Voucher[]
   voucherLines VoucherLine[]
+  withholdings Withholding[]
 
   @@map("accounting_parties")
 }
@@ -822,6 +839,8 @@ model Voucher {
   sourceId           String?
   source             Voucher?             @relation("VoucherSource", fields: [sourceId], references: [id], onDelete: SetNull)
   made               Voucher[]            @relation("VoucherSource")
+  withholdings       Withholding[]
+  taxDeposit         TaxDeposit?
   /// Last emailed: when and to whom
   sentAt             DateTime?
   sentTo             String?
@@ -1132,8 +1151,101 @@ model TaxCode {
   updatedAt DateTime      @updatedAt
   lines     VoucherLine[]
 
+  // Withholding sections (kind wht_deducted): the rate comes from `rates` by date and by who is paid, not from `rate`
+  levy         String? // income | sales: income tax, or part of the sales tax on the bill
+  authority    String? // FBR, PRA, SRB, KPRA, BRA
+  basis        String            @default("amount") // amount | sales_tax | rent (yearly slabs for individuals)
+  floor        Decimal?          @db.Decimal(15, 2) // nothing is withheld until the tax year's payments to the payee reach this
+  hints        String?           @db.Text // words that point to this section when nobody has chosen one
+  note         String?           @db.Text
+  endsOn       DateTime?         @db.Date // the section stops after this day
+  sort         Int               @default(0)
+  rates        TaxCodeRate[]
+  withholdings Withholding[]
+  deposits     TaxDeposit[]
+  partyIncome  AccountingParty[] @relation("PartyIncomeSection")
+  partySales   AccountingParty[] @relation("PartySalesSection")
+
   @@index([accountId])
   @@map("tax_codes")
+}
+
+/// A withholding section's rates from a date on. Null: the law gives no rate for that payee, so it must be typed.
+model TaxCodeRate {
+  id         String   @id @default(cuid())
+  taxCodeId  String
+  taxCode    TaxCode  @relation(fields: [taxCodeId], references: [id], onDelete: Cascade)
+  from       DateTime @db.Date
+  company    Decimal? @db.Decimal(7, 4) // a company on the Active Taxpayers List
+  companyNon Decimal? @db.Decimal(7, 4) // a company not on it
+  other      Decimal? @db.Decimal(7, 4) // an individual or AOP on it
+  otherNon   Decimal? @db.Decimal(7, 4)
+  slabs      Json? // rent: { filer: [{ over, rate }], non: [...] } on the year's total, for individuals and AOPs
+  createdAt  DateTime @default(now())
+
+  @@unique([taxCodeId, from])
+  @@map("tax_code_rates")
+}
+
+/// Tax withheld from a vendor, one row per section on a payment, in rupees. The ledger has the money; this has the reason.
+model Withholding {
+  id           String          @id @default(cuid())
+  voucherId    String
+  voucher      Voucher         @relation(fields: [voucherId], references: [id], onDelete: Cascade)
+  partyId      String
+  party        AccountingParty @relation(fields: [partyId], references: [id], onDelete: Restrict)
+  taxCodeId    String
+  taxCode      TaxCode         @relation(fields: [taxCodeId], references: [id], onDelete: Restrict)
+  date         DateTime        @db.Date
+  amount       Decimal         @db.Decimal(18, 2) // what was paid under this section
+  base         Decimal         @db.Decimal(18, 2) // what the rate was taken on: 0 below the yearly minimum
+  rate         Decimal         @db.Decimal(9, 4)
+  tax          Decimal         @db.Decimal(18, 2)
+  company      Boolean? // who was paid, as they stood that day
+  filer        Boolean?
+  why          String? // the reason for a figure that is not simply rate times amount
+  pickedBy     String? // last | ai | rules | person: where the section came from
+  reviewedById String?
+  reviewedAt   DateTime?
+  reversesId   String?         @unique // the row a reversal takes back
+  reverses     Withholding?    @relation("Reversal", fields: [reversesId], references: [id], onDelete: SetNull)
+  reversedBy   Withholding?    @relation("Reversal")
+  depositId    String?
+  deposit      TaxDeposit?     @relation(fields: [depositId], references: [id], onDelete: SetNull)
+  createdAt    DateTime        @default(now())
+
+  @@index([voucherId])
+  @@index([partyId, date])
+  @@index([taxCodeId, date])
+  @@index([depositId])
+  @@map("withholdings")
+}
+
+/// Withheld tax paid to the government: the payment slip (PSID) first, then the CPR once the bank has the money.
+model TaxDeposit {
+  id          String    @id @default(cuid())
+  kind        String // vendor | salary
+  taxCodeId   String? // null for salary (section 149)
+  taxCode     TaxCode?  @relation(fields: [taxCodeId], references: [id], onDelete: Restrict)
+  title       String
+  month       String // YYYY-MM the tax was withheld in
+  amount      Decimal   @db.Decimal(18, 2)
+  psid        String?
+  cprNo       String?   @unique
+  depositedOn DateTime? @db.Date
+  voucherId   String?   @unique // the bank payment
+  voucher     Voucher?  @relation(fields: [voucherId], references: [id], onDelete: SetNull)
+  createdById String
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  withholdings Withholding[]
+  payrollLines PayrollLine[]
+  settlements  PayrollSettlement[]
+
+  @@index([month])
+  @@index([taxCodeId])
+  @@map("tax_deposits")
 }
 
 model AppSetting {
@@ -1439,16 +1551,20 @@ model PayrollRun {
 
 // An employee's frozen row. Numbers only: names and bank details stay encrypted on the user.
 model PayrollLine {
-  id        String          @id @default(cuid())
-  runId     String
-  run       PayrollRun      @relation(fields: [runId], references: [id], onDelete: Cascade)
-  userId    String
-  data      Json
-  net       Decimal         @db.Decimal(12, 2)
-  paymentId String? // no longer set: payments record who was paid in payroll_payment_lines
-  payment   PayrollPayment? @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+  id           String          @id @default(cuid())
+  runId        String
+  run          PayrollRun      @relation(fields: [runId], references: [id], onDelete: Cascade)
+  userId       String
+  data         Json
+  net          Decimal         @db.Decimal(12, 2)
+  paymentId    String? // no longer set: payments record who was paid in payroll_payment_lines
+  payment      PayrollPayment? @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+  // The tax deposit its income tax went in
+  taxDepositId String?
+  taxDeposit   TaxDeposit?     @relation(fields: [taxDepositId], references: [id], onDelete: SetNull)
 
   @@unique([runId, userId])
+  @@index([taxDepositId])
   @@index([paymentId])
   @@map("payroll_lines")
 }
@@ -1498,22 +1614,24 @@ model PayrollLoanRepayment {
 // What someone leaving is owed: the last month's salary, leave encashment, gratuity and provident fund, less loans.
 // The accountant prepares it, a director or admin approves it (posts its journal), then it is paid.
 model PayrollSettlement {
-  id               String    @id @default(cuid())
+  id               String      @id @default(cuid())
   userId           String
-  user             User      @relation("PayrollSettlementEmployee", fields: [userId], references: [id], onDelete: Restrict)
-  lastDay          DateTime  @db.Date
+  user             User        @relation("PayrollSettlementEmployee", fields: [userId], references: [id], onDelete: Restrict)
+  lastDay          DateTime    @db.Date
   month            String // the payroll month of the last day
-  status           String    @default("draft") // draft | approved
+  status           String      @default("draft") // draft | approved
   inputs           Json // what was typed: leave days, rate, other amounts
   data             Json // the figures worked out, frozen on approval; data.line is the last month's salary line when it is in here
-  net              Decimal   @db.Decimal(12, 2)
+  net              Decimal     @db.Decimal(12, 2)
   voucherId        String? // the journal posted on approval
   paymentVoucherId String?
   createdById      String
   approvedById     String?
   approvedAt       DateTime?
-  createdAt        DateTime  @default(now())
-  updatedAt        DateTime  @updatedAt
+  taxDepositId     String?
+  taxDeposit       TaxDeposit? @relation(fields: [taxDepositId], references: [id], onDelete: SetNull)
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @updatedAt
 
   repayments PayrollLoanRepayment[]
 

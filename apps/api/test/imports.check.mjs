@@ -73,6 +73,11 @@ try {
   check('Parties: a bad email blocks the file', r.data?.committed === false && r.data?.problems?.[0]?.row === 3 && !(await db.accountingParty.count({ where: { name: { startsWith: 'ZIM ' } } })), show(r))
   const people = [{ row: 2, type: 'Customer', name: 'ZIM Buyer', email: 'buyer@example.com', termsDays: '15' }, { row: 3, type: 'vendor', name: 'ZIM Seller' }]
   r = await imp('parties', people, { commit: true })
+  const taxed = await imp('parties', [{ row: 2, type: 'Vendor', name: 'ZIM Taxed', entityType: 'Company', onAtl: 'No', cnic: '3520112345671', city: 'Lahore' }], { commit: true })
+  const paidTo = await db.accountingParty.findFirst({ where: { name: 'ZIM Taxed' } })
+  check('A vendor comes in with what withholding needs', taxed.data?.committed === true && paidTo?.entityType === 'company' && paidTo.onAtl === false && !!paidTo.atlCheckedAt && paidTo.city === 'Lahore', show(taxed))
+  const odd = await imp('parties', [{ row: 2, type: 'Vendor', name: 'ZIM Odd', onAtl: 'maybe' }], { commit: true })
+  check('A filer status that is neither yes nor no is refused', !(await db.accountingParty.count({ where: { name: 'ZIM Odd' } })), show(odd))
   const buyer = await db.accountingParty.findFirst({ where: { name: 'ZIM Buyer' } }), seller = await db.accountingParty.findFirst({ where: { name: 'ZIM Seller' } })
   check('Parties: imported, vendor becomes supplier', r.data?.added === 2 && buyer?.type === 'customer' && buyer?.termsDays === 15 && seller?.type === 'supplier', show(r))
   r = await imp('parties', [{ row: 2, type: 'customer', name: 'zim buyer' }], { commit: true })

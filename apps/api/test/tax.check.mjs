@@ -63,7 +63,8 @@ try {
   const mkCode = async body => { const r = await call('POST', '/accounting/tax/codes', { token: T, body }); made.codes.push(r.data?.id); return r }
   const cOut = await mkCode({ name: 'ZTX GST 18 sales', kind: 'sales', rate: 18, accountId: aOut.id })
   const cIn = await mkCode({ name: 'ZTX GST 18 purchases', kind: 'purchase', rate: 18, accountId: aIn.id })
-  const cWht = await mkCode({ name: 'ZTX WHT 10', kind: 'wht_deducted', rate: 10, section: '153(1)(b)', accountId: aWht.id })
+  const cWht = await mkCode({ name: 'ZTX WHT 10', kind: 'wht_deducted', section: '153(1)(b) ZTX', accountId: aWht.id })
+  await call('POST', `/accounting/tax/codes/${cWht.data.id}/rates`, { token: T, body: { from: '2026-07-01', company: 10, companyNon: 10, other: 10, otherNon: 10 } })
   const cAdv = await mkCode({ name: 'ZTX WHT 5 suffered', kind: 'wht_suffered', rate: 5, section: '153(1)(b)', accountId: aAdv.id })
   check('Codes: four test codes saved', [cOut, cIn, cWht, cAdv].every(r => r.status === 201), JSON.stringify([cOut.message, cIn.message, cWht.message, cAdv.message]))
   check('Codes: a duplicate name is refused', (await call('POST', '/accounting/tax/codes', { token: T, body: { name: 'ztx gst 18 sales', kind: 'sales', rate: 17, accountId: aOut.id } })).status === 422)
@@ -103,7 +104,7 @@ try {
   ls = await linesOf(bill.data?.id)
   check('Bill edited to 2,000: input tax 360, AP 2,360', billEdit.status === 200 && near(on(ls, aIn.id), 360) && near(on(ls, ap.id), -2360) && ls.filter(l => l.isTax).length === 1, JSON.stringify(billEdit.message))
 
-  const spend = await post({ formType: 'expense', date: '2026-12-10', paymentAccountId: bank.id, partyId: vend.data.id, lines: [{ accountId: expense.id, amount: 1000, taxCodeId: cWht.data.id }] })
+  const spend = await post({ formType: 'expense', date: '2026-12-10', paymentAccountId: bank.id, partyId: vend.data.id, lines: [{ accountId: expense.id, amount: 1000 }], withholding: [{ codeId: cWht.data.id }] })
   ls = await linesOf(spend.data?.id)
   check('Expense with withholding: expense 1,000, WHT payable 100, bank 900', near(on(ls, expense.id), 1000) && near(on(ls, aWht.id), -100) && near(on(ls, bank.id), -900), JSON.stringify(spend.message))
 
@@ -117,13 +118,13 @@ try {
   check('Tax on a journal is refused', r4.status === 422, r4.message)
 
   // ── Payments with withholding ────────────────────────────────────────
-  const pay = await call('POST', '/accounting/pay-bills', { token: T, body: { paymentAccountId: bank.id, date: '2026-12-12', whtCodeId: cWht.data.id, applications: [{ targetId: bill.data.id, amount: 1000 }] } })
+  const pay = await call('POST', '/accounting/pay-bills', { token: T, body: { paymentAccountId: bank.id, date: '2026-12-12', withholding: [{ partyId: vend.data.id, codeId: cWht.data.id }], applications: [{ targetId: bill.data.id, amount: 1000 }] } })
   const bp = pay.data?.[0]
   ls = bp ? await linesOf(bp.id) : []
   check('Pay Bills part payment with WHT: AP 1,000, bank 900, WHT 100', near(on(ls, ap.id), 1000) && near(on(ls, bank.id), -900) && near(on(ls, aWht.id), -100), JSON.stringify(pay.message))
   const vOpen = (await call('GET', `/accounting/open-items/vendors/${vend.data.id}`, { token: T })).data
   check('Pay Bills: the bill has 1,360 open', near(vOpen?.documents?.find(d => d.id === bill.data.id)?.open, 1360), JSON.stringify(vOpen?.documents))
-  check('Pay Bills: a wrong-kind code is refused', (await call('POST', '/accounting/pay-bills', { token: T, body: { paymentAccountId: bank.id, date: '2026-12-12', whtCodeId: cAdv.data.id, applications: [{ targetId: bill.data.id, amount: 10 }] } })).status === 422)
+  check('Pay Bills: a wrong-kind code is refused', (await call('POST', '/accounting/pay-bills', { token: T, body: { paymentAccountId: bank.id, date: '2026-12-12', withholding: [{ partyId: vend.data.id, codeId: cAdv.data.id }], applications: [{ targetId: bill.data.id, amount: 10 }] } })).status === 422)
 
   const rp = await call('POST', '/accounting/receive-payment', { token: T, body: { partyId: cust.data.id, date: '2026-12-13', amount: 1180, whtCodeId: cAdv.data.id, applications: [{ targetId: invA.data.id, amount: 1180 }] } })
   ls = rp.data?.id ? await linesOf(rp.data.id) : []
@@ -169,7 +170,7 @@ try {
   const D = (await call('GET', `/accounting/tax/detail?from=2026-12-01&to=2026-12-31&codeId=${cOut.data.id}`, { token: T })).data
   check('Detail: the rows add up to the summary tax', Array.isArray(D) && near(D.reduce((s, r) => s + r.tax, 0), 150), JSON.stringify(D?.map?.(r => [r.number, r.tax])))
   const W = (await call('GET', '/accounting/tax/detail?from=2026-12-01&to=2026-12-31&kind=wht_deducted', { token: T })).data
-  check('Detail: WHT deducted rows carry the vendor NTN and section', W?.length >= 2 && W.every(r => r.section === '153(1)(b)') && W.some(r => r.ntn === '7654321-0'), JSON.stringify(W))
+  check('Detail: WHT deducted rows carry the vendor NTN and section', W?.length >= 2 && W.every(r => r.section === '153(1)(b) ZTX') && W.some(r => r.ntn === '7654321-0'), JSON.stringify(W))
 
   const cert = await call('GET', `/accounting/tax/certificate/${bp?.id}`, { token: T })
   check('Certificate: the bill payment shows 1,000 paid and 100 withheld', near(cert.data?.rows?.[0]?.base, 1000) && near(cert.data?.rows?.[0]?.tax, 100) && cert.data?.party?.ntn === '7654321-0', JSON.stringify(cert.data))

@@ -44,4 +44,4 @@ export function withActor(client: PrismaClient) {
     return tx([who(client), (client as any)[model][params.action](params.args)]).then((r: any[]) => r[1])
   })
 }
-const AUDITED = new Set(['Voucher', 'VoucherLine', 'VoucherApplication', 'Account', 'AccountingParty', 'ExchangeRate', 'FixedAsset', 'FixedAssetClass', 'PayrollItem', 'PayrollRun', 'PayrollLine', 'PayrollPayment', 'AppSetting', 'BankReconciliation', 'BankTransaction', 'BankRule', 'TaxCode'])
+const AUDITED = new Set(['Voucher', 'VoucherLine', 'VoucherApplication', 'Account', 'AccountingParty', 'ExchangeRate', 'FixedAsset', 'FixedAssetClass', 'PayrollItem', 'PayrollRun', 'PayrollLine', 'PayrollPayment', 'AppSetting', 'BankReconciliation', 'BankTransaction', 'BankRule', 'TaxCode', 'TaxCodeRate', 'TaxDeposit'])

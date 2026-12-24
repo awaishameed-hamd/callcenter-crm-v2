@@ -15,7 +15,7 @@ export const ENCRYPTED_FIELDS: Record<string, readonly string[]> = {
   User: ['displayName', 'firstName', 'midName', 'lastName', 'fatherName', 'phone', 'cnic', 'address', 'permanentAddress', 'currentAddress', 'bank', 'accountTitle', 'bankAccountNo', 'ibanNo', 'totpSecret'],
   Customer: ['firstName', 'midName', 'lastName', 'phone', 'address', 'recordingLink'],
   Candidate: ['fullName', 'fatherName', 'phone', 'altPhone', 'cnic', 'address'],
-  AccountingParty: ['phone', 'address'],
+  AccountingParty: ['phone', 'address', 'cnic'],
   Message: ['content'],
   InboxItem: ['text'],
 }

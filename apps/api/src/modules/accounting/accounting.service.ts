@@ -7,6 +7,7 @@ import { PKT_TZ, todayIn, dateOnly, fmtDateOnly, parseYmd, ymd, addDays } from '
 import { DEFAULT_COA, DEFAULT_SUBS, DEFAULT_EXTRA_CLASSES } from './default-coa'
 import { FixedAssetsService } from './fixed-assets.service'
 import { taxOn, KINDS_FOR, kindProblem } from './tax'
+import { readPartyTax, readPicks, recordWithheld, sectionLabel, workOutOrFail, type Worked } from './withholding'
 
 type Tx = Prisma.TransactionClient
 /** Vouchers Record Transaction and the invoice and bill forms make, which can be edited in place. */
@@ -403,6 +404,7 @@ export class AccountingService {
       taxNumber: V.str(b.taxNumber, 'Tax number', { max: 50 }) ?? null,
       currency:  V.oneOf(b.currency, 'Currency', currencies) ?? 'PKR',
       termsDays: V.num(b.termsDays, 'Terms', { min: 0, max: 365 }) ?? 0,
+      ...readPartyTax(b),
     }
   }
 
@@ -482,6 +484,7 @@ export class AccountingService {
         party: true, paymentAccount: true, linkedVoucher: true,
         createdBy: { select: { id: true, displayName: true } },
         applications: { select: { amount: true, target: { select: { voucherNumber: true } } } },   // what a payment or credit memo settles
+        withholdings: { include: { taxCode: { select: { id: true, name: true, section: true, levy: true } }, deposit: { select: { id: true, psid: true, cprNo: true } } }, orderBy: { createdAt: 'asc' } },
       },
     })
     if (!v) throw new NotFoundException('Voucher not found.')
@@ -522,13 +525,16 @@ export class AccountingService {
       keep && keep.voucherType === type && parseYmd(fmtDateOnly(keep.date)!).y === year ? Promise.resolve(keep.voucherNumber)
       : opts.draft ? Promise.resolve(`DRAFT-${randomUUID().slice(0, 8).toUpperCase()}`) : this.nextNumber(tx, type, year)
     // An edited voucher keeps its id, so its receipts, links and WhatsApp entry stay with it; what the new form leaves out is cleared
-    const write = (tx: Tx, data: Prisma.VoucherUncheckedCreateInput & { lines: any }) => keep
+    const write = async (tx: Tx, data: Prisma.VoucherUncheckedCreateInput & { lines: any }) => {
+      if (keep) await tx.withholding.deleteMany({ where: { voucherId: keep.id } })   // written again below; the database refuses when the tax is in a deposit
+      return keep
       ? tx.voucher.update({
           where: { id: keep.id },
           data: { partyId: null, total: 0, dueDate: null, paymentAccountId: null, paymentMethod: null, isAdjusting: false, amountsAre: 'none', ...data, createdById: undefined, lines: { deleteMany: {}, ...data.lines } },
           include: { lines: { include: { account: true } } },
         })
       : tx.voucher.create({ data, include: { lines: { include: { account: true } } } })
+    }
     const form     = V.oneOf(b.formType, 'Form type', FORM_TYPES, { required: true })!
     const date     = V.date(b.date, 'Date', { required: true })!
     const currency = V.oneOf(b.currency, 'Currency', await this.currencies(), { required: true })!
@@ -604,6 +610,25 @@ export class AccountingService {
       const taxRow: Row = { ...l, accountId: c.accountId, amount: t.tax, description: l.description ? `${c.name}, ${l.description}` : c.name, isBillable: false, project: null, costCentreId: null, projectId: null, locationId: null, serviceId: null, assets: undefined, taxAmount: null, isTax: true }
       return t.tax ? [{ ...l, amount: t.net, taxAmount: t.tax }, taxRow] : [{ ...l, amount: t.net, taxAmount: 0 }]
     })
+
+    // Tax withheld from the person paid (user, 2026-12-24): on the payment as a whole, one line for each section
+    const picks = readPicks(b.withholding)
+    let withheld: Worked[] = []
+    // The payee is on the lines of a direct payment, on the entry of a bill payment
+    const payees = [...new Set(lines.map(l => l.partyId).filter((x): x is string => !!x))], payee = payees[0] ?? partyId
+    if (picks.length) {
+      if (form !== 'expense' && form !== 'cheque') fail('Tax is withheld when money is paid: on an expense, a cheque or Pay Bills.')
+      if (!payee) fail('Choose the payee on a line. Tax withheld is kept against their name.')
+      if (payees.length > 1) fail('A payment with tax withheld goes to one payee. Enter the others as their own payments.')
+      const paid = r2(rows.reduce((s, l) => s + l.amount, 0)), salesTax = r2(rows.filter(l => l.isTax).reduce((s, l) => s + l.amount, 0))
+      withheld = await workOutOrFail(this.prisma, { partyId: payee!, date, amount: paid, salesTax, currency, rate, picks, except: keep?.id })
+      for (const w of withheld.filter(x => x.tax > 0)) {
+        rows.push({
+          accountId: w.code.accountId, amount: -w.tax, debit: 0, credit: 0, description: sectionLabel(w.code), partyId: null, isBillable: false, project: null,
+          costCentreId: null, projectId: null, locationId: null, serviceId: null, taxCodeId: w.code.id, assets: undefined, isTax: true,
+        })
+      }
+    }
 
     // Lines on asset classes need their assets; the register's own accounts are not entered by hand
     const creditSide = form === 'sales_receipt' || form === 'bank_deposit' || form === 'invoice' || form === 'vendor_credit'
@@ -719,6 +744,7 @@ export class AccountingService {
         ...common, memo, status, createdById: actorId,
         lines: { createMany: { data: ex.lines.map(l => ({ ...(l as any), ...common })) } },
       })
+      if (payee) await recordWithheld(tx, { voucherId: saved.id, partyId: payee, date, currency, rate }, withheld)
       await this.fa.afterWrite(tx, saved.id, ex.created)
       await opts.after?.(tx, saved)
       return saved
@@ -738,6 +764,7 @@ export class AccountingService {
     if (v.deposit?.status === 'posted') fail(`${v.voucherNumber} is in deposit ${v.deposit.voucherNumber}. Reverse the deposit first.`)
     await this.fa.assertEditable(id, v.voucherNumber)
     await this.assertNotLoanOrSettlement(id, v.voucherNumber)
+    if (await this.prisma.taxDeposit.count({ where: { voucherId: id } })) fail(`${v.voucherNumber} pays a tax deposit. Reverse it, then record the payment again in Tax, Tax Deposits.`)
     return this.vouchersStore(actorId, b, { replace: v })
   }
 
@@ -857,6 +884,18 @@ export class AccountingService {
         },
         include: { lines: true },
       })
+      // The tax withheld on it is taken back too, on the reversal's date as in the ledger
+      const held = await tx.withholding.findMany({ where: { voucherId: v.id }, include: { deposit: { select: { title: true } } } })
+      const paid = held.find(h => h.deposit)
+      if (paid) fail(`The tax withheld on ${v.voucherNumber} is in a tax deposit (${paid.deposit!.title}). Take it out in Tax, Tax Deposits first.`)
+      if (held.length) {
+        await tx.withholding.createMany({
+          data: held.map(h => ({
+            voucherId: reversal.id, partyId: h.partyId, taxCodeId: h.taxCodeId, date: dateOnly(today), amount: h.amount.negated(), base: h.base.negated(), rate: h.rate, tax: h.tax.negated(),
+            company: h.company, filer: h.filer, why: `Reversal of ${v.voucherNumber}`, reversesId: h.id, reviewedById: actorId, reviewedAt: new Date(),
+          })),
+        })
+      }
       await tx.voucher.update({ where: { id: v.id }, data: { status: 'reversed' } })
       return reversal
     }
