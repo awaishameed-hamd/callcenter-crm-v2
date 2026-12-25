@@ -28,7 +28,7 @@ export const STATUS_COLOR: Record<string, string> = {
   [AWAITING]:                '#C25A1F',
 }
 
-/** The approval stages as pills with their counts, on top of both views of Sales Approval. */
+/** The approval stages as pills with their counts, on top of Sales Approval. */
 export function StagePills({ value, onChange, items }: { value: string; onChange: (key: string) => void; items: { key: string; label: string; count: number; color: string }[] }) {
   return (
     <div style={PILL_BOX}>
