@@ -15,7 +15,7 @@ import DataTable from '@/components/ui/DataTable'
 import { Kpi } from '@/components/payroll/payrollShared'
 import { FONT, RESULT, STATUS, Box, Empty, PeriodFilter, periodRange, type Period } from './shared'
 
-interface Group { id: string; name: string; total: number; selected: number }
+export interface Group { id: string; name: string; total: number; selected: number }
 export interface Dash {
   from: string; to: string; autoRejectDays: number
   today: number; waiting: number; upcoming: number; toDecide: number
@@ -26,6 +26,8 @@ export interface Dash {
   decidedByHr: number; daysToDecide: number | null
   days: { date: string; candidates: number; held: number }[]
   byInterviewer: Group[]; bySource: Group[]; byPosition: Group[]
+  /** HR's latest actions, whatever the period */
+  recent: { id: string; type: string; note: string | null; createdAt: string; interview: { id: string; position: string; candidate: { fullName: string } } }[]
 }
 /** What a click on a figure opens in the list */
 export interface Drill { view: string; result?: string; interviewerId?: string; search?: string; from?: string; to?: string }
@@ -48,6 +50,69 @@ function GroupTable({ rows, label, onRow }: { rows: Group[]; label: string; onRo
   )
 }
 
+type Piece = { d: Dash; onDrill: (d: Drill) => void }
+
+/** What became of every candidate of the period: one bar, and a row for each outcome. */
+export function Outcomes({ d, onDrill }: Piece) {
+  const open = (view: string, result = '') => onDrill({ view, result, from: d.from, to: d.to })
+  // What became of every candidate; together they make the total
+  const outcomes = [
+    ['Selected', d.selected, RESULT.SELECTED.color, () => open('completed', 'SELECTED')],
+    ['On hold', d.onHold, RESULT.ON_HOLD.color, () => open('completed', 'ON_HOLD')],
+    ['Rejected', d.rejected, RESULT.REJECTED.color, () => open('completed', 'REJECTED')],
+    ['No result yet', d.undecided, RESULT.PENDING.color, () => open('completed', 'PENDING')],
+    ['Waiting', d.arrived, P.gold, () => open('awaiting')],
+    ['Booked', d.scheduled, STATUS.SCHEDULED.color, () => open('scheduled')],
+    ['No-show', d.noShows, P.brick, () => open('no_show')],
+    ['Cancelled', d.cancelled, P.khaki, () => open('cancelled')],
+  ] as [string, number, string, () => void][]
+  if (!d.total) return <Empty>No candidates in this period.</Empty>
+  return (
+    <>
+      <div style={{ display: 'flex', gap: 2, height: 16, borderRadius: 4, overflow: 'hidden', marginBottom: 8 }}>
+        {outcomes.filter(o => o[1]).map(([name, n, color, go]) => <button key={name} type="button" onClick={go} title={`${name}: ${n}`} aria-label={`${name}: ${n}`} style={{ flex: n, minWidth: 4, border: 0, padding: 0, background: color, cursor: 'pointer' }} />)}
+      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '0 28px' }}>
+        {outcomes.map(([name, n, color, go]) => (
+          <button key={name} type="button" onClick={go} className="mv-pick" title="Open these interviews"
+            style={{ display: 'flex', alignItems: 'center', gap: 8, height: 26, padding: '0 4px', border: 0, background: 'none', fontFamily: FONT, fontSize: 12.5, color: P.navy, textAlign: 'left' }}>
+            <span style={{ width: 9, height: 9, borderRadius: 2, background: color, flexShrink: 0 }} />
+            <span style={{ flex: 1, minWidth: 0, whiteSpace: 'nowrap' }}>{name}</span>
+            <b>{n}</b><span style={{ width: 38, textAlign: 'right', color: P.teal }}>{pct(n, d.total)}%</span>
+          </button>
+        ))}
+      </div>
+      {d.autoRejected > 0 && <p style={{ margin: '6px 4px 0', fontSize: 11.5, fontWeight: 600, color: '#B91C1C' }}>{d.autoRejected} of the {d.rejected} rejected got no result from HR in {d.autoRejectDays} days, so the system rejected them.</p>}
+    </>
+  )
+}
+
+/** Days in one bar of the chart: a long period goes by week so the bars stay readable */
+export const barStep = (d: Dash) => (d.days.length > 45 ? 7 : 1)
+export function DaysChart({ d, onDrill }: Piece) {
+  const step = barStep(d)
+  const bars = d.days.flatMap((x, i, all) => {
+    if (i % step) return []
+    const w = all.slice(i, i + step), last = w[w.length - 1].date
+    return [{ from: x.date, to: last, label: dm(x.date), full: step === 1 ? dm(x.date) : `${dm(x.date)} to ${dm(last)}`, candidates: w.reduce((s, v) => s + v.candidates, 0), held: w.reduce((s, v) => s + v.held, 0) }]
+  })
+  const openBar = (b: { payload?: { from: string; to: string } }) => b?.payload && onDrill({ view: 'all', from: b.payload.from, to: b.payload.to })
+  return (
+    <ResponsiveContainer width="100%" height={210}>
+      <BarChart data={bars} margin={{ top: 6, right: 8, left: -22, bottom: 0 }} barGap={2}>
+        <CartesianGrid strokeDasharray="3 3" stroke={P.gridLine} vertical={false} />
+        <XAxis dataKey="label" {...axis} minTickGap={14} />
+        <YAxis {...axis} allowDecimals={false} />
+        <Tooltip cursor={{ fill: '#F4F7FA' }} contentStyle={{ background: '#fff', border: `1px solid ${P.border}`, borderRadius: 6, fontSize: 11, color: P.navy }} labelStyle={{ fontWeight: 700 }}
+          labelFormatter={(l, p) => (p?.[0]?.payload as { full?: string })?.full ?? String(l)} />
+        <Legend wrapperStyle={{ fontSize: 11, paddingTop: 2 }} iconSize={8} />
+        <Bar dataKey="candidates" name="Candidates" fill={P.navy} maxBarSize={18} radius={[3, 3, 0, 0]} cursor="pointer" onClick={openBar} />
+        <Bar dataKey="held" name="Interviews held" fill={P.teal} maxBarSize={18} radius={[3, 3, 0, 0]} cursor="pointer" onClick={openBar} />
+      </BarChart>
+    </ResponsiveContainer>
+  )
+}
+
 export default function InterviewsDashboard({ onDrill, notify }: { onDrill: (d: Drill) => void; notify: (m: string, t?: 'success' | 'error') => void }) {
   const compact = useCompact()
   // Three months: a decision often comes weeks after the candidate did
@@ -65,26 +130,6 @@ export default function InterviewsDashboard({ onDrill, notify }: { onDrill: (d: 
   const pick = (p: Period) => { if (p === 'custom') { setCf(from); setCt(to) } setPeriod(p) }
   const open = (view: string, result = '') => onDrill({ view, result, from, to })
 
-  // What became of every candidate; together they make the total
-  const outcomes = d ? ([
-    ['Selected', d.selected, RESULT.SELECTED.color, () => open('completed', 'SELECTED')],
-    ['On hold', d.onHold, RESULT.ON_HOLD.color, () => open('completed', 'ON_HOLD')],
-    ['Rejected', d.rejected, RESULT.REJECTED.color, () => open('completed', 'REJECTED')],
-    ['No result yet', d.undecided, RESULT.PENDING.color, () => open('completed', 'PENDING')],
-    ['Waiting', d.arrived, P.gold, () => open('awaiting')],
-    ['Booked', d.scheduled, STATUS.SCHEDULED.color, () => open('scheduled')],
-    ['No-show', d.noShows, P.brick, () => open('no_show')],
-    ['Cancelled', d.cancelled, P.khaki, () => open('cancelled')],
-  ] as [string, number, string, () => void][]) : []
-
-  // One bar a day; a long period goes by week so the bars stay readable
-  const step = (d?.days.length ?? 0) > 45 ? 7 : 1
-  const bars = (d?.days ?? []).flatMap((x, i, all) => {
-    if (i % step) return []
-    const w = all.slice(i, i + step), last = w[w.length - 1].date
-    return [{ from: x.date, to: last, label: dm(x.date), full: step === 1 ? dm(x.date) : `${dm(x.date)} to ${dm(last)}`, candidates: w.reduce((s, v) => s + v.candidates, 0), held: w.reduce((s, v) => s + v.held, 0) }]
-  })
-  const openBar = (b: { payload?: { from: string; to: string } }) => b?.payload && onDrill({ view: 'all', from: b.payload.from, to: b.payload.to })
   const cols = (c: string): React.CSSProperties => ({ display: 'grid', gridTemplateColumns: compact ? 'minmax(0, 1fr)' : c, gap: 12, marginBottom: 12, alignItems: 'start' })
 
   return (
@@ -105,39 +150,13 @@ export default function InterviewsDashboard({ onDrill, notify }: { onDrill: (d: 
               note={d.decidedByHr ? `${d.decidedByHr} decided by HR` : 'No result given by HR'} hint="Average days from the candidate's arrival to the result HR gave. Automatic rejections are not counted." />
           </div>
           <Box title="What became of them">
-            {!d.total ? <Empty>No candidates in this period.</Empty> : <>
-              <div style={{ display: 'flex', gap: 2, height: 16, borderRadius: 4, overflow: 'hidden', marginBottom: 8 }}>
-                {outcomes.filter(o => o[1]).map(([name, n, color, go]) => <button key={name} type="button" onClick={go} title={`${name}: ${n}`} aria-label={`${name}: ${n}`} style={{ flex: n, minWidth: 4, border: 0, padding: 0, background: color, cursor: 'pointer' }} />)}
-              </div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '0 28px' }}>
-                {outcomes.map(([name, n, color, go]) => (
-                  <button key={name} type="button" onClick={go} className="mv-pick" title="Open these interviews"
-                    style={{ display: 'flex', alignItems: 'center', gap: 8, height: 26, padding: '0 4px', border: 0, background: 'none', fontFamily: FONT, fontSize: 12.5, color: P.navy, textAlign: 'left' }}>
-                    <span style={{ width: 9, height: 9, borderRadius: 2, background: color, flexShrink: 0 }} />
-                    <span style={{ flex: 1, minWidth: 0, whiteSpace: 'nowrap' }}>{name}</span>
-                    <b>{n}</b><span style={{ width: 38, textAlign: 'right', color: P.teal }}>{pct(n, d.total)}%</span>
-                  </button>
-                ))}
-              </div>
-              {d.autoRejected > 0 && <p style={{ margin: '6px 4px 0', fontSize: 11.5, fontWeight: 600, color: '#B91C1C' }}>{d.autoRejected} of the {d.rejected} rejected got no result from HR in {d.autoRejectDays} days, so the system rejected them.</p>}
-            </>}
+            <Outcomes d={d} onDrill={onDrill} />
           </Box>
         </div>
 
         <div style={cols('minmax(0, 1.5fr) minmax(0, 1fr)')}>
-          <Box title={`Candidates by ${step === 7 ? 'week' : 'day'}`}>
-            <ResponsiveContainer width="100%" height={210}>
-              <BarChart data={bars} margin={{ top: 6, right: 8, left: -22, bottom: 0 }} barGap={2}>
-                <CartesianGrid strokeDasharray="3 3" stroke={P.gridLine} vertical={false} />
-                <XAxis dataKey="label" {...axis} minTickGap={14} />
-                <YAxis {...axis} allowDecimals={false} />
-                <Tooltip cursor={{ fill: '#F4F7FA' }} contentStyle={{ background: '#fff', border: `1px solid ${P.border}`, borderRadius: 6, fontSize: 11, color: P.navy }} labelStyle={{ fontWeight: 700 }}
-                  labelFormatter={(l, p) => (p?.[0]?.payload as { full?: string })?.full ?? String(l)} />
-                <Legend wrapperStyle={{ fontSize: 11, paddingTop: 2 }} iconSize={8} />
-                <Bar dataKey="candidates" name="Candidates" fill={P.navy} maxBarSize={18} radius={[3, 3, 0, 0]} cursor="pointer" onClick={openBar} />
-                <Bar dataKey="held" name="Interviews held" fill={P.teal} maxBarSize={18} radius={[3, 3, 0, 0]} cursor="pointer" onClick={openBar} />
-              </BarChart>
-            </ResponsiveContainer>
+          <Box title={`Candidates by ${barStep(d) === 7 ? 'week' : 'day'}`}>
+            <DaysChart d={d} onDrill={onDrill} />
           </Box>
           <Box title="By interviewer"><GroupTable rows={d.byInterviewer} label="Interviewer" onRow={g => onDrill({ view: 'completed', interviewerId: g.id, from, to })} /></Box>
         </div>

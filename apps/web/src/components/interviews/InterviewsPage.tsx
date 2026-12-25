@@ -19,7 +19,7 @@ import { Svg } from '@/components/sales/saleUi'
 import CandidateModal from './CandidateModal'
 import InterviewDrawer from './InterviewDrawer'
 import FormsManager from './FormsManager'
-import InterviewsDashboard, { type Dash, type Drill } from './InterviewsDashboard'
+import InterviewsDashboard, { type Drill } from './InterviewsDashboard'
 import HrHome, { type HrScreen } from './HrHome'
 import { FONT, IC, OPEN_INTERVIEW_EVENT, INTERVIEWS_CHANGED_EVENT, StatusPill, ResultPill, ScreenHead, addToTeamHref, PeriodFilter, periodRange, STAGES, LANES, lanesOf, laneFor, fmtDay, fmtTime, relTime, useNow, type InterviewRow, type Meta, type FormFull, type InterviewFull, type Lane, type Period, type Stage } from './shared'
 import { useKept } from '@/lib/drill'
@@ -50,7 +50,6 @@ export default function InterviewsPage() {
 
   const [data, setData] = useState<PageData | null>(null)
   const [loading, setLoading] = useState(true)
-  const [home, setHome] = useState<{ dash: Dash | null; today: InterviewRow[] | null; waiting: InterviewRow[] | null }>({ dash: null, today: null, waiting: null })
   const [meta, setMeta] = useState<Meta | null>(null)
   const [forms, setForms] = useState<FormFull[]>([])
   const [openId, setOpenId] = useState<string | null>(null)
@@ -63,14 +62,7 @@ export default function InterviewsPage() {
 
   const L = LANES[lane] ?? LANES.today
   const load = useCallback(async () => {
-    if (screen === 'home') {
-      const [dash, t, w] = await Promise.all([
-        apiGet<Dash>('/interviews/dashboard'),
-        apiGet<PageData>('/interviews', { view: 'today' }),
-        apiGet<PageData>('/interviews', { view: 'awaiting' }),
-      ])
-      setHome({ dash, today: t.data, waiting: [...w.data].sort((a, b) => new Date(a.arrivedAt ?? a.createdAt).getTime() - new Date(b.arrivedAt ?? b.createdAt).getTime()) })
-    } else if (screen === 'list') {
+    if (screen === 'list') {
       setData(await apiGet<PageData>('/interviews', { view: L.view, result: L.result, kind, interviewerId, from, to, search, page }))
     }
     setLoading(false)
@@ -159,7 +151,7 @@ export default function InterviewsPage() {
       <InterviewDrawer id={openId} meta={meta} forms={forms} onClose={() => (fromTeam.current ? router.back() : setOpenId(null))} onOpen={setOpenId} notify={notify} onChanged={changed} />
     </PageShell>
   )
-  else if (screen === 'home') body = <HrHome dash={home.dash} today={home.today} waiting={home.waiting} go={go} onOpen={setOpenId} />
+  else if (screen === 'home') body = <HrHome go={go} onOpen={setOpenId} onDrill={drill} notify={notify} />
   else if (screen === 'dashboard') body = (
     <PageShell>
       <ScreenHead title="Interviews Dashboard" onBack={() => setScreen('home')} />

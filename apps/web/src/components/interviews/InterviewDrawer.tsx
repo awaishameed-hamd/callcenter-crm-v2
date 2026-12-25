@@ -21,7 +21,7 @@ import {
 } from './shared'
 
 // Palette and Attendance Report status shades
-const EVENT: Record<string, { label: string; icon: string; color: string }> = {
+export const EVENT: Record<string, { label: string; icon: string; color: string }> = {
   SCHEDULED:         { label: 'Interview scheduled', icon: IC.calendar, color: P.navy },
   WALK_IN:           { label: 'Walked in',           icon: IC.walk,     color: '#D97706' },
   EMAIL_SENT:        { label: 'Email sent',          icon: IC.mail,     color: P.teal },

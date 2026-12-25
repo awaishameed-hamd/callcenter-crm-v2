@@ -176,7 +176,7 @@ export class InterviewsService {
       const byToken = searchFilter(String(q.search))   // name, phone and CNIC are encrypted: whole words or numbers
       where.AND = [...((where.AND as any[]) ?? []), { OR: [{ position: s }, { candidate: { email: s } }, ...(byToken ? [{ candidate: { searchIdx: byToken } }] : [])] }]
     }
-    const soonFirst = view === 'upcoming' || view === 'today'
+    const soonFirst = view === 'upcoming' || view === 'today' || view === 'scheduled'
     const { skip, take, page } = pageArgs(q.page, 25)
     const [rows, total] = await Promise.all([
       this.prisma.interview.findMany({
@@ -216,11 +216,16 @@ export class InterviewsService {
     const from = isYmd(q.from) ? q.from : monthStart(t), to = isYmd(q.to) ? q.to : t
     const range = dayRangeUtc(from, addDays(to, 1), PKT_TZ)
     const today = dayRangeUtc(t, addDays(t, 1), PKT_TZ)
-    const [todayCount, waiting, upcoming, toDecide, rows] = await Promise.all([
+    const [todayCount, waiting, upcoming, toDecide, recent, rows] = await Promise.all([
       this.prisma.interview.count({ where: { OR: [{ scheduledAt: today }, { kind: 'WALK_IN', createdAt: today }], status: { not: 'CANCELLED' } } }),
       this.prisma.interview.count({ where: { status: 'ARRIVED' } }),
       this.prisma.interview.count({ where: { status: 'SCHEDULED', scheduledAt: { gte: new Date(Date.now() - 60 * 60_000) } } }),
       this.prisma.interview.count({ where: { status: 'COMPLETED', result: 'PENDING' } }),
+      // What people did last; the system's own steps (emails, automatic rejections) are left out
+      this.prisma.interviewEvent.findMany({
+        where: { actorId: { not: null }, type: { notIn: ['REMINDER_SEEN', 'EMAIL_SENT', 'EMAIL_FAILED', 'EVALUATION_SAVED'] } }, orderBy: { createdAt: 'desc' }, take: 8,
+        select: { id: true, type: true, note: true, createdAt: true, interview: { select: { id: true, position: true, candidate: { select: { fullName: true } } } } },
+      }),
       // shortcut: reads the period's interviews into memory; fine for a few thousand a month, aggregate in SQL beyond that
       this.prisma.interview.findMany({
         where: { OR: [{ scheduledAt: range }, { scheduledAt: null, createdAt: range }] },
@@ -254,7 +259,7 @@ export class InterviewsService {
     }
     return {
       from, to, autoRejectDays: AUTO_REJECT_DAYS,
-      today: todayCount, waiting, upcoming, toDecide,
+      today: todayCount, waiting, upcoming, toDecide, recent,
       total: rows.length, walkIns: rows.filter(r => r.kind === 'WALK_IN').length, held: held.length,
       selected: result('SELECTED'), inTeam: held.filter(r => r.employeeId).length, onHold: result('ON_HOLD'), rejected: result('REJECTED'), autoRejected: held.filter(auto).length, undecided: result('PENDING'),
       arrived: status('ARRIVED'), scheduled: status('SCHEDULED'), noShows: status('NO_SHOW'), cancelled: status('CANCELLED'),

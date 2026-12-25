@@ -64,6 +64,8 @@ try {
   const full = await svc.get(admin, decided.id), person = await users.findOne(admin, hired.id)
   check('the interview names the employee', full.employee?.id === hired.id && full.events.filter(e => e.type === 'CONVERTED').length === 1, full.employee)
   check('the profile names the interview', person.hiredFrom?.id === decided.id && person.hiredFrom.position === tag, person.hiredFrom)
+  const { recent } = await svc.dashboard(admin, {})
+  check('recent activity: the hire is there with the name, automatic steps are not', recent.some(e => e.type === 'CONVERTED' && e.interview.candidate.fullName === tag) && recent.length <= 8 && !recent.some(e => e.type === 'AUTO_REJECTED'), recent)
   check('the interview of an employee cannot be deleted', /My Team/.test(await refused(() => svc.remove(admin, decided.id))))
   await users.deletePermanently(admin, hired.id)
   check('a profile deleted as a mistake frees the candidate', (await svc.get(admin, decided.id)).employee === null)

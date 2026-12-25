@@ -248,12 +248,13 @@ export function Panel({ title, icon, badge, action, children, bodyStyle }: { tit
 }
 
 /** White box with a plain navy heading, as on the Sales Dashboard; the heading opens `onAll` when given. */
-export function Box({ title, onAll, children }: { title: string; onAll?: () => void; children: React.ReactNode }) {
+export function Box({ title, action, onAll, children }: { title: string; action?: React.ReactNode; onAll?: () => void; children: React.ReactNode }) {
   return (
     <section style={{ background: '#fff', borderRadius: 8, padding: '12px 14px', boxShadow: P.shadow, minWidth: 0 }}>
-      <div style={{ display: 'flex', alignItems: 'baseline', marginBottom: 8 }}>
-        <h3 style={{ margin: 0, color: P.navy, fontSize: 12, fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', fontFamily: FONT }}>{title}</h3>
-        {onAll && <button type="button" onClick={onAll} style={{ marginLeft: 'auto', border: 0, background: 'none', padding: 0, cursor: 'pointer', fontFamily: FONT, fontSize: 11.5, fontWeight: 700, color: P.teal }}>See all</button>}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, minHeight: 24, marginBottom: 8 }}>
+        <h3 style={{ margin: '0 auto 0 0', color: P.navy, fontSize: 12, fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', fontFamily: FONT }}>{title}</h3>
+        {action}
+        {onAll && <button type="button" onClick={onAll} style={{ border: 0, background: 'none', padding: 0, cursor: 'pointer', fontFamily: FONT, fontSize: 11.5, fontWeight: 700, color: P.teal }}>See all</button>}
       </div>
       {children}
     </section>

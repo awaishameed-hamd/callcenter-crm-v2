@@ -1,16 +1,21 @@
 'use client'
 
 // Interviews > Home: the front page. Photo banner with the section pills, shortcut tiles grouped by colour (the one place
-// that books an interview or takes a walk-in), and today's interviews and who is waiting, all clickable.
+// that books an interview or takes a walk-in), the interviews of the dates picked and who is waiting, then the last three
+// months as on Accounting's Home (user, 2026-12-25): by week, what became of them, sources, positions, latest actions.
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { P } from '@/lib/palette'
+import { apiGet, errMsg } from '@/lib/api'
+import { useKept } from '@/lib/drill'
+import { useAutoRefresh } from '@/hooks/useAutoRefresh'
 import { BackButton } from '@/components/ui/PageChrome'
-import DataTable from '@/components/ui/DataTable'
+import DataTable, { type Column } from '@/components/ui/DataTable'
 import { Hero } from '@/components/accounting/scenes'
 import { Svg } from '@/components/sales/saleUi'
-import { FONT, IC, LANES, lanesOf, Box, Empty, StatusPill, fmtTime, type Lane, type InterviewRow } from './shared'
-import type { Dash } from './InterviewsDashboard'
+import { FONT, IC, LANES, lanesOf, Box, Empty, StatusPill, PeriodFilter, periodRange, fmtDay, fmtTime, relTime, type Lane, type Period, type InterviewRow } from './shared'
+import { DaysChart, Outcomes, barStep, type Dash, type Drill, type Group } from './InterviewsDashboard'
+import { EVENT } from './InterviewDrawer'
 
 export type HrScreen = 'home' | 'list' | 'dashboard' | 'forms'
 type Go = { lane?: Lane; screen?: HrScreen; create?: 'schedule' | 'walkin' }
@@ -35,32 +40,71 @@ const SHORTCUTS: [string, string, keyof typeof TONES, Go][] = [
   ['Dashboard', IC.chart, 'purple', { screen: 'dashboard' }], ['Interview form', IC.form, 'purple', { screen: 'forms' }], ['All interviews', IC.list, 'purple', { lane: 'all' }],
 ]
 
+const SPAN = <span style={{ fontSize: 11.5, fontWeight: 600, color: P.navy }}>Last 3 months</span>
 const daysSince = (d: string) => Math.floor((Date.now() - new Date(d).getTime()) / 86_400_000)
 
-/** A short list (today, waiting): one row per interview, See all opens the full list. */
-function ListCard({ title, rows, empty, onAll, onOpen, last }: {
-  title: string; rows: InterviewRow[] | null; empty: string; onAll: () => void; onOpen: (id: string) => void; last: { label: string; render: (r: InterviewRow) => React.ReactNode }
+interface List { data: InterviewRow[]; total: number }
+const NONE: Partial<Record<Period, string>> = { today: 'No interviews today.', week: 'No interviews this week.', month: 'No interviews this month.' }
+
+/** A short list (interviews, waiting): one row per interview, See all opens the full list. */
+function ListCard({ title, action, rows, empty, onAll, onOpen, last }: {
+  title: string; action?: React.ReactNode; rows: InterviewRow[] | null; empty: string; onAll: () => void; onOpen: (id: string) => void; last: Column<InterviewRow>[]
 }) {
   return (
-    <Box title={title} onAll={onAll}>
+    <Box title={title} action={action} onAll={onAll}>
       {!rows?.length ? <Empty>{rows ? empty : 'Loading...'}</Empty> : (
         <DataTable<InterviewRow> rows={rows.slice(0, 8)} rowKey={r => r.id} onRowClick={r => onOpen(r.id)} containerStyle={{ borderRadius: 8 }}
           columns={[
             { key: 'n', label: '#', width: 40, resizable: false, render: (_, i) => i + 1 },
             { key: 'name', label: 'Candidate', width: 170, resizable: false, render: r => <b title={r.candidate.fullName}>{r.candidate.fullName}</b> },
             { key: 'position', label: 'Position', width: 150, resizable: false },
-            { key: 'last', width: 150, align: 'center', resizable: false, ...last },
+            ...last,
           ]} />
       )}
     </Box>
   )
 }
 
-export default function HrHome({ dash, today, waiting, go, onOpen }: {
-  dash: Dash | null; today: InterviewRow[] | null; waiting: InterviewRow[] | null
-  go: (g: Go) => void; onOpen: (id: string) => void
+/** Where candidates come from, positions: one bar a name, the longest first. */
+function Bars({ rows, color, onRow }: { rows: Group[]; color: string; onRow?: (g: Group) => void }) {
+  if (!rows.length) return <Empty>No candidates in this period.</Empty>
+  return rows.slice(0, 6).map(r => (
+    <div key={r.id || 'none'} onClick={onRow && r.id ? () => onRow(r) : undefined} title={r.name} style={{ marginBottom: 7, fontSize: 12, color: P.navy, cursor: onRow && r.id ? 'pointer' : 'default' }}>
+      <div style={{ display: 'flex', gap: 8, marginBottom: 2, whiteSpace: 'nowrap' }}>
+        <span style={{ flex: 1, minWidth: 0, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis' }}>{r.name}</span>
+        {r.selected > 0 && <span style={{ color: '#15803D', fontWeight: 600 }}>{r.selected} selected</span>}
+        <b>{r.total}</b>
+      </div>
+      <div style={{ height: 6, borderRadius: 3, background: P.fillTeal }}><div style={{ width: `${(r.total / rows[0].total) * 100}%`, height: '100%', borderRadius: 3, background: color }} /></div>
+    </div>
+  ))
+}
+
+export default function HrHome({ go, onOpen, onDrill, notify }: {
+  go: (g: Go) => void; onOpen: (id: string) => void; onDrill: (d: Drill) => void; notify: (m: string, t?: 'success' | 'error') => void
 }) {
   const [hover, setHover] = useState<string | null>(null)
+  const [dash, setDash] = useState<Dash | null>(null)
+  const [waiting, setWaiting] = useState<InterviewRow[] | null>(null)
+  const [list, setList] = useState<List | null>(null)
+  const [period, setPeriod] = useKept<Period>('hp', 'week')
+  const [cf, setCf] = useKept('hf', '')
+  const [ct, setCt] = useKept('ht', '')
+  const [from, to] = period === 'custom' ? [cf, ct] : periodRange(period, true)   // a week or month to its last day, so what is still to come shows
+  const [qFrom, qTo] = periodRange('quarter')
+  const loadList = async () => {
+    // Still booked first, soonest on top; then the others, the latest first
+    const [booked, all] = await Promise.all([apiGet<List>('/interviews', { view: 'scheduled', from, to }), apiGet<List>('/interviews', { view: 'all', from, to })])
+    setList({ data: [...booked.data, ...all.data.filter(r => r.status !== 'SCHEDULED')], total: all.total })
+  }
+  const loadRest = async () => {
+    const [d, w] = await Promise.all([apiGet<Dash>('/interviews/dashboard', { from: qFrom, to: qTo }), apiGet<List>('/interviews', { view: 'awaiting' })])
+    setDash(d); setWaiting([...w.data].sort((a, b) => new Date(a.arrivedAt ?? a.createdAt).getTime() - new Date(b.arrivedAt ?? b.createdAt).getTime()))
+  }
+  const failed = (e: unknown) => notify(errMsg(e, 'Could not load interviews.'), 'error')
+  useEffect(() => { loadList().catch(failed) }, [from, to]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { loadRest().catch(failed) }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  useAutoRefresh(() => Promise.all([loadList(), loadRest()]))
   const now = new Date()
   // A line for the time of day (morning 5 to 12, afternoon to 17, evening to 21, then night); the pair alternates by date
   const hr = now.getHours(), slot = hr >= 5 && hr < 12 ? 0 : hr >= 12 && hr < 17 ? 1 : hr >= 17 && hr < 21 ? 2 : 3
@@ -118,11 +162,40 @@ export default function HrHome({ dash, today, waiting, go, onOpen }: {
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 420px), 1fr))', gap: 12, alignItems: 'start' }}>
-        <ListCard title="Today" rows={today} empty="No interviews today." onAll={() => go({ lane: 'today' })} onOpen={onOpen}
-          last={{ label: 'Time', render: r => <>{fmtTime(r.scheduledAt ?? r.createdAt)} <StatusPill s={r.status} /></> }} />
+        <ListCard title={`Interviews${list?.total ? `: ${list.total}` : ''}`} rows={list?.data ?? null} empty={NONE[period] ?? 'No interviews on these dates.'} onAll={() => onDrill({ view: 'all', from, to })} onOpen={onOpen}
+          action={<PeriodFilter periods={['today', 'week', 'month', 'custom']} dim="all" value={period} from={from} to={to}
+            onPick={p => { if (p === 'custom') { setCf(from); setCt(to) } setPeriod(p) }} onFrom={setCf} onTo={setCt} />}
+          last={[
+            { key: 'when', label: 'Date and Time', width: 150, resizable: false, render: r => `${fmtDay(r.scheduledAt ?? r.createdAt)}, ${fmtTime(r.scheduledAt ?? r.createdAt)}` },
+            { key: 'status', label: 'Status', width: 95, align: 'center', resizable: false, render: r => <StatusPill s={r.status} /> },
+          ]} />
         <ListCard title="Waiting now" rows={waiting} empty={`Nobody waiting. Candidates waiting over ${dash?.autoRejectDays ?? 15} days are rejected automatically.`} onAll={() => go({ lane: 'waiting' })} onOpen={onOpen}
-          last={{ label: 'Waiting', render: r => { const d = daysSince(r.arrivedAt ?? r.createdAt); return <b style={{ color: d >= 10 ? '#DC2626' : '#B7791F' }}>{d} day{d === 1 ? '' : 's'}</b> } }} />
+          last={[{ key: 'wait', label: 'Waiting', width: 100, align: 'center', resizable: false, render: r => { const d = daysSince(r.arrivedAt ?? r.createdAt); return <b style={{ color: d >= 10 ? '#DC2626' : '#B7791F' }}>{d} day{d === 1 ? '' : 's'}</b> } }]} />
       </div>
+
+      {dash && <>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 420px), 1fr))', gap: 12, alignItems: 'start' }}>
+          <Box title={`Candidates by ${barStep(dash) === 7 ? 'week' : 'day'}`} action={SPAN} onAll={() => go({ screen: 'dashboard' })}><DaysChart d={dash} onDrill={onDrill} /></Box>
+          <Box title="What became of them" action={SPAN} onAll={() => go({ screen: 'dashboard' })}><Outcomes d={dash} onDrill={onDrill} /></Box>
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))', gap: 12, alignItems: 'start' }}>
+          <Box title="Where candidates come from" action={SPAN}><Bars rows={dash.bySource} color={P.teal} /></Box>
+          <Box title="Positions" action={SPAN}><Bars rows={dash.byPosition} color={P.gold} onRow={g => onDrill({ view: 'all', search: g.name, from: dash.from, to: dash.to })} /></Box>
+          <Box title="Recent activity">
+            {!dash.recent.length ? <Empty>Nothing done yet. Schedule an interview or take a walk-in to start.</Empty> : dash.recent.map((e, i) => {
+              const ev = EVENT[e.type] ?? EVENT.NOTE, what = e.type === 'COMPLETED' && e.note ? e.note : ev.label
+              return (
+                <div key={e.id} onClick={() => onOpen(e.interview.id)} title={[e.interview.candidate.fullName, e.interview.position, ev.label, e.note].filter(Boolean).join(', ')}
+                  style={{ display: 'flex', alignItems: 'center', gap: 8, height: 26, borderTop: i ? `1px solid ${P.border}60` : 0, fontSize: 12, color: P.navy, whiteSpace: 'nowrap', cursor: 'pointer' }}>
+                  <span style={{ display: 'flex', color: ev.color, flexShrink: 0 }}><Svg d={ev.icon} size={14} /></span>
+                  <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}><b>{e.interview.candidate.fullName}</b>, {what}</span>
+                  <span style={{ color: P.teal, fontSize: 11.5 }}>{relTime(e.createdAt)}</span>
+                </div>
+              )
+            })}
+          </Box>
+        </div>
+      </>}
     </div>
   )
 }
