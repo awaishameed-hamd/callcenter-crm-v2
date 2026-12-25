@@ -27,14 +27,14 @@ export function PageTitle({ children, size = 26 }: { children: React.ReactNode; 
 }
 
 /** Title row: 52px tall, title on the left, actions on the right. */
-export function PageHeader({ title, actions, children }: { title: React.ReactNode; actions?: React.ReactNode; children?: React.ReactNode }) {
+export function PageHeader({ title, actions, children, onBack }: { title: React.ReactNode; actions?: React.ReactNode; children?: React.ReactNode; onBack?: () => void }) {
   return (
     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', minHeight: 52, marginBottom: 8, flexWrap: 'wrap', gap: 12 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
         <PageTitle>{title}</PageTitle>
         {children}
       </div>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>{actions}<BackButton /></div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>{actions}<BackButton onBack={onBack} /></div>
     </div>
   )
 }

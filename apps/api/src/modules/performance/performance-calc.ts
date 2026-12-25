@@ -1,5 +1,6 @@
 // The sums behind agents' performance (user, 2026-12-18). A month's CPL target is spread over its working days;
 // what an agent should have by now is compared with the approved CPL they have.
+import { targetDays } from '@crm/shared'
 import { addDays, monthEnd, weekStart } from '../../common/utils/time'
 import { DEFAULT_SHIFT, hourLabel } from '../../common/shift'
 
@@ -25,6 +26,17 @@ export const daysNeeded = (today: string, range?: { from: string; to: string }) 
 /** Day i of n working days: a whole number, and the days add up to the month's target exactly (user, 2026-12-19: 6.1 a day is not practical). */
 const dayTarget = (target: number, i: number, n: number) => Math.round(target * (i + 1) / n) - Math.round(target * i / n)
 
+/** The working days whose target was set by hand, each with its share of their total; null when nothing is expected on them (leave). */
+export function ownDays(targets: unknown, working: (d: string) => boolean): Map<string, number | null> {
+  const out = new Map<string, number | null>()
+  for (const { from, to, cpl } of targetDays(targets)) {
+    const dates: string[] = []
+    for (let d = from; d <= to; d = addDays(d, 1)) if (working(d)) dates.push(d)
+    dates.forEach((d, i) => out.set(d, cpl ? dayTarget(cpl, i, dates.length) : null))
+  }
+  return out
+}
+
 /** A chart's point, a day or an hour; `over`: it has begun, so its sales count. */
 export interface Point { at: string; achieved: number; target: number; working: boolean; over: boolean }
 
@@ -41,6 +53,7 @@ export function performance(o: {
   share: number                 // how much of today's shift is over, 0 to 1
   range?: { from: string; to: string }
   plan: (month: string) => { target: number | null; rate: number; dates: string[] }   // dates: the month's working days for their campaign
+  own?: Map<string, number | null>   // ownDays: these win over the month's share, and a day with nothing expected counts as a day off
   joined?: string | null; left?: string | null   // a joiner or leaver has the target for their own days only
   sales: Map<string, Counts>    // by day
 }) {
@@ -48,9 +61,10 @@ export function performance(o: {
   const all: (Counts & { date: string; working: boolean; aimed: boolean; achieved: number; target: number; done: number })[] = []
   for (let d = need.from; d <= need.to; d = addDays(d, 1)) {
     const { target, rate, dates } = o.plan(d.slice(0, 7)), c = o.sales.get(d) ?? noSales()
-    const working = dates.includes(d) && (!o.joined || d >= o.joined) && (!o.left || d < o.left)
+    const own = o.own?.get(d), working = dates.includes(d) && own !== null && (!o.joined || d >= o.joined) && (!o.left || d < o.left)
     all.push({
-      ...c, date: d, working, aimed: !!target, achieved: c.cpl + c.cpa * rate, target: working && target ? dayTarget(target, dates.indexOf(d), dates.length) : 0,
+      ...c, date: d, working, aimed: !!target || own !== undefined, achieved: c.cpl + c.cpa * rate,
+      target: !working ? 0 : own ?? (target ? dayTarget(target, dates.indexOf(d), dates.length) : 0),
       done: !working || d > o.today ? 0 : d < o.today ? 1 : o.share,
     })
   }

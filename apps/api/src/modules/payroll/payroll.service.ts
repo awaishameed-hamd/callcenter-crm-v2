@@ -1,5 +1,5 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common'
-import { AGENT_TYPES, ManagerType, UNVERIFIED_STATUSES, fullName, byStaffOrder, targetFor } from '@crm/shared'
+import { AGENT_TYPES, ManagerType, UNVERIFIED_STATUSES, fullName, byStaffOrder, targetDays, targetFor } from '@crm/shared'
 import { Prisma, Role } from '@prisma/client'
 import { PrismaService } from '../prisma/prisma.service'
 import { AccountingService } from '../accounting/accounting.service'
@@ -8,7 +8,7 @@ import { pushToUser } from '../live/user-events'
 import { V, fail } from '../../common/utils/validate'
 import { Actor, isAccountant } from '../../common/utils/staff-policy'
 import { RATE_KEY, DEFAULT_RATE } from '../performance/performance.service'
-import { asOf } from '../performance/performance-calc'
+import { asOf, ownDays } from '../performance/performance-calc'
 import { RULE_MEASURES, RULE_PER, RULE_PERIODS, ruleHits, type RuleHit, type RuleIn } from './payroll-rules'
 import { BUSINESS_TZ, PKT_TZ, addDays, addMonths, dateOnly, dayRangeUtc, fmtDateOnly, todayIn } from '../../common/utils/time'
 import { dayTypeFor, partialHoliday } from '../../common/day-type'
@@ -531,11 +531,16 @@ export class PayrollService {
       d[r.cpa ? 'cpa' : 'cpl'] += r.cnt
       days.set(r.day, d); sales.set(r.id, days)
     }
+    // Days whose target was set by hand can reach out of this payroll month: their total is spread over all their working days
+    const own = agents.flatMap(u => targetDays(u.cplTargets))
+    const wds = own.length ? await this.prisma.workingDay.findMany({ where: { date: { gte: dateOnly(own.reduce((t, x) => (x.from < t ? x.from : t), a.from)), lte: dateOnly(own.reduce((t, x) => (x.to > t ? x.to : t), a.to)) } } }) : []
+    const wdMap = new Map(wds.map(w => [fmtDateOnly(w.date)!, w]))
     const today = todayIn(BUSINESS_TZ)
     for (const u of agents) {
       const hits = ruleHits(rules, {
         agentType: u.agentType, basic: num(u.basicSalary), target: targetFor(u.cplTargets, a.month), rate,
         from: a.from, to: a.to, today, working: a.datesFor(u.department),
+        own: ownDays(u.cplTargets, d => dayTypeFor(wdMap.get(d), new Date(`${d}T00:00:00Z`).getUTCDay(), u.department) === 'WORKING_DAY'),
         joined: fmtDateOnly(u.dateOfJoining), left: u.isActive ? null : fmtDateOnly(u.inactiveSince), sales: sales.get(u.id) ?? new Map(),
       })
       if (!hits.length) continue

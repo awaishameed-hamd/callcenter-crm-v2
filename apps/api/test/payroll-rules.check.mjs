@@ -38,6 +38,12 @@ check('no target set: target rules skip', amt([hit, rule({ measure: 'short_targe
 check('a month still running counts nothing', amt([hit], { sales: spread(130), today: '2026-11-20' }), [])
 check('past days count while the month runs', amt([daily], { today: '2026-11-04', sales: new Map([['2026-11-02', { cpl: 15, cpa: 0 }], ['2026-11-05', { cpl: 20, cpa: 0 }]]) }), [10000])
 check('joined mid month: the target shrinks with the days employed', amt([rule({ measure: 'short_target', per: 'basic_rate' })], { joined: '2026-11-16', sales: spread(0) }).length, 1)
+// Days whose target was set by hand: 5 days of leave out of 21 leave 16/21 of 120 to reach; 10 for those 5 days adds 10
+const five = (v) => new Map(working.slice(0, 5).map(d => [d, v]))
+const short = rule({ measure: 'short_target', per: 'basic_rate' })
+check('leave days take their share off the target', amt([short], { own: five(null), sales: new Map() }), [91000])   // 120 x 16 / 21 = 91.4, 91 short x 1,000
+check('chosen days count what was set for them', amt([short], { own: five(2), sales: new Map() }), [101000])
+check('nothing expected at all: no target rule', amt([short, hit], { own: new Map(working.map(d => [d, null])), sales: new Map() }), [])
 // Blocks
 check('15 day blocks', blocks('2026-11-01', '2026-11-30', 'days', 15), [{ from: '2026-11-01', to: '2026-11-15' }, { from: '2026-11-16', to: '2026-11-30' }])
 check('7 day blocks: the short last one joins the one before', blocks('2026-11-01', '2026-11-30', 'days', 7).map(b => b.to), ['2026-11-07', '2026-11-14', '2026-11-21', '2026-11-30'])

@@ -9,10 +9,11 @@ import { apiGet, errMsg } from '@/lib/api'
 import { P } from '@/lib/palette'
 import { businessToday } from '@/lib/format'
 import { useAutoRefresh } from '@/hooks/useAutoRefresh'
-import { CARD_LABEL, CARD_VALUE, CARD_NOTE } from '@/components/ui/PageChrome'
+import { CARD_LABEL, CARD_VALUE, CARD_NOTE, SecondaryButton } from '@/components/ui/PageChrome'
 import { DateRangeDialog } from '@/components/ui/PeriodSelect'
 import DataTable from '@/components/ui/DataTable'
 import MoodCat from './MoodCat'
+import AgentTargets from './AgentTargets'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useAuth } from '@/contexts/AuthContext'
@@ -32,6 +33,7 @@ export interface AgentRow {
 }
 interface Detail extends AgentRow {
   cpaToCpl: number; weeks: Period[]
+  targets: Record<string, number | null> | null   // as kept: see @crm/shared targets
   days: Point[]; hours: Point[] | null   // hours: only when one day is on screen
 }
 /** A day or an hour on the charts; `over`: it has begun. */
@@ -178,7 +180,8 @@ export const StatusNote = () => (
   </p>
 )
 
-export default function PerformanceView({ agentId, start, onBack }: { agentId?: string; start?: View; onBack?: () => void }) {
+export default function PerformanceView({ agentId, start, onBack, toTargets = false }: { agentId?: string; start?: View; onBack?: () => void; toTargets?: boolean }) {
+  const [editing, setEditing] = useState(toTargets)   // the Targets screen, for management
   const [view, setView] = useState<View>(start ?? { key: 'month' })
   const { user } = useAuth(), router = useRouter()
   // The sales behind a figure: this person's, submitted in these days, as the figures count them
@@ -191,6 +194,8 @@ export default function PerformanceView({ agentId, start, onBack }: { agentId?: 
     .catch(e => setError(errMsg(e, 'Could not load the performance.'))), [agentId, from, to])
   useEffect(() => { load() }, [load])
   useAutoRefresh(load, { sales: true })
+
+  if (editing && agentId && d) return <AgentTargets agent={d.agent} targets={d.targets} onSaved={load} onBack={() => (toTargets && onBack ? onBack() : setEditing(false))} />
 
   const m = d && periodOf(d.periods, view)
   const cards = d?.periods.filter(p => p.key !== 'custom') ?? []
@@ -215,6 +220,7 @@ export default function PerformanceView({ agentId, start, onBack }: { agentId?: 
           {onBack && d && <span style={{ fontSize: 14, color: P.slate }}><b style={{ color: P.navy }}>{d.agent.name}</b>{d.agent.department ? `, ${d.agent.department}` : ''}</span>}
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          {agentId && d && <SecondaryButton onClick={() => setEditing(true)}>Targets</SecondaryButton>}
           {onBack && <button type="button" onClick={onBack} style={{ padding: '8px 14px', borderRadius: 8, border: `1px solid ${P.border}`, background: '#fff', color: P.navy, fontSize: 11, fontWeight: 700, cursor: 'pointer', fontFamily: F }}>Back</button>}
           <PeriodPills view={view} onChange={setView} />
         </div>
@@ -235,7 +241,7 @@ export default function PerformanceView({ agentId, start, onBack }: { agentId?: 
                 {num(m.achieved)} <span style={{ fontSize: 15, fontWeight: 500, color: P.textMuted }}>{m.due ? `of ${num(m.due)} CPL${dueWord(m)}` : 'CPL'}</span>
               </div>
               <div style={{ marginTop: 8, fontSize: 13, color: P.slate, lineHeight: 1.7 }}>
-                {m.status === 'NONE' ? (agentId ? 'No target for these days. Add it on their profile in My Team.' : 'Your target is not set for these days.')
+                {m.status === 'NONE' ? (agentId ? 'No target for these days. Add it in Targets.' : 'Your target is not set for these days.')
                   : m.status === 'OFF' ? 'No working day here.'
                   : left <= 0 ? `Target met${left < 0 ? `, ${num(-left)} CPL over` : ''}.`
                   : m.daysLeft > 0 ? <>

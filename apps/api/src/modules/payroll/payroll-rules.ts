@@ -23,6 +23,7 @@ export interface RulePerson {
   agentType: string | null; basic: number; target: number | null; rate: number
   from: string; to: string; today: string    // the cycle, and today: a period counts once it is over
   working: string[]                          // the cycle's working days for this person
+  own?: Map<string, number | null>           // days whose target was set by hand (ownDays), null = nothing expected
   joined: string | null; left: string | null
   sales: Map<string, { cpl: number; cpa: number }>   // counted sales by day
 }
@@ -57,7 +58,8 @@ export function ruleHits(rules: RuleIn[], p: RulePerson): RuleHit[] {
         if (s) { sales += s.cpl + s.cpa; points += s.cpl + s.cpa * p.rate }
       }
       // A period's share of the month's target, by the working days in it while employed
-      const target = needsTarget && p.working.length ? p.target! * p.working.filter(d => d >= b.from && d <= b.to && employed(d)).length / p.working.length : 0
+      const mine = needsTarget ? p.working.filter(d => d >= b.from && d <= b.to && employed(d)) : [], usual = mine.filter(d => !p.own?.has(d))
+      const target = mine.length ? p.target! * usual.length / p.working.length + mine.reduce((t, d) => t + (p.own?.get(d) ?? 0), 0) : 0
       if (needsTarget && target <= 0) continue
       const value = r.measure === 'sales' ? sales : r.measure === 'target_pct' ? points / target * 100
         : r.measure === 'over_target' ? points - target : target - points

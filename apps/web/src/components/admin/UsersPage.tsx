@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useEffect, useCallback, useMemo } from 'react'
-import { Role, AGENT_TYPES, MANAGER_TYPES, STANDARD_FIELD_KEYS, snakeToCamel, fullName, SUPPORT_TYPES, IT_TYPES, DIRECTOR_TYPES, targetFor, withTarget, type Targets } from '@crm/shared'
+import { Role, AGENT_TYPES, MANAGER_TYPES, STANDARD_FIELD_KEYS, snakeToCamel, fullName, SUPPORT_TYPES, IT_TYPES, DIRECTOR_TYPES, addMonth, targetFor, targetMonths, withTarget } from '@crm/shared'
 import Toast from '@/components/ui/Toast'
 import DateInput from '@/components/ui/DateInput'
 import StyledSelect from '@/components/ui/StyledSelect'
@@ -13,7 +13,7 @@ import { PageShell, PageHeader, FilterBar, FilterSep, FilterPills, FilterSearch,
 import { P } from '@/lib/palette'
 import { useAuth } from '@/contexts/AuthContext'
 import { apiGet, apiPost, apiPut, apiDelete, errMsg, errFields } from '@/lib/api'
-import { businessToday, cplTarget, fmtDay, pktToday } from '@/lib/format'
+import { businessToday, cplTarget, fmtDay, monthName, pktToday, targetLines } from '@/lib/format'
 import type { FormField, Page, User } from '@/types'
 import { useAutoRefresh } from '@/hooks/useAutoRefresh'
 import { exportTeamExcel, exportTeamPDF } from './exportTeamExcel'
@@ -56,17 +56,6 @@ function lsGet<T>(key: string, fallback: T): T {
 function lsSet(key: string, val: unknown) { try { localStorage.setItem(key, JSON.stringify(val)) } catch { /* ignore */ } }
 
 type Form = Record<string, string>
-
-const addMonth = (month: string, n: number) => { const [y, m] = month.split('-').map(Number); return new Date(Date.UTC(y, m - 1 + n)).toISOString().slice(0, 7) }
-const monthName = (month: string) => new Date(`${month}-01T00:00:00Z`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' })
-/** The targets in words, month by month, so it is plain which one a month is judged on. */
-const targetLines = (t: Targets) => Object.keys(t).sort().map((from, i, all) => {
-  const to = all[i + 1] && addMonth(all[i + 1], -1)
-  return {
-    when: !to ? (i ? `${monthName(from)} onward` : 'All months') : i ? (to === from ? monthName(from) : `${monthName(from)} to ${monthName(to)}`) : `Up to ${monthName(to)}`,
-    value: t[from],
-  }
-})
 
 function toForm(u?: User): { form: Form; extra: Form } {
   const form: Form = { userCode: '', password: u ? '' : DEFAULT_PASSWORD, role: '', displayName: '', agentType: '', managerType: '', cplTarget: '', cplTargetFrom: businessToday().slice(0, 7) }
@@ -139,7 +128,7 @@ function UserForm({ initial, prefill, allowedRoles, onSubmit, onCancel, loading,
       setForm(p => ({ ...p, cplTargetFrom: value, cplTarget: p.cplTarget === of(p.cplTargetFrom) ? of(value) : p.cplTarget }))
     } else setForm(p => ({ ...p, [name]: value }))
   }
-  const thisMonth = businessToday().slice(0, 7), firstTarget = !Object.keys(initial?.cplTargets ?? {}).length
+  const thisMonth = businessToday().slice(0, 7), firstTarget = !targetMonths(initial?.cplTargets).length
   const handleField = (key: string, val: string) => (CORE_KEYS.has(key) ? setForm(p => ({ ...p, [key]: val })) : setExtra(p => ({ ...p, [key]: val })))
   const total = SALARY_KEYS.reduce((s, k) => s + (parseFloat(form[k]) || 0), 0)
 
@@ -259,7 +248,7 @@ function UserForm({ initial, prefill, allowedRoles, onSubmit, onCancel, loading,
                 {!form.cplTarget && firstTarget && <div style={{ color: P.textMuted }}>No target yet</div>}
               </div>
               <p style={{ gridColumn: 'span 3', margin: 0, fontSize: 12, color: P.textMuted, lineHeight: 1.5 }}>
-                {firstTarget ? 'The first target also counts for all earlier months. ' : 'Closed months keep the target they had. '}Daily, weekly and 15 day targets come from it by the month&apos;s working days.
+                {firstTarget ? 'The first target also counts for all earlier months. ' : 'Closed months keep the target they had; to change them, or chosen days, open Performance, then Targets. '}Daily, weekly and 15 day targets come from it by the month&apos;s working days.
               </p>
             </div>
           </SectionCard>

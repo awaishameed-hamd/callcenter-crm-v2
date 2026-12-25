@@ -23,6 +23,11 @@ export class PerformanceController {
   @Get()
   team(@Query('from') from?: string, @Query('to') to?: string) { return this.performance.team(from, to) }
 
+  // The same people who set the target in My Team
+  @Roles(Role.ADMIN, Role.DIRECTOR, Role.MANAGER)
+  @Put(':id/target')
+  setTarget(@Param('id') id: string, @Body() b: Record<string, unknown>) { return this.performance.setTarget(id, b) }
+
   @Roles(Role.ADMIN, Role.DIRECTOR, Role.MANAGER)
   @Get(':id')
   one(@Param('id') id: string, @Query('from') from?: string, @Query('to') to?: string) { return this.performance.one(id, from, to) }

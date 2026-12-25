@@ -1,12 +1,12 @@
 import { Injectable, NotFoundException } from '@nestjs/common'
 import { Prisma } from '@prisma/client'
-import { Role, UNVERIFIED_STATUSES, byStaffOrder, targetFor } from '@crm/shared'
+import { Role, UNVERIFIED_STATUSES, addMonth, byStaffOrder, targetDays, targetFor, withMonths, type Targets } from '@crm/shared'
 import { PrismaService } from '../prisma/prisma.service'
 import { dayTypeFor } from '../../common/day-type'
 import { V, fail } from '../../common/utils/validate'
 import { BUSINESS_TZ, PKT_TZ, addDays, dateOnly, dayRangeUtc, diffDays, fmtDateOnly, monthEnd, todayIn } from '../../common/utils/time'
 import { shiftOn, shiftStart, type Shift } from '../../common/shift'
-import { asOf, daysNeeded, hourly, noSales, performance, type ByMonth, type Counts } from './performance-calc'
+import { asOf, daysNeeded, hourly, noSales, ownDays, performance, type ByMonth, type Counts } from './performance-calc'
 
 export const RATE_KEY = 'performance.cpaToCpl'
 export const DEFAULT_RATE = 10   // one CPA sale counts as 10 CPL until changed on the Performance page
@@ -53,9 +53,11 @@ export class PerformanceService {
     const today = todayIn(BUSINESS_TZ), need = daysNeeded(today, range), sold = dayRangeUtc(need.from, need.to, BUSINESS_TZ)
     // Whole months, as a month's target is spread over all its working days
     const first = `${need.from.slice(0, 7)}-01`, last = monthEnd(need.to)
+    // and every day of the days set by hand, which can reach out of these months
+    const own = agents.flatMap(a => targetDays(a.cplTargets)), lo = own.reduce((t, x) => (x.from < t ? x.from : t), first), hi = own.reduce((t, x) => (x.to > t ? x.to : t), last)
     const [rates, wds, sales] = await Promise.all([
       this.rates(),
-      this.prisma.workingDay.findMany({ where: { date: { gte: dateOnly(first), lte: dateOnly(last) } } }),
+      this.prisma.workingDay.findMany({ where: { date: { gte: dateOnly(lo), lte: dateOnly(hi) } } }),
       agents.length ? this.prisma.$queryRaw<{ agentId: string; day: string; status: string; cpa: boolean | null; cnt: number }[]>`
         SELECT p.id AS "agentId", to_char((c."createdAt" AT TIME ZONE 'UTC') AT TIME ZONE ${BUSINESS_TZ}, 'YYYY-MM-DD') AS day,
                c.status::text AS status, (cl."saleType" = 'CPA') AS cpa, COUNT(*)::int AS cnt
@@ -76,13 +78,14 @@ export class PerformanceService {
     }
 
     const wdMap = new Map(wds.map(w => [fmtDateOnly(w.date)!, w]))
+    const isWorking = (d: string, dept: string | null) => dayTypeFor(wdMap.get(d), new Date(`${d}T00:00:00Z`).getUTCDay(), dept) === 'WORKING_DAY'
     const cache = new Map<string, string[]>()
     const datesFor = (month: string, dept: string | null) => {
       const key = `${month} ${dept ?? ''}`
       let list = cache.get(key)
       if (!list) {
         list = []
-        for (let d = `${month}-01`; d <= monthEnd(`${month}-01`); d = addDays(d, 1)) if (dayTypeFor(wdMap.get(d), new Date(`${d}T00:00:00Z`).getUTCDay(), dept) === 'WORKING_DAY') list.push(d)
+        for (let d = `${month}-01`; d <= monthEnd(`${month}-01`); d = addDays(d, 1)) if (isWorking(d, dept)) list.push(d)
         cache.set(key, list)
       }
       return list
@@ -96,6 +99,7 @@ export class PerformanceService {
       ...performance({
         today, share, range, sales: byAgent.get(a.id) ?? new Map(),
         plan: month => ({ target: targetFor(a.cplTargets, month), rate: rateOf(month), dates: datesFor(month, a.department) }),
+        own: ownDays(a.cplTargets, d => isWorking(d, a.department)),
         joined: fmtDateOnly(a.dateOfJoining), left: a.isActive ? null : fmtDateOnly(a.inactiveSince),
       }),
     }))
@@ -126,7 +130,39 @@ export class PerformanceService {
     // One day on screen (today, or a custom day): its charts go by the hour
     const day = range ? (range.from === range.to ? range.from : null) : todayIn(BUSINESS_TZ)
     const p = rows[0].periods[0]   // today, or the custom range
-    return { cpaToCpl, ...rows[0], hours: day && hourly(p.target, ...(await this.hours(id, day, cpaToCpl))) }
+    return { cpaToCpl, ...rows[0], targets: agent.cplTargets, hours: day && hourly(p.target, ...(await this.hours(id, day, cpaToCpl))) }
+  }
+
+  /**
+   * A target for chosen months, past ones too, or for chosen days (user, 2026-12-25): someone back from leave is judged on what
+   * was really expected of them. Performance follows at once; an approved payroll month keeps its own figures.
+   * `was`: the days being edited, or on their own the days to delete.
+   */
+  async setTarget(id: string, b: Record<string, unknown>) {
+    const agent = await this.prisma.user.findFirst({ where: { id, role: Role.AGENT }, select: { cplTargets: true } })
+    if (!agent) throw new NotFoundException('Agent not found.')
+    const t = { ...((agent.cplTargets ?? {}) as Targets) }, was = V.str(b.was, 'Days', { max: 21 }), now = todayIn(BUSINESS_TZ).slice(0, 7)
+    if (was) {
+      if (!was.includes('/') || !(was in t)) fail('Those days are not on the list any more. Open it again.')
+      delete t[was]
+    }
+    let next: Targets = t
+    if (b.days) {
+      const from = V.date(b.from, 'From date', { required: true })!, to = V.date(b.to, 'To date', { required: true })!, cpl = V.int(b.cpl, 'Target', { required: true, min: 0, max: 100000 })!
+      if (from > to) fail('The from date must be before the to date.')
+      if (diffDays(from, to) > 366) fail('Choose one year or less.')
+      const other = targetDays(t).find(x => x.from <= to && x.to >= from)
+      if (other) fail(`${other.from.split('-').reverse().join('/')} to ${other.to.split('-').reverse().join('/')} already has its own target. Edit or delete that one first.`)
+      next = { ...t, [`${from}/${to}`]: cpl }
+    } else if (!was) {
+      const month = (v: unknown, label: string) => { const s = V.str(v, label) ?? null; if (s && !/^20\d\d-(0[1-9]|1[0-2])$/.test(s)) fail(`${label} is not a month.`); return s }
+      const from = month(b.from, 'From month'), to = month(b.to, 'To month')
+      if (from && to && from > to) fail('The from month must be before the to month.')
+      if ([from, to].some(m => m && m > addMonth(now, 24))) fail('Choose a month in the next two years.')
+      next = withMonths(t, from, to, V.int(b.cpl, 'Target', { required: true, min: 0, max: 100000 }) || null, now)
+    }
+    await this.prisma.user.update({ where: { id }, data: { cplTargets: next } })
+    return { targets: next }
   }
 
   /** A day's approved CPL by the hour it was submitted, counted from the shift's start, the hour running now and that day's shift. */

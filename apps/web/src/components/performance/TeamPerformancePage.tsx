@@ -34,7 +34,7 @@ export default function TeamPerformancePage() {
   const [order, setOrder]       = useKept('order', 'staff')
   const [search, setSearch]     = useKept('q', '')
   const [d, setD]               = useState<Team | null>(null)
-  const [open, setOpen]         = useState<string | null>(null)
+  const [open, setOpen]         = useState<{ id: string; targets?: boolean } | null>(null)   // targets: straight to their Targets screen
   const [rate, setRate]         = useState<string | null>(null)   // the CPA to CPL popup, while it is open
   const [saving, setSaving]     = useState(false)
   const [toast, setToast]       = useState<{ message: string; type: 'success' | 'error' } | null>(null)
@@ -91,7 +91,7 @@ export default function TeamPerformancePage() {
     } finally { setSaving(false) }
   }
 
-  if (open) return <PerformanceView agentId={open} start={view} onBack={() => setOpen(null)} />
+  if (open) return <PerformanceView agentId={open.id} toTargets={open.targets} start={view} onBack={() => { setOpen(null); if (open.targets) load() }} />
 
   const totalTd: React.CSSProperties = { padding: '8px 12px', fontSize: 12, fontWeight: 700, color: P.navy, textAlign: 'center', background: '#F1F6F8', borderTop: `1px solid ${P.border}`, fontFamily: F }
   return (
@@ -150,13 +150,16 @@ export default function TeamPerformancePage() {
         <ExportBtn onPDF={() => exportAs(true)} onXLSX={() => exportAs(false)} disabled={!rows.length} />
       </FilterBar>
 
-      <DataTable<Row> id="team-performance" rows={rows} loading={!d} rowKey={r => r.agent.id} onRowClick={r => setOpen(r.agent.id)} emptyText="No employees match." minWidth={1130}
+      <DataTable<Row> id="team-performance" rows={rows} loading={!d} rowKey={r => r.agent.id} onRowClick={r => setOpen({ id: r.agent.id })} emptyText="No employees match." minWidth={1130}
         columns={[
           { key: 'n', label: '#', width: 40, resizable: false, render: (_, i) => i + 1 },
           { key: 'code', label: 'ID', width: 74, align: 'center', render: r => <b style={{ color: P.teal }}>{r.agent.userCode}</b> },
           { key: 'name', label: 'Employee', width: 150, render: r => <span style={{ fontWeight: 600, color: P.navy }}>{r.agent.name}</span> },
           { key: 'campaign', label: 'Campaign', width: 140, align: 'center', render: campaignOf },
-          { key: 'target', label: 'Target CPL', width: 94, align: 'center', render: r => (r.p.status === 'NONE' ? '' : num(r.p.target)) },
+          { key: 'target', label: 'Target CPL', width: 94, align: 'center', render: r => (
+            <span role="button" tabIndex={0} title="Open their targets" style={{ cursor: 'pointer', display: 'block' }}
+              onClick={e => { e.stopPropagation(); setOpen({ id: r.agent.id, targets: true }) }} onKeyDown={e => { if (e.key === 'Enter') setOpen({ id: r.agent.id, targets: true }) }}>{r.p.status === 'NONE' ? 'Set' : num(r.p.target)}</span>
+          ) },
           { key: 'due', label: 'Due by Now', width: 94, align: 'center', render: r => (r.p.status === 'NONE' ? '' : num(r.p.due)) },
           { key: 'submitted', label: 'Submitted', width: 88, align: 'center', render: r => <SalesLink n={r.p.submitted} href={sales({ agentId: r.agent.id })} /> },
           { key: 'approved', label: 'Approved', width: 84, align: 'center', render: r => <SalesLink n={r.p.approved} href={sales({ agentId: r.agent.id, status: ALL_APPROVED })} /> },

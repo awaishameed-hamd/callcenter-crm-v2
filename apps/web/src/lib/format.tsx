@@ -1,4 +1,4 @@
-import { CustomerStatus, FRONTER, targetFor, fullName as personName } from '@crm/shared'
+import { CustomerStatus, FRONTER, addMonth, targetFor, targetMonths, fullName as personName, type Targets } from '@crm/shared'
 import type { Customer } from '@/types'
 
 export const PKT_TZ = 'Asia/Karachi'
@@ -62,6 +62,15 @@ export function fmtDay(iso: string | null | undefined, tz?: string): string {
 
 export const money = (v: unknown, prefix = '$') =>
   `${prefix}${Number(v ?? 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+export const monthName = (month: string) => new Date(`${month}-01T00:00:00Z`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+/** The monthly targets in words, so it is plain which one a month is judged on. No from: since the start; no to: onward. */
+export const targetLines = (t: Targets | null | undefined) => targetMonths(t).map((key, i, all) => {
+  const from = i ? key : null, to = all[i + 1] ? addMonth(all[i + 1], -1) : null
+  return {
+    from, to, value: t![key],
+    when: !to ? (from ? `${monthName(from)} onward` : 'All months') : from ? (to === from ? monthName(from) : `${monthName(from)} to ${monthName(to)}`) : `Up to ${monthName(to)}`,
+  }
+})
 /** An agent's CPL target for this month. */
 export const cplTarget = (u: { cplTargets?: Record<string, number | null> | null }) => targetFor(u.cplTargets, businessToday().slice(0, 7))
 
