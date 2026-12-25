@@ -106,7 +106,7 @@ export function RulePop({ rule, items, onClose, onSaved }) {
   }
   const box = (k, ph) => <input inputMode="decimal" value={f[k]} placeholder={ph} onChange={e => set(k)(e.target.value.replace(/[^\d.]/g, ''))} style={{ ...popInput, textAlign: 'right' }} />
   return (
-    <Pop title={rule.id ? `Edit ${rule.name}` : 'New Auto Rule'} width={460} onClose={onClose} onSave={save} disabled={!f.name.trim() || !f.itemId || (per !== 'basic_rate' && !(Number(f.amount) > 0))}>
+    <Pop row title={rule.id ? `Edit ${rule.name}` : 'New Auto Rule'} width={460} onClose={onClose} onSave={save} disabled={!f.name.trim() || !f.itemId || (per !== 'basic_rate' && !(Number(f.amount) > 0))}>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px 10px' }}>
         <PopField label="Rule name"><input value={f.name} autoFocus maxLength={80} onChange={e => set('name')(e.target.value)} placeholder="For example Target hit" style={popInput} /></PopField>
         <PopField label="Adds to column"><StyledSelect compact value={f.itemId} onChange={keep('itemId')} placeholder="Pick a column" options={columnsOf(items).map(c => ({ value: c.id, label: `${c.name}, ${c.kind === 'earning' ? 'bonus' : 'deduction'}` }))} /></PopField>

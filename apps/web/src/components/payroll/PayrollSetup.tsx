@@ -3,7 +3,7 @@
 
 // Payroll Settings, in a bar on top laid out as Excel's (user, 2026-12-25), the same as Accounting's: the rules of pay, the
 // sheet's columns and auto rules, the staff and the accounts, and the statutory parts (PayrollStatutorySetup). A switch or a
-// box in the bar is kept as soon as it is set; what needs more than one box opens a small popup with its own Save.
+// box in the bar is kept as soon as it is set; what needs more than one box opens under the bar with its own Save.
 
 import { useEffect, useState } from 'react'
 import DataTable from '@/components/ui/DataTable'
@@ -13,7 +13,7 @@ import { MoneyInput } from '@/components/ui/MoneyInput'
 import { DeleteConfirm } from '@/components/ui/DeleteConfirm'
 import { RowMenu, useRowMenu } from '@/components/ui/RowMenu'
 import { FilterBar, FilterSearch, FilterCount } from '@/components/ui/PageChrome'
-import { RibbonPage, SettingsList, Pop, PopField, PopCheck, popInput, popNote, popLink, useSaid, Glyph, RI } from '@/components/ui/Ribbon'
+import { RibbonPage, openAt, Pop, PopField, PopCheck, popInput, popNote, popLink, useSaid, Glyph, RI } from '@/components/ui/Ribbon'
 import { useVerticals } from '@/lib/verticals'
 import { useKept } from '@/lib/drill'
 import { get, post, put, del, errText, useAccounts } from '@/components/accounting/arShared'
@@ -25,10 +25,10 @@ import { statutoryGroups, StatutoryPop } from './PayrollStatutorySetup'
 const SCREENS = { salary: Columns, info: Columns, auto: AutoRules, staff: Staff, journal: JournalAccounts }
 
 export function SettingsView({ month, items, departments, flash, onBack, onChanged }) {
-  const [page, setPage] = useKept('part', 'rules')   // a tab or a table of the bar
+  const [page, setPage] = useKept('part', 'rules')   // a tab or a thing of the bar
   const [s, setS] = useState(null), [st, setSt] = useState(null), [staff, setStaff] = useState([])
-  const [pop, setPop] = useState(null)   // { key } and what it is about: a column, a rule, a statutory part
-  const [tick, setTick] = useState(0), [said, say] = useSaid()
+  const [pop, setPop] = useState(null)   // { key, item }: a column or a rule being added or changed
+  const [tick, setTick] = useState(0), [again, setAgain] = useState(0), [turnOn, setTurnOn] = useState(false), [said, say] = useSaid()
   const bad = (e) => say({ bad: true, text: errText(e) })
   useEffect(() => { Promise.all([get('/payroll/settings'), get('/payroll/statutory'), get('/payroll/staff')]).then(([a, b, c]) => { setS(a); setSt(b); setStaff(c) }).catch(bad) }, []) // eslint-disable-line
 
@@ -40,8 +40,8 @@ export function SettingsView({ month, items, departments, flash, onBack, onChang
     say({ text: 'Saved' }); onChanged()
   }
   const set = (b) => save(b).catch(bad), setStat = (b) => saveStat(b).catch(bad)
-  const open = (key, more = {}) => () => setPop({ key, ...more })
-  const go = (key) => () => setPage(key)
+  const show = (key, on = false) => { setPop(null); setTurnOn(on); setPage(key) }   // `on`: a statutory part ticked in the bar, to be set up first
+  const go = (key) => () => show(key)
   const addTo = (key, more) => () => { setPage(more.screen); setPop({ key, ...more }) }
   const close = () => setPop(null)
   const saved = () => { setTick(n => n + 1); onChanged() }
@@ -49,7 +49,7 @@ export function SettingsView({ month, items, departments, flash, onBack, onChang
   const cycle = s && periodOf(month, s.cycleStartDay), removed = BUILTINS.filter(([k]) => s?.columns?.[k] === 'removed')
   const sent = ' Months already sent keep their own.'
   const tabs = !s || !st ? [] : [
-    { key: 'rules', name: 'Rules', groups: [
+    { key: 'rules', name: 'Rules', first: 'cuts', groups: [
       { name: 'Salary month', items: [
         { key: 'cycleStartDay', kind: 'pick', label: 'Starts on the', width: 64, at: s.cycleStartDay, onSet: v => set({ cycleStartDay: Number(v) }), options: Array.from({ length: 28 }, (_, i) => ({ value: String(i + 1), label: ordinal(i + 1) })), words: 'salary cycle payroll period',
           name: 'Salary month starts on the', note: `${monthLabel(month)} runs ${shortDate(cycle.from)} to ${shortDate(cycle.to)}.${sent}` },
@@ -68,15 +68,15 @@ export function SettingsView({ month, items, departments, flash, onBack, onChang
         { key: 'every', kind: 'num', label: 'A cut for every', at: s.late.every || null, min: 1, max: 31, empty: 'Off', unit: 'late days', onSet: v => set({ late: { every: v ?? 0, ...(v && !s.late.everyDays ? { everyDays: 1 } : {}) } }), words: 'late days rule', note: 'For example every 2 late days. Empty: late days are not counted together.' },
         { key: 'everyDays', kind: 'num', label: 'It cuts', at: s.late.everyDays, max: 31, unit: 'days of basic', disabled: !s.late.every, onSet: v => set({ late: { everyDays: v } }), words: 'late days rule', name: 'That cut is', note: 'Taken off the basic salary each time.' },
         { key: 'freeDays', kind: 'num', label: 'Free late days a month', at: s.late.freeDays || null, min: 1, max: 31, empty: 'None', onSet: v => set({ late: { freeDays: v ?? 0 } }), note: 'The first late days of each month cost nothing.' },
-        { key: 'cuts', kind: 'big', label: 'Cuts by Minutes', icon: RI.clock, tone: '#B45309', onClick: open('cuts'), shows: s.late.slabs.map(cutText).join(', ') || 'None', words: 'late slabs half day', note: `What one late day costs, by how late. The first ${s.late.spareMinutes} minutes are grace, set in Daily Attendance, Attendance Time.` },
+        { key: 'cuts', kind: 'big', label: 'Cuts by Minutes', icon: RI.clock, tone: '#B45309', onClick: go('cuts'), words: 'late slabs half day', note: `What one late day costs, by how late. The first ${s.late.spareMinutes} minutes are grace, set in Settings, Attendance.` },
       ] },
-      { name: 'Pay slip', items: [{ key: 'slipNote', kind: 'big', label: 'Closing Line', icon: RI.doc, tone: '#1E5AA8', onClick: open('slipNote'), shows: s.slipNote || 'None', words: 'pay slip note', note: 'The line at the foot of every pay slip. The logo, name and address come from Accounting Settings, Company Profile.' }] },
+      { name: 'Pay slip', items: [{ key: 'slipNote', kind: 'big', label: 'Closing Line', icon: RI.doc, tone: '#1E5AA8', onClick: go('slipNote'), words: 'pay slip note', note: 'The line at the foot of every pay slip. The logo, name and address come from Accounting Settings, Company Profile.' }] },
     ] },
     { key: 'columns', name: 'Columns', first: 'salary', groups: [
       { name: 'On the payroll sheet', items: [
-        { key: 'salary', kind: 'big', label: 'Salary Columns', icon: RI.coins, active: page === 'salary', onClick: go('salary'), words: 'bonus fine dock allowance deduction' },
-        { key: 'info', kind: 'big', label: 'Information Columns', icon: RI.grid, tone: '#1E5AA8', width: 78, active: page === 'info', onClick: go('info'), words: 'sales bank details' },
-        { key: 'auto', kind: 'big', label: 'Auto Rules', icon: RI.star, tone: '#B7791F', active: page === 'auto', onClick: go('auto'), words: 'target bonus sales' },
+        { key: 'salary', kind: 'big', label: 'Salary Columns', icon: RI.coins, onClick: go('salary'), words: 'bonus fine dock allowance deduction' },
+        { key: 'info', kind: 'big', label: 'Information Columns', icon: RI.grid, tone: '#1E5AA8', width: 78, onClick: go('info'), words: 'sales bank details' },
+        { key: 'auto', kind: 'big', label: 'Auto Rules', icon: RI.star, tone: '#B7791F', onClick: go('auto'), words: 'target bonus sales' },
       ] },
       { name: 'Add', items: [
         { key: 'add-salary', label: 'Salary Column', icon: RI.plus, words: 'add new', onClick: addTo('column', { screen: 'salary', item: { kind: 'deduction' } }) },
@@ -86,22 +86,21 @@ export function SettingsView({ month, items, departments, flash, onBack, onChang
       ...(removed.length ? [{ name: 'Bring back', items: removed.map(([k, label]) => ({ key: `back-${k}`, label, icon: RI.undo, tone: '#15803D', hint: 'Deleted earlier. It comes back switched off.', onClick: () => set({ columns: { [k]: 'off' } }) })) }] : []),
     ] },
     { key: 'people', name: 'Staff and Accounts', first: 'staff', groups: [
-      { name: 'Staff', items: [{ key: 'staff', kind: 'big', label: 'Staff on Payroll', icon: RI.people, active: page === 'staff', onClick: go('staff'), words: 'salary applies core management owners' }] },
-      { name: 'Accounting', items: [{ key: 'journal', kind: 'big', label: 'Journal Accounts', icon: RI.book, tone: '#6D28D9', active: page === 'journal', onClick: go('journal'), words: 'salary expense payable debit credit' }] },
+      { name: 'Staff', items: [{ key: 'staff', kind: 'big', label: 'Staff on Payroll', icon: RI.people, onClick: go('staff'), words: 'salary applies core management owners' }] },
+      { name: 'Accounting', items: [{ key: 'journal', kind: 'big', label: 'Journal Accounts', icon: RI.book, tone: '#6D28D9', onClick: go('journal'), words: 'salary expense payable debit credit' }] },
     ] },
-    { key: 'statutory', name: 'Tax and Statutory', groups: statutoryGroups({ b: st, set: setStat, open: (key, part, on) => open('stat', { what: key, part, on }) }) },
+    { key: 'statutory', name: 'Tax and Statutory', first: 'tax-setup', groups: statutoryGroups({ b: st, set: setStat, open: (key, on) => () => show(key, on) }) },
   ]
-  const at = tabs.find(t => t.key === page) ?? tabs.find(t => t.groups.some(g => g.items.some(i => i.key === page))) ?? tabs[0]
-  const shown = SCREENS[page] ? page : at?.first, Screen = SCREENS[shown]
+  const [at, shown] = openAt(tabs, page), Screen = SCREENS[shown]
+  const own = { key: `${shown}${turnOn}${again}`, onClose: () => { setTurnOn(false); setAgain(again + 1) } }
   return (
-    <RibbonPage title="Payroll Settings" find="Find a setting" at={shown ?? at?.key} tabs={tabs} tab={at?.key} onTab={k => setPage(tabs.find(t => t.key === k).first ?? k)} right={said} onBack={onBack}>
-      {at && (Screen ? <Screen key={shown} info={shown === 'info'} s={s} save={save} set={set} staff={staff} items={items} tick={tick} open={(key, item) => setPop({ key, item })} flash={flash} onChanged={onChanged} />
-        : <SettingsList tab={at} id={`payroll-settings-${at.key}`} />)}
-      {pop?.key === 'cuts' && <CutsPop s={s} onSave={save} onClose={close} />}
-      {pop?.key === 'slipNote' && <SlipNotePop s={s} onSave={save} onClose={close} />}
+    <RibbonPage title="Payroll Settings" find="Find a setting" at={shown ?? at?.key} tabs={tabs} tab={at?.key} onTab={k => show(k)} right={said} onBack={onBack}>
+      {Screen && <Screen key={shown} info={shown === 'info'} s={s} save={save} set={set} staff={staff} items={items} tick={tick} open={(key, item) => setPop({ key, item })} flash={flash} onChanged={onChanged} />}
+      {shown === 'cuts' && <CutsPop {...own} s={s} onSave={save} />}
+      {shown === 'slipNote' && <SlipNotePop {...own} s={s} onSave={save} />}
       {pop?.key === 'column' && <ColumnPop item={pop.item} s={s} saveSettings={save} departments={departments} onClose={close} onSaved={saved} />}
       {pop?.key === 'rule' && <RulePop rule={pop.item} items={items} onClose={close} onSaved={saved} />}
-      {pop?.key === 'stat' && <StatutoryPop {...pop} b={st} staff={staff} onSave={saveStat} onClose={close} />}
+      {at?.key === 'statutory' && <StatutoryPop {...own} what={shown} on={turnOn} b={st} staff={staff} onSave={saveStat} />}
     </RibbonPage>
   )
 }
@@ -139,7 +138,7 @@ function CutsPop({ s, onSave, onClose }) {
   const box = (i, k, more = {}) => <input inputMode="decimal" value={rows[i][k]} aria-label={`Cut ${i + 1}, ${k}`} onChange={e => change(i, { [k]: e.target.value.replace(/[^\d.]/g, '') })} style={{ ...popInput, height: 24, padding: '0 5px', textAlign: 'center' }} {...more} />
   const cols = { display: 'grid', gridTemplateColumns: '64px 64px 1fr 62px 18px', gap: 6, alignItems: 'center' }
   return (
-    <Pop title="Cuts by Minutes Late" width={470} onClose={onClose}
+    <Pop title="Cuts by Minutes Late" width={560} onClose={onClose}
       onSave={() => onSave({ late: { slabs: rows.map(x => ({ ...x, from: Math.max(Number(x.from) || 0, spare + 1), to: none(x.to) })) } })}>
       {rows.length > 0 && <div style={{ ...cols, fontSize: 11, fontWeight: 700, color: TEAL }}><span>From</span><span>To</span><span>Cuts</span><span>Value</span><span /></div>}
       {rows.map((x, i) => (
@@ -343,7 +342,7 @@ function ColumnPop({ item, s, saveSettings, departments, onClose, onSaved }) {
   }
   const pick = (label, value, onChange, options, more = {}) => <PopField label={label}><StyledSelect compact value={value} onChange={onChange} options={options} {...more} /></PopField>
   return (
-    <Pop title={item.id || builtin ? `Edit ${item.name}` : isInfo ? 'New Information Column' : 'New Salary Column'} width={460} onClose={onClose} onSave={save} disabled={!f.name.trim() || (needsAmount && f.amount === '')}>
+    <Pop row title={item.id || builtin ? `Edit ${item.name}` : isInfo ? 'New Information Column' : 'New Salary Column'} width={460} onClose={onClose} onSave={save} disabled={!f.name.trim() || (needsAmount && f.amount === '')}>
       <div style={two}>
         <PopField label="Column name" span={2}><input value={f.name} autoFocus maxLength={60} onChange={e => set({ name: e.target.value })} placeholder={isInfo ? 'For example Approved Sales' : 'For example Provident Fund'} style={popInput} /></PopField>
         {isInfo && !builtin && pick('Shows', f.method, method => method && set({ method }), Object.entries(INFO).map(([value, [label]]) => ({ value, label })))}

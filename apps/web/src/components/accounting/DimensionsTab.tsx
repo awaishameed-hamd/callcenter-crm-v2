@@ -34,7 +34,7 @@ const SIMPLE = {
 function DimTop({ nav, addLabel, onAdd, search, setSearch, noun, count, children = null }) {
   return (
     <>
-      <AccHeader title={nav.title ?? 'Dimensions'} note={nav.desc} onBack={nav.onBack} actions={<>{nav.pills}<PrimaryButton onClick={onAdd}><PlusIcon /> {addLabel}</PrimaryButton></>} />
+      <AccHeader title={nav.title ?? 'Dimensions'} onBack={nav.onBack} actions={<>{nav.pills}<PrimaryButton onClick={onAdd}><PlusIcon /> {addLabel}</PrimaryButton></>} />
       <FilterBar>
         <FilterSearch value={search} onChange={setSearch} placeholder={`Search ${noun}s`} width={200} />
         {children}
@@ -373,7 +373,7 @@ function ProjectsPanel({ nav }) {
 
 /** Services, opened from Customers. */
 export const ServicesPanel = ({ onBack }) => (
-  <SimplePanel kind="services" nav={{ title: 'Services', desc: 'What you sell: pick one on invoice and receipt lines, then see sales by service', onBack }} />
+  <SimplePanel kind="services" nav={{ title: 'Services', onBack }} />
 )
 
 // ── DimensionsTab wrapper ─────────────────────────────────────────────────────

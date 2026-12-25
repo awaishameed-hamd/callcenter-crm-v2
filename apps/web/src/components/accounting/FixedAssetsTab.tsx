@@ -234,7 +234,7 @@ function NewAsset({ ctx }) {
   }
   return (
     <>
-      <AccHeader title={`New ${ctx.reg === 'intangible' ? 'Intangible Asset' : ctx.reg === 'investment' ? 'Investment Property' : 'Asset'}`} note="Its cost goes in through an entry: pick it under the line as Added to an asset." onBack={ctx.toList} />
+      <AccHeader title={`New ${ctx.reg === 'intangible' ? 'Intangible Asset' : ctx.reg === 'investment' ? 'Investment Property' : 'Asset'}`} onBack={ctx.toList} />
       <Section n={1} title="Asset details">
         <DetailFields v={v} set={set} places={ctx.places} classPick={
           <div><label style={lab}>Class *</label><StyledSelect compact value={v.accountId} onChange={pickClass} options={ctx.classes.map(c => ({ value: c.accountId, label: c.accountName, code: c.accountCode }))} /></div>
@@ -517,7 +517,7 @@ function OpeningRegister({ ctx }) {
   const cin = { ...box, padding: '4px 7px', fontSize: 12, height: 28 }
   return (
     <>
-      <AccHeader title="Opening Register" note="Assets the business already holds, at cost and depreciation as at the date the books start" />
+      <AccHeader title="Opening Register" />
       <Section n={1} title="Date the books start">
         <div style={{ width: 200 }}><DateInput value={date} onChange={e => setDate(e.target.value)} style={box} /></div>
         <p style={{ fontSize: 12, color: NAVY, margin: '8px 0 0' }}>Each asset goes in at its cost and the depreciation charged until this date, against Opening Balances Brought Forward. From then on the register depreciates what is left over the life that is left.</p>
@@ -591,7 +591,7 @@ function Revalue({ ctx }) {
   }
   return (
     <>
-      <AccHeader title={fv ? 'Fair Value' : 'Revaluation'} note={fv ? 'Investment property remeasured to fair value (IAS 40.33)' : 'The whole class at once, at fair value (IAS 16.31-38)'} onBack={() => ctx.go('schedule')} />
+      <AccHeader title={fv ? 'Fair Value' : 'Revaluation'} onBack={() => ctx.go('schedule')} />
       {!usable.length ? <p style={{ color: NAVY, fontSize: 13 }}>No class uses the revaluation model. Switch a class to it in Accounting Settings, Asset Classes.</p> : (
         <>
           <Section n={1} title="Class and date">

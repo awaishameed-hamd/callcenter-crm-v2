@@ -3,12 +3,12 @@
 
 // The bar on top of Settings and Reports, laid out as MS Excel's (user, 2026-12-25): small tabs, one white strip under
 // them, its groups split by thin lines with their names at the bottom, and the switches, boxes and lists set right there.
-// With it come the small popup a button opens (Pop), the list editor (ListPop) and the list of a tab's settings.
+// What a button opens stands under the strip, not in a popup (Pop and the list editor ListPop; user, 2026-12-26).
 
-import { createContext, useEffect, useRef, useState } from 'react'
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { P } from '@/lib/palette'
 import { errMsg } from '@/lib/api'
-import DataTable from './DataTable'
 import StyledSelect from './StyledSelect'
 import { ColorPicker } from './ColorPicker'
 import { DialogShell } from './DeleteConfirm'
@@ -71,7 +71,8 @@ function NumBox({ value, onSet, min = 0, max = 999, empty = null, width = 44, di
 }
 
 /** One thing in the strip. `kind`: big, small (default), check, pick, num, color or own (`node`). */
-function Item({ i }) {
+function Item({ i: item, open }) {
+  const i = { ...item, active: item.active ?? item.key === open }
   const off = !!i.disabled, tip = i.hint ?? (typeof i.note === 'string' ? i.note : undefined)
   if (i.kind === 'own') return i.node
   if (i.kind === 'check') return (
@@ -130,7 +131,7 @@ function columnsOf(items) {
  * `tabs`: [{ key, name, groups: [{ name, items }] }]; `tab` is the one open. `flush` runs it edge to edge on top of a full page.
  * `find` adds a box that shows what matches from every tab.
  */
-export function Ribbon({ title = null, tabs, tab, onTab, find = null, right = null, onBack = null, flush = false, phone = false }) {
+export function Ribbon({ title = null, tabs, tab, open = null, onTab, find = null, right = null, onBack = null, flush = false, phone = false }) {
   const [shut, setShut] = useState(false), [q, setQ] = useState(''), strip = useRef(null)
   useEffect(() => { strip.current?.scrollTo(0, 0) }, [tab])
   const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean)
@@ -165,12 +166,12 @@ export function Ribbon({ title = null, tabs, tab, onTab, find = null, right = nu
         </button>
       </div>
       {!shut && (
-        <div ref={strip} style={{ display: 'flex', minHeight: BODY + 24, background: '#fff', borderRadius: 8, boxShadow: '0 1px 4px rgba(19,46,87,0.16)', padding: '4px 2px 3px', overflowX: 'auto', overflowY: 'hidden', scrollbarWidth: 'thin' }}>
-          {!groups.length && q.trim() && <p style={{ margin: 'auto', fontSize: 12, color: NAVY }}>Nothing is called “{q.trim()}”.</p>}
+        <div ref={strip} style={{ display: 'flex', width: 'fit-content', maxWidth: '100%', boxSizing: 'border-box', minHeight: BODY + 24, background: '#fff', borderRadius: 8, boxShadow: '0 1px 4px rgba(19,46,87,0.16)', padding: '4px 2px 3px', overflowX: 'auto', overflowY: 'hidden', scrollbarWidth: 'thin' }}>
+          {!groups.length && q.trim() && <p style={{ margin: 'auto 12px', fontSize: 12, color: NAVY }}>Nothing is called “{q.trim()}”.</p>}
           {groups.map((g, n) => (
-            <div key={`${g.name}${n}`} role="group" aria-label={g.name} style={{ flexShrink: 0, display: 'flex', flexDirection: 'column', padding: '0 7px', borderRight: `1px solid ${LINE}` }}>
+            <div key={`${g.name}${n}`} role="group" aria-label={g.name} style={{ flexShrink: 0, display: 'flex', flexDirection: 'column', padding: '0 7px', borderRight: n < groups.length - 1 ? `1px solid ${LINE}` : 'none' }}>
               <div style={{ flex: 1, display: 'flex', gap: 4, minHeight: BODY }}>
-                {columnsOf(g.items).map((col, c) => <div key={c} style={{ display: 'flex', flexDirection: 'column' }}>{col.map(i => <Item key={i.key} i={i} />)}</div>)}
+                {columnsOf(g.items).map((col, c) => <div key={c} style={{ display: 'flex', flexDirection: 'column' }}>{col.map(i => <Item key={i.key} i={i} open={open} />)}</div>)}
               </div>
               <span style={{ height: 15, fontSize: 10.5, lineHeight: '15px', textAlign: 'center', color: TEAL, whiteSpace: 'nowrap' }}>{g.name}</span>
             </div>
@@ -184,15 +185,27 @@ export function Ribbon({ title = null, tabs, tab, onTab, find = null, right = nu
 /** Settings pages: the bar names what is open, so a screen in one has no heading, Back or Home of its own (user, 2026-12-25) */
 export const Bare = createContext(false)
 
+/** The tab and the thing of the bar that `page` opens: a thing by its own key, or its tab's `first` one. */
+export function openAt(tabs, page) {
+  const has = (t) => t.groups.some(g => g.items.some(i => i.key === page))
+  const at = tabs.find(t => t.key === page) ?? tabs.find(has) ?? tabs[0]
+  return [at, at && at.key !== page && has(at) ? page : at?.first]
+}
+
+/** Where a Pop stands on a page under a ribbon */
+const Under = createContext(null)
+
 /** A full page under a ribbon: the strip stays on top, the page scrolls; `at` is what is open, and a new one starts at its top. */
 export function RibbonPage({ at, bare = false, children, ...bar }) {
-  const phone = usePhone(), page = useRef(null)
-  useEffect(() => { page.current?.scrollTo(0, 0) }, [at])
+  const phone = usePhone(), page = useRef(null), [slot, setSlot] = useState(null), [over, setOver] = useState(0)
+  const under = useMemo(() => ({ slot, cover: (n) => setOver(o => o + n) }), [slot])
+  useEffect(() => { page.current?.scrollTo(0, 0) }, [at, over])
   return (
     <div style={{ height: '100vh', display: 'flex', flexDirection: 'column', overflow: 'hidden', background: P.bg, fontFamily: F }}>
-      <Ribbon flush phone={phone} {...bar} />
+      <Ribbon flush phone={phone} open={at} {...bar} />
       {/* The same padding as every other Accounting screen, so a screen fits in here as it is */}
-      <div ref={page} style={{ flex: 1, minHeight: 0, position: 'relative', overflowY: 'auto', overflowX: 'hidden', padding: '16px 24px 24px' }}><Bare.Provider value={bare}>{children}</Bare.Provider></div>
+      <div ref={page} style={{ flex: 1, minHeight: 0, position: 'relative', overflowY: 'auto', overflowX: 'hidden', padding: '16px 24px 24px' }}><div ref={setSlot} />
+        <Under.Provider value={under}><Bare.Provider value={bare}><div style={{ display: over ? 'none' : 'contents' }}>{children}</div></Bare.Provider></Under.Provider></div>
     </div>
   )
 }
@@ -205,26 +218,9 @@ export function useSaid(): [any, (said: any) => void] {
   return [node, setSaid]
 }
 
-/** Under the strip: every setting of the open tab on one line each, what it is set to and what it does. A click opens it. */
-export function SettingsList({ tab, id }) {
-  const rows = (tab?.groups ?? []).flatMap(g => g.items.filter(i => i.note).map(i => ({ ...i, group: g.name })))
-  const at = (i) => i.shows ?? (i.kind === 'check' ? (i.on ? 'On' : 'Off') : i.kind === 'pick' ? i.options.find(o => o.value === String(i.at))?.label ?? '' : i.kind === 'num' ? (i.at == null || i.at === '' ? i.empty ?? '' : `${i.at}${i.unit ? ` ${i.unit}` : ''}`) : '')
-  const edit = (i) => (i.disabled ? null : i.onClick ?? (i.kind === 'check' ? () => i.onSet(!i.on) : null))
-  return (
-    <DataTable id={id} rows={rows} rowKey={i => i.key} minWidth={760} emptyText="Pick one from the bar above." onRowClick={i => edit(i)?.()} rowStyle={i => ({ cursor: edit(i) ? 'pointer' : 'default' })}
-      columns={[
-        { key: 'n', label: '#', width: 46, align: 'center', resizable: false, render: (_, n) => n + 1 },
-        { key: 'group', label: 'Group', width: 140, render: i => i.group },
-        { key: 'label', label: 'Setting', width: 210, render: i => <b style={{ color: NAVY }}>{i.name ?? i.label}</b> },
-        { key: 'at', label: 'Set to', width: 260, render: i => <span title={typeof at(i) === 'string' ? at(i) : undefined}>{at(i)}</span> },
-        { key: 'note', label: 'What it does', width: 520, render: i => <span title={i.note}>{i.note}</span> },
-      ]} />
-  )
-}
+// ══ What a button opens ═══════════════════════════════════════════════════════
 
-// ══ The small popup ═══════════════════════════════════════════════════════════
-
-const popBtn = (bg, color = '#fff', border = 'transparent') => ({ height: 26, padding: '0 14px', borderRadius: 5, border: `1px solid ${border}`, background: bg, color, fontFamily: F, fontSize: 12, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' })
+export const popBtn = (bg, color = '#fff', border = 'transparent') => ({ height: 26, padding: '0 14px', borderRadius: 5, border: `1px solid ${border}`, background: bg, color, fontFamily: F, fontSize: 12, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' })
 export const popInput = { width: '100%', height: 27, borderRadius: 5, border: `1px solid ${LINE}`, background: '#fff', padding: '0 8px', fontFamily: F, fontSize: 12.5, color: NAVY, outline: 'none', boxSizing: 'border-box' }
 export const popNote = { margin: 0, fontSize: 11.5, lineHeight: 1.45, color: TEAL, fontFamily: F }
 export function PopField({ label, children, span = 1 }) {
@@ -236,29 +232,45 @@ export const PopCheck = ({ on, onChange, disabled = false, children }) => (
   </label>
 )
 
-/** Excel's small dialog box. `onSave` may throw: the reason shows inside and it stays open; saved, it closes. */
-export function Pop({ title, onClose, onSave = null, saveLabel = 'Save', disabled = false, width = 380, left = null, children }: any) {
-  const [busy, setBusy] = useState(false), [err, setErr] = useState('')
-  useEffect(() => { const k = e => e.key === 'Escape' && !e.defaultPrevented && onClose(); window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k) }, [onClose])
+/**
+ * A panel under the bar. One of the bar's own stays open: `onClose` starts it afresh, after a save or an Undo. A `row` comes from a table:
+ * it has a name and Cancel, and takes the table's place until it closes (`beside`: what is there stays). `modal` is Excel's small dialog box,
+ * for a question. `onSave` may throw: the reason shows inside and what was typed stays.
+ */
+export function Pop({ title, onClose, onSave = null, saveLabel = 'Save', disabled = false, width = 460, left = null, row = false, beside = false, modal = false, children }: any) {
+  const [busy, setBusy] = useState(false), [err, setErr] = useState(''), under = useContext(Under)
+  const box = modal || !under
+  useEffect(() => { if (box || beside) return; under.cover(1); return () => under.cover(-1) }, []) // eslint-disable-line
+  useEffect(() => { if (!box && !row) return; const k = e => e.key === 'Escape' && !e.defaultPrevented && onClose(); window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k) }, [onClose])
   async function save() {
     setBusy(true); setErr('')
     try { await onSave(); onClose() } catch (e) { setErr(e?.response || !e?.message ? errMsg(e, 'It could not be saved.') : e.message); setBusy(false) }
   }
+  const body = (
+    <>
+      <div style={{ padding: '12px 14px', overflowY: box ? 'auto' : undefined, display: 'flex', flexDirection: 'column', gap: 9 }}>
+        {children}
+        {err && <p role="alert" style={{ margin: 0, fontSize: 12, fontWeight: 600, color: '#B91C1C', fontFamily: F }}>{err}</p>}
+      </div>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 7, padding: '8px 14px 10px', borderTop: `1px solid ${LINE}`, flexShrink: 0 }}>
+        {left && <span style={{ marginRight: 'auto' }}>{left}</span>}
+        <button type="button" onClick={onClose} style={popBtn('#fff', NAVY, LINE)}>{!onSave ? 'Close' : box || row ? 'Cancel' : 'Undo'}</button>
+        {onSave && <button type="button" onClick={save} disabled={busy || disabled} style={{ ...popBtn(TEAL), opacity: busy || disabled ? 0.55 : 1 }}>{busy ? 'Saving…' : saveLabel}</button>}
+      </div>
+    </>
+  )
+  if (!box) return under.slot && createPortal(
+    <section aria-label={title} style={{ maxWidth: width, marginBottom: beside ? 14 : 0, background: '#fff', border: `1px solid ${LINE}`, borderRadius: 8, boxShadow: '0 1px 4px rgba(19,46,87,0.10)' }}>
+      {row && <h3 style={{ margin: 0, padding: '10px 14px 0', font: 'var(--title-side)', textTransform: 'uppercase', color: TEAL }}>{title}</h3>}
+      {body}
+    </section>, under.slot)
   return (
     <DialogShell width={width} radius={8}>
       <div style={{ display: 'flex', alignItems: 'center', height: 32, padding: '0 6px 0 12px', background: TEAL, color: '#fff', flexShrink: 0 }}>
         <h3 style={{ ...one, flex: 1, margin: 0, fontSize: 13, fontWeight: 700, fontFamily: F }}>{title}</h3>
         <button type="button" onClick={onClose} aria-label="Close" style={{ width: 24, height: 24, border: 'none', background: 'none', color: '#fff', fontSize: 17, lineHeight: 1, cursor: 'pointer' }}>×</button>
       </div>
-      <div style={{ padding: '12px 14px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 9 }}>
-        {children}
-        {err && <p style={{ margin: 0, fontSize: 12, fontWeight: 600, color: '#B91C1C', fontFamily: F }}>{err}</p>}
-      </div>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 7, padding: '8px 14px 10px', borderTop: `1px solid ${LINE}`, flexShrink: 0 }}>
-        {left && <span style={{ marginRight: 'auto' }}>{left}</span>}
-        <button type="button" onClick={onClose} style={popBtn('#fff', NAVY, LINE)}>{onSave ? 'Cancel' : 'Close'}</button>
-        {onSave && <button type="button" onClick={save} disabled={busy || disabled} style={{ ...popBtn(TEAL), opacity: busy || disabled ? 0.55 : 1 }}>{busy ? 'Saving…' : saveLabel}</button>}
-      </div>
+      {body}
     </DialogShell>
   )
 }
@@ -290,9 +302,9 @@ export function ListPop({ title, note = null, list, onSave, onClose, fixed = () 
   }
   const small = (off) => ({ border: 'none', background: 'none', padding: '0 3px', fontSize: 10, color: off ? '#C9DDE2' : TEAL, cursor: off ? 'default' : 'pointer' })
   return (
-    <Pop title={title} onClose={onClose} onSave={save} width={330}>
+    <Pop title={title} onClose={onClose} onSave={save} width={400}>
       {note && <p style={popNote}>{note}</p>}
-      <div style={{ border: `1px solid ${LINE}`, borderRadius: 5, maxHeight: 290, overflowY: 'auto' }}>
+      <div style={{ border: `1px solid ${LINE}`, borderRadius: 5 }}>
         {rows.map((r, i) => {
           const locked = r.v !== undefined && fixed(r.v), hold = locked || (r.v !== undefined && named(r.v))
           return (
@@ -310,7 +322,7 @@ export function ListPop({ title, note = null, list, onSave, onClose, fixed = () 
         })}
       </div>
       <div style={{ display: 'flex', gap: 6 }}>
-        <input value={add} onChange={e => { setAdd(e.target.value); setErr('') }} onKeyDown={e => e.key === 'Enter' && addOne()} placeholder={placeholder} aria-label={placeholder} style={popInput} autoFocus />
+        <input value={add} onChange={e => { setAdd(e.target.value); setErr('') }} onKeyDown={e => e.key === 'Enter' && addOne()} placeholder={placeholder} aria-label={placeholder} style={popInput} />
         <button type="button" onClick={addOne} disabled={!add.trim()} style={{ ...popBtn('#fff', TEAL, TEAL), height: 27, opacity: add.trim() ? 1 : 0.5 }}>Add</button>
       </div>
       {err && <p style={{ margin: 0, fontSize: 12, color: '#B91C1C', fontFamily: F }}>{err}</p>}

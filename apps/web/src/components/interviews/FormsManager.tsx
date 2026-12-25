@@ -72,7 +72,7 @@ export default function FormsManager({ forms, reload, notify, onBack }: { forms:
 
   if (!draft) return (
     <>
-      <ScreenHead title="Interview Form" sub="One form for walk-in and scheduled interviews" onBack={onBack} actions={<PrimaryButton onClick={() => open(null)}><PlusIcon /> New Form</PrimaryButton>} />
+      <ScreenHead title="Interview Form" onBack={onBack} actions={<PrimaryButton onClick={() => open(null)}><PlusIcon /> New Form</PrimaryButton>} />
       <DataTable<FormFull> id="interview-forms" rows={forms} rowKey={x => x.id} onRowClick={x => open(x)} onRowContextMenu={(e, x) => menu.open(e, x)}
         emptyText="No forms yet. Click New Form to make the first one." rowStyle={x => (x.isActive ? undefined : { opacity: 0.6 })}
         columns={[

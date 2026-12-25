@@ -3,14 +3,14 @@
 
 // Accounting Settings, in a bar on top laid out as Excel's (user, 2026-12-25): the company, the books and their entries,
 // tax and FBR, fixed assets, and the records (imports and the audit trail). A switch, box or list in the bar is kept as
-// soon as it is set; what needs more than one box opens a small popup with its own Save.
+// soon as it is set; what needs more than one box opens under the bar with its own Save.
 
 import { useEffect, useState } from 'react'
 import DataTable from '@/components/ui/DataTable'
 import StyledSelect from '@/components/ui/StyledSelect'
 import { PrimaryButton, PlusIcon, FilterBar, FilterPills, FilterSearch, FilterCount } from '@/components/ui/PageChrome'
 import { RowMenu, useRowMenu } from '@/components/ui/RowMenu'
-import { RibbonPage, SettingsList, ListPop, Pop, PopField, PopCheck, popInput, popNote, popLink, useSaid, RI } from '@/components/ui/Ribbon'
+import { RibbonPage, openAt, ListPop, Pop, PopField, PopCheck, popInput, popNote, popLink, useSaid, RI } from '@/components/ui/Ribbon'
 import { P, fmt, AccHeader } from './shared'
 import { get, post, put, errText, F, Chip, loadAccSettings, useAccounts, todayPk, useAccSettings } from './arShared'
 import { METHOD_OPTS } from './AssetPanel'
@@ -34,16 +34,26 @@ const longDate = (d) => (d ? new Date(`${d}T00:00:00Z`).toLocaleDateString('en-G
 
 /** The things of the bar that are screens of their own, with their own heading, filter bar and table. */
 const SCREENS = { codes: Codes, sections: WhtSections, 'fbr-invoices': FbrInvoices, 'fbr-registration': FbrRegistration, classes: Classes, rooms: Rooms, runs: Runs, imports: ImportsTab, audit: AuditTab }
-/** Other screens and old links ask for a popup by its key: it opens over its tab */
-const POPUPS = ['company', 'menu', 'security', 'lock', 'currencies', 'fbr']
+/** The ones with a few boxes and a Save; the last three are an admin's or director's */
+const PANELS = { company: CompanyPop, menu: MenuPop, thanks: ThanksPop, security: SecurityPop, lock: LockPop, fbr: FbrPop }, BOSS = ['security', 'lock', 'fbr']
+/** The lists, and what a line of each may be */
+const LISTS = {
+  currencies: { title: 'Currencies', note: 'A currency in use cannot be removed.', fixed: c => c === 'PKR', placeholder: 'Three letter code, for example AED',
+    clean: t => { if (!/^[A-Za-z]{3}$/.test(t)) throw new Error('Use the three letter code, for example AED.'); return t.toUpperCase() } },
+  paymentMethods: { title: 'Payment Methods', note: 'Entries already saved keep the method they have.' },
+  invoiceMethods: { title: 'Client Payment Methods', note: 'Payments already saved keep the method they have.', named: m => !!INVOICE_METHOD[m], show: m => INVOICE_METHOD[m] ?? m },
+  paymentTerms: { title: 'Payment Terms', note: '0 is due on receipt.', suffix: 'days', placeholder: 'Days, for example 90', sort: (a, b) => a - b,
+    clean: t => { if (!/^\d{1,3}$/.test(t) || Number(t) > 365) throw new Error('Type days from 0 to 365.'); return Number(t) } },
+  creditReasons: { title: 'Credit Note Reasons', fixed: r => ['Bad debt', 'Invoice reversal'].includes(r) },
+  debitReasons: { title: 'Debit Note Reasons', fixed: r => r === 'Bill reversal' },
+}
 
-/** `page`: a tab, a screen or a popup of the bar, the first tab without one; `n` changes on every pick, so picking a thing again starts it afresh. */
+/** `page`: a tab or a thing of the bar, the first tab without one; `n` changes on every pick, so picking a thing again starts it afresh. */
 export function SettingsTab({ page, n }) {
   const { user } = useAuth()
   const boss = user?.role === 'ADMIN' || user?.role === 'DIRECTOR'   // only they move the lock date, the two-step rule and FBR
-  const [s, setS] = useState(null), [pop, setPop] = useState(null), [said, say] = useSaid()
+  const [s, setS] = useState(null), [again, setAgain] = useState(0), [said, say] = useSaid()
   useEffect(() => { get('/accounting/settings').then(setS).catch(e => say({ bad: true, text: errText(e) })) }, [])
-  useEffect(() => { setPop(POPUPS.includes(page) ? page : null) }, [page, n])
 
   /** Only what is sent changes */
   async function save(b) {
@@ -51,32 +61,31 @@ export function SettingsTab({ page, n }) {
     setS(x); setAccountingMenu(x); loadAccSettings(true); loadBrand(true); say({ text: 'Saved' })
   }
   const set = (b) => save(b).catch(e => say({ bad: true, text: errText(e) }))
-  const open = (key) => () => setPop(key)
   const go = (key) => () => goAccounting('settings', key)
   const only = boss ? '' : ' Only an admin or director can change this.'
 
   const tabs = !s ? [] : [
-    { key: 'company-tab', name: 'Company', groups: [
-      { name: 'Profile', items: [{ key: 'company', kind: 'big', label: 'Company Profile', width: 84, picture: <img src={logoOf(s.logoKey)} alt="" style={{ maxWidth: 46, maxHeight: 29, objectFit: 'contain' }} />, onClick: open('company'), shows: s.companyName,
+    { key: 'company-tab', name: 'Company', first: 'company', groups: [
+      { name: 'Profile', items: [{ key: 'company', kind: 'big', label: 'Company Profile', width: 84, picture: <img src={logoOf(s.logoKey)} alt="" style={{ maxWidth: 46, maxHeight: 29, objectFit: 'contain' }} />, onClick: go('company'),
         words: 'logo name address phone email ntn strn', note: 'Name, logo, address, contacts and tax numbers. Printed on invoices, pay slips, statements, emails and asset tags.' }] },
-      { name: 'Papers', items: [{ key: 'thanks', kind: 'big', label: 'Closing Line', icon: RI.doc, tone: '#1E5AA8', onClick: open('thanks'), shows: s.thanksLine ?? 'None', note: 'The line at the foot of invoices, statements and other papers, after the company name.' }] },
-      { name: 'Sidebar', items: [{ key: 'menu', kind: 'big', label: 'Accounting Menu', icon: RI.list, onClick: open('menu'), shows: `${accountingMenu(s).shown.length} sections`, note: 'Which sections the sidebar lists under Accounting, and in what order.' }] },
-      { name: 'Security', items: [{ key: 'security', kind: 'big', label: 'Two-step Sign-in', icon: RI.shield, tone: '#15803D', disabled: !boss, onClick: open('security'), shows: s.require2fa ? 'Required' : 'Optional', note: `A code from an authenticator app after the password, for admins, directors and accountants.${only}` }] },
+      { name: 'Papers', items: [{ key: 'thanks', kind: 'big', label: 'Closing Line', icon: RI.doc, tone: '#1E5AA8', onClick: go('thanks'), note: 'The line at the foot of invoices, statements and other papers, after the company name.' }] },
+      { name: 'Sidebar', items: [{ key: 'menu', kind: 'big', label: 'Accounting Menu', icon: RI.list, onClick: go('menu'), note: 'Which sections the sidebar lists under Accounting, and in what order.' }] },
+      { name: 'Security', items: [{ key: 'security', kind: 'big', label: 'Two-step Sign-in', icon: RI.shield, tone: '#15803D', disabled: !boss, onClick: go('security'), note: `A code from an authenticator app after the password, for admins, directors and accountants.${only}` }] },
     ] },
-    { key: 'books', name: 'Books and Entries', groups: [
+    { key: 'books', name: 'Books and Entries', first: boss ? 'lock' : 'currencies', groups: [
       { name: 'Period', items: [
         { key: 'frequency', kind: 'pick', label: 'Reporting period', at: s.frequency, onSet: v => set({ frequency: v }), options: [['monthly', 'Monthly'], ['quarterly', 'Quarterly'], ['yearly', 'Yearly']].map(([value, label]) => ({ value, label })), note: 'Depreciation and amortisation post by themselves at the end of each period.' },
         { key: 'yearStart', kind: 'pick', label: 'Year starts in', at: s.yearStart, onSet: v => set({ yearStart: Number(v) }), options: MONTHS, note: 'The first month of the financial year. “This year” and “this quarter” on every report go by it.' },
       ] },
-      { name: 'Closed books', items: [{ key: 'lock', kind: 'big', label: 'Books Lock', icon: RI.lock, tone: '#B45309', disabled: !boss, onClick: open('lock'), shows: s.lockDate ? `Locked up to ${longDate(s.lockDate)}${s.lockedBy ? `, by ${s.lockedBy}` : ''}` : 'Open', note: `Nothing dated on or before the lock date can be added, changed or deleted.${only}` }] },
+      { name: 'Closed books', items: [{ key: 'lock', kind: 'big', label: 'Books Lock', icon: RI.lock, tone: '#B45309', disabled: !boss, onClick: go('lock'), note: `Nothing dated on or before the lock date can be added, changed or deleted.${only}` }] },
       { name: 'Columns on entries', items: [['useLocations', 'Locations', 'Offices'], ['useProjects', 'Projects', 'Projects'], ['useCostCentres', 'Cost centres', 'Cost centres']].map(([k, label, about]) => (
         { key: k, kind: 'check', label, on: s[k], onSet: v => set({ [k]: v }), note: `${about} on entries, bills and invoices. Switched off, what is already tagged stays tagged.` })) },
-      { name: 'Money', items: [{ key: 'currencies', kind: 'big', label: 'Currencies', icon: RI.coins, tone: '#B7791F', onClick: open('currencies'), shows: s.currencies.join(', '), note: 'What entries, customers and vendors may use. PKR is the books’ own currency.' }] },
+      { name: 'Money', items: [{ key: 'currencies', kind: 'big', label: 'Currencies', icon: RI.coins, tone: '#B7791F', onClick: go('currencies'), note: 'What entries, customers and vendors may use. PKR is the books’ own currency.' }] },
       { name: 'Lists', items: [
-        { key: 'paymentMethods', label: 'Payment Methods', icon: RI.card, onClick: open('paymentMethods'), shows: s.paymentMethods.join(', '), note: 'On receipts, bill payments and deposits.' },
-        { key: 'paymentTerms', label: 'Payment Terms', icon: RI.calendar, tone: '#1E5AA8', onClick: open('paymentTerms'), shows: s.paymentTerms.map(d => (d ? `${d} days` : 'On receipt')).join(', '), note: 'How long a customer or vendor has to pay.' },
-        { key: 'creditReasons', label: 'Credit Note Reasons', icon: RI.undo, tone: '#15803D', onClick: open('creditReasons'), shows: s.creditReasons.join(', '), note: 'Why an amount is taken off what a customer owes.' },
-        { key: 'debitReasons', label: 'Debit Note Reasons', icon: RI.undo, tone: '#B45309', onClick: open('debitReasons'), shows: s.debitReasons.join(', '), note: 'Why an amount is taken off what we owe a vendor.' },
+        { key: 'paymentMethods', label: 'Payment Methods', icon: RI.card, onClick: go('paymentMethods'), note: 'On receipts, bill payments and deposits.' },
+        { key: 'paymentTerms', label: 'Payment Terms', icon: RI.calendar, tone: '#1E5AA8', onClick: go('paymentTerms'), note: 'How long a customer or vendor has to pay.' },
+        { key: 'creditReasons', label: 'Credit Note Reasons', icon: RI.undo, tone: '#15803D', onClick: go('creditReasons'), note: 'Why an amount is taken off what a customer owes.' },
+        { key: 'debitReasons', label: 'Debit Note Reasons', icon: RI.undo, tone: '#B45309', onClick: go('debitReasons'), note: 'Why an amount is taken off what we owe a vendor.' },
       ] },
       { name: 'Days', items: [
         { key: 'reminderDays', kind: 'num', label: 'Payment reminder after', at: s.reminderDays, empty: 'Off', min: 1, max: 90, unit: 'days', onSet: v => set({ reminderDays: v }), note: 'One email to the customer, this many days after an invoice falls due. Empty: no automatic reminders.' },
@@ -84,58 +93,42 @@ export function SettingsTab({ page, n }) {
       ] },
       { name: 'Client invoices', items: [
         { key: 'invoiceDays', kind: 'num', label: 'Due after', at: s.invoiceDays, min: 0, max: 365, unit: 'days', onSet: v => set({ invoiceDays: v }), words: 'client invoice due', name: 'Client invoice due after', note: 'The due date a new client invoice starts with.' },
-        { key: 'invoiceMethods', label: 'Client Payment Methods', icon: RI.card, onClick: open('invoiceMethods'), shows: s.invoiceMethods.map(m => INVOICE_METHOD[m] ?? m).join(', '), note: 'How clients pay their invoices, in Invoicing.' },
+        { key: 'invoiceMethods', label: 'Client Payment Methods', icon: RI.card, onClick: go('invoiceMethods'), note: 'How clients pay their invoices, in Invoicing.' },
       ] },
     ] },
-    { key: 'tax', name: 'Tax and FBR', groups: [
+    { key: 'tax', name: 'Tax and FBR', first: 'codes', groups: [
       { name: 'Entries', items: [{ key: 'taxEnabled', kind: 'check', label: 'Tax on entries', on: s.taxEnabled, onSet: v => set({ taxEnabled: v }), words: 'sales tax withholding', note: 'Adds the Tax column and Amounts are to entries, and withholding to payments and receipts.' }] },
       { name: 'Rates', items: [
-        { key: 'codes', kind: 'big', label: 'Sales Tax Codes', icon: RI.percent, active: page === 'codes', onClick: go('codes'), note: 'Each sales tax with its rate and accounts.' },
-        { key: 'sections', kind: 'big', label: 'Withholding Sections', icon: RI.percent, tone: '#6D28D9', width: 78, active: page === 'sections', onClick: go('sections'), note: 'Each income tax section with its rates.' },
+        { key: 'codes', kind: 'big', label: 'Sales Tax Codes', icon: RI.percent, onClick: go('codes'), note: 'Each sales tax with its rate and accounts.' },
+        { key: 'sections', kind: 'big', label: 'Withholding Sections', icon: RI.percent, tone: '#6D28D9', width: 78, onClick: go('sections'), note: 'Each income tax section with its rates.' },
       ] },
       { name: 'FBR digital invoicing', items: [
-        { key: 'fbr', kind: 'big', label: 'FBR Setup', icon: RI.key, tone: '#B45309', disabled: !boss, onClick: open('fbr'), shows: s.fbr.on ? `On, ${s.fbr.mode === 'production' ? 'live' : 'sandbox'}` : 'Off', words: 'token sandbox province hs code', note: `Sends invoices to FBR and prints its number, QR code and logo on them.${only}` },
-        { key: 'fbr-invoices', kind: 'big', label: 'FBR Invoices', icon: RI.doc, active: page === 'fbr-invoices', onClick: go('fbr-invoices'), note: 'What was sent to FBR and what it answered.' },
-        { key: 'fbr-registration', kind: 'big', label: 'FBR Registration', icon: RI.shield, tone: '#15803D', width: 78, active: page === 'fbr-registration', onClick: go('fbr-registration'), note: 'What FBR asks for before it gives a live token.' },
+        { key: 'fbr', kind: 'big', label: 'FBR Setup', icon: RI.key, tone: '#B45309', disabled: !boss, onClick: go('fbr'), words: 'token sandbox province hs code', note: `Sends invoices to FBR and prints its number, QR code and logo on them.${only}` },
+        { key: 'fbr-invoices', kind: 'big', label: 'FBR Invoices', icon: RI.doc, onClick: go('fbr-invoices'), note: 'What was sent to FBR and what it answered.' },
+        { key: 'fbr-registration', kind: 'big', label: 'FBR Registration', icon: RI.shield, tone: '#15803D', width: 78, onClick: go('fbr-registration'), note: 'What FBR asks for before it gives a live token.' },
       ] },
     ] },
     { key: 'fixed', name: 'Fixed Assets', first: 'classes', groups: [
       { name: 'Register', items: [
-        { key: 'classes', kind: 'big', label: 'Asset Classes', icon: RI.cube, active: page === 'classes', onClick: go('classes') },
-        { key: 'rooms', kind: 'big', label: 'Asset Locations', icon: RI.pin, tone: '#B45309', active: page === 'rooms', onClick: go('rooms') },
+        { key: 'classes', kind: 'big', label: 'Asset Classes', icon: RI.cube, onClick: go('classes') },
+        { key: 'rooms', kind: 'big', label: 'Asset Locations', icon: RI.pin, tone: '#B45309', onClick: go('rooms') },
         { key: 'opening', kind: 'big', label: 'Opening Register', icon: RI.book, tone: '#1E5AA8', onClick: () => goAccounting('assets', 'opening'), hint: 'The assets the business already held when the books started' },
       ] },
-      { name: 'Depreciation', items: [{ key: 'runs', kind: 'big', label: 'Depreciation Runs', icon: RI.clock, tone: '#6D28D9', width: 84, active: page === 'runs', onClick: go('runs') }] },
+      { name: 'Depreciation', items: [{ key: 'runs', kind: 'big', label: 'Depreciation Runs', icon: RI.clock, tone: '#6D28D9', width: 84, onClick: go('runs') }] },
       { name: 'Investment property', items: [{ key: 'ipModel', kind: 'pick', label: 'Model', at: s.ipModel, width: 130, onSet: v => set({ ipModel: v }), words: 'investment property ias 40', options: [{ value: 'cost', label: 'Cost model' }, { value: 'fair_value', label: 'Fair value model' }], hint: 'IAS 40.30. Fair value: changes go to profit or loss and nothing is depreciated. Cost: depreciated as fixed assets, fair value noted.' }] },
     ] },
     { key: 'data', name: 'Data and Records', first: 'imports', groups: [
-      { name: 'Bring in', items: [{ key: 'imports', kind: 'big', label: 'Imports', icon: RI.upload, active: page === 'imports', onClick: go('imports') }] },
-      { name: 'Records', items: [{ key: 'audit', kind: 'big', label: 'Audit Trail', icon: RI.clock, tone: '#B7791F', active: page === 'audit', onClick: go('audit') }] },
+      { name: 'Bring in', items: [{ key: 'imports', kind: 'big', label: 'Imports', icon: RI.upload, onClick: go('imports') }] },
+      { name: 'Records', items: [{ key: 'audit', kind: 'big', label: 'Audit Trail', icon: RI.clock, tone: '#B7791F', onClick: go('audit') }] },
     ] },
   ]
-  const at = tabs.find(t => t.key === page) ?? tabs.find(t => t.groups.some(g => g.items.some(i => i.key === page))) ?? tabs[0]
-  const shown = SCREENS[page] ? page : at?.first, Screen = SCREENS[shown]
-  const close = () => setPop(null)
-  const list = (key, title, more = {}) => pop === key && <ListPop title={title} list={s[key]} onClose={close} onSave={v => save({ [key]: v })} {...more} />
+  const [at, shown] = openAt(tabs, page)
+  const Screen = SCREENS[shown], Panel = boss || !BOSS.includes(shown) ? PANELS[shown] : null, list = LISTS[shown]
   return (
-    <RibbonPage bare title="Settings" onBack={() => (window.history.length > 1 ? window.history.back() : goAccounting('home'))} find="Find a setting" at={shown ?? at?.key} tabs={tabs} tab={at?.key} onTab={k => goAccounting('settings', tabs.find(t => t.key === k).first ?? k)} right={said}>
-      {Screen ? <Screen key={`${shown}${n}`} /> : at && <SettingsList tab={at} id={`acc-settings-${at.key}`} />}
-      {s && pop === 'company' && <CompanyPop s={s} onSave={save} onClose={close} />}
-      {s && pop === 'menu' && <MenuPop s={s} onSave={save} onClose={close} />}
-      {s && pop === 'thanks' && <ThanksPop s={s} onSave={save} onClose={close} />}
-      {s && boss && pop === 'security' && <SecurityPop s={s} onSave={save} onClose={close} />}
-      {s && boss && pop === 'lock' && <LockPop current={s.lockDate} onSave={save} onClose={close} />}
-      {s && boss && pop === 'fbr' && <FbrPop s={s} onSave={save} onClose={close} />}
-      {s && <>
-        {list('currencies', 'Currencies', { note: 'A currency in use cannot be removed.', fixed: c => c === 'PKR', placeholder: 'Three letter code, for example AED',
-          clean: t => { if (!/^[A-Za-z]{3}$/.test(t)) throw new Error('Use the three letter code, for example AED.'); return t.toUpperCase() } })}
-        {list('paymentMethods', 'Payment Methods', { note: 'Entries already saved keep the method they have.' })}
-        {list('invoiceMethods', 'Client Payment Methods', { note: 'Payments already saved keep the method they have.', named: m => !!INVOICE_METHOD[m], show: m => INVOICE_METHOD[m] ?? m })}
-        {list('paymentTerms', 'Payment Terms', { note: '0 is due on receipt.', suffix: 'days', placeholder: 'Days, for example 90', sort: (a, b) => a - b,
-          clean: t => { if (!/^\d{1,3}$/.test(t) || Number(t) > 365) throw new Error('Type days from 0 to 365.'); return Number(t) } })}
-        {list('creditReasons', 'Credit Note Reasons', { fixed: r => ['Bad debt', 'Invoice reversal'].includes(r) })}
-        {list('debitReasons', 'Debit Note Reasons', { fixed: r => r === 'Bill reversal' })}
-      </>}
+    <RibbonPage bare title="Settings" onBack={() => (window.history.length > 1 ? window.history.back() : goAccounting('home'))} find="Find a setting" at={shown ?? at?.key} tabs={tabs} tab={at?.key} onTab={k => goAccounting('settings', k)} right={said}>
+      {Screen && <Screen key={`${shown}${n}`} />}
+      {s && Panel && <Panel key={`${shown}${n}${again}`} s={s} onSave={save} onClose={() => setAgain(again + 1)} />}
+      {s && list && <ListPop key={`${shown}${n}${again}`} {...list} list={s[shown]} onSave={v => save({ [shown]: v })} onClose={() => setAgain(again + 1)} />}
     </RibbonPage>
   )
 }
@@ -157,7 +150,7 @@ function CompanyPop({ s, onSave, onClose }) {
   }
   const field = (k, l, max, span = 1) => <PopField label={l} span={span}><input value={v[k] ?? ''} maxLength={max} onChange={e => set({ [k]: e.target.value })} style={popInput} /></PopField>
   return (
-    <Pop title="Company Profile" width={500} onClose={onClose} onSave={() => onSave(v)} disabled={up || !v.companyName?.trim()}>
+    <Pop title="Company Profile" width={720} onClose={onClose} onSave={() => onSave(v)} disabled={up || !v.companyName?.trim()}>
       <div style={{ display: 'flex', gap: 14, alignItems: 'flex-start', flexWrap: 'wrap' }}>
         <div style={{ width: 104, display: 'flex', flexDirection: 'column', gap: 4 }}>
           <label title="Change the logo" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 104, height: 84, borderRadius: 6, border: `1px dashed ${TEAL}`, background: '#F5FAFB', cursor: 'pointer', overflow: 'hidden', padding: 6 }}>
@@ -201,7 +194,7 @@ function SecurityPop({ s, onSave, onClose }) {
 }
 
 // ── Books lock: set, move or clear ────────────────────────────────────────────
-function LockPop({ current, onSave, onClose }) {
+function LockPop({ s: { lockDate: current }, onSave, onClose }) {
   const [d, setD] = useState(current ?? ''), [open, setOpen] = useState(false)
   return (
     <Pop title="Books Lock" width={350} onClose={onClose} onSave={() => onSave({ lockDate: open ? null : d })} saveLabel={open ? 'Unlock All' : 'Lock'} disabled={!open && (!d || d === current)}>
@@ -217,7 +210,7 @@ function FbrPop({ s, onSave, onClose }) {
   const [v, setV] = useState(s.fbr), set = (p) => setV(x => ({ ...x, ...p }))
   const field = (k, l, ph) => <PopField label={l}><input value={v[k] ?? ''} placeholder={ph} onChange={e => set({ [k]: e.target.value })} style={popInput} /></PopField>
   return (
-    <Pop title="FBR Setup" width={460} onClose={onClose} onSave={() => onSave({ fbr: v })}>
+    <Pop title="FBR Setup" width={620} onClose={onClose} onSave={() => onSave({ fbr: v })}>
       <PopCheck on={v.on} onChange={on => set({ on })}>Send invoices to FBR and print its number, QR code and logo on them</PopCheck>
       <div style={two}>
         <PopField label="FBR system"><StyledSelect compact value={v.mode} onChange={mode => set({ mode })} options={[{ value: 'sandbox', label: 'Sandbox, for tests' }, { value: 'production', label: 'Live' }]} /></PopField>
@@ -264,7 +257,7 @@ function MenuPop({ s, onSave, onClose }) {
   return (
     <Pop title="Accounting Menu" width={330} onClose={onClose} disabled={!rows.some(r => r.on)} onSave={() => onSave({ menu: rows.filter(r => r.on).map(r => r.key), menuHidden: rows.filter(r => !r.on).map(r => r.key) })}>
       <p style={popNote}>For everyone who has Accounting. Drag a line to move it. One not ticked still opens from Accounting Home.</p>
-      <div style={{ border: '1px solid #D3E1E6', borderRadius: 5, maxHeight: 400, overflowY: 'auto' }}>
+      <div style={{ border: '1px solid #D3E1E6', borderRadius: 5 }}>
         {rows.map((x, i) => (
           <div key={x.key} draggable onDragStart={e => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', x.key); setDrag(x.key) }} onDragEnd={() => setDrag(null)}
             onDragOver={e => { if (drag) e.preventDefault() }} onDrop={e => e.preventDefault()} onDragEnter={() => { if (drag) move(rows.findIndex(y => y.key === drag), i) }}
@@ -327,7 +320,7 @@ function ClassPopup({ c, onClose, onSaved }) {
     onSaved()
   }
   return (
-    <Pop title={`${c.accountName}, ${REG[c.register]}`} width={440} onClose={onClose} onSave={save}>
+    <Pop row title={`${c.accountName}, ${REG[c.register]}`} width={520} onClose={onClose} onSave={save}>
       <PopField label={`Accumulated ${word ? `a${word}` : 'depreciation'} account`}><StyledSelect compact value={v.accDepAccountId} onChange={x => set({ accDepAccountId: x })} placeholder="Made when first used" options={accDeps.map(a => ({ value: a.id, label: a.accountName, code: a.accountCode }))} /></PopField>
       <PopField label={`${word ? `A${word}` : 'Depreciation'} charged to`}><StyledSelect compact value={v.expenseAccountId} onChange={x => set({ expenseAccountId: x })} placeholder="Made when first used" options={expenses.map(a => ({ value: a.id, label: a.accountName, code: a.accountCode }))} /></PopField>
       <div style={two}>
@@ -387,7 +380,7 @@ function RoomPopup({ r, offices, onClose, onSaved }) {
     onSaved()
   }
   return (
-    <Pop title={r.id ? 'Edit Location' : 'Add Location'} width={320} onClose={onClose} onSave={save} disabled={!v.name.trim() || (offices.length > 0 && !v.locationId)}>
+    <Pop row title={r.id ? 'Edit Location' : 'Add Location'} width={400} onClose={onClose} onSave={save} disabled={!v.name.trim() || (offices.length > 0 && !v.locationId)}>
       {offices.length > 0 && <PopField label="Office"><StyledSelect compact value={v.locationId} onChange={x => setV(p => ({ ...p, locationId: x }))} options={offices.map(o => ({ value: o.id, label: o.name }))} /></PopField>}
       <PopField label="Location"><input value={v.name} autoFocus onChange={e => setV(p => ({ ...p, name: e.target.value }))} placeholder="For example HR office" style={popInput} /></PopField>
     </Pop>

@@ -127,7 +127,7 @@ export function ClassificationsTab() {
   // ── Render ─────────────────────────────────────────────────────────────────
   return (
     <div onClick={() => setCtxMenu(null)}>
-      <AccHeader title="Classifications" note="Pick a level on the left to see what sits under it. Right-click an item to edit, disable or delete it." />
+      <AccHeader title="Classifications" />
 
       {/* Floating toast */}
       {msg && (

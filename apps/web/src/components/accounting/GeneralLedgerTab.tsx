@@ -124,7 +124,7 @@ export function GLTab({ initial = null }) {
 
   return (
     <div>
-      <AccHeader title="General Ledger" note="Account by account, every posted line with its running balance"
+      <AccHeader title="General Ledger"
         actions={<ExportBtn head onPDF={doPDF} onXLSX={doXLSX} disabled={exporting || !groups.length} />} />
 
       <FilterBar>

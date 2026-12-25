@@ -644,7 +644,7 @@ function Rules({ accounts, onBack }) {
   const amounts = (r) => [r.minAmount !== null && `from ${fmt(r.minAmount)}`, r.maxAmount !== null && `up to ${fmt(r.maxAmount)}`].filter(Boolean).join(' ')
   return (
     <>
-      <AccHeader title="Bank Rules" note="The first rule that fits a new statement line acts on it, lowest priority number first" onBack={onBack}
+      <AccHeader title="Bank Rules" onBack={onBack}
         actions={<PrimaryButton onClick={() => setEdit({})}><PlusIcon /> New Rule</PrimaryButton>} />
       <DataTable id="bank-rules" rows={rows ?? []} loading={!rows} rowKey={r => r.id} minWidth={1050}
         emptyText="No rules yet. A rule puts lines like bank charges or utility bills in the right account by itself."

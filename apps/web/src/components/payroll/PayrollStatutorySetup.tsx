@@ -2,7 +2,7 @@
 'use client'
 
 // Payroll Settings, Tax and Statutory (Phase 7): income tax, EOBI, social security, provident fund, gratuity, loans and final
-// settlement, each off until switched on. The percents are set in the bar; the rest of a part in its popup, which also switches it on.
+// settlement, each off until switched on. The percents are set in the bar; the rest of a part under it, where it is also switched on.
 
 import { useState } from 'react'
 import StyledSelect from '@/components/ui/StyledSelect'
@@ -12,7 +12,7 @@ import { Pop, PopField, PopCheck, popInput, popNote, popLink, RI } from '@/compo
 import { useAccounts } from '@/components/accounting/arShared'
 import { TEAL, amount, thisMonth } from './payrollShared'
 
-/** Name, what it does, and what its popup asks besides who and which accounts */
+/** Name, what it does, and what is asked besides who and which accounts */
 const PARTS = {
   tax: ['Income tax', 'Section 149, worked out from the year\'s salary and settled exactly by June.'],
   eobi: ['EOBI', 'A percent of the minimum wage, whatever the salary.', ['wage', 'Minimum wage (PKR)']],
@@ -24,20 +24,20 @@ const PARTS = {
 }
 const lastYear = (b) => Object.keys(b.tax.years).sort().at(-1) ?? ''
 
-/** The bar's groups, one for each part. `open(what, part, on)` gives the click that opens a popup. */
+/** The bar's groups, one for each part. `open(key, on)` gives the click that opens a thing of the bar. */
 export function statutoryGroups({ b, set, open }) {
   const on = (part) => ({ key: part, kind: 'check', label: PARTS[part][0], on: b[part].on, words: 'statutory', note: PARTS[part][1],
-    onSet: v => (v && part !== 'settlement' ? open('part', part, true)() : set({ [part]: { on: v } })) })
+    onSet: v => (v && part !== 'settlement' ? open(`${part}-setup`, true)() : set({ [part]: { on: v } })) })
   const pct = (part, k, label, note, more = {}) => ({ key: `${part}.${k}`, kind: 'num', label, name: `${PARTS[part][0]}: ${label.toLowerCase()}`, at: b[part][k], max: 100, unit: '%', words: part, note, onSet: v => set({ [part]: { [k]: v } }), ...more })
-  const setup = (part, shows = undefined) => ({ key: `${part}-setup`, label: 'Set Up', name: `${PARTS[part][0]}: set up`, icon: RI.list, words: `${PARTS[part][0]} accounts exempt`, shows, note: 'Who it does not apply to, and the accounts it posts to.', onClick: open('part', part) })
+  const setup = (part) => ({ key: `${part}-setup`, label: 'Set Up', name: `${PARTS[part][0]}: set up`, icon: RI.list, words: `${PARTS[part][0]} accounts exempt`, note: 'Who it does not apply to, and the accounts it posts to.', onClick: open(`${part}-setup`) })
   const year = lastYear(b)
   return [
     { name: 'Income tax', items: [on('tax'),
-      { key: 'slabs', label: 'Tax Slabs', icon: RI.percent, tone: '#B45309', onClick: open('slabs'), shows: year ? `Up to tax year ${year}` : 'None', words: 'income tax rate year', note: 'What each part of a year\'s income is taxed at, for every tax year.' },
-      { key: 'paid', label: 'Already Paid', icon: RI.coins, tone: '#15803D', onClick: open('paid'), shows: `${Object.keys(b.tax.opening[year] ?? {}).length} people in ${year}`, words: 'income tax opening earlier employer', note: 'Salary paid and tax taken before payroll started here, or by an earlier employer. The months left take it into account.' },
+      { key: 'slabs', label: 'Tax Slabs', icon: RI.percent, tone: '#B45309', onClick: open('slabs'), words: 'income tax rate year', note: 'What each part of a year\'s income is taxed at, for every tax year.' },
+      { key: 'paid', label: 'Already Paid', icon: RI.coins, tone: '#15803D', onClick: open('paid'), words: 'income tax opening earlier employer', note: 'Salary paid and tax taken before payroll started here, or by an earlier employer. The months left take it into account.' },
       setup('tax')] },
-    { name: 'EOBI', items: [on('eobi'), pct('eobi', 'employee', 'From the employee', 'Taken off the salary.'), pct('eobi', 'employer', 'From the company', 'A cost on top of the salary.'), setup('eobi', `Minimum wage ${amount(b.eobi.wage)}`)] },
-    { name: 'Social security', items: [on('pessi'), pct('pessi', 'rate', 'Rate', 'A cost on top of the salary.'), setup('pessi', `Pay up to ${amount(b.pessi.ceiling)}`)] },
+    { name: 'EOBI', items: [on('eobi'), pct('eobi', 'employee', 'From the employee', 'Taken off the salary.'), pct('eobi', 'employer', 'From the company', 'A cost on top of the salary.'), setup('eobi')] },
+    { name: 'Social security', items: [on('pessi'), pct('pessi', 'rate', 'Rate', 'A cost on top of the salary.'), setup('pessi')] },
     { name: 'Provident fund', items: [on('pf'), pct('pf', 'employee', 'From the employee', 'Taken off the salary and kept for the person.'), pct('pf', 'employer', 'From the company', 'Added by the company.'), setup('pf')] },
     { name: 'Gratuity', items: [on('gratuity'), pct('gratuity', 'days', 'For each year', 'Days of basic for each year of service.', { min: 1, max: 90, unit: 'days' }), pct('gratuity', 'minYears', 'Due after', 'Someone leaving sooner gets none.', { max: 20, unit: 'years' }), setup('gratuity')] },
     { name: 'Leaving and loans', items: [on('loans'), on('settlement'), setup('loans')] },
@@ -45,8 +45,8 @@ export function statutoryGroups({ b, set, open }) {
 }
 
 export function StatutoryPop({ what, ...p }) {
-  const Shown = { part: PartPop, slabs: SlabsPop, paid: PaidPop }[what]
-  return <Shown {...p} />
+  const Shown = { slabs: SlabsPop, paid: PaidPop }[what] ?? PartPop
+  return <Shown part={what.replace('-setup', '')} {...p} />
 }
 
 /** One part: on or off, its amount, who it leaves out and its accounts. `on`: opened by ticking it in the bar. */
@@ -62,7 +62,7 @@ function PartPop({ part, on = false, b, staff, onSave, onClose }) {
     </PopField>
   )
   return (
-    <Pop title={label} width={460} onClose={onClose} saveLabel={f.on && !b[part].on ? 'Save and Switch On' : 'Save'}
+    <Pop title={label} width={620} onClose={onClose} saveLabel={f.on && !b[part].on ? 'Save and Switch On' : 'Save'}
       onSave={() => onSave({ [part]: { on: f.on, ...(money ? { [money[0]]: f.value } : {}) }, exempt: { [part]: f.skip }, accounts: acc })}>
       <PopCheck on={f.on} onChange={v => set({ on: v })}>Switched on</PopCheck>
       <p style={popNote}>{about}</p>

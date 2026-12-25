@@ -474,7 +474,7 @@ export function RecurringTab() {
   const m = menu.menu?.row
   return (
     <>
-      <AccHeader title="Recurring" note="Entries that make themselves on a schedule. Tick Repeat this entry on a form to add one." />
+      <AccHeader title="Recurring" />
       <FilterBar>
         <FilterPills value={status} onChange={setStatus} options={R_STATUS} />
         <FilterSep />

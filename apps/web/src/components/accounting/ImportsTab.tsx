@@ -139,7 +139,7 @@ function ImportScreen({ k, onBack }) {
 
   return (
     <>
-      <AccHeader title={k.title} note={k.note} onBack={onBack} actions={<SecondaryButton onClick={() => downloadTemplate(k)}>Download Template</SecondaryButton>} />
+      <AccHeader title={k.title} onBack={onBack} actions={<SecondaryButton onClick={() => downloadTemplate(k)}>Download Template</SecondaryButton>} />
       <Section n={1} title="Pick the file">
         <div style={{ display: 'flex', gap: 16, alignItems: 'center', flexWrap: 'wrap' }}>
           <input type="file" accept=".csv,.txt,.xlsx" onChange={e => pick(e.target.files?.[0])} style={{ fontSize: 12.5, color: NAVY }} />

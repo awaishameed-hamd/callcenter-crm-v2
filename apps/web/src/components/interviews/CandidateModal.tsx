@@ -122,7 +122,7 @@ export default function CandidateModal({ mode, meta, interview, copyFrom, onClos
   }
 
   const title = mode === 'edit' ? 'Edit Candidate' : mode === 'walkin' ? 'Walk-in Candidate' : 'Schedule Interview'
-  const sub = mode === 'walkin' ? 'Came in without an appointment, the interview starts now' : copyFrom ? `A copy of ${copyFrom.candidate.fullName}'s interview, for a new candidate` : undefined
+  const sub = mode !== 'walkin' && copyFrom ? `A copy of ${copyFrom.candidate.fullName}'s interview, for a new candidate` : undefined
   const interviewers = (meta?.interviewers ?? []).map(u => ({ value: u.id, label: u.displayName }))
   const filled = (list: string[]) => list.filter(v => v.trim()).length
   const slot = mode === 'schedule' ? [position, date, time] : mode === 'walkin' ? [position] : []   // what the interview card needs
