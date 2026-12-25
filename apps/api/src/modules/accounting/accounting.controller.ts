@@ -8,6 +8,7 @@ const side = (s: string): Side => (s === 'vendors' ? 'vendor' : 'customer')
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard'
 import { CurrentUser }  from '../../common/decorators/current-user.decorator'
 import { PapersService } from './papers.service'
+import { SearchService } from './search.service'
 
 @Injectable()
 export class AccountantGuard implements CanActivate {
@@ -22,7 +23,9 @@ export class AccountantGuard implements CanActivate {
 @UseGuards(JwtAuthGuard, AccountantGuard)
 @Controller('accounting')
 export class AccountingController {
-  constructor(private acc: AccountingService, private arap: ArApService, private papers: PapersService) {}
+  constructor(private acc: AccountingService, private arap: ArApService, private papers: PapersService, private find: SearchService) {}
+
+  @Get('search')                             search(@Query('q') q?: string) { return this.find.search(q) }
 
   // Customers and vendors, QuickBooks style (ar-ap.service)
   @Get('dashboard')                          dashboard() { return this.arap.dashboard() }

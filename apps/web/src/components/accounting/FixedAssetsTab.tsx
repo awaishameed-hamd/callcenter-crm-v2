@@ -53,7 +53,7 @@ function usePlaces() {
 
 export function FixedAssetsTab({ initial = null }) {
   const [reg, setReg] = useState(['intangible', 'investment'].includes(initial) ? initial : 'ppe')
-  const [view, setView] = useState(['opening', 'schedule', 'revalue', 'new'].includes(initial) ? { kind: initial } : { kind: 'list' })
+  const [view, setView] = useState(['opening', 'schedule', 'revalue', 'new'].includes(initial) ? { kind: initial } : initial?.startsWith('open:') ? { kind: 'asset', id: initial.slice(5) } : { kind: 'list' })
   const [classes, setClasses] = useState([])
   const places = usePlaces()
   const loadClasses = () => get('/accounting/fixed-assets/classes').then(setClasses).catch(() => setClasses([]))

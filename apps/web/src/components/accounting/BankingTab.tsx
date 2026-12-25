@@ -64,8 +64,8 @@ export const Tick = ({ on, onChange, title = '' }) => (
 
 // ══ Accounts ═════════════════════════════════════════════════════════════════
 
-export function BankingTab() {
-  const [view, setView] = useState(null)
+export function BankingTab({ initial = null }) {
+  const [view, setView] = useState(initial ? { kind: 'account', id: initial } : null)
   const [list, setList] = useState(null)
   const load = () => get('/accounting/banking/accounts').then(setList).catch(() => setList([]))
   useEffect(() => { load() }, [])

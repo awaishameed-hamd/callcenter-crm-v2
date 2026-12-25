@@ -104,7 +104,8 @@ function Kpi({ icon, label, value, note, tone, active, onClick }) {
   )
 }
 
-export function PartyCentre({ side, initialPanel, onLeave }) {
+/** `initialPanel`: a screen a shortcut opens, or from the search bar "open:<party id>" and "paper:<quote or order id>". */
+export function PartyCentre({ side, initialPanel, changed = 0, onLeave }) {
   const S = SIDE[side], isVendor = side === 'vendor'
   const phone = usePhone()
   const accounts = useAccounts()
@@ -115,7 +116,9 @@ export function PartyCentre({ side, initialPanel, onLeave }) {
   const [openDocs, setOpenDocs] = useState(null)
   const [filter, setFilter] = useKept(side + 'Open', 'all')
   const [tab, setTab] = useKept(side + 'Tab', 'transactions')
-  const [panel, setPanel] = useState(initialPanel ? { kind: initialPanel, shortcut: true } : null)   // shortcut: opened from another page, Back goes there
+  const [, searched, foundId] = initialPanel?.match(/^(open|paper):(.+)$/) ?? []
+  const [panel, setPanel] = useState(searched === 'open' ? null : searched ? { kind: 'papers', form: { kind: isVendor ? 'order' : 'quote', id: foundId }, shortcut: true }
+    : initialPanel ? { kind: initialPanel, shortcut: true } : null)   // shortcut: opened from another page, Back goes there
   const [modal, setModal] = useState(null)
 
   const loadList = useCallback(() => get(`/accounting/centre/${S.path}`).then(setData).catch(() => {}), [S.path])
@@ -123,12 +126,13 @@ export function PartyCentre({ side, initialPanel, onLeave }) {
     if (selectedId) get(`/accounting/centre/${S.path}/${selectedId}`).then(setDetail).catch(() => setDetail(null))
     else get(`/accounting/open-documents/${S.path}`).then(setOpenDocs).catch(() => setOpenDocs([]))
   }, [S.path, selectedId])
-  useEffect(() => { loadList() }, [loadList])
-  useEffect(() => { setDetail(null); loadRight() }, [loadRight])
+  useEffect(() => { loadList() }, [loadList, changed])
+  useEffect(() => { setDetail(null); loadRight() }, [loadRight, changed])
   const refresh = () => { setPanel(null); loadList(); loadRight() }
 
   const party = detail?.party
   const select = (id) => { setSelectedId(id); setTab('transactions'); setPanel(null); window.scrollTo?.({ top: 0 }) }
+  useEffect(() => { if (searched === 'open') select(foundId) }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   async function voidDoc(row) {
     if (!window.confirm(`Void ${row.number}? A reversing entry is posted and it stops counting. This cannot be undone.`)) return

@@ -33,10 +33,10 @@ const smallBtn = (bg: string, fg = '#fff', border = 'none'): React.CSSProperties
 const WA = { dark: '#075E54', mid: '#128C7E', green: '#25D366' }
 const heroPill = (grad: string): React.CSSProperties => ({ display: 'inline-flex', alignItems: 'center', gap: 7, padding: '8px 16px', borderRadius: 30, border: 0, background: grad, color: '#fff', fontSize: 12, fontWeight: 600, letterSpacing: '0.02em', cursor: 'pointer', boxShadow: '0 1px 4px rgba(0,0,0,0.18)', fontFamily: F, whiteSpace: 'nowrap' })
 
-/** `embedded`: shown as a section of Accounting (Home button, no page wrapper). `initialTab`: the list to open on. */
+/** `embedded`: shown as a section of Accounting (Home button, no page wrapper). `initialTab`: the list to open on, or "find:<words>" from the Accounting search bar. */
 export default function WhatsAppInboxPage({ embedded = false, initialTab = null }: { embedded?: boolean; initialTab?: string | null }) {
   const [tab, setTab] = useState<Tab>((['review', 'posted', 'excluded'] as string[]).includes(initialTab ?? '') ? initialTab as Tab : 'review')
-  const [search, setSearch] = useState('')
+  const [search, setSearch] = useState(initialTab?.startsWith('find:') ? initialTab.slice(5) : '')
   const [page, setPage] = useState(1)
   const [data, setData] = useState<Page<InboxItem> | null>(null)
   const [counts, setCounts] = useState<Counts | null>(null)
