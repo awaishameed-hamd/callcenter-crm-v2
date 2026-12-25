@@ -138,9 +138,9 @@ export function Ribbon({ title = null, tabs, tab, open = null, onTab, find = nul
   const groups = !words.length ? tabs.find(t => t.key === tab)?.groups ?? []
     : tabs.filter(t => t.key !== 'starred').flatMap(t => t.groups.map(g => ({ ...g, items: g.items.filter(i => i.kind !== 'own' && words.every(w => `${g.name} ${i.label} ${i.words ?? ''}`.toLowerCase().includes(w))) }))).filter(g => g.items.length)
   return (
-    <div style={{ flexShrink: 0, background: '#E4EFF2', borderRadius: flush ? 0 : 10, padding: '0 6px 6px', fontFamily: F }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 2, height: 32, paddingLeft: phone && flush ? 54 : 4 }}>
-        {title && <h2 style={{ margin: '0 12px 0 4px', font: 'var(--title-side)', textTransform: 'uppercase', color: TEAL, whiteSpace: 'nowrap' }}>{title}</h2>}
+    <div style={{ flexShrink: 0, background: '#E4EFF2', borderRadius: flush ? 0 : 10, padding: flush ? '4px 24px 6px' : '0 6px 6px', fontFamily: F }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 2, height: 36, paddingLeft: phone && flush ? 40 : 0 }}>
+        {title && <h2 style={{ margin: '0 12px 0 0', font: phone ? 'var(--title-side)' : 'var(--title)', textTransform: 'uppercase', color: TEAL, whiteSpace: 'nowrap' }}>{title}</h2>}
         <div role="tablist" aria-label={title ?? 'Settings'} style={{ display: 'flex', alignSelf: 'stretch', flex: 1, minWidth: 0, overflowX: 'auto', scrollbarWidth: 'none' }}>
           {tabs.map(t => {
             const on = t.key === tab && !words.length
@@ -203,7 +203,7 @@ export function RibbonPage({ at, bare = false, children, ...bar }) {
   return (
     <div style={{ height: '100vh', display: 'flex', flexDirection: 'column', overflow: 'hidden', background: P.bg, fontFamily: F }}>
       <Ribbon flush phone={phone} open={at} {...bar} />
-      {/* The same padding as every other Accounting screen, so a screen fits in here as it is */}
+      {/* The same padding as every other Accounting screen, so a screen fits in here as it is; the bar's sides match it, so all stand on one left edge */}
       <div ref={page} style={{ flex: 1, minHeight: 0, position: 'relative', overflowY: 'auto', overflowX: 'hidden', padding: '16px 24px 24px' }}><div ref={setSlot} />
         <Under.Provider value={under}><Bare.Provider value={bare}><div style={{ display: over ? 'none' : 'contents' }}>{children}</div></Bare.Provider></Under.Provider></div>
     </div>
