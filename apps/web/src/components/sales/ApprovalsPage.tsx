@@ -266,7 +266,7 @@ export default function ApprovalsPage() {
   const activeTab = TABS.find(t => t.key === statusFilter) ?? TABS[0]
   const tabColor  = (key: string) => STATUS_COLOR[key] ?? '#374151'
 
-  const viewSwitch = <HeadPills value={view} onChange={v => { setView(v); setSelected(null) }} options={[['default', 'Default'], ['list', 'List View']]} />
+  const viewSwitch = <HeadPills fill={P.teal} value={view} onChange={v => { setView(v); setSelected(null) }} options={[['default', 'Default'], ['list', 'List View']]} />
   // Final stage in bulk: approve from the client's sheet, reject a client's sales by date. Back last, in the corner
   // Boxed and sized as the other pills of the row (user, 2026-12-25)
   const batchPill = (bg: string): React.CSSProperties => ({ ...barBtn(bg), padding: '5px 11px', fontSize: 11, borderRadius: 6 })

@@ -100,16 +100,16 @@ export function StatCard({ label, value, color, hint, lines, loading, onClick, t
 
 /** The Sales Dashboard's toggle look, used by every switch in the CRM (user, 2026-12-21). */
 export const PILL_BOX: React.CSSProperties = { display: 'flex', gap: 2, background: '#fff', border: `1px solid ${P.border}`, borderRadius: 8, padding: 3, flexShrink: 0 }
-export const pillBtn = (on: boolean): React.CSSProperties => ({ background: on ? P.navy : 'transparent', color: on ? '#fff' : P.slate, border: 'none', padding: '5px 13px', borderRadius: 6, fontSize: 11, fontWeight: on ? 600 : 400, cursor: 'pointer', whiteSpace: 'nowrap', transition: 'all 0.15s', fontFamily: FONT })
+export const pillBtn = (on: boolean, fill: string = P.navy): React.CSSProperties => ({ background: on ? fill : 'transparent', color: on ? '#fff' : P.slate, border: 'none', padding: '5px 13px', borderRadius: 6, fontSize: 11, fontWeight: on ? 600 : 400, cursor: 'pointer', whiteSpace: 'nowrap', transition: 'all 0.15s', fontFamily: FONT })
 
-export function HeadPills<T extends string>({ value, onChange, options }: { value: T; onChange: (v: T) => void; options: readonly (readonly [T, string])[] }) {
+export function HeadPills<T extends string>({ value, onChange, options, fill }: { value: T; onChange: (v: T) => void; options: readonly (readonly [T, string])[]; fill?: string }) {
   return (
     <div style={PILL_BOX}>
       {options.map(([key, label]) => {
         const on = key === value
         return (
           <button key={key} type="button" aria-pressed={on} onClick={() => onChange(key)}
-            style={pillBtn(on)}>
+            style={pillBtn(on, fill)}>
             {label}
           </button>
         )

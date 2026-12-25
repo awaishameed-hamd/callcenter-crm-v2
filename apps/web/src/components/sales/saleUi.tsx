@@ -36,7 +36,7 @@ export function StagePills({ value, onChange, items }: { value: string; onChange
         const active = value === key
         return (
           <button key={key} type="button" aria-pressed={active} onClick={() => onChange(key)}
-            style={{ ...pillBtn(active), display: 'flex', alignItems: 'stretch', gap: 5, paddingRight: count > 0 ? 4 : 13 }}>
+            style={{ ...pillBtn(active, P.teal), display: 'flex', alignItems: 'stretch', gap: 5, paddingRight: count > 0 ? 4 : 13 }}>
             <span style={{ display: 'flex', alignItems: 'center' }}>{label}</span>
             {count > 0 && (
               <span style={{ background: active ? 'rgba(255,255,255,0.25)' : color, color: '#fff', fontSize: 10, fontWeight: 700, padding: '0 6px', borderRadius: 3, lineHeight: 1, display: 'flex', alignItems: 'center' }}>
