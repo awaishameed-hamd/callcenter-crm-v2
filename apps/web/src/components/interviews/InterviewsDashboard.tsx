@@ -89,7 +89,8 @@ export function Outcomes({ d, onDrill }: Piece) {
 
 /** Days in one bar of the chart: a long period goes by week so the bars stay readable */
 export const barStep = (d: Dash) => (d.days.length > 45 ? 7 : 1)
-export function DaysChart({ d, onDrill }: Piece) {
+/** `fill`: as tall as the box leaves it, never under 210 */
+export function DaysChart({ d, onDrill, fill }: Piece & { fill?: boolean }) {
   const step = barStep(d)
   const bars = d.days.flatMap((x, i, all) => {
     if (i % step) return []
@@ -97,8 +98,8 @@ export function DaysChart({ d, onDrill }: Piece) {
     return [{ from: x.date, to: last, label: dm(x.date), full: step === 1 ? dm(x.date) : `${dm(x.date)} to ${dm(last)}`, candidates: w.reduce((s, v) => s + v.candidates, 0), held: w.reduce((s, v) => s + v.held, 0) }]
   })
   const openBar = (b: { payload?: { from: string; to: string } }) => b?.payload && onDrill({ view: 'all', from: b.payload.from, to: b.payload.to })
-  return (
-    <ResponsiveContainer width="100%" height={210}>
+  const chart = (
+    <ResponsiveContainer width="100%" height={fill ? '100%' : 210}>
       <BarChart data={bars} margin={{ top: 6, right: 8, left: -22, bottom: 0 }} barGap={2}>
         <CartesianGrid strokeDasharray="3 3" stroke={P.gridLine} vertical={false} />
         <XAxis dataKey="label" {...axis} minTickGap={14} />
@@ -111,6 +112,7 @@ export function DaysChart({ d, onDrill }: Piece) {
       </BarChart>
     </ResponsiveContainer>
   )
+  return fill ? <div style={{ position: 'relative', flex: 1, minHeight: 210 }}><div style={{ position: 'absolute', inset: 0 }}>{chart}</div></div> : chart
 }
 
 export default function InterviewsDashboard({ onDrill, notify }: { onDrill: (d: Drill) => void; notify: (m: string, t?: 'success' | 'error') => void }) {

@@ -249,12 +249,13 @@ export class InterviewsService {
       if (x) { x.candidates++; if (r.status === 'COMPLETED') x.held++ }
     }
     const group = (list: typeof rows, key: (r: (typeof rows)[number]) => { id?: string; name?: string | null } | null) => {
-      const m = new Map<string, { id: string; name: string; total: number; selected: number }>()
+      // "auto insurance agent" and "Auto Insurance Agent" are one, shown as most people wrote it
+      const m = new Map<string, { id: string; total: number; selected: number; names: Record<string, number> }>()
       for (const r of list) {
-        const k = key(r), id = k?.id ?? k?.name ?? '', g = m.get(id) ?? { id, name: k?.name || 'Not set', total: 0, selected: 0 }
-        g.total++; if (r.result === 'SELECTED') g.selected++; m.set(id, g)
+        const k = key(r), name = k?.name?.trim() || 'Not set', id = k?.id ?? (k?.name ?? '').trim().toLowerCase(), g = m.get(id) ?? { id, total: 0, selected: 0, names: {} }
+        g.total++; g.names[name] = (g.names[name] ?? 0) + 1; if (r.result === 'SELECTED') g.selected++; m.set(id, g)
       }
-      return [...m.values()].sort((a, b) => b.total - a.total)
+      return [...m.values()].sort((a, b) => b.total - a.total).map(({ names, ...g }) => ({ ...g, name: Object.keys(names).sort((a, b) => names[b] - names[a])[0] }))
     }
     return {
       from, to, autoRejectDays: (await interviewSettings(this.prisma)).autoRejectDays,

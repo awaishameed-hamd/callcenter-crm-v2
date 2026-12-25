@@ -90,6 +90,11 @@ try {
   const ok = await set({ headColor: '#112233', colors: { SELECTED: '#00FF00', OTHER: '#000000' }, sources: [' Friend ', 'Friend', 'Other'] })
   check('colours and choices are kept, cleaned', ok.headColor === '#112233' && JSON.stringify(ok.colors) === '{"SELECTED":"#00FF00"}' && ok.sources.join() === 'Friend,Other' && (await svc.meta(admin)).settings.headColor === '#112233', ok)
 
+  const odd = `Spelling ${tag}`
+  for (const position of [odd, odd, `${odd.toLowerCase()} `]) await mk({ position, status: 'ARRIVED', createdAt: new Date('2001-01-05T08:00:00Z') })
+  const spelt = (await svc.dashboard(admin, { from: '2001-01-01', to: '2001-01-31' })).byPosition
+  check('one position in two spellings is counted once, under the usual one', spelt.length === 1 && spelt[0].total === 3 && spelt[0].name === odd, spelt)
+
   const { recent } = await svc.dashboard(admin, {})
   check('recent activity: the hire is there with the name, automatic steps are not', recent.some(e => e.type === 'CONVERTED' && e.interview.candidate.fullName === tag) && recent.length <= 8 && !recent.some(e => e.type === 'AUTO_REJECTED'), recent)
   check('the interview of an employee cannot be deleted', /My Team/.test(await refused(() => svc.remove(admin, decided.id))))
