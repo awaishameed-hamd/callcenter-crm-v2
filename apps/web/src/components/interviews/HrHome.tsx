@@ -140,7 +140,7 @@ export default function HrHome({ go, onOpen, onDrill, notify }: {
     <div className="px-6 pt-4 pb-6" style={{ fontFamily: FONT, display: 'flex', flexDirection: 'column', gap: 14 }}>
       <Hero scene="interviews" height={210}>
         <div style={{ display: 'flex', alignItems: 'center', minHeight: 52 }}>
-          <h1 style={{ margin: 0, fontFamily: "'Faster One', cursive", fontSize: 26, fontWeight: 400, textTransform: 'uppercase', color: P.teal, lineHeight: 1.15 }}>Interviews</h1>
+          <h1 style={{ margin: 0, font: 'var(--title)', textTransform: 'uppercase', color: P.teal }}>Interviews</h1>
           <span style={{ marginLeft: 'auto' }}><BackButton clear /></span>
         </div>
         <p style={{ margin: '0', fontSize: 12, fontWeight: 600, color: P.teal }}>{now.toLocaleDateString('en-PK', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</p>

@@ -51,6 +51,12 @@
     --sidebar-bg:  #E8EAED;
     --border:      #E0DDD5;
     --slate:       #5C5C5C;
+    /* Page titles and card headings (user, 2026-12-25: Amasis MT Pro). Office's licence does not let us ship
+       Amasis itself, so a computer without it shows Bitter, its nearest free match. */
+    --amasis:      'Amasis MT Pro', 'Bitter', serif;
+    --title:       700 24px/1.15 var(--amasis);
+    --title-side:  700 17px/1.15 var(--amasis);
+    --card-label:  700 12px/1.2 var(--amasis);
   }
 
   * {

@@ -613,7 +613,7 @@ export function ReportsTab({ report, n }) {
     <SecondBar title="Reports" find="Find a report" value={key} direct={!!asked} onPick={pick} starred={starred} onStar={star}
       groups={[{ title: 'Starred', items: ALL.filter(r => starred.includes(r.key)) }, ...REPORT_GROUPS].filter(g => g.items.length)}>
       <Hero scene="reports" height={72} bleed={70} home>
-        <h1 style={{ margin: 0, minHeight: 52, paddingRight: 200, display: 'flex', alignItems: 'center', fontFamily: "'Faster One', cursive", fontSize: 26, fontWeight: 400, textTransform: 'uppercase', color: P.tealGr, lineHeight: 1.15 }}>
+        <h1 style={{ margin: 0, minHeight: 52, paddingRight: 200, display: 'flex', alignItems: 'center', font: 'var(--title)', textTransform: 'uppercase', color: P.tealGr }}>
           {seg ? `Profit and loss by ${seg.label.toLowerCase()}` : name}
         </h1>
       </Hero>

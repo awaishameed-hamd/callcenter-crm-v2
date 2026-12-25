@@ -1128,7 +1128,7 @@ export default function ChatPage() {
         {/* 52px band with no top padding, matching the sidebar brand header, so
             "Chats" lines up with the sidebar brand the way the other pages do. */}
         <div style={{ padding: phone ? '16px 16px 16px 58px' : '0 20px', minHeight: phone ? undefined : 52, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <h1 style={{ fontSize: 26, color: '#1E8496', margin: 0, fontFamily: "'Faster One', cursive", textTransform: 'uppercase', lineHeight: 1.15 }}>
+          <h1 style={{ color: '#1E8496', margin: 0, font: 'var(--title)', textTransform: 'uppercase' }}>
             Chats
           </h1>
           <div style={{ display: 'flex', alignItems: 'center', gap: 2 }}>

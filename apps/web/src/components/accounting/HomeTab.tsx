@@ -362,7 +362,7 @@ export function HomeTab({ onNavigate }) {
       <Hero scene="desk" height={240}>
         {/* The search bar sits in the middle of the title's row (user, 2026-12-25); on a phone under it */}
         <div style={{ position: 'relative', display: 'grid', gridTemplateColumns: phone ? '1fr auto' : '1fr minmax(0, 560px) 1fr', columnGap: 16, alignItems: 'center' }}>
-          <h1 style={{ margin: 0, minHeight: 52, display: 'flex', alignItems: 'center', fontFamily: "'Faster One', cursive", fontSize: 26, fontWeight: 400, textTransform: 'uppercase', color: TEAL, lineHeight: 1.15, whiteSpace: phone ? undefined : 'nowrap' }}>
+          <h1 style={{ margin: 0, minHeight: 52, display: 'flex', alignItems: 'center', font: 'var(--title)', textTransform: 'uppercase', color: TEAL, whiteSpace: phone ? undefined : 'nowrap' }}>
             Welcome, {firstName}!
           </h1>
           {!phone && <AccountingSearch onEntry={setEntry} />}

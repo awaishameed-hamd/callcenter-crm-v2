@@ -7,7 +7,7 @@ import { useLayout } from '@/components/layout/AppLayout'
 import { apiGet } from '@/lib/api'
 import { P } from '@/lib/palette'
 import type { Client } from '@/types'
-import { FONT, BEBAS, CRISP, RAJDHANI, ETHNO, withAlpha, popFill, POP_EYEBROW, POP_TITLE } from '../saleUi'
+import { FONT, BEBAS, CRISP, RAJDHANI, withAlpha, popFill, POP_EYEBROW, POP_TITLE } from '../saleUi'
 
 export const GREEN = '#16A34A'
 export const RED   = '#DC2626'
@@ -34,7 +34,7 @@ export function BatchShell({ tone, toneTo, caption, title, controls, actions, on
           <svg width={15} height={15} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" /></svg>
         </button>
         <div style={{ display: 'flex', flexDirection: 'column', lineHeight: 1, flexShrink: 0, paddingRight: 4 }}>
-          <span style={{ fontFamily: ETHNO, fontWeight: 300, fontSize: 9.5, letterSpacing: '0.06em', opacity: 0.88 }}>{caption}</span>
+          <span style={{ font: 'var(--card-label)', letterSpacing: '0.03em', opacity: 0.88 }}>{caption}</span>
           <span style={{ fontFamily: BEBAS, ...CRISP, fontSize: 25, letterSpacing: '0.05em', marginTop: 3, whiteSpace: 'nowrap' }}>{title}</span>
         </div>
         <span style={{ width: 1, height: 30, background: 'rgba(255,255,255,0.35)', flexShrink: 0 }} />

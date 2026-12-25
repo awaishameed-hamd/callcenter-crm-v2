@@ -579,7 +579,7 @@ export const ACCOUNT_TYPE_OPTS = [
 // ── Sub-components — Excel-compact style ──────────────────────────────────────
 
 /**
- * Heading row of every accounting screen, matching the rest of the CRM: the Faster One title on the left,
+ * Heading row of every accounting screen, matching the rest of the CRM: the page title on the left,
  * a short note beside it, then the screen's actions, Back (when given) and Home on the right.
  */
 export function AccHeader({ title, note = null, actions = null, onBack = null, backLabel = 'Back' }) {

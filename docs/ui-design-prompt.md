@@ -76,8 +76,8 @@ Fonts and where they appear:
 | Font | Source | Use |
 |---|---|---|
 | **Aptos** (Regular 400, Bold 700, Italic) | Self-hosted TTF in `/public/fonts` | All body text, tables, inputs, buttons. Only two weights are declared so anything heavier than 700 renders as true Bold. |
-| **Faster One** | Google Fonts | Page titles, uppercase, teal, 26px (29px on Dashboard, 18px in side panels), weight 400 |
-| **Ethnocentric Rg** | fonts.cdnfonts.com | Brand wordmark "META-VOICE" in the sidebar (1.15rem), the **New Sale** button (14px), small caps eyebrows ("SALE SUMMARY", "MANAGER APPROVAL", stat card labels at 9.5px), attendance stat labels (10px). Weight 300. |
+| **Amasis MT Pro**, else **Bitter** | Amasis from the computer, Bitter from Google Fonts | Page titles, uppercase, teal, 24px (17px in side panels); number card headings, 12px. Weight 700 |
+| **Ethnocentric Rg** | fonts.cdnfonts.com | Only the brand wordmark "META-VOICE" in the sidebar (1.15rem, weight 300). Nothing else uses it. |
 | **Rajdhani** 400–700 | Google Fonts | Sidebar nav items (16px, 600, letter-spacing .03em), field labels on sale forms (12.5px, 700, uppercase, .06em), CRM sub-menu, action buttons (12.5px uppercase) |
 | **Bebas Neue** | Google Fonts | Big customer names in summary bars (22px, .05em), DID codes (17px), the **Record Sale** button (20px, .12em). Always `font-weight 400; font-synthesis none`. |
 | **Outfit** 400–800 | Google Fonts | Login screen headings and button, Profile page headings and numbers |
@@ -112,7 +112,7 @@ Top to bottom:
 
 1. **Brand strip**, 52px tall, centred "META-VOICE" in Ethnocentric, navy, bottom border.
 2. **User badge**, 6px 16px padding: 52px circular avatar (photo, or teal circle with the first letter, uppercase, white, 14px bold; click opens a file picker to change the photo), then display name (16px, weight 900, navy, ellipsis) over the role label (14px slate), then a 24px "hide sidebar" chevron button.
-3. **New Sale button, agents only**: full width, `#7EC8D0` background, navy Ethnocentric 14px text with a plus icon, radius 10, hover opacity .88.
+3. **New Sale button, agents only**: full width, `#7EC8D0` background, navy Amasis MT Pro 16px text with a plus icon, radius 10, hover opacity .88.
 4. **Navigation**, scrollable, 8px 12px padding. Rows: icon (18px, stroke 1.7) + label + optional count badge; Rajdhani 16/600; padding `0.3rem 0.75rem` (0.55rem in compact); radius 8; 2px gap. Active row: background `rgba(242,172,24,0.26)` (gold tint), navy text, teal icon. Hover: `rgba(30,132,150,0.12)` background. Inactive text slate, inactive icon `#9FA7B2`.
 5. **Attendance group** is a single row labelled "Attendance" that opens a **hover flyout** (220px white card to the right, radius 10, shadow, 150ms close delay, repositioned to stay on screen) holding the attendance items. The row shows the pending-approval badge.
 6. **Notifications** row with a bell and a red unread count (top-right of the bell, 14px, "9+" cap). Click opens a popover above the row (max 320px tall): header "Notifications" with a red "Delete all", filter pills All / Unread (n), a list where unread items have `#EFF6FF` background and a 3px teal left bar, a × delete per item, title bold 12px, body 11px, timestamp 10px in `en-PK` short format. Opening marks all read.
@@ -150,7 +150,7 @@ Desktop (1024px and up): sidebar docked, multi-column grids. Compact: sidebar be
 ### 3.1 Page chrome (every list page)
 
 - **Page shell**: padding `0 20px 20px`, min-height 100vh, canvas `#EDF0F3`.
-- **Page header**: 52px tall row, wrap allowed, 12px gap. Left: the Faster One title in teal. Right: action buttons.
+- **Page header**: 52px tall row, wrap allowed, 12px gap. Left: the Amasis MT Pro title in teal. Right: action buttons.
 - **Filter bar**: the signature element. A teal (`#1E8496`) fully rounded bar (radius 40, padding `5px 8px`, 6px gap, wraps) that holds every filter, 8px below the header.
   - *Filter pills*: transparent with 85% white text; selected = navy `#132E57` with white text; 12px / 600; padding `4px 12px`; radius 40.
   - *Pill select* (dropdown): navy button with a chevron, or 18% white when on its "all" value; menu is a white card radius 8, border 1.5px, max-height 220, selected option teal text on `#E5F3F5`.
@@ -200,7 +200,7 @@ Fixed bottom-right (24px), z-index 50, slides up 200ms. Success `#059669`-family
 
 ### 3.6 Summary bar
 
-White card radius 14, 1px border, soft shadow, `overflow: hidden`, one row. Left block: the record's name in Bebas Neue 22px white over a gradient in the **vertical's colour** that fades to transparent across 8 stops, with an Ethnocentric eyebrow above ("SALE SUMMARY", "MANAGER APPROVAL", "FINAL APPROVAL", "SALE RECORD") and the phone below. Then icon-bubble blocks: a 32px radius-10 tinted square (colour at 10% alpha) with a 15px icon, a Rajdhani 12px uppercase muted label, and a 13px bold navy value (Vertical pill, DID in Bebas with CPA/CPL badge, Address, Agent). Right side: progress ring and action buttons. On narrow containers the Agent block is hidden by a container query (max-width 820px).
+White card radius 14, 1px border, soft shadow, `overflow: hidden`, one row. Left block: the record's name in Bebas Neue 22px white over a gradient in the **vertical's colour** that fades to transparent across 8 stops, with an Amasis MT Pro eyebrow above ("SALE SUMMARY", "MANAGER APPROVAL", "FINAL APPROVAL", "SALE RECORD") and the phone below. Then icon-bubble blocks: a 32px radius-10 tinted square (colour at 10% alpha) with a 15px icon, a Rajdhani 12px uppercase muted label, and a 13px bold navy value (Vertical pill, DID in Bebas with CPA/CPL badge, Address, Agent). Right side: progress ring and action buttons. On narrow containers the Agent block is hidden by a container query (max-width 820px).
 
 ### 3.7 Vertical pills
 
@@ -267,10 +267,10 @@ Standard list page titled **My Sales**. Filter bar: pills All / Pending / Approv
 
 A full-height **master-detail** layout with no page header.
 
-- **Left panel** (340px, collapsible to 0 with a chevron; background `#EDF0F3`, right border): 52px header with the Faster One queue name (18px) and a collapse chevron; a white search field ("Search name or phone, then Enter", clear ×); a scrolling list of compact record buttons (radius 8, border teal when selected, `#E8EEF7` fill): a 16px index chip (`#A5D8DD`), the customer name in bold 12px, a DID chip, and an agent chip coloured in the current queue colour. Footer: "Page 1 of 3 · 54 records" with Prev / Next.
+- **Left panel** (340px, collapsible to 0 with a chevron; background `#EDF0F3`, right border): 52px header with the Amasis MT Pro queue name (18px) and a collapse chevron; a white search field ("Search name or phone, then Enter", clear ×); a scrolling list of compact record buttons (radius 8, border teal when selected, `#E8EEF7` fill): a 16px index chip (`#A5D8DD`), the customer name in bold 12px, a DID chip, and an agent chip coloured in the current queue colour. Footer: "Page 1 of 3 · 54 records" with Prev / Next.
 - **Right panel** (`#f7f8fa`): the queue pills at the top (**Manager Approval**, **Final Approval**, **All**, each with a live count), then the empty state ("←  Select a record to view details") or the record.
 - **Record view**: the summary bar (stage eyebrow, name, phone, Vertical, DID with CPA/CPL, Agent) with its action buttons on the right: **Approve** (green gradient `#16A34A → #15803D`), **Reject** (red `#DC2626 → #B91C1C`), **Edit** (white outline), **Delete** (red tint, final approvers only); in edit mode **Save** (teal) and **Cancel**. Below it an auto-fit grid (`minmax(340px, 1fr)`) of gold-header cards: **QA Comments** (editable textarea for the reviewing manager), **Personal Information**, **Address**, **Sale Details** (Vertical, DID, Sale Type; Client, Rate Type and Rate for final approvers; "Entered at approval" in italic brick for variable rates), **Additional Information**, and **Timeline** (sale time PKT and EST, approved/rejected/final timestamps, plus DID, client and rate at close). Read-only values use the Rajdhani label over a 13.5px bold value, with "Not entered" in grey; the phone has a copy button (22px, turns green with a tick for 1.5 seconds). Edit mode swaps values for inputs and selects; changing the vertical clears the DID and reloads its list.
-- **Modals**: *Approve / Reject Sale* has a slim header whose green or red colour fades out to the right (Ethnocentric "MANAGER APPROVAL" eyebrow, Bebas title, customer name); reject requires a Reason of Cancellation (searchable select) and takes an optional note. *Final Reject* shows a red-50 box "Reason: Rejected by Client". *Enter Rate for Final Approval* appears for variable-rate clients: amber notice and a required USD amount field. *Permanently Delete Record* is a red confirmation. Success toast "Action completed successfully."
+- **Modals**: *Approve / Reject Sale* has a slim header whose green or red colour fades out to the right (Aptos "MANAGER APPROVAL" eyebrow, Bebas title, customer name); reject requires a Reason of Cancellation (searchable select) and takes an optional note. *Final Reject* shows a red-50 box "Reason: Rejected by Client". *Enter Rate for Final Approval* appears for variable-rate clients: amber notice and a required USD amount field. *Permanently Delete Record* is a red confirmation. Success toast "Action completed successfully."
 
 ### 5.5 Sales Report
 
@@ -278,10 +278,10 @@ Standard list page, all roles, titled **Sales Report**. Filter bar: period pills
 
 ### 5.6 Sales Dashboard
 
-Padding `0 18px 14px`. Header row: "Dashboard" (Faster One 29px teal) at the left and a white capsule of period buttons at the right (**Today, This Week, This Month, Custom**; selected = navy, white text, 11px; Custom shows the chosen range in 9px). Custom opens a small centred modal "Select Date Range" with From and To date fields (max = today) and Cancel / Apply.
+Padding `0 18px 14px`. Header row: "Dashboard" (Amasis MT Pro 24px teal) at the left and a white capsule of period buttons at the right (**Today, This Week, This Month, Custom**; selected = navy, white text, 11px; Custom shows the chosen range in 9px). Custom opens a small centred modal "Select Date Range" with From and To date fields (max = today) and Cancel / Apply.
 
 Content blocks, 10px gaps, all cards white radius 8 padding `12px 14px` with a 12px uppercase .06em navy title:
-1. **Four stat cards** (2 columns, 4 on xl): TOTAL CUSTOMERS (navy), APPROVED (teal, with approval-rate hint), PENDING (gold), REJECTED (brick). Each card is a 135° gradient from its tint to white, 1px border at 20% of its colour, min-height 80, Ethnocentric 9.5px label, 24px bold value, and a right-hand breakdown list (Approved: By Manager / By Director; Pending: At Manager / At Director; Rejected: By Agent / By Manager / By Director). A skeleton bar shows while loading.
+1. **Four stat cards** (2 columns, 4 on xl): TOTAL CUSTOMERS (navy), APPROVED (teal, with approval-rate hint), PENDING (gold), REJECTED (brick). Each card is a 135° gradient from its tint to white, 1px border at 20% of its colour, min-height 80, Amasis MT Pro 12px label, 24px bold value, and a right-hand breakdown list (Approved: By Manager / By Director; Pending: At Manager / At Director; Rejected: By Agent / By Manager / By Director). A skeleton bar shows while loading.
 2. **Performance row** (1.5fr / 1fr on large screens): a Recharts combo chart (168px tall) with navy bars for Submissions and a gold line for Approvals; for "Today" it is the hourly chart "Today's Shift (7 PM to 4 AM PKT)", otherwise the "Last 7 Days" daily chart. Beside it (hidden for agents) the **Top Agents by Approval Count** leaderboard: name (80px), a 17px bar on `#EDF0F3` with the count inside the bar, and the approval rate at the right; bars cycle navy, teal, gold, khaki, brick.
 3. **Three donut cards**: Approval Rate (centre shows "% APPROVED"), Sales by Vertical (centre total; slices use each vertical's colour), Sales by Client (approved). Each has a 148px donut and a legend with swatch, name and percentage.
 4. **Sale Type (CPA vs CPL)** as a proportional treemap strip (148px tall, 2px gaps, gold 14px bold labels) and **Cancellation Reasons** as a donut with legend.
@@ -322,7 +322,7 @@ Business rules shown in the UI: attendance is marked at first login inside a win
 
 ### 7.1 My Attendance
 
-Title **My Attendance** (Faster One). A row of **eight stat cards** (flex, equal width, min 80, radius 10, tinted fill, 1px border at 19% of the border colour, 20px weight-900 number, 10px Ethnocentric label): Total Days, Working Days, Present, Absent, Late, Leave, Weekends, Not Joined. A teal filter bar holds Month and Year pill-selects, a **List / Calendar** switch (white selected segment with teal text), and the "Month Year" label.
+Title **My Attendance** (Amasis MT Pro). A row of **eight stat cards** (flex, equal width, min 80, radius 10, tinted fill, 1px border at 19% of the border colour, 20px weight-900 number, 12px Amasis MT Pro label): Total Days, Working Days, Present, Absent, Late, Leave, Weekends, Not Joined. A teal filter bar holds Month and Year pill-selects, a **List / Calendar** switch (white selected segment with teal text), and the "Month Year" label.
 
 *List view*: gold header, columns # / Date / Day / Login Time (teal bold, with a gold "EDITED" tag) / Status (pill plus "+12m" late chip) / Approval (Approved green `#BBF0D6`, Pending red `#FECACA`); weekend and not-joined rows at 65% opacity; row hover `#F8FAFC`; "N/A" for non-applicable cells.
 
@@ -346,7 +346,7 @@ Title **Manage Working Days**, month and year selectors, four stat cards (Workin
 
 ### 7.6 My Leave
 
-Title **My Leave** with an **Apply for Leave** button. Four stat cards: Total (`#A5D8DD`), Pending (blue `#BDDAF8`), Approved (green `#BBF0D6`), Rejected (red `#FECACA`). Table: #, Type (bold navy), From, To, Days, Reason, Status badge, Reviewed By, Rejection Reason (red); empty state "No leave applications yet. Click “Apply for Leave” to submit one." The **Apply** modal has a Faster One heading, Leave Type select (Sick, Casual, Annual, Other), From and To dates, and a Reason textarea.
+Title **My Leave** with an **Apply for Leave** button. Four stat cards: Total (`#A5D8DD`), Pending (blue `#BDDAF8`), Approved (green `#BBF0D6`), Rejected (red `#FECACA`). Table: #, Type (bold navy), From, To, Days, Reason, Status badge, Reviewed By, Rejection Reason (red); empty state "No leave applications yet. Click “Apply for Leave” to submit one." The **Apply** modal has a Amasis MT Pro heading, Leave Type select (Sick, Casual, Annual, Other), From and To dates, and a Reason textarea.
 
 ---
 
@@ -389,7 +389,7 @@ A single combined bar: white, bottom border, 48px tall tabs (13px, 600; selected
 
 ## 10. CRM Management (admin)
 
-A page with its **own second sidebar** (260px, `#E8EAED`, right border, collapsible to a 22px edge tab) beside the content. Sidebar header "CRM Management" (Faster One 18px); items in Rajdhani 16/600 with an icon and a 3px left accent bar when active (active fill `#E8EEF7`): **User Access Level, Sale Form, Client Form, Profile Form, Verticals**, and an expandable **Attendance Settings** group with dot-marked children **Attendance Time** (teal) and **Applicability** (purple). The content header shows the section title in Faster One and, for attendance, a grey chip with the sub-section.
+A page with its **own second sidebar** (260px, `#E8EAED`, right border, collapsible to a 22px edge tab) beside the content. Sidebar header "CRM Management" (Amasis MT Pro 17px); items in Rajdhani 16/600 with an icon and a 3px left accent bar when active (active fill `#E8EEF7`): **User Access Level, Sale Form, Client Form, Profile Form, Verticals**, and an expandable **Attendance Settings** group with dot-marked children **Attendance Time** (teal) and **Applicability** (purple). The content header shows the section title in Amasis MT Pro and, for attendance, a grey chip with the sub-section.
 
 - **User Access Level**: table (Name, Username, Role select, Department, Status, Action) where changing a role reveals a per-row Save button.
 - **Sale / Client / Profile Form builders**: a how-it-works note card, sections that can be renamed (pencil), deleted when empty, and reordered; each field is a row with Label / Placeholder, Type, Options, **Visible** and **Required** switches, Width (full, two-thirds, half, third), textarea Rows, and edit (blue) and delete (red) icons. *Add New Field* / *Edit Field* / *Edit Options* open modals with a dark gradient heading. Core fields can be hidden or relabelled but not deleted; options for the vertical field are managed in Verticals.
@@ -440,7 +440,7 @@ This section **overrides section 2.6 and every fixed pixel size above on small s
 **13.2 Fluid typography** (no font-size media queries)
 - Body copy and paragraphs: `font-size: clamp(1rem, 0.95rem + 0.25vw, 1.125rem);` (16px to 18px).
 - Subheadings (H3, H4): `clamp(1.25rem, 1.15rem + 0.5vw, 1.5rem);` (20px to 24px).
-- Primary headers (H1, H2), including the Faster One page titles: `clamp(1.75rem, 1.5rem + 1.25vw, 2.5rem);` (28px to 40px), so titles never truncate on phones.
+- Primary headers (H1, H2), including the Amasis MT Pro page titles: `clamp(1.75rem, 1.5rem + 1.25vw, 2.5rem);` (28px to 40px), so titles never truncate on phones.
 - Table text and dense form labels keep their small sizes from section 1.3, but are expressed in `rem` and never go below 0.75rem. Inputs stay at or above 1rem on touch widths.
 
 **13.3 Layout engineering**

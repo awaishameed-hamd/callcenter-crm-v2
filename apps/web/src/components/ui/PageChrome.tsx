@@ -1,7 +1,7 @@
 'use client'
 
 // Page furniture copied from argroup.cloud so every Metavoice screen shares one look:
-// Faster One page titles in a 52px band, the teal pill filter bar, and the gradient action button.
+// Page titles in a 52px band, the teal pill filter bar, and the gradient action button.
 import { useState, useRef, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { P } from '@/lib/palette'
@@ -17,10 +17,10 @@ export function PageShell({ children, style }: { children: React.ReactNode; styl
   return <div style={{ padding: '0 20px 20px', minHeight: '100vh', background: P.bgMain, fontFamily: FONT, ...style }}>{children}</div>
 }
 
-/** Faster One uppercase title in teal; size 26 for pages, 18 for side panels. */
-export function PageTitle({ children, size = 26 }: { children: React.ReactNode; size?: number }) {
+/** Uppercase title in teal, in the title font of globals.css; `side` is the smaller one for side panels. */
+export function PageTitle({ children, side }: { children: React.ReactNode; side?: boolean }) {
   return (
-    <h1 style={{ margin: 0, fontSize: size, color: P.teal, fontFamily: "'Faster One', cursive", textTransform: 'uppercase', display: 'inline-block', whiteSpace: 'nowrap', fontWeight: 400 }}>
+    <h1 style={{ margin: 0, color: P.teal, font: side ? 'var(--title-side)' : 'var(--title)', textTransform: 'uppercase', display: 'inline-block', whiteSpace: 'nowrap' }}>
       {children}
     </h1>
   )
@@ -61,7 +61,7 @@ export function BackButton({ clear = false, force = false, onBack }: { clear?: b
 
 /** What a report is grouped by: white pills in the page's header, sized as the Sales Dashboard's. */
 /** A number card's text, as on the Sales Dashboard: heading on top, then the number, then a note (user, 2026-12-21). */
-export const CARD_LABEL: React.CSSProperties = { fontSize: 9.5, color: P.textMuted, letterSpacing: '0.03em', fontWeight: 300, textTransform: 'uppercase', fontFamily: "'Ethnocentric Rg', sans-serif", whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }
+export const CARD_LABEL: React.CSSProperties = { font: 'var(--card-label)', color: P.textMuted, letterSpacing: '0.03em', textTransform: 'uppercase', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }
 export const CARD_VALUE: React.CSSProperties = { fontSize: 24, fontWeight: 700, marginTop: 9, lineHeight: 1 }
 export const CARD_NOTE: React.CSSProperties = { fontSize: 11, color: P.textMuted, marginTop: 4 }
 

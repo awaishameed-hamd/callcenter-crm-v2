@@ -27,7 +27,7 @@ export default function FrontedList({ rows, selectedId, othersOn, onPick, onColl
     <div style={{ width: 340, flexShrink: 0, display: 'flex', flexDirection: 'column', background: '#EDF0F3', borderRight: `1px solid ${P.border}` }}>
       <div style={{ flexShrink: 0, borderBottom: `1px solid ${P.border}` }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', height: 52, padding: sidebarCollapsed ? '0 14px 0 54px' : '0 14px' }}>
-        <PageTitle size={18}>Fronters</PageTitle>
+        <PageTitle side>Fronters</PageTitle>
         <button type="button" onClick={onCollapse} title="Collapse list" style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: P.iconMuted, padding: 4, borderRadius: 6 }}>
           <svg width={14} height={14} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" /></svg>
         </button>

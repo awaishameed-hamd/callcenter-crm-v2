@@ -11,7 +11,6 @@ export const BEBAS     = "'Bebas Neue', Impact, sans-serif"
 export const RAJDHANI  = "'Rajdhani', sans-serif"
 /** Bebas Neue ships one weight only; this stops the browser faking a bold (which blurs it) */
 export const CRISP = { fontWeight: 400, fontSynthesis: 'none', WebkitFontSmoothing: 'antialiased' } as const
-export const ETHNO     = "'Ethnocentric Rg', sans-serif"
 /** Popup headers (user, 2026-12-23): solid teal, red only for a delete or rejection; Aptos words */
 export const popFill = (c?: string) => (c && /^#(DC2626|B91C1C)$/i.test(c) ? '#DC2626' : '#1E8496')
 export const POP_EYEBROW = { fontFamily: FONT, fontWeight: 600, fontSize: 10.5, letterSpacing: '0.08em', textTransform: 'uppercase', opacity: 0.9 } as const

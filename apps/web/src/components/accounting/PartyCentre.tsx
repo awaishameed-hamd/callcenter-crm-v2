@@ -224,7 +224,7 @@ function Overview({ S, isVendor, phone, parties, summary, docs, filter, setFilte
     <div>
       {/* ── Banner: the page's photo on the right, title and main actions on the left ── */}
       <Hero scene={S.path} height={phone ? 160 : 172} home>
-        <h1 style={{ margin: '0 0 8px', minHeight: 52, display: 'flex', alignItems: 'center', fontFamily: "'Faster One', cursive", fontSize: 26, fontWeight: 400, textTransform: 'uppercase', color: TEAL, lineHeight: 1.15 }}>{S.title}</h1>
+        <h1 style={{ margin: '0 0 8px', minHeight: 52, display: 'flex', alignItems: 'center', font: 'var(--title)', textTransform: 'uppercase', color: TEAL }}>{S.title}</h1>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', maxWidth: 660 }}>
           {isVendor ? <>
             <button style={lightBtn(true)} onClick={() => onPanel({ kind: 'doc' })}><Ico d={I.doc} size={16} />Enter bill</button>

@@ -206,7 +206,7 @@ export default function WhatsAppInboxPage({ embedded = false, initialTab = null 
             <span style={{ width: 36, height: 36, borderRadius: '50%', background: `linear-gradient(135deg, ${WA.green}, ${WA.mid})`, display: 'grid', placeItems: 'center', flexShrink: 0 }}>
               <WaGlyph size={20} />
             </span>
-            <h1 style={{ margin: 0, fontFamily: "'Faster One', cursive", fontSize: 26, fontWeight: 400, textTransform: 'uppercase', color: P.teal, lineHeight: 1.15 }}>WhatsApp Inbox</h1>
+            <h1 style={{ margin: 0, font: 'var(--title)', textTransform: 'uppercase', color: P.teal }}>WhatsApp Inbox</h1>
           </div>
           {wa && (
             <p style={{ margin: '6px 0 0', display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: P.textMuted, fontFamily: F }}>

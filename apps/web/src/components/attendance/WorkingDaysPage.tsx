@@ -179,7 +179,7 @@ export default function WorkingDaysPage() {
       {/* Header */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', height: 52, marginBottom: 8 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-          <h1 style={{ fontFamily: "'Faster One', cursive", textTransform: 'uppercase', fontSize: 26, display: 'inline-block', color: '#1E8496', margin: 0 }}>
+          <h1 style={{ font: 'var(--title)', textTransform: 'uppercase', display: 'inline-block', color: '#1E8496', margin: 0 }}>
             {view === 'window' ? 'Editing Window' : 'Working Days'}
           </h1>
           <AttTabs value={view} onChange={setView}

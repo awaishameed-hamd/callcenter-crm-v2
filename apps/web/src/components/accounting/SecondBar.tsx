@@ -43,7 +43,7 @@ export function SecondBar({ title, find, groups, value, direct, onPick, starred 
       }}>
         <div style={{ flexShrink: 0, minWidth: phone ? undefined : 269, borderBottom: `1px solid ${P.border}` }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', height: 52, padding: phone ? '0 14px 0 58px' : '0 14px' }}>
-            <h2 style={{ margin: 0, fontFamily: "'Faster One', cursive", textTransform: 'uppercase', fontSize: 18, fontWeight: 400, color: TEAL, whiteSpace: 'nowrap' }}>{title}</h2>
+            <h2 style={{ margin: 0, font: 'var(--title-side)', textTransform: 'uppercase', color: TEAL, whiteSpace: 'nowrap' }}>{title}</h2>
             <button type="button" onClick={() => setShut(true)} aria-label={`Hide the ${title} list`} style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: NAVY, padding: 4, borderRadius: 6 }}><Chevron d="M15 19l-7-7 7-7" /></button>
           </div>
           <div style={{ padding: '0 14px 10px' }}>

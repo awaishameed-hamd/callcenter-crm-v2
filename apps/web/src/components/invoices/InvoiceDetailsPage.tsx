@@ -242,7 +242,7 @@ export default function InvoiceDetailsPage() {
     <div className="flex flex-col" style={{ background: P.bgMain, minHeight: '100vh', padding: '0 20px 20px' }}>
 
       <div style={{ height: 52, display: 'flex', alignItems: 'center', flexShrink: 0, marginBottom: 8 }}>
-        <h1 style={{ margin: 0, fontFamily: "'Faster One', cursive", textTransform: 'uppercase', fontSize: 26, display: 'inline-block', color: TEAL }}>
+        <h1 style={{ margin: 0, font: 'var(--title)', textTransform: 'uppercase', display: 'inline-block', color: TEAL }}>
           Invoicing Details
         </h1>
         <span style={{ marginLeft: 'auto' }}><BackButton /></span>

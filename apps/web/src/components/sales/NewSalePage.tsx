@@ -30,7 +30,7 @@ import { useAutoRefresh } from '@/hooks/useAutoRefresh'
 import { apiGet, apiPost, errMsg, errFields } from '@/lib/api'
 import { P } from '@/lib/palette'
 import type { Customer, FormField } from '@/types'
-import { FONT, BEBAS, CRISP, RAJDHANI, ETHNO, inputCls, withAlpha, ICONS, Svg, Field, SectionCard, SaleTypeBadge, SummaryItem, ProgressRing, NotSet, ViewingNote, RED, barBtn } from './saleUi'
+import { FONT, BEBAS, CRISP, RAJDHANI, inputCls, withAlpha, ICONS, Svg, Field, SectionCard, SaleTypeBadge, SummaryItem, ProgressRing, NotSet, ViewingNote, RED, barBtn } from './saleUi'
 import FrontedList, { FRONTED_COLOR } from './FrontedList'
 
 /** StyledSelect reports a plain value; the form's handlers expect a change event. */
@@ -419,7 +419,7 @@ export default function NewSalePage() {
       <div style={{ padding: side ? '10px 32px 10px 20px' : '10px 120px 10px 20px', minWidth: side ? 150 : 250, flexShrink: side ? 1 : 0, display: 'flex', flexDirection: 'column', justifyContent: 'center', color: verticalInk(vColor),
         background: `linear-gradient(90deg, ${vColor} 0%, ${vColor} 42%, ${withAlpha(vColor, 0.88)} 54%, ${withAlpha(vColor, 0.62)} 66%, ${withAlpha(vColor, 0.36)} 77%, ${withAlpha(vColor, 0.16)} 87%, ${withAlpha(vColor, 0.05)} 94%, ${withAlpha(vColor, 0)} 100%)`,
         transition: 'background .3s' }}>
-        <p style={{ margin: 0, fontFamily: ETHNO, fontWeight: 300, fontSize: 10, letterSpacing: '0.05em', opacity: 0.9 }}>{side ? 'FRONTER SALE' : 'SALE SUMMARY'}</p>
+        <p style={{ margin: 0, font: 'var(--card-label)', letterSpacing: '0.03em', opacity: 0.9 }}>{side ? 'FRONTER SALE' : 'SALE SUMMARY'}</p>
         <p style={{ margin: '3px 0 0', fontFamily: BEBAS, ...CRISP, fontSize: 22, letterSpacing: '0.05em', lineHeight: 1.05, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: 240 }}>{customer || 'New Customer'}</p>
         <p style={{ margin: '1px 0 0', fontSize: 12, opacity: 0.85 }}>{form.phone || 'No phone yet'}</p>
       </div>

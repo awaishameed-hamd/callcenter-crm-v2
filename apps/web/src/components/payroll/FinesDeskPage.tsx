@@ -27,7 +27,7 @@ export default function FinesDeskPage() {
       <div className="px-6 pb-6" style={{ fontFamily: F }}>
         {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
         <div style={{ display: 'flex', alignItems: 'center', minHeight: 52, marginBottom: 8 }}>
-          <h1 style={{ margin: 0, fontFamily: "'Faster One', cursive", fontSize: 26, fontWeight: 400, textTransform: 'uppercase', color: TEAL }}>{title}</h1>
+          <h1 style={{ margin: 0, font: 'var(--title)', textTransform: 'uppercase', color: TEAL }}>{title}</h1>
           <span style={{ marginLeft: 'auto' }}><BackButton /></span>
         </div>
         {error && <div style={{ fontSize: 13, color: '#B91C1C' }}>{error}</div>}

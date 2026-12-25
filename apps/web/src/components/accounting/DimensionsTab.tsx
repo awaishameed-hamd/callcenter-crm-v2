@@ -30,7 +30,7 @@ const SIMPLE = {
   services:     { path: 'services',     noun: 'service',     Noun: 'Service',     name: 'e.g. Medicare transfers', desc: 'What is this service?' },
 }
 
-/** Heading and teal filter bar shared by the panels: the Faster One title, the section pills and Add, then search and count. */
+/** Heading and teal filter bar shared by the panels: the page title, the section pills and Add, then search and count. */
 function DimTop({ nav, addLabel, onAdd, search, setSearch, noun, count, children = null }) {
   return (
     <>

@@ -167,7 +167,7 @@ export default function DailyAttendancePage() {
 
       {/* Header */}
       <div style={{ height: 52, display: 'flex', alignItems: 'center', gap: 14, flexShrink: 0, marginBottom: 8 }}>
-        <h1 style={{ margin: 0, fontFamily: "'Faster One', cursive", textTransform: 'uppercase', fontSize: 26, display: 'inline-block', color: '#1E8496' }}>
+        <h1 style={{ margin: 0, font: 'var(--title)', textTransform: 'uppercase', display: 'inline-block', color: '#1E8496' }}>
           {view === 'time' ? 'Attendance Time' : 'Daily Attendance'}
         </h1>
         <AttTabs value={view} onChange={setView}

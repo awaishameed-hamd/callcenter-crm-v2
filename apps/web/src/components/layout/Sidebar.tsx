@@ -429,8 +429,8 @@ export default function Sidebar({ collapsed, onToggle, compact = false }: Sideba
             display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 7,
             width: '100%', padding: '8px 14px', borderRadius: 10, border: 'none', cursor: 'pointer',
             background: '#7EC8D0',
-            color: '#132E57', fontFamily: "'Ethnocentric Rg', sans-serif", fontSize: 14, fontWeight: 300,
-            letterSpacing: '0.06em', boxShadow: 'none',
+            color: '#132E57', font: '700 16px/1.2 var(--amasis)',
+            letterSpacing: '0.03em', boxShadow: 'none',
             transition: 'opacity .15s',
           }}
             onMouseEnter={e => (e.currentTarget.style.opacity = '0.88')}
