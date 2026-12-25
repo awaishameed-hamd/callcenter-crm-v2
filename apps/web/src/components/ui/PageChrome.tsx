@@ -65,22 +65,22 @@ export const CARD_LABEL: React.CSSProperties = { fontSize: 9.5, color: P.textMut
 export const CARD_VALUE: React.CSSProperties = { fontSize: 24, fontWeight: 700, marginTop: 9, lineHeight: 1 }
 export const CARD_NOTE: React.CSSProperties = { fontSize: 11, color: P.textMuted, marginTop: 4 }
 
-/** The Sales Dashboard's number card: heading, number and note on the left, small figures on the right. `on`: its sales are the ones listed below. `slim`: as low as its text allows. */
+/** The Sales Dashboard's number card: heading, number and note on the left, small figures on the right. `on`: its sales are the ones listed below. `slim`: a little lower, for a card with no note (76px: 59 looked squeezed, 92 too tall; user, 2026-12-25). */
 export function StatCard({ label, value, color, hint, lines, loading, onClick, title, on, slim }: {
   label: string; value: React.ReactNode; color: string; hint?: string | null; lines?: { label: string; value: React.ReactNode }[] | null
   loading?: boolean; onClick?: () => void; title?: string; on?: boolean; slim?: boolean
 }) {
   return (
-    <div onClick={onClick} title={title} style={{ cursor: onClick ? 'pointer' : undefined, background: `linear-gradient(135deg, color-mix(in srgb, ${color} 17%, #fff) 0%, color-mix(in srgb, ${color} 7%, #fff) 100%)`, border: `1px solid ${on ? color : `${color}55`}`, boxShadow: on ? `0 0 0 1px ${color}` : undefined, borderRadius: 8, padding: slim ? '8px 14px' : 14, minHeight: slim ? undefined : 80, boxSizing: 'border-box', display: 'flex', justifyContent: 'space-between', alignItems: slim ? 'center' : 'flex-start', overflow: 'hidden' }}>
+    <div onClick={onClick} title={title} style={{ cursor: onClick ? 'pointer' : undefined, background: `linear-gradient(135deg, color-mix(in srgb, ${color} 17%, #fff) 0%, color-mix(in srgb, ${color} 7%, #fff) 100%)`, border: `1px solid ${on ? color : `${color}55`}`, boxShadow: on ? `0 0 0 1px ${color}` : undefined, borderRadius: 8, padding: slim ? '10px 14px' : 14, minHeight: slim ? 76 : 80, boxSizing: 'border-box', display: 'flex', justifyContent: 'space-between', alignItems: slim ? 'center' : 'flex-start', overflow: 'hidden' }}>
       <div style={{ minWidth: 0 }}>
         <div style={CARD_LABEL}>{label}</div>
         {loading
-          ? <div style={{ width: 55, height: 24, background: P.border, borderRadius: 4, marginTop: slim ? 4 : 9 }} />
-          : <div style={{ ...CARD_VALUE, marginTop: slim ? 4 : 9, color }}>{value}</div>}
+          ? <div style={{ width: 55, height: 24, background: P.border, borderRadius: 4, marginTop: 9 }} />
+          : <div style={{ ...CARD_VALUE, color }}>{value}</div>}
         {hint && <div style={CARD_NOTE}>{hint}</div>}
       </div>
       {lines && !loading && (
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', ...(slim ? { gap: 1, lineHeight: 1.2 } : { gap: 3, paddingTop: 6 }), flexShrink: 0 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', ...(slim ? { gap: 3, lineHeight: 1.3 } : { gap: 3, paddingTop: 6 }), flexShrink: 0 }}>
           {lines.map(l => (
             <div key={l.label} style={{ fontSize: 11, color: P.textMuted, whiteSpace: 'nowrap' }}>{l.label}&nbsp;&nbsp;<span style={{ fontWeight: 700, color }}>{l.value}</span></div>
           ))}
