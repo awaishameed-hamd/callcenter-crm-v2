@@ -77,7 +77,7 @@ Fonts and where they appear:
 |---|---|---|
 | **Aptos** (Regular 400, Bold 700, Italic) | Self-hosted TTF in `/public/fonts` | All body text, tables, inputs, buttons. Only two weights are declared so anything heavier than 700 renders as true Bold. |
 | **Amasis MT Pro**, else **Bitter** | Amasis from the computer, Bitter from Google Fonts | Page titles, uppercase, teal, 24px (17px in side panels); number card headings, 12px. Weight 700 |
-| **Ethnocentric Rg** | fonts.cdnfonts.com | Only the brand wordmark "META-VOICE" in the sidebar (1.15rem, weight 300). Nothing else uses it. |
+| **Ethnocentric Rg** | fonts.cdnfonts.com | Only the brand wordmark "META-VOICE" in the sidebar (1.15rem) and the **New Sale** button (14px). Weight 300. |
 | **Rajdhani** 400–700 | Google Fonts | Sidebar nav items (16px, 600, letter-spacing .03em), field labels on sale forms (12.5px, 700, uppercase, .06em), CRM sub-menu, action buttons (12.5px uppercase) |
 | **Bebas Neue** | Google Fonts | Big customer names in summary bars (22px, .05em), DID codes (17px), the **Record Sale** button (20px, .12em). Always `font-weight 400; font-synthesis none`. |
 | **Outfit** 400–800 | Google Fonts | Login screen headings and button, Profile page headings and numbers |
@@ -112,7 +112,7 @@ Top to bottom:
 
 1. **Brand strip**, 52px tall, centred "META-VOICE" in Ethnocentric, navy, bottom border.
 2. **User badge**, 6px 16px padding: 52px circular avatar (photo, or teal circle with the first letter, uppercase, white, 14px bold; click opens a file picker to change the photo), then display name (16px, weight 900, navy, ellipsis) over the role label (14px slate), then a 24px "hide sidebar" chevron button.
-3. **New Sale button, agents only**: full width, `#7EC8D0` background, navy Amasis MT Pro 16px text with a plus icon, radius 10, hover opacity .88.
+3. **New Sale button, agents only**: full width, `#7EC8D0` background, navy Ethnocentric 14px text with a plus icon, radius 10, hover opacity .88.
 4. **Navigation**, scrollable, 8px 12px padding. Rows: icon (18px, stroke 1.7) + label + optional count badge; Rajdhani 16/600; padding `0.3rem 0.75rem` (0.55rem in compact); radius 8; 2px gap. Active row: background `rgba(242,172,24,0.26)` (gold tint), navy text, teal icon. Hover: `rgba(30,132,150,0.12)` background. Inactive text slate, inactive icon `#9FA7B2`.
 5. **Attendance group** is a single row labelled "Attendance" that opens a **hover flyout** (220px white card to the right, radius 10, shadow, 150ms close delay, repositioned to stay on screen) holding the attendance items. The row shows the pending-approval badge.
 6. **Notifications** row with a bell and a red unread count (top-right of the bell, 14px, "9+" cap). Click opens a popover above the row (max 320px tall): header "Notifications" with a red "Delete all", filter pills All / Unread (n), a list where unread items have `#EFF6FF` background and a 3px teal left bar, a × delete per item, title bold 12px, body 11px, timestamp 10px in `en-PK` short format. Opening marks all read.
