@@ -105,7 +105,7 @@ function Kpi({ icon, label, value, note, tone, active, onClick }) {
 }
 
 /** `initialPanel`: a screen a shortcut opens, or from the search bar "open:<party id>" and "paper:<quote or order id>". */
-export function PartyCentre({ side, initialPanel, changed = 0, onLeave }) {
+export function PartyCentre({ side, initialPanel, onLeave }) {
   const S = SIDE[side], isVendor = side === 'vendor'
   const phone = usePhone()
   const accounts = useAccounts()
@@ -126,8 +126,8 @@ export function PartyCentre({ side, initialPanel, changed = 0, onLeave }) {
     if (selectedId) get(`/accounting/centre/${S.path}/${selectedId}`).then(setDetail).catch(() => setDetail(null))
     else get(`/accounting/open-documents/${S.path}`).then(setOpenDocs).catch(() => setOpenDocs([]))
   }, [S.path, selectedId])
-  useEffect(() => { loadList() }, [loadList, changed])
-  useEffect(() => { setDetail(null); loadRight() }, [loadRight, changed])
+  useEffect(() => { loadList() }, [loadList])
+  useEffect(() => { setDetail(null); loadRight() }, [loadRight])
   const refresh = () => { setPanel(null); loadList(); loadRight() }
 
   const party = detail?.party

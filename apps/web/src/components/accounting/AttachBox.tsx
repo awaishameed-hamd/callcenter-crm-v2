@@ -34,8 +34,7 @@ export default function AttachBox({ files, setFiles, saved = [], disabled = fals
   // Paste: only when the clipboard holds files, so pasting text into a field works as before
   useEffect(() => {
     if (disabled) return
-    // A form hidden under an entry the search bar opened takes nothing
-    const onPaste = (e) => { const fs = e.clipboardData?.files; if (fs?.length && input.current?.parentElement?.offsetParent) { e.preventDefault(); pick(fs) } }
+    const onPaste = (e) => { const fs = e.clipboardData?.files; if (fs?.length) { e.preventDefault(); pick(fs) } }
     document.addEventListener('paste', onPaste)
     return () => document.removeEventListener('paste', onPaste)
   }, [disabled]) // eslint-disable-line

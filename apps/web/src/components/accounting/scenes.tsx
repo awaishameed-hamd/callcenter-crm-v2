@@ -118,8 +118,8 @@ export function Hero({ scene, height = 200, home = false, children, style = {} }
   const Art = ART[scene]
   return (
     <div style={{ position: 'relative', minHeight: height, ...style }}>
-      {/* -16/-24 cancel AccountingPage's pt-4/px-6 so the picture starts right in the page's top-right corner; under the search bar AccountingPage sets how much further up that is */}
-      <div aria-hidden style={{ position: 'absolute', top: 'var(--hero-top, -16px)', right: -24, bottom: 0, width: 'min(58%, 640px)', ...(Art ? {} : { background: `url(${photoUrl(scene)}) ${PHOTOS[scene].pos} / cover no-repeat` }), WebkitMaskImage: Art ? MELT_SOFT : PHOTOS[scene].melt ?? MELT, maskImage: Art ? MELT_SOFT : PHOTOS[scene].melt ?? MELT, WebkitMaskComposite: 'source-in', maskComposite: 'intersect' }}>
+      {/* -16/-24 cancel AccountingPage's pt-4/px-6 so the picture starts right in the page's top-right corner */}
+      <div aria-hidden style={{ position: 'absolute', top: -16, right: -24, bottom: 0, width: 'min(58%, 640px)', ...(Art ? {} : { background: `url(${photoUrl(scene)}) ${PHOTOS[scene].pos} / cover no-repeat` }), WebkitMaskImage: Art ? MELT_SOFT : PHOTOS[scene].melt ?? MELT, maskImage: Art ? MELT_SOFT : PHOTOS[scene].melt ?? MELT, WebkitMaskComposite: 'source-in', maskComposite: 'intersect' }}>
         {Art && <Art />}
       </div>
       {/* In the title's 52px row (-16 is the page's top padding), level with the title like Home on the other Accounting screens */}

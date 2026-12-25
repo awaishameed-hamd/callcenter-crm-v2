@@ -23,16 +23,16 @@ export type HrScreen = 'home' | 'list' | 'dashboard' | 'forms' | 'settings'
 type Go = { lane?: Lane; screen?: HrScreen; create?: 'schedule' | 'walkin' }
 
 // Palette tones: [ink, fill]
-const TONES = { teal: [P.teal, '#E0F2F4'], navy: [P.navy, '#E3E9F3'], gold: ['#B7791F', '#FBF0D6'], purple: ['#7B2D8E', '#F1E4F5'], brick: [P.brick, '#FBE7DA'] } as const
+const TONES = { teal: [P.teal, '#E0F2F4'], navy: [P.navy, '#E3E9F3'], gold: ['#B7791F', '#FBF0D6'], purple: ['#7B2D8E', '#F1E4F5'], brick: [P.brick, '#FBE7DA'], green: ['#2E7D32', '#E3F3E4'] } as const
 
-// The section pills on the banner; a pill with lanes opens them on hover
+// The section pills on the banner, no two of one colour (user, 2026-12-25); a pill with lanes opens them on hover
 const SECTIONS: { label: string; tone: keyof typeof TONES; go: Go; items: { label: string; go: Go }[] }[] = [
   { label: "Today's Desk", tone: 'teal', go: { lane: 'today' }, items: lanesOf('desk').map(l => ({ label: LANES[l].label, go: { lane: l } })) },
   { label: 'Scheduled', tone: 'navy', go: { lane: 'upcoming' }, items: lanesOf('scheduled').map(l => ({ label: LANES[l].label, go: { lane: l } })) },
   { label: 'Decisions', tone: 'gold', go: { lane: 'decide' }, items: lanesOf('decisions').map(l => ({ label: LANES[l].label, go: { lane: l } })) },
   { label: 'Dashboard', tone: 'purple', go: { screen: 'dashboard' }, items: [] },
   { label: 'Interview Form', tone: 'brick', go: { screen: 'forms' }, items: [] },
-  { label: 'Settings', tone: 'navy', go: { screen: 'settings' }, items: [] },   // Admin only, on a line of its own under the others (user, 2026-12-25)
+  { label: 'Settings', tone: 'green', go: { screen: 'settings' }, items: [] },   // Admin only, on a line of its own under the others (user, 2026-12-25)
 ]
 
 const SHORTCUTS: [string, string, keyof typeof TONES, Go][] = [

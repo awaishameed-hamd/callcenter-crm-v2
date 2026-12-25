@@ -10,6 +10,10 @@ import { useEffect, useState } from 'react'
 import { useAuth } from '@/contexts/AuthContext'
 import { P } from './shared'
 import { Hero, WaGlyph, AccountingBack } from './scenes'
+import { AccountingSearch } from './SearchBar'
+import { TransactionsTab } from './TransactionsTab'
+import { VoucherView } from './GeneralLedgerTab'
+import { usePhone } from '@/hooks/useMediaQuery'
 import { get, whole, money, compact, fmtDate, TypeChip, Chip } from './arShared'
 
 const NAVY = P.navyGr, TEAL = P.tealGr, F = "'Aptos', sans-serif"
@@ -320,7 +324,9 @@ export function HomeTab({ onNavigate }) {
   const { user } = useAuth()
   const [openModule, setOpenModule] = useState(null)
   const [d, setD] = useState(null)
-  useEffect(() => { get('/accounting/dashboard').then(setD).catch(() => setD(false)) }, [])
+  const load = () => get('/accounting/dashboard').then(setD).catch(() => setD(false))
+  useEffect(() => { load() }, [])
+  const [entry, setEntry] = useState(null), phone = usePhone()   // an entry picked in the search bar, { edit } or { view }
 
   const firstName = user?.firstName || user?.displayName?.split(' ')[0] || user?.userCode || 'there'
   const cash = d ? d.banks.filter(b => !b.undeposited).reduce((s, b) => s + b.balance, 0) : 0
@@ -355,15 +361,22 @@ export function HomeTab({ onNavigate }) {
     ['Working late? Here is everything at a glance, so you can call it a night soon.', 'Still up? The books can wait till morning, but here is where they stand.'],
   ][slot][now.getDate() % 2]
 
+  if (entry?.edit) return <TransactionsTab voucher={entry.edit} onClose={() => setEntry(null)} onSaved={() => { setEntry(null); load() }} />
   return (
     <div className="pb-4" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      {entry?.view && <VoucherView v={entry.view} onClose={() => setEntry(null)} />}
 
       {/* ── Welcome on the desk scene, with the module pills ── */}
       <Hero scene="desk" height={240}>
-        <div style={{ position: 'absolute', top: 0, right: 0, height: 52, display: 'flex', alignItems: 'center', zIndex: 2 }}><AccountingBack clear /></div>
-        <h1 style={{ margin: 0, minHeight: 52, display: 'flex', alignItems: 'center', fontFamily: "'Faster One', cursive", fontSize: 26, fontWeight: 400, textTransform: 'uppercase', color: TEAL, lineHeight: 1.15 }}>
-          Welcome, {firstName}!
-        </h1>
+        {/* The search bar sits in the middle of the title's row (user, 2026-12-25); on a phone under it */}
+        <div style={{ position: 'relative', display: 'grid', gridTemplateColumns: phone ? '1fr auto' : '1fr minmax(0, 560px) 1fr', columnGap: 16, alignItems: 'center' }}>
+          <h1 style={{ margin: 0, minHeight: 52, display: 'flex', alignItems: 'center', fontFamily: "'Faster One', cursive", fontSize: 26, fontWeight: 400, textTransform: 'uppercase', color: TEAL, lineHeight: 1.15, whiteSpace: phone ? undefined : 'nowrap' }}>
+            Welcome, {firstName}!
+          </h1>
+          {!phone && <AccountingSearch onEntry={setEntry} />}
+          <div style={{ justifySelf: 'end' }}><AccountingBack clear /></div>
+          {phone && <AccountingSearch onEntry={setEntry} />}
+        </div>
         <p style={{ margin: '2px 0 0', fontSize: 12, color: P.muted }}>
           {now.toLocaleDateString('en-PK', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
         </p>

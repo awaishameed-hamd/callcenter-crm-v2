@@ -1,11 +1,12 @@
 // @ts-nocheck
 'use client'
 
-// The search bar on top of every Accounting screen, like QuickBooks Online (user, 2026-12-25): type a name, a number,
+// The search bar on Accounting Home, like QuickBooks Online (user, 2026-12-25): type a name, a number,
 // an amount or any word and everything in Accounting that has it is listed below; picking one opens it.
 
 import { useEffect, useRef, useState } from 'react'
 import { goAccounting } from '@/lib/accountingNav'
+import { useKept } from '@/lib/drill'
 import { usePhone } from '@/hooks/useMediaQuery'
 import { NAVY, TEAL, F, get, errText, fmtDate, money, Chip, TypeChip } from './arShared'
 import { voucherEntry } from './GeneralLedgerTab'
@@ -34,10 +35,11 @@ function Marked({ text, words }) {
   return parts.map((p, i) => (i % 2 ? <b key={i} style={{ color: TEAL, fontWeight: 800 }}>{p}</b> : p))
 }
 
-/** `onEntry`: the page shows the entry picked, { edit } or { view } as the General Ledger does. */
+/** `onEntry`: the page shows the entry picked, { edit } or { view } as the General Ledger does. The list is as wide as the positioned row this sits in. */
 export function AccountingSearch({ onEntry }) {
   const phone = usePhone()
-  const [q, setQ] = useState(''), [data, setData] = useState(null), [err, setErr] = useState('')
+  const [q, setQ] = useKept('find', '')   // still there on coming Back from what was opened
+  const [data, setData] = useState(null), [err, setErr] = useState('')
   const [open, setOpen] = useState(false), [at, setAt] = useState(0), [n, setN] = useState(0)   // n: coming back to the box looks again, an entry may have changed
   const list = useRef(null), box = useRef(null)
   const text = q.trim(), words = text.split(/\s+/).filter(Boolean)
@@ -66,44 +68,42 @@ export function AccountingSearch({ onEntry }) {
   const note = { padding: '14px 16px', fontSize: 12.5, color: NAVY }
 
   return (
-    <div style={{ position: 'relative', zIndex: show ? 45 : 1, display: 'flex', justifyContent: 'center', padding: phone ? '8px 24px 4px 68px' /* clear of the menu button */ : '8px 24px 4px', fontFamily: F }}>
-      <div style={{ position: 'relative', width: '100%', maxWidth: 780 }}>
-        {show && <div onClick={() => setOpen(false)} style={{ position: 'fixed', inset: 0 }} />}
-        <div style={{ position: 'relative' }}>
-          <svg aria-hidden style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }} width={15} height={15} fill="none" viewBox="0 0 24 24" stroke={TEAL} strokeWidth={2.4}><path strokeLinecap="round" strokeLinejoin="round" d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z" /></svg>
-          <input ref={box} type="text" value={q} maxLength={100} autoComplete="off" spellCheck={false}
-            role="combobox" aria-label="Search all of Accounting" aria-expanded={show} aria-controls="acc-search-list" aria-activedescendant={show && rows.length ? `acc-search-${at}` : undefined}
-            placeholder={phone ? 'Search Accounting' : 'Search all of Accounting: a name, invoice, bill, voucher number, amount or any word'}
-            onChange={e => { setQ(e.target.value); setOpen(true) }} onFocus={() => { setOpen(true); setN(x => x + 1) }} onClick={() => setOpen(true)} onKeyDown={onKeyDown}
-            style={{ width: '100%', height: 35, boxSizing: 'border-box', padding: '0 36px', borderRadius: 30, border: `1px solid ${show ? TEAL : '#DCE2EA'}`, outline: 'none', background: '#fff', color: NAVY, fontSize: 13, fontWeight: 600, fontFamily: F, boxShadow: '0 2px 8px rgba(19,46,87,0.08)' }} />
-          {q && <button type="button" aria-label="Clear the search" onClick={() => { setQ(''); setOpen(false) }} style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', width: 24, height: 24, border: 'none', background: 'none', color: NAVY, fontSize: 18, lineHeight: 1, cursor: 'pointer' }}>×</button>}
-        </div>
-        {show && (
-          <div style={{ position: 'absolute', top: 40, left: phone ? -44 : 0, right: 0, background: '#fff', borderRadius: 14, border: '1px solid #DCE2EA', boxShadow: '0 18px 40px rgba(19,46,87,0.22)', overflow: 'hidden' }}>
-            <div ref={list} id="acc-search-list" role="listbox" aria-label="What was found" style={{ maxHeight: 'min(62vh, 560px)', overflowY: 'auto' }}>
-              {err ? <div role="alert" style={{ ...note, color: '#B91C1C', fontWeight: 700 }}>{err}</div>
-                : busy && !rows.length ? <div style={note}>Searching…</div>
-                : !rows.length ? <div style={note}>Nothing in Accounting has “{text}”.</div>
-                : rows.map((r, i) => (
-                  <div key={`${r.kind}${r.id}`} style={{ opacity: busy ? 0.55 : 1 }}>
-                    {(!i || groupOf(rows[i - 1]) !== groupOf(r)) && <div style={{ padding: '6px 14px 3px', fontSize: 11, fontWeight: 800, color: TEAL }}>{groupOf(r)}</div>}
-                    <div id={`acc-search-${i}`} role="option" aria-selected={i === at} title={[r.number, r.text].filter(Boolean).join(', ')}
-                      onMouseEnter={() => setAt(i)} onClick={() => pick(r)}
-                      style={{ display: 'flex', alignItems: 'center', gap: 10, height: 30, padding: '0 14px', cursor: 'pointer', fontSize: 12.5, color: NAVY, background: i === at ? '#E8F4F6' : '#fff' }}>
-                      <span style={{ width: 92, flexShrink: 0, display: 'flex' }}>{r.kind === 'entry' ? <TypeChip type={r.type} /> : <Chip tone={KIND[r.kind][1]}>{KIND[r.kind][0]}</Chip>}</span>
-                      {!phone && r.number && <span style={{ width: 116, flexShrink: 0, fontWeight: 700, ...cut }}><Marked text={r.number} words={words} /></span>}
-                      <span style={{ flex: 1, minWidth: 0, ...cut }}><Marked text={r.text || r.number} words={words} /></span>
-                      {r.voided && <Chip tone={['#B91C1C', '#FEE2E2']}>Voided</Chip>}
-                      {!phone && r.date && <span style={{ width: 82, flexShrink: 0, whiteSpace: 'nowrap', textAlign: 'right' }}>{fmtDate(r.date)}</span>}
-                      {r.amount != null && <span style={{ width: phone ? undefined : 128, flexShrink: 0, whiteSpace: 'nowrap', textAlign: 'right', fontWeight: 800 }}>{money(r.amount, r.currency)}</span>}
-                    </div>
-                  </div>
-                ))}
-            </div>
-            {!err && data?.total > 50 && <div style={{ padding: '7px 14px', borderTop: '1px solid #DCE2EA', fontSize: 11.5, fontWeight: 700, color: NAVY }}>The newest 50 of {data.total.toLocaleString('en-US')} entries. Add another word or an amount to narrow it.</div>}
-          </div>
-        )}
+    <>
+      {show && <div onClick={() => setOpen(false)} style={{ position: 'fixed', inset: 0, zIndex: 44 }} />}
+      <div style={{ position: 'relative', zIndex: show ? 45 : 1, minWidth: 0, gridColumn: phone ? '1 / -1' : undefined, fontFamily: F }}>
+        <svg aria-hidden style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }} width={15} height={15} fill="none" viewBox="0 0 24 24" stroke={TEAL} strokeWidth={2.4}><path strokeLinecap="round" strokeLinejoin="round" d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z" /></svg>
+        <input ref={box} type="text" value={q} maxLength={100} autoComplete="off" spellCheck={false}
+          role="combobox" aria-label="Search all of Accounting" aria-expanded={show} aria-controls="acc-search-list" aria-activedescendant={show && rows.length ? `acc-search-${at}` : undefined}
+          placeholder="Search a name, invoice, bill, voucher or amount"
+          onChange={e => { setQ(e.target.value); setOpen(true) }} onFocus={() => { setOpen(true); setN(x => x + 1) }} onClick={() => setOpen(true)} onKeyDown={onKeyDown}
+          style={{ width: '100%', height: 35, boxSizing: 'border-box', padding: '0 36px', borderRadius: 30, border: `1px solid ${show ? TEAL : '#DCE2EA'}`, outline: 'none', background: '#fff', color: NAVY, fontSize: 13, fontWeight: 600, fontFamily: F, boxShadow: '0 2px 8px rgba(19,46,87,0.08)' }} />
+        {q && <button type="button" aria-label="Clear the search" onClick={() => { setQ(''); setOpen(false) }} style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', width: 24, height: 24, border: 'none', background: 'none', color: NAVY, fontSize: 18, lineHeight: 1, cursor: 'pointer' }}>×</button>}
       </div>
-    </div>
+      {show && (
+        <div style={{ position: 'absolute', zIndex: 45, top: '100%', left: 0, right: 0, maxWidth: 900, margin: '0 auto', fontFamily: F, background: '#fff', borderRadius: 14, border: '1px solid #DCE2EA', boxShadow: '0 18px 40px rgba(19,46,87,0.22)', overflow: 'hidden' }}>
+          <div ref={list} id="acc-search-list" role="listbox" aria-label="What was found" style={{ maxHeight: 'min(62vh, 560px)', overflowY: 'auto' }}>
+            {err ? <div role="alert" style={{ ...note, color: '#B91C1C', fontWeight: 700 }}>{err}</div>
+              : busy && !rows.length ? <div style={note}>Searching…</div>
+              : !rows.length ? <div style={note}>Nothing in Accounting has “{text}”.</div>
+              : rows.map((r, i) => (
+                <div key={`${r.kind}${r.id}`} style={{ opacity: busy ? 0.55 : 1 }}>
+                  {(!i || groupOf(rows[i - 1]) !== groupOf(r)) && <div style={{ padding: '6px 14px 3px', fontSize: 11, fontWeight: 800, color: TEAL }}>{groupOf(r)}</div>}
+                  <div id={`acc-search-${i}`} role="option" aria-selected={i === at} title={[r.number, r.text].filter(Boolean).join(', ')}
+                    onMouseEnter={() => setAt(i)} onClick={() => pick(r)}
+                    style={{ display: 'flex', alignItems: 'center', gap: 10, height: 30, padding: '0 14px', cursor: 'pointer', fontSize: 12.5, color: NAVY, background: i === at ? '#E8F4F6' : '#fff' }}>
+                    <span style={{ width: 92, flexShrink: 0, display: 'flex' }}>{r.kind === 'entry' ? <TypeChip type={r.type} /> : <Chip tone={KIND[r.kind][1]}>{KIND[r.kind][0]}</Chip>}</span>
+                    {!phone && r.number && <span style={{ width: 116, flexShrink: 0, fontWeight: 700, ...cut }}><Marked text={r.number} words={words} /></span>}
+                    <span style={{ flex: 1, minWidth: 0, ...cut }}><Marked text={r.text || r.number} words={words} /></span>
+                    {r.voided && <Chip tone={['#B91C1C', '#FEE2E2']}>Voided</Chip>}
+                    {!phone && r.date && <span style={{ width: 82, flexShrink: 0, whiteSpace: 'nowrap', textAlign: 'right' }}>{fmtDate(r.date)}</span>}
+                    {r.amount != null && <span style={{ width: phone ? undefined : 128, flexShrink: 0, whiteSpace: 'nowrap', textAlign: 'right', fontWeight: 800 }}>{money(r.amount, r.currency)}</span>}
+                  </div>
+                </div>
+              ))}
+          </div>
+          {!err && data?.total > 50 && <div style={{ padding: '7px 14px', borderTop: '1px solid #DCE2EA', fontSize: 11.5, fontWeight: 700, color: NAVY }}>The newest 50 of {data.total.toLocaleString('en-US')} entries. Add another word or an amount to narrow it.</div>}
+        </div>
+      )}
+    </>
   )
 }
