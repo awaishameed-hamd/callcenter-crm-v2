@@ -1,19 +1,20 @@
 // @ts-nocheck
 'use client'
 
-// Withholding sections (user, 2026-12-24): the firm's tax card, kept by hand. A changed rate gets its own Applies From
+// Settings, Withholding Sections (user, 2026-12-24): the firm's tax card, kept by hand. The same sections serve when a
+// customer withholds from us; the few codes kept only for that are listed with them. A changed rate gets its own Applies From
 // date, a new section is added, an old one is ended; payments already made keep the tax they were made with.
 
 import { useEffect, useState } from 'react'
 import DataTable from '@/components/ui/DataTable'
 import StyledSelect from '@/components/ui/StyledSelect'
-import { PrimaryButton, PlusIcon, FilterBar, FilterSearch, FilterPills } from '@/components/ui/PageChrome'
+import { PrimaryButton, PlusIcon, FilterBar, FilterSearch, FilterPills, FilterCount, FilterEnd } from '@/components/ui/PageChrome'
 import { DeleteConfirm, DialogShell, DialogHead, dialogBtn } from '@/components/ui/DeleteConfirm'
 import { RowMenu, useRowMenu } from '@/components/ui/RowMenu'
-import { P, fmt, MoneyInput, ExportBtn, makePDF, makeXLSX, Th, THEAD_STYLE } from './shared'
+import { P, fmt, AccHeader, MoneyInput, ExportBtn, makePDF, makeXLSX, Th, THEAD_STYLE } from './shared'
 import { post, put, del, errText, F, inputStyle, labelStyle, Chip, useAccounts, todayPk } from './arShared'
 import { sectionName } from './fbrShared'
-import { loadCodes } from './TaxTab'
+import { loadCodes, isWht, CodeDialog } from './TaxTab'
 
 const NAVY = P.navyGr, TEAL = P.tealGr, RED = '#B91C1C'
 const lab = { ...labelStyle, color: TEAL }
@@ -24,50 +25,54 @@ const LEVY = { income: 'Income tax', sales: 'Sales tax' }
 const BASIS = { amount: 'The amount paid', sales_tax: 'The sales tax on the bill', rent: 'Rent, by yearly slabs' }
 const AUTHORITY = ['FBR', 'PRA', 'SRB', 'KPRA', 'BRA'].map(v => ({ value: v, label: v }))
 export const RATE_COLS = [['company', 'Company'], ['companyNon', 'Company, not active'], ['other', 'Others'], ['otherNon', 'Others, not active']]
-const rateText = (c, k) => (c.now?.slabs && (k === 'other' || k === 'otherNon') ? 'Slabs' : pct(c.now?.[k]))
+const ours = (c) => c.kind === 'wht_deducted'   // we withhold under it too; the others are only tax taken from us
+const usedFor = (c) => (ours(c) ? 'Both ways' : 'Taken from us')
+const rateText = (c, k) => (!ours(c) ? (k === 'company' ? pct(c.rate) : '') : c.now?.slabs && (k === 'other' || k === 'otherNon') ? 'Slabs' : pct(c.now?.[k]))
 const status = (c) => (c.ended ? 'Ended' : c.isActive ? 'On' : 'Off')
 
 export function WhtSections() {
   const [rows, setRows] = useState(null), [edit, setEdit] = useState(null), [removing, setRemoving] = useState(null)
   const [q, setQ] = useState(''), [show, setShow] = useState('on')
   const menu = useRowMenu()
-  const load = () => loadCodes(true).then(l => { const s = l.filter(c => c.kind === 'wht_deducted'); setRows(s); return s })
+  const load = () => loadCodes(true).then(l => { const s = l.filter(c => isWht(c.kind)).sort((a, b) => Number(ours(b)) - Number(ours(a))); setRows(s); return s })
   useEffect(() => { load() }, [])
-  const list = (rows ?? []).filter(c => (show === 'all' || (show === 'on') === (status(c) === 'On')) && `${c.section} ${c.name} ${c.hints} ${c.authority}`.toLowerCase().includes(q.trim().toLowerCase()))
-  const heads = ['Section', 'Name', 'Tax', 'Paid to', ...RATE_COLS.map(c => c[1]), 'Yearly minimum', 'Applies from', 'Status']
-  const body = () => list.map(c => [c.section ?? '', c.name, LEVY[c.levy], c.authority ?? '', ...RATE_COLS.map(([k]) => rateText(c, k)), fmt(c.floor), longDate(c.now?.from), status(c)])
+  const list = (rows ?? []).filter(c => (show === 'all' || (show === 'on') === (status(c) === 'On')) && `${c.section ?? ''} ${c.name} ${c.hints ?? ''} ${c.authority ?? ''} ${usedFor(c)}`.toLowerCase().includes(q.trim().toLowerCase()))
+  const heads = ['Section', 'Name', 'Tax', 'Paid to', ...RATE_COLS.map(c => c[1]), 'Yearly minimum', 'Applies from', 'Used', 'Status']
+  const body = () => list.map(c => [c.section ?? '', c.name, LEVY[c.levy] ?? '', c.authority ?? '', ...RATE_COLS.map(([k]) => rateText(c, k)), fmt(c.floor), longDate(c.now?.from), usedFor(c), status(c)])
   const title = 'Withholding Sections'
   return (
     <>
+      <AccHeader title={title} actions={<PrimaryButton onClick={() => setEdit({})}><PlusIcon /> New Section</PrimaryButton>} />
       <FilterBar>
-        <FilterSearch value={q} onChange={setQ} placeholder="Section, name or word" width={240} />
         <FilterPills value={show} onChange={setShow} options={[['on', 'In use'], ['off', 'Ended or off'], ['all', 'All']]} />
-      </FilterBar>
-      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginBottom: 8 }}>
+        <FilterSearch value={q} onChange={setQ} placeholder="Section, name or word" width={240} />
+        <FilterEnd>
+        <FilterCount>{list.length} {list.length === 1 ? 'section' : 'sections'}</FilterCount>
         <ExportBtn disabled={!list.length}
           onPDF={() => makePDF({ title, subtitle: longDate(todayPk()), cols: heads.map((l, i) => ({ label: l, right: i >= 4 && i <= 8 })), body: body(), orientation: 'landscape' })}
           onXLSX={() => makeXLSX({ filename: `Withholding Sections ${todayPk()}.xlsx`, sheetName: 'Sections', title, subtitle: longDate(todayPk()), headers: heads, rows: body(), moneyCols: [8] })} />
-        <PrimaryButton onClick={() => setEdit({})}><PlusIcon /> New Section</PrimaryButton>
-      </div>
+        </FilterEnd>
+      </FilterBar>
       <DataTable id="wht-sections" rows={list} loading={!rows} rowKey={r => r.id} minWidth={1120} emptyText="No sections here."
-        groups={[{ label: '', span: 5 }, { label: 'Company', span: 2 }, { label: 'Others', span: 2 }, { label: '', span: 3 }]}
         onRowClick={r => setEdit(r)} onRowContextMenu={(e, r) => menu.open(e, r)} rowStyle={() => ({ cursor: 'pointer' })}
         columns={[
           { key: 'n', label: '#', width: 50, align: 'center', resizable: false, render: (_, i) => i + 1 },
           { key: 'section', label: 'Section', width: 90, align: 'center', render: r => r.section ?? '' },
           { key: 'name', label: 'Name', width: 205, render: r => <span title={r.note ?? r.name}>{r.name}</span> },
-          { key: 'levy', label: 'Tax', width: 88, align: 'center', render: r => LEVY[r.levy] },
+          { key: 'levy', label: 'Tax', width: 88, align: 'center', render: r => LEVY[r.levy] ?? '' },
           { key: 'authority', label: 'Paid to', width: 75, align: 'center', render: r => r.authority ?? '' },
-          ...RATE_COLS.map(([k]) => ({ key: k, label: k.endsWith('Non') ? 'Not active' : 'Active', width: k.endsWith('Non') ? 95 : 72, align: 'center', render: r => rateText(r, k) })),
+          ...[['company', 'Company', 88], ['companyNon', 'Co. not active', 122], ['other', 'Others', 76], ['otherNon', 'Oth. not active', 126]].map(([k, label, width]) => ({ key: k, label, width, align: 'center', render: r => rateText(r, k) })),
           { key: 'floor', label: 'Yearly min', width: 100, align: 'right', render: r => fmt(r.floor) },
           { key: 'from', label: 'Applies from', width: 112, align: 'center', render: r => longDate(r.now?.from) },
+          { key: 'usedFor', label: 'Used', width: 108, align: 'center', render: usedFor },
           { key: 'status', label: 'Status', width: 75, align: 'center', render: r => <Chip tone={status(r) === 'On' ? [TEAL, '#E0F2F4'] : [NAVY, '#E8EEF6']}>{status(r)}</Chip> },
         ]} />
       {menu.menu && <RowMenu at={menu.menu} onClose={menu.close} actions={[
         { label: 'Open', onClick: () => setEdit(menu.menu.row) },
         !menu.menu.row.used && { label: 'Delete', tone: 'danger', onClick: () => setRemoving(menu.menu.row) },
       ]} />}
-      {edit && <SectionDialog code={edit} onClose={() => setEdit(null)} reload={load} />}
+      <p style={{ margin: '8px 0 0', fontSize: 12, color: TEAL }}>Rates are for payees on FBR&apos;s active list, then for those not on it. Used both ways: when we withhold, and when a customer withholds from us, at our own rate as a company.</p>
+      {edit && (edit.id && !ours(edit) ? <CodeDialog code={edit} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); load() }} /> : <SectionDialog code={edit} onClose={() => setEdit(null)} reload={load} />)}
       {removing && (
         <DeleteConfirm eyebrow="WITHHOLDING SECTION" title="Delete this section?" name={sectionName(removing.section, removing.name)} confirmLabel="Delete"
           onClose={() => setRemoving(null)} onConfirm={async () => { await del(`/accounting/tax/codes/${removing.id}`); setRemoving(null); load() }}>

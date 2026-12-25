@@ -185,20 +185,24 @@ export class TaxService {
    */
   async summary(q: Record<string, string | undefined>) {
     const { from, to, date } = this.range(q)
-    const [codes, groups, held] = await Promise.all([
+    const [codes, groups, held, fromUs] = await Promise.all([
       this.prisma.taxCode.findMany({ orderBy: [{ kind: 'asc' }, { name: 'asc' }] }),
       this.prisma.voucherLine.groupBy({ by: ['taxCodeId', 'isTax'], where: { taxCodeId: { not: null }, voucher: { ...POSTED, date } }, _sum: { debitPkr: true, creditPkr: true } }),
       this.prisma.withholding.groupBy({ by: ['taxCodeId'], where: { date, voucher: POSTED }, _sum: { base: true, tax: true } }),
+      this.detail({ from, to, kind: 'wht_suffered' }),
     ])
-    const rows = codes.map(c => {
+    const rows = codes.flatMap(c => {
+      // Tax taken from us, under a code of our own or a withholding section
+      const own = fromUs.filter(x => x.codeId === c.id), taken = own.length ? [{ id: c.id, name: c.name, kind: 'wht_suffered', rate: c.kind === 'wht_suffered' ? n(c.rate) : null, section: c.section, base: r2(own.reduce((t, x) => t + x.base, 0)), tax: r2(own.reduce((t, x) => t + x.tax, 0)) }] : []
+      if (c.kind === 'wht_suffered') return taken
       if (c.kind === 'wht_deducted') {   // kept with its reason in withholdings; the ledger line only has the money
         const h = held.find(x => x.taxCodeId === c.id)?._sum
-        return { id: c.id, name: c.name, kind: c.kind, rate: null, section: c.section, base: n(h?.base), tax: n(h?.tax) }
+        return [{ id: c.id, name: c.name, kind: c.kind, rate: null, section: c.section, base: n(h?.base), tax: n(h?.tax) }, ...taken]
       }
       const s = SIGNS[c.kind as TaxKind]
       const pick = (isTax: boolean) => groups.find(g => g.taxCodeId === c.id && g.isTax === isTax)?._sum
       const b = pick(false), t = pick(true)
-      return { id: c.id, name: c.name, kind: c.kind, rate: n(c.rate), section: c.section, base: signed(s.base, n(b?.debitPkr), n(b?.creditPkr)), tax: signed(s.tax, n(t?.debitPkr), n(t?.creditPkr)) }
+      return [{ id: c.id, name: c.name, kind: c.kind, rate: n(c.rate), section: c.section, base: signed(s.base, n(b?.debitPkr), n(b?.creditPkr)), tax: signed(s.tax, n(t?.debitPkr), n(t?.creditPkr)) }]
     }).filter(r => r.base || r.tax)
     const total = (k: string) => r2(rows.filter(r => r.kind === k).reduce((s, r) => s + r.tax, 0))
     const output = total('sales'), input = total('purchase')
@@ -212,9 +216,9 @@ export class TaxService {
     const codeId = V.str(q.codeId, 'Tax code') ?? null
     if (kind === 'wht_deducted') return this.withheld(date, codeId)
     const lines = await this.prisma.voucherLine.findMany({
-      where: { isTax: false, taxCodeId: codeId ?? { not: null }, ...(kind ? { taxCode: { kind } } : {}), voucher: { ...POSTED, date } },
+      where: { isTax: false, taxCodeId: codeId ?? { not: null }, ...(kind ? { taxCode: { kind: kind === 'wht_suffered' ? { in: ['wht_suffered', 'wht_deducted'] } : kind } } : {}), voucher: { ...POSTED, date } },
       include: {
-        taxCode: { select: { id: true, name: true, kind: true, rate: true, section: true } },
+        taxCode: { select: { id: true, name: true, kind: true, rate: true, section: true, levy: true } },
         party: { select: { id: true, name: true, taxNumber: true } },
         voucher: { select: { id: true, voucherNumber: true, voucherType: true, date: true, exchangeRate: true, status: true, party: { select: { id: true, name: true, taxNumber: true } } } },
       },
@@ -222,7 +226,8 @@ export class TaxService {
       take: 20000,
     })
     return lines.map(l => {
-      const s = SIGNS[l.taxCode!.kind as TaxKind]
+      // What we withhold is a line of tax alone, kept in withholdings: a section on an amount is tax taken from us
+      const section = l.taxCode!.kind === 'wht_deducted', as = section ? 'wht_suffered' : (l.taxCode!.kind as TaxKind), s = SIGNS[as]
       const base = signed(s.base, n(l.debitPkr), n(l.creditPkr))
       // The tax line was converted from the same amount at the same rate, so this is its rupee figure
       const tax = r2(Math.sign(base || 1) * toPkr(Math.abs(n(l.taxAmount)), n(l.voucher.exchangeRate)))
@@ -230,16 +235,16 @@ export class TaxService {
       return {
         id: l.id, date: fmtDateOnly(l.voucher.date), voucherId: l.voucher.id, number: l.voucher.voucherNumber, type: l.voucher.voucherType,
         reversed: l.voucher.status === 'reversed', party: party?.name ?? null, ntn: party?.taxNumber ?? null,
-        code: l.taxCode!.name, codeId: l.taxCode!.id, kind: l.taxCode!.kind, section: l.taxCode!.section, rate: n(l.taxCode!.rate),
+        code: l.taxCode!.name, codeId: l.taxCode!.id, kind: as as string, section: l.taxCode!.section, levy: l.taxCode!.levy ?? 'income', rate: isWht(as) && base ? r2((tax / base) * 100) : n(l.taxCode!.rate),
         description: l.description, base, tax,
       }
-    })
+    }).filter(r => r.tax || !isWht(r.kind))
   }
 
-  /** Every payment tax was withheld on (or weighed for): the section, the reason, whether it was reviewed, and its CPR. */
+  /** Every payment tax was withheld on (a payment that owed none is left out: user, 2026-12-25): the section, the reason, whether it was reviewed, and its CPR. */
   private async withheld(date: { gte: Date; lte: Date }, codeId: string | null) {
     const rows = await this.prisma.withholding.findMany({
-      where: { date, voucher: POSTED, ...(codeId ? { taxCodeId: codeId } : {}) },
+      where: { date, tax: { not: 0 }, voucher: POSTED, ...(codeId ? { taxCodeId: codeId } : {}) },
       include: {
         taxCode: { select: { id: true, name: true, section: true, levy: true, authority: true } }, party: { select: { id: true, name: true, taxNumber: true, cnic: true } },
         voucher: { select: { id: true, voucherNumber: true, voucherType: true, status: true, memo: true } }, deposit: { select: { id: true, title: true, psid: true, cprNo: true, depositedOn: true } },
@@ -261,7 +266,7 @@ export class TaxService {
     const v = await this.prisma.voucher.findUnique({
       where: { id: voucherId },
       include: {
-        party: true, lines: { where: { isTax: false, taxCode: { kind: 'wht_suffered' } }, include: { taxCode: true } },
+        party: true, lines: { where: { isTax: false, taxAmount: { not: 0 }, taxCode: { kind: { in: ['wht_suffered', 'wht_deducted'] } } }, include: { taxCode: true, party: true } },
         withholdings: { where: { tax: { not: 0 } }, include: { taxCode: true, deposit: true, party: true }, orderBy: { createdAt: 'asc' } },
       },
     })
@@ -278,17 +283,16 @@ export class TaxService {
       }
     }
     if (!v.lines.length) fail(`${v.voucherNumber} has no tax withheld.`)
-    const company = await this.acc.fa.settings()
+    const company = await this.acc.fa.settings(), from = v.party ?? v.lines[0].party   // a receipt names the customer on its lines
     return {
       number: v.voucherNumber, date: fmtDateOnly(v.date), currency: v.currency, status: v.status,
       company: { name: company.companyName, ntn: company.ntn, address: company.address },
-      party: v.party ? { name: v.party.name, ntn: v.party.taxNumber, address: v.party.address } : null,
+      party: from ? { name: from.name, ntn: from.taxNumber, address: from.address } : null,
       // In the payment's own currency: the amount the tax was taken on, and the tax
-      rows: v.lines.map(l => ({
-        code: l.taxCode!.name, kind: l.taxCode!.kind, section: l.taxCode!.section, rate: n(l.taxCode!.rate),
-        base: r2(v.currency === 'PKR' ? n(l.debitPkr) + n(l.creditPkr) : n(l.foreignDebit) + n(l.foreignCredit)), tax: Math.abs(n(l.taxAmount)),
-        cprNo: null, depositedOn: null,
-      })),
+      rows: v.lines.map(l => {
+        const base = r2(v.currency === 'PKR' ? n(l.debitPkr) + n(l.creditPkr) : n(l.foreignDebit) + n(l.foreignCredit)), tax = Math.abs(n(l.taxAmount))
+        return { code: l.taxCode!.name, kind: 'wht_suffered', section: l.taxCode!.section, rate: base ? r2((tax / base) * 100) : 0, base, tax, cprNo: null, depositedOn: null }
+      }),
     }
   }
 }

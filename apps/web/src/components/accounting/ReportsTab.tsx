@@ -5,9 +5,10 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import api from './accApi'
-import { FilterSep, FilterPills, FilterSearch, SecondaryButton } from '@/components/ui/PageChrome'
-import { P, usePeriod, PeriodPicker, COMPARE_PRESETS, AS_OF_PRESETS, pkr, fmt, makePDF, makeXLSX, ExportBtn, FilterBar, FilterLabel, EmptyState, AccHeader, Th, Td, THEAD_STYLE } from './shared'
+import { FilterSep, FilterPills } from '@/components/ui/PageChrome'
+import { P, usePeriod, PeriodPicker, COMPARE_PRESETS, AS_OF_PRESETS, pkr, fmt, makePDF, makeXLSX, ExportBtn, FilterBar, FilterLabel, EmptyState, Th, Td, THEAD_STYLE } from './shared'
 import { Hero } from './scenes'
+import { SecondBar } from './SecondBar'
 import { get, errText } from './arShared'
 import { PackReport } from './ReportsPack'
 import { goAccounting } from '@/lib/accountingNav'
@@ -581,77 +582,45 @@ function SegmentReport({ by, label }) {
   )
 }
 
-// Every report by group, as QuickBooks lists them (user's gap plan, Phase 6): [key, name], or [key, name, tab] for one that lives on its own screen
-const REPORT_GROUPS = [
-  { title: 'Business overview', items: [['pnl', 'Profit and loss'], ['pnl-months', 'Profit and loss by month'], ['bs', 'Balance sheet'], ['bs-compare', 'Balance sheet comparison'], ['cash-flow', 'Statement of cash flows'],
-    ['equity', 'Statement of changes in equity'], ['ratios', 'Ratios'], ['budget', 'Budget against actual'], ['project-budget', 'Project budgets']] },
-  { title: 'Profit and loss by', items: Object.entries(SEGMENTS).map(([k, s]) => [k, s.label]) },
+// Every report by group (user, 2026-12-25: this order, in a second sidebar and under Home's Reports pill): [key, name], or [key, name, tab] for one that lives on its own screen
+export const REPORT_GROUPS = [
+  { title: 'Profit and Loss', items: [['pnl', 'Profit and loss'], ['pnl-months', 'Profit and loss by month'], ...Object.entries(SEGMENTS).map(([k, s]) => [k, `By ${s.label.toLowerCase()}`])] },
+  { title: 'Balance Sheet', items: [['bs', 'Balance sheet'], ['bs-compare', 'Balance sheet comparison']] },
+  { title: 'Business Overview', items: [['cash-flow', 'Statement of cash flows'], ['equity', 'Statement of changes in equity'], ['ratios', 'Ratios'], ['budget', 'Budget against actual'], ['project-budget', 'Project budgets']] },
+  { title: 'Accountant', items: [['day-book', 'Journal'], ['txn-list', 'Transaction list by date'], ['account-list', 'Account list'], ['x-tb', 'Trial balance', 'tb'], ['tb-compare', 'Trial balance comparison'],
+    ['x-gl', 'General ledger', 'gl'], ['voided', 'Reversed and deleted transactions'], ['x-audit', 'Audit trail', 'audit'], ['x-tax', 'Sales tax', 'tax'], ['x-wht', 'Withholding tax', 'withholding'], ['x-assets', 'Fixed assets', 'assets']] },
   { title: 'Customers', items: [['ar', 'Receivables ageing'], ['customer-balances', 'Customer balance summary'], ['open-invoices', 'Open invoices'], ['invoice-list', 'Invoice list'],
     ['sales-by-customer', 'Sales by customer'], ['collections', 'Collections'], ['x-statements', 'Customer statements', 'customers']] },
   { title: 'Vendors', items: [['ap', 'Payables ageing'], ['vendor-balances', 'Vendor balance summary'], ['unpaid-bills', 'Unpaid bills'], ['bill-list', 'Bill list'], ['purchases-by-vendor', 'Purchases by vendor'], ['payments-made', 'Payments made']] },
   { title: 'Banking', items: [['uncleared', 'Uncleared transactions'], ['deposits', 'Deposit detail'], ['cheques', 'Cheque register'], ['x-reconcile', 'Reconciliation reports', 'banking']] },
   { title: 'Payroll', items: [['payroll-summary', 'Payroll summary'], ['payroll-tax', 'Income tax deducted from salaries'], ['payroll-eobi', 'EOBI contributions'], ['payroll-pessi', 'Social security contributions'], ['staff-loans', 'Employee loans']] },
-  { title: 'Accountant', items: [['day-book', 'Journal'], ['txn-list', 'Transaction list by date'], ['account-list', 'Account list'], ['x-tb', 'Trial balance', 'tb'], ['tb-compare', 'Trial balance comparison'],
-    ['x-gl', 'General ledger', 'gl'], ['x-audit', 'Audit trail', 'audit'], ['voided', 'Reversed and deleted transactions'], ['x-tax', 'Sales tax and withholding', 'tax'], ['x-assets', 'Fixed assets', 'assets']] },
-]
-const ALL = REPORT_GROUPS.flatMap(g => g.items.map(([key, name, tab]) => ({ key, name, tab, group: g.title })))
+].map(g => ({ ...g, items: g.items.map(([key, name, tab]) => ({ key, name, tab })) }))
+const ALL = REPORT_GROUPS.flatMap(g => g.items)
 const FAV_KEY = 'acc.reports.starred'   // kept in this browser, like column widths
 
-function ReportList({ title, items, starred, onStar }) {
-  return (
-    <section style={{ breakInside: 'avoid', marginBottom: 12, background: '#fff', borderRadius: 14, border: `1px solid ${P.border}`, boxShadow: '0 1px 6px rgba(19,46,87,0.06)', overflow: 'hidden' }}>
-      <h2 style={{ margin: 0, padding: '10px 14px 8px', fontSize: 14, fontWeight: 800, color: P.tealDk }}>{title}</h2>
-      {items.map(r => {
-        const on = starred.includes(r.key)
-        return (
-          <div key={r.key} className="hover:bg-[#EAF5F6]" style={{ display: 'flex', alignItems: 'center', height: 33, borderTop: `1px solid ${P.border}80` }}>
-            <button type="button" onClick={() => (r.tab ? goAccounting(r.tab) : goAccounting('reports', r.key))}
-              style={{ flex: 1, minWidth: 0, height: '100%', padding: '0 0 0 14px', textAlign: 'left', border: 'none', background: 'transparent', cursor: 'pointer', fontSize: 13, fontWeight: 600, color: P.navyGr, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{r.name}</button>
-            <button type="button" onClick={() => onStar(r.key)} aria-pressed={on} aria-label={`Star ${r.name}`} title={on ? 'Remove from starred' : 'Star this report'}
-              style={{ width: 40, height: '100%', border: 'none', background: 'transparent', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', color: on ? P.gold : '#8FB9C2' }}>
-              <svg width={15} height={15} viewBox="0 0 24 24" fill={on ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth={1.8}><path strokeLinecap="round" strokeLinejoin="round" d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.9L12 3.5z" /></svg>
-            </button>
-          </div>
-        )
-      })}
-    </section>
-  )
-}
-
-function ReportsHome() {
-  const [q, setQ] = useState(''), [starred, setStarred] = useState([])
+/** `report`: the report asked for; without one the first opens. `n` changes on every pick, so picking a report again reads it again. */
+export function ReportsTab({ report, n }) {
+  const [starred, setStarred] = useState([])
   useEffect(() => { try { setStarred(JSON.parse(localStorage.getItem(FAV_KEY) ?? '[]')) } catch { /* nothing starred */ } }, [])
-  const star = (key) => setStarred(s => {
-    const next = s.includes(key) ? s.filter(x => x !== key) : [...s, key]
+  const star = (key) => {
+    const next = starred.includes(key) ? starred.filter(x => x !== key) : [...starred, key]
+    setStarred(next)
     try { localStorage.setItem(FAV_KEY, JSON.stringify(next)) } catch { /* private mode */ }
-    return next
-  })
-  const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean)
-  const hit = (r) => words.every(w => `${r.group} ${r.name}`.toLowerCase().includes(w))
-  const lists = [{ title: 'Starred', items: ALL.filter(r => starred.includes(r.key)) }, ...REPORT_GROUPS.map(g => ({ title: g.title, items: ALL.filter(r => r.group === g.title) }))]
-    .map(g => ({ ...g, items: g.items.filter(hit) })).filter(g => g.items.length)
+  }
+  const asked = ALL.find(r => r.key === report && !r.tab), { key, name } = asked ?? ALL[0], seg = SEGMENTS[key]
+  const pick = (k) => { const r = ALL.find(x => x.key === k); r.tab ? goAccounting(r.tab) : goAccounting('reports', k) }
   return (
-    <div>
-      <Hero scene="reports" height={110} home style={{ margin: '0 0 6px' }}>
-        <h1 style={{ margin: 0, minHeight: 52, display: 'flex', alignItems: 'center', fontFamily: "'Faster One', cursive", fontSize: 26, fontWeight: 400, textTransform: 'uppercase', color: P.tealGr, lineHeight: 1.15 }}>Reports</h1>
+    <SecondBar title="Reports" find="Find a report" value={key} direct={!!asked} onPick={pick} starred={starred} onStar={star}
+      groups={[{ title: 'Starred', items: ALL.filter(r => starred.includes(r.key)) }, ...REPORT_GROUPS].filter(g => g.items.length)}>
+      <Hero scene="reports" height={72} bleed={70} home>
+        <h1 style={{ margin: 0, minHeight: 52, paddingRight: 200, display: 'flex', alignItems: 'center', fontFamily: "'Faster One', cursive", fontSize: 26, fontWeight: 400, textTransform: 'uppercase', color: P.tealGr, lineHeight: 1.15 }}>
+          {seg ? `Profit and loss by ${seg.label.toLowerCase()}` : name}
+        </h1>
       </Hero>
-      <FilterBar><FilterSearch value={q} onChange={setQ} placeholder="Find a report" width={300} /></FilterBar>
-      {lists.length ? (
-        <div style={{ columns: '290px', columnGap: 12 }}>{lists.map(g => <ReportList key={g.title} {...g} starred={starred} onStar={star} />)}</div>
-      ) : <EmptyState msg={`No report is called "${q.trim()}".`} />}
-    </div>
-  )
-}
-
-export function ReportsTab({ initialReport }) {
-  const at = ALL.find(r => r.key === initialReport && !r.tab), key = at?.key
-  if (!at) return <ReportsHome />
-  const seg = SEGMENTS[key]
-  return (
-    <div>
-      <AccHeader title={seg ? `Profit and loss by ${seg.label.toLowerCase()}` : at.name} actions={<SecondaryButton onClick={() => goAccounting('reports')}>All Reports</SecondaryButton>} />
-      {key === 'pnl' ? <PnLReport /> : key === 'bs' ? <BalanceSheetReport /> : key === 'ar' || key === 'ap' ? <Ageing side={key} />
-        : seg ? <SegmentReport by={seg.by} label={seg.label} /> : <PackReport k={key} />}
-    </div>
+      <div key={`${key}${n}`} style={{ position: 'relative' }}>
+        {key === 'pnl' ? <PnLReport /> : key === 'bs' ? <BalanceSheetReport /> : key === 'ar' || key === 'ap' ? <Ageing side={key} />
+          : seg ? <SegmentReport by={seg.by} label={seg.label} /> : <PackReport k={key} />}
+      </div>
+    </SecondBar>
   )
 }

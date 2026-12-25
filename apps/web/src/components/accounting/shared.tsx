@@ -755,7 +755,7 @@ export function EmptyState({ msg = 'No data found.' }) {
 // ── TableSelect: a box you can type in, as QuickBooks (user, 2026-12-14) ───────
 // Typing filters the list below; click a line, or use the arrow keys and Enter (Tab takes the highlighted
 // line once something is typed). The list opens downward in a fixed layer so table overflow never clips it.
-// `onAdd`: an Add new line at the bottom, given what was typed (user, 2026-12-18).
+// `onAdd`: an Add new line at the bottom, given what was typed (user, 2026-12-18). Options with a `group` get its name above the first of them.
 export function TableSelect({ value, onChange, options, placeholder = 'Select', onAdd = null, menuWidth = 200 }) {
   const [open, setOpen] = useState(false)
   const [q, setQ]       = useState('')
@@ -816,14 +816,15 @@ export function TableSelect({ value, onChange, options, placeholder = 'Select', 
             </div>
           )}
           {list.length === 0 && <div className="px-3 py-2 text-xs" style={{ color: P.muted }}>{q ? 'No match' : 'None added yet.'}</div>}
-          {list.map((o, i) => (
+          {list.map((o, i) => [
+            o.group && o.group !== list[i - 1]?.group && <div key={`${o.group}-head`} className="px-3 pt-2 pb-1" style={{ fontSize: 10.5, fontWeight: 800, color: P.tealGr }}>{o.group}</div>,
             <div key={o.value} ref={i === hi ? (el) => el?.scrollIntoView({ block: 'nearest' }) : undefined}
               onMouseDown={e => { e.preventDefault(); pick(o.value) }} onMouseEnter={() => setHi(i)}
               className="px-3 py-1.5 text-xs cursor-pointer"
               style={{ background: i === hi ? '#E6F4F1' : undefined, color: String(o.value) === String(value) ? P.tealGr : P.text, fontWeight: String(o.value) === String(value) ? 700 : 400 }}>
               {o.label}
-            </div>
-          ))}
+            </div>,
+          ])}
           {onAdd && (
             <div onMouseDown={e => { e.preventDefault(); add() }}
               className="sticky bottom-0 bg-white border-t px-3 py-2 text-xs font-bold cursor-pointer hover:bg-teal-50" style={{ borderColor: P.border, color: P.tealGr }}>

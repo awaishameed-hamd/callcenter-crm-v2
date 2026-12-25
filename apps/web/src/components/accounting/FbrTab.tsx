@@ -1,18 +1,19 @@
 // @ts-nocheck
 'use client'
 
-// FBR (user, 2026-12-24): invoices checked and sent to FBR's digital invoicing, one or many at once; who is registered
+// FBR (user, 2026-12-24; in Settings since 2026-12-25, the statement on Withholding Tax): invoices checked and sent to FBR's digital invoicing, one or many at once; who is registered
 // for sales tax, asked from FBR; and the withholding statement for IRIS, vendors and salaries together.
 
 import { useEffect, useState } from 'react'
 import DataTable from '@/components/ui/DataTable'
-import { FilterBar, FilterPills, FilterSearch, FilterSep, HeadPills, PrimaryButton, SecondaryButton } from '@/components/ui/PageChrome'
+import { FilterBar, FilterButton, FilterCount, FilterEnd, FilterPills, FilterSearch, FilterSep, SecondaryButton } from '@/components/ui/PageChrome'
 import { DialogShell, DialogHead, dialogBtn } from '@/components/ui/DeleteConfirm'
 import { RowMenu, useRowMenu } from '@/components/ui/RowMenu'
-import { P, fmt, ExportBtn, makePDF, makeXLSX, PeriodPicker, usePeriod } from './shared'
+import { P, fmt, AccHeader, ExportBtn, makePDF, makeXLSX, PeriodPicker, usePeriod } from './shared'
 import { get, post, errText, F, inputStyle, labelStyle, Chip, useAccSettings } from './arShared'
 import { usePaperActions } from './papers'
 import { useTicks } from './TaxDeposits'
+import { goAccounting } from '@/lib/accountingNav'
 
 const NAVY = P.navyGr, TEAL = P.tealGr, RED = '#B91C1C'
 const lab = { ...labelStyle, color: TEAL }
@@ -22,17 +23,20 @@ const sum = (l, k) => r2(l.reduce((s, x) => s + Number(x[k] || 0), 0))
 const longDate = (d) => (d ? new Date(`${String(d).slice(0, 10)}T00:00:00Z`).toLocaleDateString('en-GB', { timeZone: 'UTC', day: '2-digit', month: 'short', year: 'numeric' }) : '')
 const PART = 5   // FBR takes seconds for each, so a long list goes in parts and the count moves
 
-export function FbrTab() {
-  const s = useAccSettings(), [tab, setTab] = useState('invoices')
-  const pills = <HeadPills value={tab} onChange={setTab} options={[['invoices', 'Invoices'], ['parties', 'Registration'], ['statement', 'Withholding Statement']]} />
-  if (tab === 'statement') return <Statement pills={pills} />
-  if (s && !s.fbr?.on) return (
+/** A page of Settings that works once FBR is switched on; until then it says so and opens where that is. */
+const whenOn = (title, Page) => function FbrPage() {
+  const s = useAccSettings()
+  if (!s) return <AccHeader title={title} />
+  if (s.fbr?.on) return <Page title={title} mode={s.fbr.mode} />
+  return (
     <>
-      <div style={{ marginBottom: 10 }}>{pills}</div>
-      <p style={{ fontSize: 13, color: NAVY, fontFamily: F }}>FBR digital invoicing is off. An admin or director switches it on in Settings, section 10, with the token FBR gives.</p>
+      <AccHeader title={title} />
+      <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 14, maxWidth: 1000, background: '#fff', borderRadius: 14, border: `1px solid ${P.border}`, padding: '14px 18px', fontSize: 13, color: NAVY, fontFamily: F }}>
+        <span style={{ flex: '1 1 300px' }}>FBR digital invoicing is off. An admin or director switches it on in FBR Setup, with the token FBR gives.</span>
+        <SecondaryButton onClick={() => goAccounting('settings', 'fbr')}>FBR Setup</SecondaryButton>
+      </div>
     </>
   )
-  return tab === 'invoices' ? <Invoices pills={pills} mode={s?.fbr?.mode} /> : <Parties pills={pills} />
 }
 
 /** Runs a long list through one call in parts; `at` moves as each part comes back. */
@@ -49,7 +53,7 @@ const TONE = { none: [NAVY, '#E3E9F3'], sending: ['#92400E', '#FEF3C7'], sent: [
 const sendable = (r, mode) => !r.missing.length && (['none', 'failed'].includes(r.status) || (mode === 'sandbox' && r.mode === 'sandbox'))
 const says = (r) => (r.status === 'sent' ? '' : r.missing.length ? `Missing: ${r.missing.join(', ')}` : r.error ?? '')
 
-function Invoices({ pills, mode }) {
+function Invoices({ title: name, mode }) {
   const p = usePeriod('month'), { from, to } = p
   const [rows, setRows] = useState(null), [show, setShow] = useState('all'), [q, setQ] = useState(''), [err, setErr] = useState('')
   const [asking, setAsking] = useState(null), [done, setDone] = useState(null), [at, setAt] = useState(null), [open, setOpen] = useState(null)
@@ -72,24 +76,21 @@ function Invoices({ pills, mode }) {
   const title = 'FBR Digital Invoices', subtitle = `${longDate(from)} to ${longDate(to)}`, m = menu.menu?.row
   return (
     <>
+      <AccHeader title={name} actions={mode === 'sandbox' && <Chip tone={['#92400E', '#FEF3C7']}>Sandbox, tests only</Chip>} />
       <FilterBar>
         <PeriodPicker p={p} />
         <FilterSep />
         <FilterPills value={show} onChange={setShow} options={[['all', 'All'], ['none', 'Not sent'], ['sent', 'Sent'], ['failed', 'Refused'], ['missing', 'Missing details']]} />
         <FilterSearch value={q} onChange={setQ} placeholder="Invoice, customer or FBR number" width={230} />
-      </FilterBar>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-        {pills}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          {mode === 'sandbox' && <Chip tone={['#92400E', '#FEF3C7']}>Sandbox, tests only</Chip>}
-          {at && <span style={{ fontSize: 12.5, fontWeight: 700, color: NAVY }}>{at.kind === 'send' ? 'Sending' : 'Checking'} {Math.min(at.i + 1, at.n)} of {at.n}…</span>}
+        <FilterEnd>
+          {at && <FilterCount>{at.kind === 'send' ? 'Sending' : 'Checking'} {Math.min(at.i + 1, at.n)} of {at.n}…</FilterCount>}
           <ExportBtn disabled={!list.length}
             onPDF={() => makePDF({ title, subtitle, cols: heads.map((l, i) => ({ label: l, right: i >= 3 && i <= 5 })), body: body(), footerRow: foot(), orientation: 'landscape' })}
             onXLSX={() => makeXLSX({ filename: `${title} ${from} to ${to}.xlsx`, sheetName: 'Invoices', title, subtitle, headers: heads, rows: body(), footerRow: foot(), moneyCols: [3, 4, 5] })} />
-          <SecondaryButton disabled={!ready.length || !!at} onClick={() => run('check', ready)}>Check with FBR</SecondaryButton>
-          <PrimaryButton disabled={!ready.length || !!at} onClick={() => setAsking(ready)}>Send to FBR</PrimaryButton>
-        </div>
-      </div>
+          <FilterButton disabled={!ready.length || !!at} onClick={() => run('check', ready)}>Check</FilterButton>
+          <FilterButton solid disabled={!ready.length || !!at} onClick={() => setAsking(ready)}>Send to FBR</FilterButton>
+        </FilterEnd>
+      </FilterBar>
       {err && <p style={{ color: RED, fontSize: 12.5, margin: '0 0 8px' }}>{err}</p>}
       <DataTable id="fbr-invoices" rows={list} loading={!rows} rowKey={r => r.id} minWidth={1118} emptyText="No invoices in this period."
         onRowClick={r => setOpen(r)} onRowContextMenu={(e, r) => menu.open(e, r)} rowStyle={() => ({ cursor: 'pointer' })}
@@ -181,11 +182,11 @@ function Details({ r, onClose, onChanged }) {
 const yes = (v, a, b) => (v === true ? <Chip tone={['#15803D', '#DCF5E5']}>{a}</Chip> : v === false ? <Chip tone={[RED, '#FDECEC']}>{b}</Chip> : null)
 const word = (v, a, b) => (v === true ? a : v === false ? b : '')
 
-function Parties({ pills }) {
+function Parties({ title: name }) {
   const [rows, setRows] = useState(null), [kind, setKind] = useState('all'), [q, setQ] = useState(''), [err, setErr] = useState(''), [at, setAt] = useState(null), [bad, setBad] = useState({})
   const load = () => get('/accounting/parties').then(x => setRows(x?.data ?? x)).catch(e => { setRows([]); setErr(errText(e)) })
   useEffect(() => { load() }, [])
-  const list = (rows ?? []).filter(r => (kind === 'all' || r.type === kind || r.type === 'both') && `${r.name} ${r.taxNumber ?? ''} ${r.cnic ?? ''}`.toLowerCase().includes(q.trim().toLowerCase()))
+  const list = (rows ?? []).filter(r => r.type !== 'employee' && (kind === 'all' || r.type === kind || r.type === 'both') && `${r.name} ${r.taxNumber ?? ''} ${r.cnic ?? ''}`.toLowerCase().includes(q.trim().toLowerCase()))
   const ticks = useTicks(list), { picked } = ticks
   async function check() {
     setErr('')
@@ -198,18 +199,16 @@ function Parties({ pills }) {
   const body = () => list.map(r => [r.name, r.taxNumber ?? '', r.cnic ?? '', word(r.fbrRegistered, 'Registered', 'Not registered'), word(r.salesTaxActive, 'Active', 'Not active')])
   return (
     <>
+      <AccHeader title={name} />
       <FilterBar>
         <FilterPills value={kind} onChange={setKind} options={[['all', 'All'], ['customer', 'Customers'], ['supplier', 'Vendors']]} />
         <FilterSearch value={q} onChange={setQ} placeholder="Name, NTN or CNIC" width={240} />
-      </FilterBar>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-        {pills}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          {at && <span style={{ fontSize: 12.5, fontWeight: 700, color: NAVY }}>Checking {Math.min(at.i + 1, at.n)} of {at.n}…</span>}
+        <FilterEnd>
+          <FilterCount>{at ? `Checking ${Math.min(at.i + 1, at.n)} of ${at.n}…` : picked.length ? `${picked.length} selected` : ''}</FilterCount>
           <ExportBtn disabled={!list.length} onPDF={() => makePDF({ title, subtitle: '', cols: heads.map(l => ({ label: l })), body: body() })} onXLSX={() => makeXLSX({ filename: `${title}.xlsx`, sheetName: 'Registration', title, headers: heads, rows: body() })} />
-          <PrimaryButton disabled={!picked.length || !!at} onClick={check}>Check with FBR</PrimaryButton>
-        </div>
-      </div>
+          <FilterButton solid disabled={!picked.length || !!at} onClick={check}>Check with FBR</FilterButton>
+        </FilterEnd>
+      </FilterBar>
       {err && <p style={{ color: RED, fontSize: 12.5, margin: '0 0 8px' }}>{err}</p>}
       <DataTable id="fbr-parties" rows={list} loading={!rows} rowKey={r => r.id} minWidth={1000} emptyText="No customers or vendors here."
         columns={[
@@ -226,6 +225,9 @@ function Parties({ pills }) {
     </>
   )
 }
+
+export const FbrInvoices = whenOn('FBR Invoices', Invoices)
+export const FbrRegistration = whenOn('FBR Registration', Parties)
 
 // ══ Withholding statement ═════════════════════════════════════════════════════
 
@@ -248,7 +250,7 @@ async function irisFile(rows, name) {
   const a = document.createElement('a'); a.href = url; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 5000)
 }
 
-function Statement({ pills }) {
+export function Statement() {
   const p = usePeriod('quarter'), from = (p.from ?? '').slice(0, 7), to = (p.to ?? '').slice(0, 7)
   const [rows, setRows] = useState(null), [kind, setKind] = useState('all'), [q, setQ] = useState(''), [err, setErr] = useState('')
   useEffect(() => { if (!from || !to) return; setRows(null); setErr(''); get('/accounting/fbr/statement', { from, to }).then(setRows).catch(e => { setRows([]); setErr(errText(e)) }) }, [from, to])
@@ -264,17 +266,14 @@ function Statement({ pills }) {
         <FilterSep />
         <FilterPills value={kind} onChange={setKind} options={[['all', 'All'], ['vendor', 'Vendors'], ['salary', 'Salaries'], ['missing', 'Missing details']]} />
         <FilterSearch value={q} onChange={setQ} placeholder="Payee, NTN, section or CPR" width={230} />
-      </FilterBar>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-        {pills}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          {short > 0 && <span style={{ fontSize: 12.5, fontWeight: 700, color: RED }}>{short} with something missing</span>}
+        <FilterEnd>
+          <FilterCount>{short > 0 ? `${short} incomplete` : ''}</FilterCount>
           <ExportBtn disabled={!list.length}
             onPDF={() => makePDF({ title, subtitle, cols: heads.map((l, i) => ({ label: l, right: i === 5 || i === 7 })), body: body(), footerRow: foot(), orientation: 'landscape' })}
             onXLSX={() => makeXLSX({ filename: `${title} ${from} to ${to}.xlsx`, sheetName: 'Statement', title, subtitle, headers: heads, rows: body(), footerRow: foot(), moneyCols: [5, 7] })} />
-          <PrimaryButton disabled={!list.length} onClick={() => irisFile(list, `IRIS Withholding ${from} to ${to}.xlsx`)}>File for IRIS</PrimaryButton>
-        </div>
-      </div>
+          <FilterButton solid disabled={!list.length} onClick={() => irisFile(list, `IRIS Withholding ${from} to ${to}.xlsx`)}>File for IRIS</FilterButton>
+        </FilterEnd>
+      </FilterBar>
       {err && <p style={{ color: RED, fontSize: 12.5, margin: '0 0 8px' }}>{err}</p>}
       <DataTable id="fbr-statement" rows={list} loading={!rows} rowKey={r => r.id} minWidth={1118} emptyText="No payments under a withholding section in this period."
         columns={[
@@ -290,7 +289,7 @@ function Statement({ pills }) {
           { key: 'cpr', label: 'CPR number', width: 120, align: 'center', render: r => r.cpr },
           { key: 'missing', label: 'Missing', width: 106, render: r => <span style={{ color: RED }} title={r.missing.join(', ')}>{r.missing.join(', ')}</span> },
         ]} />
-      <p style={{ margin: '8px 0 0', fontSize: 12, color: TEAL }}>FBR codes come from the code table in FBR's own statement template. Type each once on its section (Withholding Sections); the one for salaries is in Settings, section 10.</p>
+      <p style={{ margin: '8px 0 0', fontSize: 12, color: TEAL }}>FBR codes come from the code table in FBR's own statement template. Type each once on its section in Settings, Withholding Sections; the one for salaries is in Settings, FBR Setup.</p>
     </>
   )
 }

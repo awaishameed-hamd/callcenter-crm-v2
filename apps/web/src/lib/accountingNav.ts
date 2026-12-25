@@ -5,6 +5,7 @@
 // every pick so the same shortcut works twice in a row; `from` is where that shortcut was, for its Back.
 import { useSyncExternalStore } from 'react'
 
+// Imports and Audit Trail are pages of Settings (user, 2026-12-25)
 export const ACCOUNTING_SECTIONS = [
   { key: 'home',            label: 'Home' },
   { key: 'whatsapp',        label: 'WhatsApp Inbox' },
@@ -12,9 +13,9 @@ export const ACCOUNTING_SECTIONS = [
   { key: 'vendors',         label: 'Vendors' },
   { key: 'transactions',    label: 'Record Transaction' },
   { key: 'banking',         label: 'Banking' },
-  { key: 'tax',             label: 'Tax' },
+  { key: 'tax',             label: 'Sales Tax' },
+  { key: 'withholding',     label: 'Withholding Tax' },
   { key: 'recurring',       label: 'Recurring' },
-  { key: 'imports',         label: 'Imports' },
   { key: 'coa',             label: 'Chart of Accounts' },
   { key: 'classifications', label: 'Classifications' },
   { key: 'gl',              label: 'General Ledger' },
@@ -22,7 +23,6 @@ export const ACCOUNTING_SECTIONS = [
   { key: 'reports',         label: 'Reports' },
   { key: 'dimensions',      label: 'Dimensions' },
   { key: 'assets',          label: 'Fixed Assets' },
-  { key: 'audit',           label: 'Audit Trail' },
   { key: 'settings',        label: 'Settings' },
 ]
 
@@ -30,7 +30,8 @@ export const ACCOUNTING_SECTIONS = [
 type SavedMenu = { menu?: string[]; menuHidden?: string[] }
 export function accountingMenu(s: SavedMenu | null) {
   const order = s?.menu ?? [], off = s?.menuHidden ?? []
-  const at = (key: string) => (order.includes(key) ? order.indexOf(key) : order.length)
+  // Withholding Tax was a part of Tax, so in an order saved before it was split off it stands right after it
+  const at = (key: string) => (order.includes(key) ? order.indexOf(key) : key === 'withholding' && order.includes('tax') ? order.indexOf('tax') + 0.5 : order.length)
   return { shown: ACCOUNTING_SECTIONS.filter(x => !off.includes(x.key)).sort((a, b) => at(a.key) - at(b.key)), hidden: ACCOUNTING_SECTIONS.filter(x => off.includes(x.key)) }
 }
 let savedMenu: SavedMenu | null = null   // set by the sidebar when it loads and by Accounting Settings on a save
@@ -39,6 +40,8 @@ export const useAccountingMenu = () => accountingMenu(useSyncExternalStore(subsc
 
 type Spot = { tab: string; intent: string | null }
 type Nav = Spot & { n: number; from: Spot | null; depth: number }   // depth: Accounting steps behind this one, for Back
+/** Imports and Audit Trail were sections of their own: anything still asking for one gets its page in Settings. */
+const spot = (tab: string, intent: string | null): Spot => (tab === 'imports' || tab === 'audit' ? { tab: 'settings', intent: tab } : { tab, intent })
 const START: Nav = { tab: 'home', intent: null, n: 0, from: null, depth: 0 }
 const KEY = 'accounting.section'   // per browser tab, like the login, so a refresh stays on the same section
 let state: Nav | null = null
@@ -49,8 +52,8 @@ function current(): Nav {
   if (state) return state
   let saved: Partial<Nav> | null = null
   try { saved = JSON.parse(sessionStorage.getItem(KEY) ?? 'null') } catch { /* nothing saved */ }
-  const known = !!saved && ACCOUNTING_SECTIONS.some(s => s.key === saved.tab)
-  return (state = known ? { tab: saved!.tab!, intent: saved!.intent ?? null, n: 0, from: saved!.from ?? null, depth: 0 } : START)
+  const at = spot(saved?.tab ?? '', saved?.intent ?? null), known = ACCOUNTING_SECTIONS.some(s => s.key === at.tab)
+  return (state = known ? { ...at, n: 0, from: saved!.from ?? null, depth: 0 } : START)
 }
 
 const onAccounting = () => typeof window !== 'undefined' && /\/accounting\/?$/.test(window.location.pathname)
@@ -60,12 +63,13 @@ const remember = (s: Nav) => { try { sessionStorage.setItem(KEY, JSON.stringify(
 if (typeof window !== 'undefined') window.addEventListener('popstate', e => {
   const a = e.state?.acc
   if (!a || !onAccounting()) return
-  state = { tab: a.tab, intent: a.intent ?? null, n: current().n + 1, from: a.from ?? null, depth: a.depth ?? 0 }
+  state = { ...spot(a.tab, a.intent ?? null), n: current().n + 1, from: a.from ?? null, depth: a.depth ?? 0 }
   remember(state)
   listeners.forEach(l => l())
 })
 
-export function goAccounting(tab: string, intent: string | null = null) {
+export function goAccounting(to: string, what: string | null = null) {
+  const { tab, intent } = spot(to, what)
   const prev = current()
   const from = intent ? { tab: prev.tab, intent: prev.intent } : null
   // On the Accounting page each pick is a history step (same address): the step being left is stamped first

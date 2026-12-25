@@ -20,7 +20,8 @@ import { useKept } from '@/lib/drill'
 import { AssetPanel, assetLines, assetProblem, assetsPayload } from './AssetPanel'
 import { useAccSettings, useCurrencies } from './arShared'
 import { HistoryButton } from './AuditTab'
-import { useTaxCodes, AmountsAre, taxFigures, TaxSums } from './TaxTab'
+import { useTaxCodes, isWht, AmountsAre, taxFigures, TaxSums } from './TaxTab'
+import { useTaxPaid, TaxPaidBox } from './TaxPaidBox'
 import { useWithholding, WithholdBox, picksOf } from './WithholdBox'
 import { RepeatBox, NO_REPEAT, repeatBody } from './papers'
 // ══════════════════════════════════════════════════════════════════════════════
@@ -246,6 +247,30 @@ export function useParties(type = '') {
     api.get('/accounting/parties', { params: { type, active: 1 } }).then(r => setParties(r.data.data))
   }, [type, changed])
   return parties
+}
+
+/**
+ * Who an entry can name (user, 2026-12-25): vendors, employees and customers, `first` on top. Employees are the staff in My Team;
+ * one is made a payee the first time they are picked, so tax withheld from them is kept against their name and CNIC.
+ */
+function usePayees(first) {
+  const parties = useParties(), changed = useListsChanged(), [staff, setStaff] = useState([])
+  useEffect(() => { api.get('/accounting/payees/staff').then(r => setStaff(r.data.data)).catch(() => {}) }, [changed])
+  const of = (group, types) => parties.filter(p => types.includes(p.type)).map(p => ({ id: String(p.id), name: p.name, group }))
+  const vendors = of('Vendors', ['supplier', 'both']), customers = of('Customers', ['customer'])
+  const people = [...of('Employees', ['employee']), ...staff.filter(u => !u.party_id).map(u => ({ id: `staff:${u.user_id}`, name: u.name, group: 'Employees' }))].sort((a, b) => a.name.localeCompare(b.name))
+  return first === 'customer' ? [...customers, ...vendors, ...people] : [...vendors, ...people, ...customers]
+}
+/** The payee box of a line. */
+function PayeeSelect({ value, onChange, parties, onAdd = null, placeholder = 'Select' }) {
+  const pick = async (v) => {
+    if (!v.startsWith('staff:')) return onChange(v)
+    try {
+      const r = await api.post('/accounting/payees/staff', { user_id: v.slice(6) })
+      onChange(String(r.data.data.id)); window.dispatchEvent(new Event(LISTS_CHANGED))
+    } catch { onChange('') }
+  }
+  return <TableSelect value={value ?? ''} onChange={pick} onAdd={onAdd} placeholder={placeholder} options={parties.map(p => ({ value: String(p.id), label: p.name, group: p.group }))} />
 }
 
 export function useDimension(endpoint) {
@@ -544,8 +569,7 @@ export function LineItemsTable({ lines, setLines, accounts, parties = [], costCe
                 {/* Payee */}
                 {showPayee && (
                   <td className="px-2 py-[7px]">
-                    <TableSelect value={l.party_id ?? ''} onChange={v => setLine(i, 'party_id', v)} onAdd={name => addNew.open(i, 'party', name)}
-                      placeholder="Select" options={parties.map(p => ({ value: String(p.id), label: p.name }))} />
+                    <PayeeSelect value={l.party_id} onChange={v => setLine(i, 'party_id', v)} onAdd={name => addNew.open(i, 'party', name)} parties={parties} />
                   </td>
                 )}
 
@@ -665,8 +689,7 @@ function JournalGrid({ lines, setLines, parties = [], costCentres = [], projects
                 )}
                 {showPayee && (
                   <td className="px-2 py-[7px]">
-                    <TableSelect value={l.party_id ?? ''} onChange={v => setLine(i, 'party_id', v)} onAdd={name => addNew.open(i, 'party', name)}
-                      placeholder="Select" options={parties.map(p => ({ value: String(p.id), label: p.name }))} />
+                    <PayeeSelect value={l.party_id} onChange={v => setLine(i, 'party_id', v)} onAdd={name => addNew.open(i, 'party', name)} parties={parties} />
                   </td>
                 )}
                 <td className="px-2 py-[7px] text-center">
@@ -748,8 +771,6 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
 
   const all         = useAccounts()
   const parties     = useParties()
-  const suppliers   = useParties('supplier')
-  const customers   = useParties('customer')
   const costCentres = useDimension('/accounting/dimensions/cost-centres')
   const projects    = useDimension('/accounting/dimensions/projects')
   const locations   = useDimension('/accounting/dimensions/locations')
@@ -758,6 +779,7 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
   const [start] = useState(() => (voucher ? fromVoucher(voucher) : inbox ? fromInbox(inbox) : payroll ? fromPayroll(payroll) : null))
   const head = voucher ? start : null   // an edited voucher's own header
   const [formType, setFormType]             = useState(start?.type ?? initialFormType)
+  const payees = usePayees(MONEY_IN.includes(formType) ? 'customer' : 'supplier')
   const [saving, setSaving]                 = useState(false)
   const [successMsg, setSuccessMsg]         = useState(null)
   const [errorMsg, setErrorMsg]             = useState(null)
@@ -875,11 +897,21 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
   const def = FORM_TYPES.find(f => f.key === formType) ?? FORM_TYPES[0]
   const taxCodes = useTaxCodes(BACKEND_TYPE[formType] ?? formType, lines.some(l => l.tax_code_id))
 
+  // Withheld tax this entry pays to the government: its ledger's own list to tick
+  const glOf = (id) => all.find(a => String(a.id) === String(id))?.account_name ?? 'the tax ledger'
+  const taxPaid = useTaxPaid({
+    lines: formType === 'journal' ? jvLines : ['bank_payment', 'cash_payment'].includes(formType) ? lines : [], journal: formType === 'journal', voucherId: voucher?.id, reload,
+    setAmount: (id, v) => (formType === 'journal' ? setJvLines : setLines)(p => p.map(l => (String(l.account_id) === id ? { ...l, [formType === 'journal' ? 'debit' : 'amount']: v } : l))),
+  })
+  // Tax can only be withheld from someone (user, 2026-12-25), so the payee column shows while a line withholds, hidden or not
+  const heldLine = formType === 'journal' ? (l) => num(l.credit) > 0 && taxPaid.accounts.includes(String(l.account_id)) : (l) => !!l.tax_code_id && isWht(taxCodes?.find(c => c.id === l.tax_code_id)?.kind)
+  const needPayee = (formType === 'journal' ? jvLines : lines).filter(heldLine)
+
   // Tax withheld from the person paid at the top (user, 2026-12-24); salaries have their own tax on payroll
   const fig = taxFigures(lines.filter(l => l.account_id || num(l.amount)), taxCodes ?? [], amountsAre)
-  const payees = [...new Set(lines.map(l => l.party_id).filter(Boolean))]   // tax withheld is for one payee
-  const paying = ['cash_payment', 'bank_payment'].includes(formType) && !payroll && !showStaff && fig.total > 0
-    ? [{ key: 'entry', partyId: payees.length > 1 ? '' : payees[0] ?? partyId, amount: fig.total, salesTax: fig.tax, memo, lines: lines.map(l => ({ accountId: l.account_id || undefined, description: l.description || undefined })) }] : []
+  const named = [...new Set(lines.map(l => l.party_id).filter(Boolean))]   // tax withheld is for one payee
+  const paying = ['cash_payment', 'bank_payment'].includes(formType) && !payroll && !showStaff && !taxPaid.ledgers.length && fig.total > 0
+    ? [{ key: 'entry', partyId: named.length > 1 ? '' : named[0] ?? partyId, amount: fig.total, salesTax: fig.tax, memo, lines: lines.map(l => ({ accountId: l.account_id || undefined, description: l.description || undefined })) }] : []
   const wht = useWithholding({ payments: paying, date, currency, rate: exchangeRate, initial: start?.withheld, voucherId: voucher?.id, propose: !locked })
 
   const moneyAccounts = [...cashAccounts, ...bankAccounts.filter(b => !cashAccounts.includes(b))]
@@ -891,9 +923,8 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
   // Every active account on the lines (user, 2026-12-14); a transfer goes to the other bank and cash accounts
   const lineAccounts = def.lines === 'money' ? moneyAccounts.filter(a => String(a.id) !== String(paymentAccId)) : all
 
-  const partyList = def.party === 'supplier' ? suppliers
-    : def.party === 'customer' ? customers
-    : parties
+  // An invoice is for a customer; money paid or received can be anyone's
+  const partyList = formType === 'invoice' ? payees.filter(p => p.group === 'Customers' || parties.some(x => String(x.id) === p.id && x.type === 'both')) : payees
 
   const showPayAcc  = def.payAccFilter !== null
   const showPayMeth = showPayAcc
@@ -944,7 +975,7 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
       { account_id: '', debit: '', credit: '', description: '', cost_centre_id: '', project_id: '', location_id: '', party_id: '' },
       { account_id: '', debit: '', credit: '', description: '', cost_centre_id: '', project_id: '', location_id: '', party_id: '' },
     ])
-    setCashBackAccId(''); setCashBackAmount(''); setFiles([]); setPaid({}); wht.reset()
+    setCashBackAccId(''); setCashBackAmount(''); setFiles([]); setPaid({}); wht.reset(); taxPaid.reset()
     // ref number refetched by useEffect on type change
   }
 
@@ -968,6 +999,11 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
       if (people.some(p => p.amount <= 0)) return setErrorMsg('Enter an amount for each employee ticked.')
       if (Math.abs(total - onGl) > 0.009) return setErrorMsg(`The employees add up to ${fmt(total)}, but ${glName} has ${fmt(onGl)}. They must match.`)
     }
+    const noPayee = paying.some(p => !p.partyId && (wht.picks[p.key] ?? []).some(x => x.codeId))
+    if (noPayee) return setErrorMsg(named.length > 1 ? 'Tax is withheld from one payee on an entry. Make an entry for each of them.' : 'Choose who the tax is withheld from: an employee, a vendor or a customer.')
+    if (needPayee.some(l => !l.party_id && !partyId)) return setErrorMsg(formType === 'journal' ? 'Choose who the tax was withheld from on the tax line: an employee, a vendor or a customer.' : 'Choose who withheld the tax on that line: a customer, a vendor or an employee.')
+    const taxErr = taxPaid.problem(glOf)
+    if (taxErr) return setErrorMsg(taxErr)
     setSaving(true); setErrorMsg(null)
     try {
       const payload = {
@@ -982,6 +1018,7 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
         lines:              (formType === 'journal' ? jvLines : lines).map(l => ({ ...l, tax_code_id: taxCodes ? l.tax_code_id || undefined : undefined, assets: assetsPayload(l), assets_for: undefined })),
         amounts_are:        taxCodes ? amountsAre : undefined,
         withholding:        wht.on ? wht.body() : undefined,
+        tax_paid:           taxPaid.body(),
         cash_back_amount:       parseFloat(cashBackAmount) || 0,
         cash_back_account_id:   cashBackAccId || null,
         attachments:            attachments(files),
@@ -1026,7 +1063,7 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
         return
       }
       const r = await api.post('/accounting/vouchers', payload)
-      setSuccessMsg(`Posted: ${r.data.data.voucher_number}`)
+      setSuccessMsg(`Posted: ${r.data.data.voucher_number}`); setReload(x => x + 1)
       if (action === 'new') {
         reset(); fetchNextRef(formType)   // stay on form, fresh entry
       } else {
@@ -1199,21 +1236,22 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
           <div>
             {formType === 'journal'
               ? <JournalGrid lines={jvLines} setLines={setJvLines}
-                  parties={parties} costCentres={costCentres} projects={projects} locations={locations}
+                  parties={payees} costCentres={costCentres} projects={projects} locations={locations}
                   showCostCentre={cols.costCentre} showProject={cols.project}
-                  showLocation={cols.location}     showPayee={cols.payee} />
+                  showLocation={cols.location}     showPayee={cols.payee || needPayee.length > 0} />
               : formType === 'transfer'
               ? <LineItemsTable lines={lines} setLines={setLines} accounts={lineAccounts}
                   showCostCentre={false} showProject={false} showLocation={false} showPayee={false} showBillable={false} />
               : <LineItemsTable lines={lines} setLines={setLines} accounts={lineAccounts} parties={partyList}
                   costCentres={costCentres} projects={projects} locations={locations} services={services}
                   showCostCentre={cols.costCentre} showProject={cols.project}
-                  showLocation={cols.location}     showPayee={cols.payee}
+                  showLocation={cols.location}     showPayee={cols.payee || needPayee.length > 0}
                   showService={MONEY_IN.includes(formType)} payeeSide={def.party === 'customer' ? 'customer' : 'vendor'}
                   showBillable={!['cash_payment', 'bank_payment'].includes(formType)} taxCodes={taxCodes} />
             }
             {taxCodes && <TaxSums fig={{ ...fig, wht: fig.wht + wht.total, total: fig.total - wht.total }} currency={currency} />}
-            <WithholdBox w={wht} payments={paying} vendors={false} />
+            <WithholdBox w={wht} payments={paying} vendors={false}
+              choose={named.length > 1 ? 'One payee an entry' : <PayeeSelect value="" parties={payees} placeholder="Choose the payee" onChange={id => setLines(p => p.map(l => ({ ...l, party_id: id })))} />} />
           </div>
 
           {/* Memo, and the buttons on its bottom line */}
@@ -1243,6 +1281,7 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
           </div>
         </fieldset>
       </form>
+      <div style={locked ? { pointerEvents: 'none', opacity: 0.85 } : undefined}><TaxPaidBox t={taxPaid} nameOf={glOf} /></div>
       <AssetPanel list={faList} setLine={setFaLine} date={date} locked={locked} />
       {showStaff && <div style={locked ? { pointerEvents: 'none', opacity: 0.85 } : undefined}><SalaryPeople link={link} owed={owed} month={payMonth} setMonth={pickMonth} paid={paid} setPaid={setPaid} onGl={onGl} glName={glName} first={[...(recorded?.people?.map(x => x.user_id) ?? []), ...aiPicked, ...(payroll?.people ?? []).map(p => p.userId)]} rowMonth={rowMonth} setRowMonth={setRowMonth} owedBy={owedBy} /></div>}
     </Panel>

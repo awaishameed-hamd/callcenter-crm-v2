@@ -419,14 +419,29 @@ export function PapersPanel({ kind, partyId = null, onForm, onClose }) {
 
 // ══ Repeat ═══════════════════════════════════════════════════════════════════
 
-export const FREQ_OPTIONS = [['weekly', 'Every week'], ['monthly', 'Every month'], ['quarterly', 'Every 3 months'], ['yearly', 'Every year']].map(([value, label]) => ({ value, label }))
-const FREQ_LABEL = Object.fromEntries(FREQ_OPTIONS.map(o => [o.value, o.label]))
+const FREQ_OPTIONS = [['weekly', 'Every week'], ['days:15', 'Every 15 days'], ['monthly', 'Every month'], ['quarterly', 'Every 3 months'], ['yearly', 'Every year'], ['custom', 'Custom days']].map(([value, label]) => ({ value, label }))
+const freqLabel = (v) => FREQ_OPTIONS.find(o => o.value === v)?.label ?? (v?.startsWith('days:') ? `Every ${v.slice(5)} days` : v)
+/** How often: one of the list, or under Custom days any number of them, kept as `days:10` (user, 2026-12-25). */
+function FreqPick({ value, onChange, glass = false }) {
+  const [custom, setCustom] = useState(!FREQ_OPTIONS.some(o => o.value === value))
+  const days = <input type="number" min={1} max={365} step={1} value={value.slice(5)} onChange={e => onChange(`days:${e.target.value}`)} aria-label="Repeat every how many days" style={glass ? { ...GLASS, width: 58 } : { ...box, width: 72 }} />
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+      <div style={glass ? { width: 140 } : { flex: 1, minWidth: 0 }}>
+        <StyledSelect slim={glass} glass={glass} value={custom ? 'custom' : value} options={FREQ_OPTIONS}
+          onChange={v => { setCustom(v === 'custom'); onChange(v === 'custom' ? 'days:10' : v) }} />
+      </div>
+      {custom && days}
+    </div>
+  )
+}
+/** The boxes in a form's teal heading are see-through, like its buttons (user, 2026-12-25); the dark scheme turns the calendar sign white. */
+const GLASS = { height: 34.5, padding: '0 10px', borderRadius: 8, border: '1px solid rgba(255,255,255,0.3)', background: 'rgba(255,255,255,0.15)', color: '#fff', colorScheme: 'dark', fontSize: 12, fontWeight: 700, fontFamily: F, outline: 'none', boxSizing: 'border-box' }
 export const NO_REPEAT = { on: false, frequency: 'monthly', endDate: '', name: '' }
 export const repeatBody = (r) => (r?.on ? { frequency: r.frequency, endDate: r.endDate || undefined, name: r.name || undefined } : undefined)
 
 /** "Repeat this entry" in a form's teal heading (user, 2026-12-25): saved with the entry, the next copies follow on their own (Recurring). */
 export function RepeatBox({ value, onChange }) {
-  const slim = { ...box, height: 30, padding: '0 10px' }
   const set = (p) => onChange({ ...value, ...p })
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontFamily: F }}>
@@ -434,10 +449,10 @@ export function RepeatBox({ value, onChange }) {
         <input type="checkbox" checked={value.on} onChange={e => set({ on: e.target.checked })} style={{ accentColor: NAVY, width: 14, height: 14 }} /> Repeat this entry
       </label>
       {value.on && <>
-        <div style={{ width: 130 }}><StyledSelect slim value={value.frequency} onChange={f => set({ frequency: f })} options={FREQ_OPTIONS} /></div>
+        <FreqPick glass value={value.frequency} onChange={f => set({ frequency: f })} />
         <span style={{ fontSize: 12, color: '#fff', fontWeight: 700 }}>Ends</span>
-        <input type="date" value={value.endDate} onChange={e => set({ endDate: e.target.value })} aria-label="Ends on" title="Leave empty to keep repeating" style={{ ...slim, width: 130 }} />
-        <input value={value.name} onChange={e => set({ name: e.target.value })} aria-label="Name" placeholder="Name, e.g. Office rent" maxLength={120} style={{ ...slim, width: 165 }} />
+        <input type="date" value={value.endDate} onChange={e => set({ endDate: e.target.value })} aria-label="Ends on" title="Leave empty to keep repeating" style={{ ...GLASS, width: 130 }} />
+        <input value={value.name} onChange={e => set({ name: e.target.value })} aria-label="Name" placeholder="Name, e.g. Office rent" maxLength={120} className="completed-search" style={{ ...GLASS, width: 165 }} />
       </>}
     </div>
   )
@@ -474,7 +489,7 @@ export function RecurringTab() {
           { key: 'name', label: 'Name', width: 210, render: r => <span title={r.number}>{r.name || r.number}</span> },
           { key: 'formType', label: 'Type', width: 110, render: r => FORM_LABEL[r.formType] ?? r.formType ?? '' },
           { key: 'party', label: 'Customer or vendor', width: 180, render: r => r.party?.name ?? '' },
-          { key: 'frequency', label: 'How often', width: 120, render: r => FREQ_LABEL[r.frequency] ?? r.frequency },
+          { key: 'frequency', label: 'How often', width: 120, render: r => freqLabel(r.frequency) },
           { key: 'next', label: 'Next date', width: 100, render: r => (r.status === 'ended' ? '' : fmtDate(r.next)) },
           { key: 'endDate', label: 'Ends', width: 100, render: r => (r.endDate ? fmtDate(r.endDate) : 'Never') },
           { key: 'total', label: 'Amount', width: 130, align: 'right', render: r => money(r.total, r.currency) },
@@ -518,7 +533,7 @@ function ScheduleDialog({ row, onClose, onSaved }) {
         {error && <div style={{ padding: '9px 12px', borderRadius: 8, background: '#FEF2F2', border: '1px solid #FECACA', color: '#B91C1C', fontSize: 12.5, fontWeight: 600 }}>{error}</div>}
         <label><div style={lab}>Name</div><input value={name} onChange={e => setName(e.target.value)} maxLength={120} style={box} /></label>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-          <div><div style={lab}>How often</div><StyledSelect value={frequency} onChange={setFrequency} options={FREQ_OPTIONS} /></div>
+          <div><div style={lab}>How often</div><FreqPick value={frequency} onChange={setFrequency} /></div>
           <label><div style={lab}>Next date</div><input type="date" value={next} onChange={e => setNext(e.target.value)} style={box} /></label>
         </div>
         <label><div style={lab}>Ends</div><input type="date" value={endDate} onChange={e => setEndDate(e.target.value)} style={box} title="Leave empty to keep repeating" /></label>

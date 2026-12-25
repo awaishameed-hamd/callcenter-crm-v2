@@ -106,6 +106,7 @@ function show(k: string, v: unknown, names: Names): string {
   if (/^\d{4}-(0[1-9]|1[0-2])$/.test(s)) return monthName(s)
   if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return day(s)
   if (/^\d{4}-\d{2}-\d{2}T/.test(s)) return new Date(/(Z|[+-]\d{2}:?\d{2})$/.test(s) ? s : `${s}Z`).toLocaleString('en-GB', { timeZone: 'Asia/Karachi', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+  if (/^days:\d+$/.test(s)) return `Every ${s.slice(5)} days`   // how often an entry repeats
   if (k === 'menu' || k === 'menuHidden' || CHOICE.test(k)) return WORDS[s] ?? (/^[a-z][a-zA-Z_]*$/.test(s) ? sentence(s) : s)
   return s
 }
@@ -142,7 +143,7 @@ export function titleOf(r: Row, names: Names): { kind: string; name: string } {
     case 'voucher_lines': return { kind, name: of(o.accountId) }
     case 'voucher_applications': return { kind, name: of(o.targetId) }
     case 'accounts': return { kind, name: o.accountName ?? '' }
-    case 'accounting_parties': return { kind: o.type === 'supplier' ? 'Vendor' : o.type === 'customer' ? 'Customer' : kind, name: o.name ?? '' }
+    case 'accounting_parties': return { kind: o.type === 'supplier' ? 'Vendor' : o.type === 'customer' ? 'Customer' : o.type === 'employee' ? 'Employee' : kind, name: o.name ?? '' }
     case 'fixed_asset_classes': case 'bank_reconciliations': return { kind, name: of(o.accountId) }
     case 'payroll_runs': return { kind, name: /^\d{4}-\d{2}$/.test(o.month ?? '') ? monthName(o.month) : '' }
     case 'payroll_lines': case 'payroll_payments': case 'payroll_loans': case 'payroll_settlements': return { kind, name: of(o.userId ?? o.data?.userId ?? o.data?.line?.userId) }

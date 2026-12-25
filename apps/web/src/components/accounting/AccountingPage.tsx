@@ -19,11 +19,10 @@ import { DimensionsTab } from './DimensionsTab'
 import { HomeTab } from './HomeTab'
 import { FixedAssetsTab } from './FixedAssetsTab'
 import { SettingsTab } from './SettingsTab'
-import { AuditTab } from './AuditTab'
 import { BankingTab } from './BankingTab'
 import { TaxTab } from './TaxTab'
+import { WithholdingTab } from './WithholdingTab'
 import { RecurringTab } from './papers'
-import { ImportsTab } from './ImportsTab'
 import WhatsAppInboxPage from '@/components/inbox/WhatsAppInboxPage'
 
 export default function AccountingPage() {
@@ -32,6 +31,10 @@ export default function AccountingPage() {
   const navigate = useCallback((newTab, formType) => goAccounting(newTab, formType ?? null), [])
   // Back on a form a shortcut opened returns to that shortcut's page, not this section's list (user, 2026-12-18)
   const back = () => goAccounting(from?.tab ?? 'home', from?.intent ?? null)
+
+  // These two have a sidebar of their own and fill the page
+  if (tab === 'reports') return <ReportsTab report={intent} n={n} />
+  if (tab === 'settings') return <SettingsTab page={intent} n={n} />
 
   return (
     <div className="min-h-screen" style={{ background: P.bg }}>
@@ -45,15 +48,12 @@ export default function AccountingPage() {
         {tab === 'transactions'    && <TransactionsTab key={`t${n}`} {...(intent === 'credit' || intent === 'writeoff' ? { screen: intent } : intent ? { initialFormType: intent } : {})} onClose={() => navigate('home')} />}
         {tab === 'gl'              && <GLTab key={`g${n}`} initial={intent} />}
         {tab === 'tb'              && <TBTab />}
-        {tab === 'reports'         && <ReportsTab key={`r${n}`} initialReport={intent} />}
         {tab === 'dimensions'      && <DimensionsTab />}
         {tab === 'assets'          && <FixedAssetsTab key={`a${n}`} initial={intent} />}
         {tab === 'banking'         && <BankingTab key={`bk${n}`} initial={intent} />}
         {tab === 'tax'             && <TaxTab key={`tx${n}`} />}
+        {tab === 'withholding'     && <WithholdingTab key={`wt${n}`} />}
         {tab === 'recurring'       && <RecurringTab key={`rc${n}`} />}
-        {tab === 'imports'         && <ImportsTab key={`im${n}`} />}
-        {tab === 'audit'           && <AuditTab key={`au${n}`} />}
-        {tab === 'settings'        && <SettingsTab />}
       </div>
     </div>
   )

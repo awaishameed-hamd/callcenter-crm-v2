@@ -1,14 +1,14 @@
 // @ts-nocheck
 'use client'
 
-// Paying withheld tax to the government (user, 2026-12-24): tax held from vendors and salaries goes into payment slips,
+// Withholding Tax, To Deposit and Payment Slips (user, 2026-12-24): tax held from vendors and salaries goes into payment slips,
 // one slip for many payees; then the PSID, the bank payment and the CPR number, typed one by one or pasted from Excel.
 
 import { useEffect, useState } from 'react'
 import DataTable from '@/components/ui/DataTable'
 import StyledSelect from '@/components/ui/StyledSelect'
 import PillSelect from '@/components/ui/PillSelect'
-import { FilterBar, FilterPills, FilterSearch, FilterSep, HeadPills, PrimaryButton, SecondaryButton } from '@/components/ui/PageChrome'
+import { FilterBar, FilterButton, FilterCount, FilterEnd, FilterPills, FilterSearch, FilterSep } from '@/components/ui/PageChrome'
 import { DeleteConfirm, DialogShell, DialogHead, dialogBtn } from '@/components/ui/DeleteConfirm'
 import { RowMenu, useRowMenu } from '@/components/ui/RowMenu'
 import { P, fmt, ExportBtn, makePDF, makeXLSX } from './shared'
@@ -42,21 +42,10 @@ export function useTicks(list) {
   }
 }
 
-export function TaxDeposits() {
-  const [tab, setTab] = useState('owed')
-  const [owed, setOwed] = useState(null), [slips, setSlips] = useState(null), [err, setErr] = useState('')
-  const load = () => Promise.all([get('/accounting/tax/owed').then(setOwed), get('/accounting/tax/deposits').then(setSlips)]).catch(e => { setErr(errText(e)); setOwed(o => o ?? []); setSlips(o => o ?? []) })
-  useEffect(() => { load() }, [])
-  const pills = <HeadPills value={tab} onChange={setTab} options={[['owed', 'To deposit'], ['slips', 'Payment slips']]} />
-  return (
-    <>
-      {err && <p style={{ color: RED, fontSize: 12.5 }}>{err}</p>}
-      {tab === 'owed' ? <Owed rows={owed} pills={pills} onDone={() => { load(); setTab('slips') }} /> : <Slips rows={slips} pills={pills} reload={load} />}
-    </>
-  )
-}
-
-function Owed({ rows, pills, onDone }) {
+/** Tax withheld and in no payment slip yet; `onDone` once slips are made of it. */
+export function Owed({ onDone }) {
+  const [rows, setRows] = useState(null), [err, setErr] = useState('')
+  useEffect(() => { get('/accounting/tax/owed').then(setRows).catch(e => { setErr(errText(e)); setRows([]) }) }, [])
   const [month, setMonth] = useState(''), [kind, setKind] = useState('all'), [q, setQ] = useState(''), [asking, setAsking] = useState(false)
   const list = (rows ?? []).filter(r => (!month || r.month === month) && (kind === 'all' || r.kind === kind) && `${r.payee} ${r.ntn ?? ''} ${r.section} ${r.code} ${r.number ?? ''}`.toLowerCase().includes(q.trim().toLowerCase()))
   const ticks = useTicks(list), { picked } = ticks
@@ -71,17 +60,15 @@ function Owed({ rows, pills, onDone }) {
         <FilterSep />
         <FilterPills value={kind} onChange={setKind} options={[['all', 'All'], ['vendor', 'Vendors'], ['salary', 'Salaries']]} />
         <FilterSearch value={q} onChange={setQ} placeholder="Payee, NTN or section" width={240} />
-      </FilterBar>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-        {pills}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          {picked.length > 0 && <span style={{ fontSize: 12.5, fontWeight: 700, color: NAVY }}>Selected tax {fmt(sum(picked, 'tax'))}</span>}
+        <FilterEnd>
+          <FilterCount>{picked.length ? 'Selected' : 'To deposit'} {fmt(sum(picked.length ? picked : list, 'tax'))}</FilterCount>
           <ExportBtn disabled={!list.length}
             onPDF={() => makePDF({ title, subtitle: month ? monthName(month) : 'All months', cols: heads.map((l, i) => ({ label: l, right: i >= 7 })), body: body(), footerRow: foot(), orientation: 'landscape' })}
             onXLSX={() => makeXLSX({ filename: `${title}${month ? ` ${month}` : ''}.xlsx`, sheetName: 'To deposit', title, subtitle: month ? monthName(month) : 'All months', headers: heads, rows: body(), footerRow: foot(), moneyCols: [7, 8] })} />
-          <PrimaryButton disabled={!picked.length} onClick={() => setAsking(true)}>Prepare Slips</PrimaryButton>
-        </div>
-      </div>
+          <FilterButton solid disabled={!picked.length} onClick={() => setAsking(true)}>Prepare Slips</FilterButton>
+        </FilterEnd>
+      </FilterBar>
+      {err && <p style={{ color: RED, fontSize: 12.5, margin: '0 0 8px' }}>{err}</p>}
       <DataTable id="tax-owed" rows={list} loading={!rows} rowKey={r => r.id} minWidth={1080} emptyText="No withheld tax is waiting to be deposited."
         columns={[
           ticks.column,
@@ -132,7 +119,10 @@ const COLS = ['psid', 'cprNo', 'depositedOn']
 /** A pasted date as the API takes it: 2026-12-24, or day first as Excel shows it here. */
 const pasteDate = (t) => { const m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/.exec(t); return m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : /^\d{4}-\d{2}-\d{2}$/.test(t) ? t : '' }
 
-function Slips({ rows, pills, reload }) {
+export function Slips() {
+  const [rows, setRows] = useState(null)
+  const reload = () => get('/accounting/tax/deposits').then(setRows).catch(e => { setErr(errText(e)); setRows(o => o ?? []) })
+  useEffect(() => { reload() }, [])
   const [month, setMonth] = useState(''), [show, setShow] = useState('all'), [q, setQ] = useState('')
   const [draft, setDraft] = useState({}), [busy, setBusy] = useState(false), [err, setErr] = useState('')
   const [paying, setPaying] = useState(false), [open, setOpen] = useState(null), [removing, setRemoving] = useState(null)
@@ -172,21 +162,18 @@ function Slips({ rows, pills, reload }) {
         <FilterSep />
         <FilterPills value={show} onChange={setShow} options={[['all', 'All'], ['To pay', 'To pay'], ['No CPR', 'No CPR'], ['Done', 'Done']]} />
         <FilterSearch value={q} onChange={setQ} placeholder="Slip, PSID or CPR" width={240} />
-      </FilterBar>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-        {pills}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          {picked.length > 0 && <span style={{ fontSize: 12.5, fontWeight: 700, color: NAVY }}>Selected tax {fmt(sum(picked, 'amount'))}</span>}
-          {Object.keys(draft).length > 0 && <SecondaryButton onClick={() => setDraft({})}>Undo Typing</SecondaryButton>}
-          {Object.keys(draft).length > 0 && <PrimaryButton onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save Numbers'}</PrimaryButton>}
+        <FilterEnd>
+          <FilterCount>{picked.length ? 'Selected' : 'Tax'} {fmt(sum(picked.length ? picked : list, 'amount'))}</FilterCount>
+          {Object.keys(draft).length > 0 && <FilterButton onClick={() => setDraft({})}>Undo Typing</FilterButton>}
+          {Object.keys(draft).length > 0 && <FilterButton solid onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save Numbers'}</FilterButton>}
           <ExportBtn disabled={!list.length}
             onPDF={() => makePDF({ title, subtitle: month ? monthName(month) : 'All months', cols: heads.map((l, i) => ({ label: l, right: i === 4 })), body: body(), footerRow: foot(), orientation: 'landscape' })}
             onXLSX={() => makeXLSX({ filename: `${title}${month ? ` ${month}` : ''}.xlsx`, sheetName: 'Slips', title, subtitle: month ? monthName(month) : 'All months', headers: heads, rows: body(), footerRow: foot(), moneyCols: [4] })} />
-          <PrimaryButton disabled={!unpaid.length} onClick={() => setPaying(true)}>Record Payment</PrimaryButton>
-        </div>
-      </div>
+          <FilterButton solid disabled={!unpaid.length} onClick={() => setPaying(true)}>Record Payment</FilterButton>
+        </FilterEnd>
+      </FilterBar>
       {err && <p style={{ color: RED, fontSize: 12.5, margin: '0 0 8px' }}>{err}</p>}
-      <DataTable id="tax-slips" rows={list} loading={!rows} rowKey={r => r.id} minWidth={1118} emptyText="No payment slips yet. Prepare them from the tax to deposit."
+      <DataTable id="tax-slips" rows={list} loading={!rows} rowKey={r => r.id} minWidth={1118} emptyText="No payment slips yet. Prepare them under To Deposit, or tick the tax on a payment voucher."
         onRowClick={r => setOpen(r)} onRowContextMenu={(e, r) => menu.open(e, r)} rowStyle={() => ({ cursor: 'pointer' })}
         columns={[
           ticks.column,

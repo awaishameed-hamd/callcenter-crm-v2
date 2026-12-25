@@ -9,6 +9,7 @@ import { PKT_TZ, dateOnly, fmtDateOnly, todayIn } from '../../common/utils/time'
 import { callAi, RetryLater } from '../inbox/inbox-core'
 import { paidLines, taxOf } from '../payroll/payroll-lines'
 import { byWords } from './tax'
+import { makeSlips, owedTax, payable, staff } from './tax-paid'
 import { readPartyTax, readPicks, readSection, sectionLabel, workOut } from './withholding'
 
 const n = (v: unknown) => Number(v ?? 0)
@@ -185,33 +186,18 @@ Answer with JSON only: {"items":[{"i":1,"section":1,"sales":0,"why":"..."}]}`
 
   // ══ Paying it to the government ══════════════════════════════════════════════
 
-  /** Tax withheld and in no deposit yet, from vendors and from salaries. Taken back entries are on neither side. */
-  async owed() {
-    const [held, lines] = await Promise.all([
-      this.prisma.withholding.findMany({
-        where: { depositId: null, tax: { gt: 0 }, voucher: { status: 'posted' }, reversesId: null },
-        include: { taxCode: { select: { id: true, name: true, section: true, levy: true, authority: true } }, party: { select: { id: true, name: true, taxNumber: true, cnic: true } }, voucher: { select: { id: true, voucherNumber: true } } },
-        orderBy: [{ date: 'asc' }, { createdAt: 'asc' }],
-      }),
-      paidLines(this.prisma, {}),
-    ])
-    const salary = lines.filter(l => !l.taxDepositId).map(l => ({ l, ...taxOf(l) })).filter(x => x.tax > 0)
-    const people = await this.people(salary.map(x => x.l.userId))
-    return [
-      ...held.map(w => ({
-        id: w.id, kind: 'vendor', month: fmtDateOnly(w.date)!.slice(0, 7), date: fmtDateOnly(w.date), codeId: w.taxCode.id, section: w.taxCode.section, code: w.taxCode.name, levy: w.taxCode.levy, authority: w.taxCode.authority,
-        payeeId: w.party.id, payee: w.party.name, ntn: w.party.taxNumber ?? w.party.cnic, voucherId: w.voucher.id, number: w.voucher.voucherNumber, amount: n(w.amount), tax: n(w.tax), reviewed: !!w.reviewedAt,
-      })),
-      ...salary.map(({ l, taxable, tax }) => ({
-        id: l.lineId ?? `settlement:${l.settlementId}`, kind: 'salary', month: l.month, date: null, codeId: 'salary', section: '149', code: 'Salaries', levy: 'income', authority: 'FBR',
-        payeeId: l.userId, payee: people.get(l.userId)?.displayName ?? '', ntn: people.get(l.userId)?.cnic ?? null, voucherId: null, number: null, amount: r2(taxable), tax: r2(tax), reviewed: true,
-      })),
-    ]
-  }
+  private salaryLedger = () => this.acc.systemAccount('salaryTax')
 
-  private async people(ids: string[]) {
-    const list = await this.prisma.user.findMany({ where: { id: { in: uniq(ids) } }, select: { id: true, displayName: true, cnic: true, userCode: true, address: true } })
-    return new Map(list.map(u => [u.id, u]))
+  /** Tax withheld and in no slip yet, from vendors, customers and staff and from salaries. */
+  owed() { return owedTax(this.prisma, this.salaryLedger) }
+
+  /** For the entry screen: the ledgers withheld tax is owed on, and what a payment on one of them can pay. */
+  async payable(q: Record<string, string | undefined>) {
+    const [codes, salary, rows] = await Promise.all([
+      this.prisma.taxCode.findMany({ where: { kind: 'wht_deducted' }, distinct: ['accountId'], select: { accountId: true } }),
+      this.acc.findSystemAccount('salaryTax'), payable(this.prisma, this.salaryLedger, V.str(q.voucherId, 'Entry') ?? undefined),
+    ])
+    return { accounts: uniq([...codes.map(c => c.accountId), ...(salary ? [salary.id] : [])]), rows }
   }
 
   /** Puts withheld tax into payment slips: one for each section and month, or one for each payee. */
@@ -220,27 +206,8 @@ Answer with JSON only: {"items":[{"i":1,"section":1,"sales":0,"why":"..."}]}`
     if (!ids.size) fail('Choose the tax to deposit.')
     const each = V.oneOf(b.each, 'One slip for each', ['section', 'payee'] as const) ?? 'section'
     const rows = (await this.owed()).filter(r => ids.has(r.id))
-    if (rows.length !== ids.size) fail('Some of this tax is in a deposit already or was taken back. Refresh the list.')
-    const groups = new Map<string, typeof rows>()
-    for (const r of rows) { const k = [r.kind, r.codeId, r.month, each === 'payee' ? r.payeeId : ''].join('|'); groups.set(k, [...(groups.get(k) ?? []), r]) }
-    return this.prisma.$transaction(async tx => {
-      for (const list of groups.values()) {
-        const [f] = list, own = list.map(r => r.id)
-        const d = await tx.taxDeposit.create({
-          data: {
-            kind: f.kind, taxCodeId: f.kind === 'salary' ? null : f.codeId, month: f.month, amount: r2(list.reduce((s, r) => s + r.tax, 0)), createdById: actorId,
-            title: [!f.section || f.code.includes(f.section) ? f.code : `${f.section} ${f.code}`, each === 'payee' ? f.payee : null].filter(Boolean).join(', ').slice(0, 250),
-          },
-        })
-        // Claimed only while still free, so two people preparing at once cannot put one payment in two slips
-        const claimed = f.kind === 'vendor'
-          ? (await tx.withholding.updateMany({ where: { id: { in: own }, depositId: null }, data: { depositId: d.id } })).count
-          : (await tx.payrollLine.updateMany({ where: { id: { in: own.filter(x => !x.startsWith('settlement:')) }, taxDepositId: null }, data: { taxDepositId: d.id } })).count
-            + (await tx.payrollSettlement.updateMany({ where: { id: { in: own.filter(x => x.startsWith('settlement:')).map(x => x.slice(11)) }, taxDepositId: null }, data: { taxDepositId: d.id } })).count
-        if (claimed !== own.length) fail('Some of this tax was just put in another deposit. Refresh the list.')
-      }
-      return { count: groups.size }
-    }, { timeout: 60_000 })
+    if (rows.length !== ids.size) fail('Some of this tax is in a slip already or was taken back. Refresh the list.')
+    return { count: await this.prisma.$transaction(tx => makeSlips(tx, actorId, rows, each), { timeout: 60_000 }) }
   }
 
   async deposits(q: Record<string, string | undefined>) {
@@ -268,7 +235,7 @@ Answer with JSON only: {"items":[{"i":1,"section":1,"sales":0,"why":"..."}]}`
     })
     if (!d) throw new NotFoundException('Tax deposit not found.')
     const lines = d.kind === 'salary' ? (await paidLines(this.prisma, { from: d.month, to: d.month })).filter(l => l.taxDepositId === id) : []
-    const people = await this.people(lines.map(l => l.userId))
+    const people = await staff(this.prisma, lines.map(l => l.userId))
     return {
       id: d.id, title: d.title, month: d.month, amount: n(d.amount), psid: d.psid, cprNo: d.cprNo, depositedOn: fmtDateOnly(d.depositedOn),
       rows: [

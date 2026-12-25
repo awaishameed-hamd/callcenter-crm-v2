@@ -498,6 +498,7 @@ export function ReceivePaymentPanel({ party, accounts, onClose, onSaved }) {
     if (amountRecv <= 0) { setError('Enter the amount received.'); return }
     if (credit < -0.001) { setError('More is applied than was received.'); return }
     if (currency !== 'PKR' && !(Number(rate) > 0)) { setError('Enter the exchange rate.'); return }
+    if (whtCode && whtAmt === '' && whtCodes?.find(c => c.id === whtCode)?.rate === null) { setError('Type the tax withheld: that section has no fixed rate for us.'); return }
     setSaving(true); setError('')
     try {
       onSaved(await post('/accounting/receive-payment', {
@@ -522,7 +523,7 @@ export function ReceivePaymentPanel({ party, accounts, onClose, onSaved }) {
         <Field label="Method"><StyledSelect value={method} onChange={setMethod} options={METHODS} /></Field>
         <Field label="Reference"><input value={reference} onChange={e => setReference(e.target.value)} placeholder="Cheque or transfer no." style={inputStyle} /></Field>
         <RateField currency={currency} rate={rate} setRate={setRate} />
-        {whtCodes && <Field label="Tax withheld by the customer"><StyledSelect value={whtCode} onChange={v => { setWhtCode(v); setWhtAmt('') }} options={[{ value: '', label: 'None' }, ...whtCodes.map(c => ({ value: c.id, label: c.name }))]} /></Field>}
+        {whtCodes && <Field label="Tax withheld by the customer"><StyledSelect value={whtCode} onChange={v => { setWhtCode(v); setWhtAmt('') }} options={[{ value: '', label: 'None' }, ...whtCodes.map(c => ({ value: c.id, label: c.label }))]} /></Field>}
         {whtCodes && whtCode && <Field label={`Tax withheld (${currency})`}><MoneyInput value={whtAmt} onChange={setWhtAmt} placeholder={withheld.toFixed(2)} style={inputStyle} /></Field>}
       </HeadFields>
       {docs === null ? empty('Loading…') : !list.length ? empty('Nothing open. The whole amount stays as credit for future invoices.') : (

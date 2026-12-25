@@ -13,6 +13,7 @@ import { Hero, WaGlyph, AccountingBack } from './scenes'
 import { AccountingSearch } from './SearchBar'
 import { TransactionsTab } from './TransactionsTab'
 import { VoucherView } from './GeneralLedgerTab'
+import { REPORT_GROUPS } from './ReportsTab'
 import { usePhone } from '@/hooks/useMediaQuery'
 import { get, whole, money, compact, fmtDate, TypeChip, Chip } from './arShared'
 
@@ -105,12 +106,7 @@ const HOME_MODULES = [
         <path strokeLinecap="round" strokeLinejoin="round" d="M3 17l4-8 4 4 4-6 2 10H3z" />
       </svg>
     ),
-    items: [
-      { label: 'Profit & Loss',  tab: 'reports', formType: 'pnl' },
-      { label: 'Balance Sheet',  tab: 'reports', formType: 'bs' },
-      { label: 'AR Ageing',      tab: 'reports', formType: 'ar' },
-      { label: 'AP Ageing',      tab: 'reports', formType: 'ap' },
-    ],
+    items: REPORT_GROUPS.map(g => ({ label: g.title, tab: 'reports', formType: g.items[0].key })),   // as the Reports sidebar lists them
   },
   {
     key: 'dimensions',
@@ -160,7 +156,7 @@ const HOME_MODULES = [
 
 // ── Small building blocks ─────────────────────────────────────────────────────
 const ICON = {
-  upload:  'M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5m-13.5-9L12 3m0 0 4.5 4.5M12 3v13.5',
+  withhold: 'M3 15l3-3 4 3h5a1.5 1.5 0 010 3h-4m4-.5l4.5-2.5a1.5 1.5 0 011.5 2.6L15 21H8l-2-1.500H3M12 3v6m0 0l-2.500-2.500M12 9l2.500-2.500',
   repeat:  'M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99',
   transfer: 'M4 8h13m0 0l-4-4m4 4l-4 4M20 16H7m0 0l4-4m-4 4l4 4',
   income:  'M3 17l6-6 4 4 8-8M15 7h6v6',
@@ -181,7 +177,6 @@ const ICON = {
   scale:   'M12 3v18m-7-4h14M5 7l-3 7a3 3 0 006 0L5 7zm14 0l-3 7a3 3 0 006 0l-3-7zM5 7h14',
   list:    'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01',
   asset:   'M21 7.5l-9-5.25L3 7.5m18 0l-9 5.25m9-5.25v9l-9 5.25M3 7.5l9 5.25M3 7.5v9l9 5.25m0-9v9',
-  clock:   'M12 7v5l3 2m6-2a9 9 0 11-18 0 9 9 0 0118 0z',
 }
 const Icon = ({ d, size = 20, color = 'currentColor' }) => (
   <svg viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" style={{ width: size, height: size }}><path d={d} /></svg>
@@ -317,7 +312,6 @@ function Bars({ rows, color, empty }) {
 
 // Rows on the Home cards are one short line; long text is cut and shows whole on hover (user, 2026-12-19)
 const oneLine = { flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }
-const AGE_COLORS = [TEAL, '#D7A520', '#E0892B', '#C25A1F', '#8E1B1B']
 
 // ── Home ──────────────────────────────────────────────────────────────────────
 export function HomeTab({ onNavigate }) {
@@ -331,7 +325,6 @@ export function HomeTab({ onNavigate }) {
   const firstName = user?.firstName || user?.displayName?.split(' ')[0] || user?.userCode || 'there'
   const cash = d ? d.banks.filter(b => !b.undeposited).reduce((s, b) => s + b.balance, 0) : 0
   const undeposited = d ? d.banks.filter(b => b.undeposited).reduce((s, b) => s + b.balance, 0) : 0
-  const ageTotal = d ? d.receivablesAgeing.reduce((s, b) => s + b.amount, 0) : 0
   const go = (tab, intent) => onNavigate(tab, intent)
 
   // Every common job one click away, grouped by colour: customers, vendors, vouchers, ledgers and reports
@@ -345,9 +338,8 @@ export function HomeTab({ onNavigate }) {
     ['Bank receipt', ICON.receive, 'transactions', 'bank_receipt', 2], ['Cash receipt', ICON.cash, 'transactions', 'cash_receipt', 2],
     ['Banking', ICON.bank, 'banking', null, 2], ['Journal entry', ICON.journal, 'transactions', 'journal', 2], ['Credit note', ICON.credit, 'transactions', 'credit', 2], ['Write-off', ICON.credit, 'transactions', 'writeoff', 2],
     ['General ledger', ICON.ledger, 'gl', null, 3], ['Trial balance', ICON.scale, 'tb', null, 3], ['Chart of accounts', ICON.list, 'coa', null, 3],
-    ['Fixed assets', ICON.asset, 'assets', null, 3], ['Tax', ICON.tax, 'tax', null, 3], ['Recurring', ICON.repeat, 'recurring', null, 3], ['Imports', ICON.upload, 'imports', null, 3], ['Audit trail', ICON.clock, 'audit', null, 3],
+    ['Fixed assets', ICON.asset, 'assets', null, 3], ['Sales tax', ICON.tax, 'tax', null, 3], ['Withholding tax', ICON.withhold, 'withholding', null, 3], ['Recurring', ICON.repeat, 'recurring', null, 3],
     ['Profit and loss', ICON.income, 'reports', 'pnl', 4], ['Balance sheet', ICON.scale, 'reports', 'bs', 4],
-    ['AR ageing', ICON.clock, 'reports', 'ar', 4], ['AP ageing', ICON.clock, 'reports', 'ap', 4],
   ]
   const TONES = [[TEAL, '#E0F2F4'], ['#B7791F', '#FBF0D6'], [NAVY, '#E3E9F3'], ['#1565C0', '#E3EEFB'], ['#7B2D8E', '#F1E4F5']]
 
@@ -387,7 +379,7 @@ export function HomeTab({ onNavigate }) {
             <div key={m.key} className="relative" style={{ paddingBottom: 8 }}
               onMouseEnter={() => setOpenModule(m.key)} onMouseLeave={() => setOpenModule(null)}>
               <button className="flex items-center gap-2 px-4 py-2 rounded-full font-semibold text-xs transition-all"
-                onClick={m.tab ? () => onNavigate(m.tab) : undefined}
+                onClick={() => (m.tab ? onNavigate(m.tab) : onNavigate(m.items[0].tab, m.items[0].formType))}
                 style={{ background: m.grad, color: '#fff', boxShadow: '0 1px 4px rgba(0,0,0,0.18)', letterSpacing: '0.02em' }}>
                 {m.icon}
                 {m.label}
@@ -444,7 +436,7 @@ export function HomeTab({ onNavigate }) {
               note={undeposited > 0 ? `Plus ${whole(undeposited)} not yet deposited` : `${d.banks.filter(b => !b.undeposited).length} accounts`} />
           </div>
 
-          {/* ── Year trend and quick actions ── */}
+          {/* ── Year trend and the bank (ageing is in Reports only, user, 2026-12-25) ── */}
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14 }}>
             <Card title="Income and expenses" sub="Last 12 months, in rupees" style={{ flex: '2 1 520px' }}
               action={<div style={{ display: 'flex', gap: 12, fontSize: 11.5, color: '#475569' }}>
@@ -453,22 +445,21 @@ export function HomeTab({ onNavigate }) {
               </div>}>
               <TrendChart data={d.trend} />
             </Card>
-            <Card title="Receivables ageing" sub="Open invoices by days past due" style={{ flex: '1 1 300px' }} action={<LinkBtn onClick={() => go('reports', 'ar')}>Full report</LinkBtn>}>
-              <div style={{ display: 'flex', gap: 2, height: 14, borderRadius: 7, overflow: 'hidden', background: '#EEF1F4', marginBottom: 12 }}>
-                {ageTotal > 0 && d.receivablesAgeing.map((b, i) => b.amount > 0 && <div key={b.bucket} title={`${b.bucket}: ${whole(b.amount)}`} style={{ width: `${(b.amount / ageTotal) * 100}%`, background: AGE_COLORS[i] }} />)}
-              </div>
-              {d.receivablesAgeing.map((b, i) => (
-                <div key={b.bucket} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, padding: '3px 0' }}>
-                  <span style={{ width: 9, height: 9, borderRadius: 3, background: AGE_COLORS[i], flexShrink: 0 }} />
-                  <span style={{ flex: 1, color: '#475569' }}>{b.bucket}</span>
-                  <span style={{ color: '#94A3B8', width: 42, textAlign: 'right' }}>{ageTotal ? `${Math.round((b.amount / ageTotal) * 100)}%` : ''}</span>
-                  <span style={{ fontWeight: 800, color: NAVY, width: 120, textAlign: 'right' }}>{whole(b.amount)}</span>
+            <Card title="Bank and cash accounts" sub="Balances in the books" style={{ flex: '1 1 300px' }} action={<LinkBtn onClick={() => go('customers', 'deposit')}>Make a deposit</LinkBtn>}>
+              {!d.banks.length && <div style={{ fontSize: 12, color: '#94A3B8' }}>No bank or cash accounts yet. Add them in the chart of accounts.</div>}
+              {d.banks.map(b => (
+                <div key={b.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '3px 0', borderBottom: `1px solid ${P.border}60` }}>
+                  <span style={{ width: 22, height: 22, borderRadius: 7, background: b.undeposited ? '#EDE9FE' : '#E8EEF7', color: b.undeposited ? '#5B21B6' : NAVY, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}><Icon d={b.undeposited ? ICON.receive : ICON.bank} size={13} /></span>
+                  <div title={b.name} style={{ ...oneLine, fontSize: 12.5, fontWeight: 700, color: NAVY }}>
+                    {b.name}{b.undeposited && <span style={{ fontSize: 10.5, fontWeight: 400, color: '#94A3B8' }}> waiting for a deposit</span>}
+                  </div>
+                  <span style={{ fontSize: 12.5, whiteSpace: 'nowrap', fontWeight: 800, color: b.balance < 0 ? '#DC2626' : NAVY }}>{whole(b.balance)}</span>
                 </div>
               ))}
             </Card>
           </div>
 
-          {/* ── Receivables and payables ── */}
+          {/* ── What is owed to us and by us ── */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 14 }}>
             <Card title="Invoices" sub="What customers owe, and what came in" action={<LinkBtn onClick={() => go('customers')}>Open customers</LinkBtn>}>
               <MoneyBar title="Unpaid" total={d.invoices.overdue.amount + d.invoices.notDue.amount}
@@ -484,18 +475,6 @@ export function HomeTab({ onNavigate }) {
                 <span style={{ fontSize: 17, fontWeight: 900, color: '#16A34A' }}>{whole(d.bills.paid.amount)}</span>
               </div>
               <div style={{ fontSize: 10.5, color: '#94A3B8', textAlign: 'right' }}>{d.bills.paid.count} payments</div>
-            </Card>
-            <Card title="Bank and cash accounts" sub="Balances in the books" action={<LinkBtn onClick={() => go('customers', 'deposit')}>Make a deposit</LinkBtn>}>
-              {!d.banks.length && <div style={{ fontSize: 12, color: '#94A3B8' }}>No bank or cash accounts yet. Add them in the chart of accounts.</div>}
-              {d.banks.map(b => (
-                <div key={b.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '3px 0', borderBottom: `1px solid ${P.border}60` }}>
-                  <span style={{ width: 22, height: 22, borderRadius: 7, background: b.undeposited ? '#EDE9FE' : '#E8EEF7', color: b.undeposited ? '#5B21B6' : NAVY, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}><Icon d={b.undeposited ? ICON.receive : ICON.bank} size={13} /></span>
-                  <div title={b.name} style={{ ...oneLine, fontSize: 12.5, fontWeight: 700, color: NAVY }}>
-                    {b.name}{b.undeposited && <span style={{ fontSize: 10.5, fontWeight: 400, color: '#94A3B8' }}> waiting for a deposit</span>}
-                  </div>
-                  <span style={{ fontSize: 12.5, whiteSpace: 'nowrap', fontWeight: 800, color: b.balance < 0 ? '#DC2626' : NAVY }}>{whole(b.balance)}</span>
-                </div>
-              ))}
             </Card>
           </div>
 

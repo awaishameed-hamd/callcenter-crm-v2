@@ -11,7 +11,7 @@ const inputStyle: React.CSSProperties = {
   outline: 'none', color: NAVY, background: '#fff',
 }
 
-export default function StyledSelect({ value, onChange, options, placeholder, loading, borderColor, disabled, required, compact, slim, onAdd, onRemove }: {
+export default function StyledSelect({ value, onChange, options, placeholder, loading, borderColor, disabled, required, compact, slim, glass, onAdd, onRemove }: {
   value: string
   onChange: (val: string) => void
   /** `code`: an employee ID or account code, in its own column of the list (user, 2026-12-19: never joined to the name). */
@@ -26,6 +26,8 @@ export default function StyledSelect({ value, onChange, options, placeholder, lo
   compact?: boolean
   /** 30px-high variant for toolbars and header pills. */
   slim?: boolean
+  /** See-through, for a coloured heading. */
+  glass?: boolean
   /** Add at the bottom of the list, given what was typed. */
   onAdd?: (text: string) => void
   /** A cross on each choice that takes it off the list. */
@@ -84,6 +86,7 @@ export default function StyledSelect({ value, onChange, options, placeholder, lo
 
   const size: React.CSSProperties = compact ? { padding: '3px 7px', fontSize: 11, height: 24, borderWidth: 1, borderRadius: 4 }
     : slim ? { padding: '0 12px', fontSize: 12.5, height: 30 } : {}
+  const look: React.CSSProperties = glass ? { height: 34.5, fontSize: 12, borderRadius: 8, borderWidth: 1, borderColor: 'rgba(255,255,255,0.3)', background: 'rgba(255,255,255,0.15)', color: '#fff', fontWeight: 700 } : {}
 
   return (
     <div ref={wrapRef} style={{ position: 'relative' }}>
@@ -95,14 +98,15 @@ export default function StyledSelect({ value, onChange, options, placeholder, lo
           placeholder={loading ? 'Loading…' : (placeholder ?? 'Select…')}
           readOnly={loading || disabled}
           disabled={disabled}
-          style={{ ...inputStyle, ...size, borderColor: borderColor ?? '#E0DDD5', paddingRight: compact ? 22 : 30, cursor: disabled ? 'not-allowed' : loading ? 'wait' : 'text', background: disabled ? '#F9FAFB' : '#fff', color: disabled ? '#9CA3AF' : NAVY }}
+          className={glass ? 'completed-search' : undefined}
+          style={{ ...inputStyle, ...size, borderColor: borderColor ?? '#E0DDD5', paddingRight: compact ? 22 : 30, cursor: disabled ? 'not-allowed' : loading ? 'wait' : 'text', background: disabled ? '#F9FAFB' : '#fff', color: disabled ? '#9CA3AF' : NAVY, ...look }}
         />
         {required && !disabled && (
           <input tabIndex={-1} aria-hidden required value={value} onChange={() => {}}
             onFocus={() => { setFocused(true); setQuery(''); setOpen(true) }}
             style={{ position: 'absolute', left: 0, bottom: 0, width: '100%', height: 1, opacity: 0, pointerEvents: 'none' }} />
         )}
-        <span style={{ position: 'absolute', right: compact ? 6 : 10, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none', color: '#808080' }}>
+        <span style={{ position: 'absolute', right: compact ? 6 : 10, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none', color: glass ? '#fff' : '#808080' }}>
           <svg width={compact ? 10 : 13} height={compact ? 10 : 13} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
             <path strokeLinecap="round" strokeLinejoin="round" d={open ? 'M18 15l-6-6-6 6' : 'M6 9l6 6 6-6'} />
           </svg>

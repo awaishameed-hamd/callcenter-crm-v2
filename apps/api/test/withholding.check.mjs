@@ -219,9 +219,9 @@ try {
   check('One slip for each section', prep.status === 201 && ds.length === new Set(dec.map(o => o.codeId)).size && near(ds.reduce((s, d) => s + d.amount, 0), dec.reduce((s, o) => s + o.tax, 0)), [prep.message, ds.length])
   check('The same tax cannot go in two slips', (await api('POST', '/tax/deposits', { ids: [dec[0].id] })).status === 422)
   const e2del = await api('POST', `/vouchers/${e2.data.id}/reverse`)
-  check('A payment whose tax is in a slip cannot be reversed', e2del.status === 422 && /tax deposit/.test(e2del.message), e2del.message)
+  check('A payment whose tax is in a slip cannot be reversed', e2del.status === 422 && /payment slip/.test(e2del.message), e2del.message)
   const e2edit = await api('PUT', `/vouchers/${e2.data.id}`, { formType: 'expense', currency: 'PKR', memo: 'Wht check', paymentAccountId: bank.id, date: '2026-12-02', partyId: A.id, lines: [{ accountId: cost.id, amount: 5 }] })
-  check('Nor edited (the database refuses)', e2edit.status === 409 && /tax deposit/.test(e2edit.message), e2edit)
+  check('Nor edited (the database refuses)', e2edit.status === 409 && /payment slip/.test(e2edit.message), e2edit)
   const nums = await api('PUT', '/tax/deposits/numbers', { rows: ds.map((d, i) => ({ id: d.id, psid: `PS${i}`, cprNo: `it-20261224-zwh-${i}` })) })
   ds = await all()
   check('CPR numbers for every slip in one go', nums.status === 200 && ds.every(d => /^IT-20261224-ZWH-\d$/.test(d.cprNo) && d.psid), nums.message)
@@ -234,13 +234,76 @@ try {
   check('Paid: the tax account goes down by the slips, each has its entry', paid.status === 201 && ds.every(d => d.voucherNumber && d.depositedOn === '2026-12-15') && near(before - (await ledger()), ds.reduce((s, d) => s + d.amount, 0)), paid.message)
   check('A slip is not paid twice', (await api('POST', '/tax/deposits/pay', { ids: [ds[0].id], date: '2026-12-15', paymentAccountId: bank.id })).status === 422)
   check('A paid slip cannot be taken apart', (await api('DELETE', `/tax/deposits/${ds[0].id}`)).status === 422)
-  check('Its bank entry is not edited by hand', /tax deposit/.test((await api('PUT', `/vouchers/${ds[0].voucherId}`, { formType: 'expense' })).message))
+  check('Its bank entry is not edited without saying which tax it pays', /pays withheld tax/.test((await api('PUT', `/vouchers/${ds[0].voucherId}`, { formType: 'expense' })).message))
   const cert = (await api('GET', `/tax/certificate/${payA.id}`)).data
   check('The certificate shows the CPR and the deposit date', cert?.rows?.length === 2 && cert.rows.every(r => r.cprNo && r.depositedOn === '2026-12-15'), cert)
   const det = (await api('GET', `/tax/deposits/${ds[0].id}`)).data
   check('A slip lists its payees, adding up to its amount', det?.rows?.length > 0 && near(det.rows.reduce((s, r) => s + r.tax, 0), det.amount))
   await api('POST', `/vouchers/${ds[0].voucherId}/reverse`)
   check('Payment reversed, then the slip comes apart and its tax is owed again', (await api('DELETE', `/tax/deposits/${ds[0].id}`)).status === 200 && (await mine()).filter(o => o.month === '2026-12').length === det.rows.length)
+
+  // ── Paid from an entry: the tax is ticked on it, as salaries are (user, 2026-12-25) ──
+  await api('PUT', `/tax/payees/${C.id}`, { exemptNo: null, exemptFrom: null, exemptUntil: null })
+  for (const [codeId, amount] of [[K.id, 10000], [K.id, 20000], [G2.id, 300000], [G.id, 100000]]) await spend({ date: '2026-12-16', partyId: C.id, lines: [{ accountId: cost.id, amount }], withholding: [{ codeId }] })
+  const open = async (id = '') => (await api('GET', `/tax/payable?voucherId=${id}`)).data
+  const due = async (id) => (await open(id)).rows.filter(r => r.accountId === aWht.id)
+  let rows = await due()
+  const sumOf = l => Math.round(l.reduce((s, r) => s + r.tax, 0) * 100) / 100
+  check('The tax ledgers and what can be paid on them', (await open()).accounts.includes(aWht.id) && rows.length >= 5 && rows.every(r => r.tax > 0 && r.payee), rows)
+  const three = rows.filter(r => !r.id.startsWith('slip:')).slice(0, 3)
+  const payTax = (o) => spend({ date: '2026-12-16', lines: [{ accountId: aWht.id, amount: sumOf(three) }], taxPaid: three.map(r => r.id), ...o })
+  check('Ticks that do not add up to the ledger line are refused', /must match/.test((await payTax({ lines: [{ accountId: aWht.id, amount: sumOf(three) + 1 }] })).message))
+  check('Ticks with no line on the tax ledger are refused', /another ledger/.test((await payTax({ lines: [{ accountId: cost.id, amount: sumOf(three) }] })).message))
+  check('A bill cannot pay withheld tax', (await api('POST', '/vouchers', { formType: 'bill', currency: 'PKR', memo: 'Wht check', date: '2026-12-16', partyId: C.id, lines: [{ accountId: aWht.id, amount: sumOf(three) }], taxPaid: three.map(r => r.id) })).status === 422)
+  const l0 = await ledger(), tp = await payTax()
+  const slipsOf = id => db.taxDeposit.findMany({ where: { voucherId: id }, include: { withholdings: true } })
+  let own = tp.data?.id ? await slipsOf(tp.data.id) : []
+  check('The entry pays them: a slip for each section and month, all on the one entry', tp.status === 201 && own.length === new Set(three.map(r => `${r.name}${r.month}`)).size && near(sumOf(own.map(d => ({ tax: Number(d.amount) }))), sumOf(three)) && near(l0 - (await ledger()), sumOf(three)), tp.message)
+  check('What is paid is on no other list', !(await due()).some(r => three.some(t => t.id === r.id)))
+  check('The same tax is not paid twice', /paid already/.test((await payTax()).message))
+  rows = await due(tp.data.id)
+  check('Opened again, the entry shows what it pays as ticked', near(sumOf(rows.filter(r => r.on)), sumOf(three)) && rows.filter(r => r.on).length === own.length)
+  // Edited: one slip less, one loose row more
+  const [drop, ...stay] = rows.filter(r => r.on), more = rows.find(r => !r.on && !r.id.startsWith('slip:'))
+  const next = [...stay, ...(more ? [more] : [])]
+  const ed = next.length ? await api('PUT', `/vouchers/${tp.data.id}`, { formType: 'expense', currency: 'PKR', memo: 'Wht check', paymentAccountId: bank.id, date: '2026-12-17', lines: [{ accountId: aWht.id, amount: sumOf(next) }], taxPaid: next.map(r => r.id) }) : { status: 200 }
+  own = await slipsOf(tp.data.id)
+  check('Edited: what was unticked is owed again, the rest is paid on the new date', ed.status === 200 && near(sumOf(own.map(d => ({ tax: Number(d.amount) }))), sumOf(next)) && own.every(d => d.depositedOn.toISOString().startsWith('2026-12-17')) && (await due()).some(r => r.id === drop.id), ed.message)
+  await api('POST', `/vouchers/${tp.data.id}/reverse`)
+  check('Reversed: its slips wait to be paid again', (await due()).filter(r => own.some(d => r.id === `slip:${d.id}`)).length === own.length && own.length > 0)
+  const left = await due(), jv = await api('POST', '/vouchers', { formType: 'journal', currency: 'PKR', memo: 'Wht check', date: '2026-12-18', lines: [{ accountId: aWht.id, debit: sumOf(left) }, { accountId: bank.id, credit: sumOf(left) }], taxPaid: left.map(r => r.id) })
+  check('A journal pays everything left, slips and loose tax together', jv.status === 201 && (await due()).length === 0, jv.message)
+
+  // Nobody's tax is withheld without a name, and staff can be the name
+  const jw = (partyId) => api('POST', '/vouchers', { formType: 'journal', currency: 'PKR', memo: 'Wht check', date: '2026-12-18', lines: [{ accountId: cost.id, debit: 500 }, { accountId: aWht.id, credit: 500, partyId }] })
+  check('A journal that withholds tax must say from whom', /employee, a vendor or a customer/.test((await jw()).message))
+  check('With the payee it is saved', (await jw(C.id)).status === 201)
+  const sp1 = (await api('POST', '/payees/staff', { userId: made.users[1] })).data, sp2 = (await api('POST', '/payees/staff', { userId: made.users[1] })).data
+  made.parties.push(sp1.id)
+  check('An employee is a payee, once', sp1.type === 'employee' && sp1.entityType === 'individual' && sp1.id === sp2.id && (await api('GET', '/payees/staff')).data.some(x => x.userId === made.users[1] && x.partyId === sp1.id), sp1)
+  await api('PUT', `/tax/payees/${sp1.id}`, { onAtl: true })
+  const es = await spend({ date: '2026-12-19', lines: [{ accountId: cost.id, amount: 10000, partyId: sp1.id }], withholding: [{ codeId: K.id }] })
+  check('Tax is withheld from an employee: 8% of 10,000', Number((await held(es.data?.id))[0]?.tax) === 800, es.message)
+  check('An employee is not in the customers or vendors', !(await api('GET', '/parties?type=supplier')).data.some(p => p.id === sp1.id))
+
+  // Any section, the other way round: a customer withholds from us under it
+  const cu = await party('Zwh Customer', { type: 'customer' }), hr = await acc.systemAccount('advanceTax'), sth = await acc.systemAccount('salesTaxHeld')
+  const rc = (o) => api('POST', '/vouchers', { formType: 'sales_receipt', currency: 'PKR', memo: 'Wht check', date: '2026-12-20', paymentAccountId: bank.id, ...o })
+  check('A receipt with tax taken from us must say who took it', /Choose who withheld/.test((await rc({ lines: [{ accountId: cost.id, amount: 10000, taxCodeId: G2.id }] })).message))
+  const s1 = await rc({ lines: [{ accountId: cost.id, amount: 10000, taxCodeId: G2.id, partyId: cu.id }] })
+  check('Our own rate that day (1%), on advance income tax, never on what we owe', near(await on(s1.data?.id, hr.id), 100) && near(await on(s1.data?.id, aWht.id), 0) && near(await on(s1.data?.id, bank.id), 9900), s1.message)
+  const rcv = (o) => api('POST', '/receive-payment', { partyId: cu.id, date: '2026-12-20', amount: 11800, depositToId: bank.id, ...o })
+  check('Sales tax withheld has to be typed', /Type the tax withheld/.test((await rcv({ whtCodeId: ST.id })).message))
+  const s2 = await rcv({ whtCodeId: ST.id, whtAmount: 360 })
+  check('Typed, it waits on its own ledger', near(await on(s2.data?.id, sth.id), 360) && near(await on(s2.data?.id, bank.id), 11440), s2.message)
+  const us = (await api('GET', '/tax/detail?from=2026-12-01&to=2026-12-31&kind=wht_suffered')).data.filter(x => made.codes.includes(x.codeId))
+  check('Both are under Deducted from us, with their rate', us.length === 2 && us.every(x => x.kind === 'wht_suffered' && x.party === 'Zwh Customer') && us.find(x => x.codeId === G2.id).rate === 1, us)
+  const byUs = (await api('GET', '/tax/detail?from=2026-12-01&to=2026-12-31&kind=wht_deducted')).data
+  check('Under We deducted there are only payments that lost tax, and none of those two', byUs.every(x => x.tax !== 0) && !byUs.some(x => [s1.data.id, s2.data.id].includes(x.voucherId)))
+  const both = (await api('GET', '/tax/summary?from=2026-12-01&to=2026-12-31')).data.rows.filter(x => x.id === ST.id)
+  check('A section used both ways has a row for each in the summary', both.some(x => x.kind === 'wht_suffered' && x.tax === 360) && both.some(x => x.kind === 'wht_deducted'), both)
+  const c2 = (await api('GET', `/tax/certificate/${s1.data.id}`)).data
+  check('The receipt has its certificate, from the customer', c2?.party?.name === 'Zwh Customer' && c2.rows[0].tax === 100 && c2.rows[0].kind === 'wht_suffered', c2)
 
   // Salaries: 60 people in one slip, or one each
   const month = '2031-02'

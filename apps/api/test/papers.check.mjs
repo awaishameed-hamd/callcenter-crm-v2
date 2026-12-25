@@ -146,6 +146,21 @@ try {
   check('Delete: the template goes, the entries it made stay', (await call('DELETE', `/accounting/papers/recurring/${tpl?.id}`, { token: T })).data?.deleted === true
     && (await db.voucher.count({ where: { id: { in: [first.data.id] }, status: 'posted' } })) === 1 && nCopies === 3)
 
+  // Every so many days
+  const daily = { formType: 'invoice', partyId: cust.data.id, date: '2026-10-25', dueDate: '2026-10-30', currency: 'PKR', lines: [{ accountId: inc.id, amount: 50, description: 'Hosting' }] }
+  const n1 = await countAll()
+  for (const f of ['days:', 'days:0', 'days:366', 'days:1.5', 'days:-3'])
+    check(`Repeat: ${f} is refused`, (await call('POST', '/accounting/vouchers', { token: T, body: { ...daily, recurring: { frequency: f } } })).status === 422)
+  check('Repeat: a refused number of days saves nothing', (await countAll()) === n1)
+  const every = await call('POST', '/accounting/vouchers', { token: T, body: { ...daily, recurring: { frequency: 'days:10', endDate: '2026-11-20', name: 'ZPP ten days' } } })
+  const everyTpl = every.data?.id ? (await db.voucher.findUnique({ where: { id: every.data.id } }))?.sourceId : null
+  await papers.runDue('2026-12-24')
+  const tens = (await db.voucher.findMany({ where: { sourceId: everyTpl ?? 'none' }, orderBy: { date: 'asc' } })).map(v => v.date.toISOString().slice(0, 10))
+  check('Repeat: every 10 days makes 4 and 14 Nov, then ends before 24 Nov', tens.join() === '2026-10-25,2026-11-04,2026-11-14' && (await db.voucher.findUnique({ where: { id: everyTpl } }))?.status === 'ended', JSON.stringify([every.message, tens]))
+  await call('PUT', `/accounting/papers/recurring/${everyTpl}`, { token: T, body: { frequency: 'days:45', next: '2027-01-01', endDate: '2027-12-31' } })
+  await papers.runOne(everyTpl)
+  check('Repeat: changed to every 45 days, the next after 1 Jan is 15 Feb', (await db.voucher.findUnique({ where: { id: everyTpl } }))?.recurringNext?.toISOString().slice(0, 10) === '2027-02-15')
+
   // ── Email and reminders ──
   check('Email: a bad address is refused', (await call('POST', '/accounting/papers/email', { token: T, body: { to: 'nope', subject: 'x', message: 'y' } })).status === 422)
   check('Email: more than 5 addresses are refused', (await call('POST', '/accounting/papers/email', { token: T, body: { to: 'a@x.co,b@x.co,c@x.co,d@x.co,e@x.co,f@x.co', subject: 'x', message: 'y' } })).status === 422)

@@ -93,7 +93,8 @@ export const picksOf = (list, exchangeRate = 1) => {
   }))
 }
 
-export function WithholdBox({ w, payments, vendors = true }) {
+/** `choose`: what stands in for the payee while the payment has none, since tax can only be withheld from someone. */
+export function WithholdBox({ w, payments, vendors = true, choose = null }) {
   const [who, setWho] = useState(null)
   if (!w.on || !payments.length) return null
   const options = w.sections.filter(c => c.isActive && !c.ended).map(c => ({ value: c.id, label: nameOf(c) }))
@@ -122,9 +123,9 @@ export function WithholdBox({ w, payments, vendors = true }) {
                 return (
                   <tr key={`${p.key}-${i}`}>
                     {vendors && <td style={{ ...td, fontWeight: 700 }} title={p.name}>{i ? '' : p.name}</td>}
-                    <td style={td}>{i ? '' : p.partyId
+                    <td style={p.partyId ? td : { ...td, overflow: 'visible' }}>{i ? '' : p.partyId
                       ? <button type="button" onClick={() => setWho(p)} title="Change" style={{ border: 0, background: 'none', padding: 0, cursor: 'pointer', fontFamily: F, fontSize: 12, fontWeight: known ? 500 : 700, color: known || !v ? NAVY : RED }}>{v?.party ? payeeStatus(v.party) : ''}</button>
-                      : 'Choose one payee'}</td>
+                      : choose}</td>
                     <td style={{ ...td, overflow: 'visible' }}><TableSelect value={x.codeId} placeholder="None" menuWidth={420} options={options} onChange={id => set(i, { codeId: id, by: 'person', amount: '' })} /></td>
                     <td style={td}>{x.codeId && <MoneyInput value={x.on} onChange={on => set(i, { on })} placeholder={fmt(p.amount)} aria-label="Paid under this section" style={{ ...box, height: 26, padding: '0 8px', textAlign: 'right' }} />}</td>
                     <td style={td}>{x.codeId && <MoneyInput value={x.amount} onChange={amount => set(i, { amount })} placeholder={fmt(r?.tax ?? 0)} aria-label="Tax withheld" style={{ ...box, height: 26, padding: '0 8px', textAlign: 'right', fontWeight: 700 }} />}</td>

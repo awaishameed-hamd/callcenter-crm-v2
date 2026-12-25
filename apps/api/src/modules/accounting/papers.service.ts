@@ -27,10 +27,17 @@ type Kind = keyof typeof KINDS
 const kindOf = (type: string): Kind => (type === 'QT' ? 'quote' : type === 'PO' ? 'order' : fail('That is not a quote or purchase order.'))
 
 export const FREQS = ['weekly', 'monthly', 'quarterly', 'yearly'] as const
-type Freq = (typeof FREQS)[number]
+/** Or every so many days, `days:10` (user, 2026-12-25). */
+type Freq = (typeof FREQS)[number] | `days:${number}`
+const readFreq = (v: unknown, required = false): Freq | null | undefined => {
+  if (typeof v !== 'string' || !v.startsWith('days:')) return V.oneOf(v, 'How often', FREQS, { required })
+  if (!/^days:[1-9]\d{0,2}$/.test(v) || Number(v.slice(5)) > 365) fail('Type after how many days it repeats, from 1 to 365.')
+  return v as Freq
+}
 /** The k-th date of a schedule from its first date; a month-end start keeps to month end (31 Jan, 28 Feb, 31 Mar). */
 export function occurrence(start: string, freq: Freq, k: number) {
   if (freq === 'weekly') return addDays(start, 7 * k)
+  if (freq.startsWith('days:')) return addDays(start, Number(freq.slice(5)) * k)
   const first = addMonths(start, k * (freq === 'monthly' ? 1 : freq === 'quarterly' ? 3 : 12))
   const { y, m } = parseYmd(first)
   return ymd(y, m, Math.min(parseYmd(start).d, parseYmd(monthEnd(first)).d))
@@ -201,7 +208,7 @@ export class PapersService {
   readRepeat(r: unknown): Repeat | null {
     if (!r || typeof r !== 'object') return null
     const o = r as B
-    const frequency = V.oneOf(o.frequency, 'How often', FREQS, { required: true })!
+    const frequency = readFreq(o.frequency, true)!
     return { frequency, endDate: V.date(o.endDate, 'End date') ?? null, name: V.str(o.name, 'Template name', { max: 120 }) ?? null }
   }
 
@@ -249,7 +256,7 @@ export class PapersService {
   /** A new schedule starts again from its next date (the made count restarts with it). */
   async templateSave(id: string, b: B) {
     const t = await this.template(id), p = t.payload as unknown as Template
-    const frequency = V.oneOf(b.frequency, 'How often', FREQS) ?? (t.recurringFrequency as Freq)
+    const frequency = readFreq(b.frequency) ?? (t.recurringFrequency as Freq)
     const next = V.date(b.next, 'Next date') ?? fmtDateOnly(t.recurringNext)!
     const endDate = b.endDate === undefined ? fmtDateOnly(t.recurringEndDate) : V.date(b.endDate, 'End date') ?? null
     if (endDate && endDate < next) fail('The repeat must end on or after the next date.')
@@ -302,7 +309,7 @@ export class PapersService {
     }
   }
 
-  /** Every template due by today, catching up at most a year of missed dates each night. */
+  /** Every template due by today, catching up at most 53 missed dates each night (a year of weeks). */
   async runDue(today = this.today()) {
     const due = await this.prisma.voucher.findMany({ where: { voucherType: 'RT', status: 'active', recurringNext: { lte: dateOnly(today) } }, select: { id: true } })
     let made = 0

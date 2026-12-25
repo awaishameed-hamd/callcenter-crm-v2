@@ -60,6 +60,8 @@ export class AccountingController {
 
   // Parties
   @Get('parties')     partiesIndex(@Query() q: Record<string, string>) { return this.acc.partiesIndex(q) }
+  @Get('payees/staff')  staffPayees() { return this.acc.staffPayees() }
+  @Post('payees/staff') staffPayee(@Body() b: Record<string, any>) { return this.acc.staffPayee(b) }
   @Post('parties')    partiesStore(@Body() b: Record<string, any>) { return this.acc.partiesStore(b) }
   @Put('parties/:id') partiesUpdate(@Param('id') id: string, @Body() b: Record<string, any>) { return this.acc.partiesUpdate(id, b) }
 

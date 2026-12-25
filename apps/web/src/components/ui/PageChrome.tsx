@@ -176,11 +176,16 @@ export function FilterCount({ children }: { children: React.ReactNode }) {
   return <span style={{ flexShrink: 0, fontSize: 13, fontWeight: 700, color: '#fff', whiteSpace: 'nowrap', padding: '0 4px', marginLeft: 'auto' }}>{children}</span>
 }
 
-/** Small white-outline button that sits inside the filter bar (Export, Reset). */
-export function FilterButton({ children, onClick, disabled }: { children: React.ReactNode; onClick: () => void; disabled?: boolean }) {
+/** The bar's right end: counts, Export and actions, in that order. */
+export function FilterEnd({ children }: { children: React.ReactNode }) {
+  return <div style={{ marginLeft: 'auto', flexShrink: 0, display: 'flex', alignItems: 'center', gap: 6 }}>{children}</div>
+}
+
+/** Small white-outline button that sits inside the filter bar (Export, Reset); `solid`: navy, for the screen's main action. */
+export function FilterButton({ children, onClick, disabled, solid }: { children: React.ReactNode; onClick: () => void; disabled?: boolean; solid?: boolean }) {
   return (
     <button type="button" onClick={onClick} disabled={disabled}
-      style={{ flexShrink: 0, display: 'flex', alignItems: 'center', gap: 5, padding: '4px 12px', borderRadius: 20, border: '1px solid rgba(255,255,255,0.4)', background: 'rgba(255,255,255,0.15)', color: '#fff', fontSize: 11, fontWeight: 700, cursor: disabled ? 'not-allowed' : 'pointer', opacity: disabled ? 0.6 : 1, fontFamily: FONT, whiteSpace: 'nowrap' }}>
+      style={{ flexShrink: 0, display: 'flex', alignItems: 'center', gap: 5, padding: '4px 12px', borderRadius: 20, border: `1px solid ${solid ? P.navy : 'rgba(255,255,255,0.4)'}`, background: solid ? P.navy : 'rgba(255,255,255,0.15)', color: '#fff', fontSize: 11, fontWeight: 700, cursor: disabled ? 'not-allowed' : 'pointer', opacity: disabled ? 0.6 : 1, fontFamily: FONT, whiteSpace: 'nowrap' }}>
       {children}
     </button>
   )

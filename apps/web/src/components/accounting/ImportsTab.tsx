@@ -71,7 +71,7 @@ export function ImportsTab() {
   if (open) return <ImportScreen k={open} onBack={() => setOpen(null)} />
   return (
     <>
-      <AccHeader title="Imports" note="Bring a business's books in from CSV or Excel. Each file is checked first, then lands whole or not at all." />
+      <AccHeader title="Imports" />
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 12 }}>
         {[...KINDS, { key: 'bank', title: 'Bank statements', note: 'Statement lines for review and matching. These come in on each bank account under Banking.' }].map((k, i) => (
           <button key={k.key} type="button" onClick={() => (k.key === 'bank' ? goAccounting('banking') : setOpen(k))}
@@ -84,7 +84,7 @@ export function ImportsTab() {
           </button>
         ))}
       </div>
-      <p style={{ margin: '14px 0 0', fontSize: 12.5, color: NAVY }}>Go in the numbered order: the later files refer to the accounts, customers and vendors brought in first.</p>
+      <p style={{ margin: '14px 0 0', fontSize: 12.5, color: NAVY }}>Bring a business&apos;s books in from CSV or Excel. Each file is checked first, then lands whole or not at all. Go in the numbered order: the later files refer to the accounts, customers and vendors brought in first.</p>
     </>
   )
 }

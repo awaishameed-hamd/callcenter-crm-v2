@@ -206,7 +206,7 @@ export class ImportsService {
     const gap = r2(lines.reduce((s, l) => s + l.debit - l.credit, 0))
     if (gap) lines.push({ accountId: ob.id, debit: gap < 0 ? -gap : 0, credit: gap > 0 ? gap : 0, description: 'Difference to opening balances brought forward' })
     const before = problems.length
-    const v = await this.step(tx, problems, 0, () => this.acc.vouchersStore(actorId, { formType: 'journal', date, currency: 'PKR', memo: OPENING_MEMO, lines }, { tx }))
+    const v = await this.step(tx, problems, 0, () => this.acc.vouchersStore(actorId, { formType: 'journal', date, currency: 'PKR', memo: OPENING_MEMO, lines }, { tx, opening: true }))
     relabel(problems[before], lineRows)
     return { added: v ? 1 : 0, skipped: 0, message: v ? `${v.voucherNumber} posted with ${plural(rows.length, 'balance')}${gap ? `; ${money(Math.abs(gap))} went to ${ob.accountName}` : ''}.` : '' }
   }

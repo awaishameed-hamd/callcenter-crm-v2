@@ -7,6 +7,7 @@ import { annualTax, type TaxSlab } from '../payroll/payroll-calc'
  *   wht_deducted  tax we withhold when paying a vendor: a liability until paid to the FBR or a province. These codes are
  *                 the withholding sections; their rate depends on the date and on who is paid (withhold, below)
  *   wht_suffered  income tax a customer withholds from us: an asset (advance tax)
+ * A withholding section works both ways (user, 2026-12-25): on a receipt it is tax taken from us, at our own rate.
  */
 export const TAX_KINDS = ['sales', 'purchase', 'wht_deducted', 'wht_suffered'] as const
 export type TaxKind = (typeof TAX_KINDS)[number]
@@ -32,7 +33,7 @@ export function taxOn(amount: number, rate: number, kind: string, amountsAre: st
 
 /** The codes each entry form takes. Withholding on invoices and bills is taken when the money moves, on the payment. */
 export const KINDS_FOR: Record<string, TaxKind[]> = {
-  invoice: ['sales'], credit_memo: ['sales'], sales_receipt: ['sales', 'wht_suffered'], bank_deposit: ['sales', 'wht_suffered'],
+  invoice: ['sales'], credit_memo: ['sales'], sales_receipt: ['sales', 'wht_suffered', 'wht_deducted'], bank_deposit: ['sales', 'wht_suffered', 'wht_deducted'],
   bill: ['purchase'], vendor_credit: ['purchase'], expense: ['purchase'], cheque: ['purchase'],
 }
 export function kindProblem(c: { name: string; kind: string }, form: string) {
@@ -88,7 +89,7 @@ export function withhold(a: { section: Section; date: string; amount: number; sa
   if (s.endsOn && a.date > s.endsOn) return { problem: `${s.name} ended on ${s.endsOn.split('-').reverse().join('/')}. Choose the section that replaced it.` }
   if (p.exempt) return { base: a.amount, rate: 0, tax: 0, why: `Exemption certificate ${p.exempt}` }
   const r = rateFor(s.rates, a.date)
-  if (!r) return { problem: `${s.name} has no rate for this date. Add one in Withholding Sections.` }
+  if (!r) return { problem: `${s.name} has no rate for this date. Add one in Settings, Withholding Sections.` }
   const unknown = { problem: `Say whether ${p.name} is a company and on the Active Taxpayers List.`, ask: 'status' as const }
 
   if (r.slabs && p.company !== true) {
@@ -105,7 +106,7 @@ export function withhold(a: { section: Section; date: string; amount: number; sa
   const rates = [...new Set(fits.filter(([c, f]) => (p.company === null || p.company === c) && (p.filer === null || p.filer === f)).map(x => x[2]))]
   if (rates.length > 1) return unknown
   const rate = rates[0]
-  if (rate === null) return { problem: `${s.name} has no rate for ${p.name}. Type the tax, or add the rate in Withholding Sections.` }
+  if (rate === null) return { problem: `${s.name} has no rate for ${p.name}. Type the tax, or add the rate in Settings, Withholding Sections.` }
 
   if (s.basis === 'sales_tax') return { base: a.salesTax, rate, tax: Math.round((a.salesTax * rate) / 100), why: a.salesTax ? null : 'No sales tax on this payment' }
   const total = r2(year.paid + a.amount)

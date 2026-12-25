@@ -31,6 +31,7 @@ export class TaxController {
 
   // Tax deposits: payment slips (PSID) and their CPR numbers
   @Get('owed')                        owed() { return this.wht.owed() }
+  @Get('payable')                     payable(@Query() q: Record<string, string>) { return this.wht.payable(q) }
   @Get('deposits')                    deposits(@Query() q: Record<string, string>) { return this.wht.deposits(q) }
   @Post('deposits')                   prepare(@CurrentUser() u: any, @Body() b: B) { return this.wht.prepare(u.id, b) }
   @Put('deposits/numbers')            numbers(@Body() b: B) { return this.wht.numbers(b) }

@@ -1,25 +1,30 @@
 // @ts-nocheck
 'use client'
 
-// Accounting Settings (user, 2026-12-23): the company's settings, as QuickBooks keeps them in one place. The reporting
-// period (depreciation and amortisation post at the end of each), which dimensions entries use (switched off, they show
-// on no entry), the investment property model, each asset class's accounts and defaults, the rooms and areas assets
-// sit in, and the depreciation runs.
+// Accounting Settings (user, 2026-12-23), in groups under a second sidebar (user, 2026-12-25): the company, the books and
+// their entries, tax, FBR, fixed assets, and the records (imports and the audit trail). What is switched or typed here is
+// kept while moving between pages, until Save Settings.
 
 import { useEffect, useState } from 'react'
 import DataTable from '@/components/ui/DataTable'
 import StyledSelect from '@/components/ui/StyledSelect'
-import { PrimaryButton, SecondaryButton, PlusIcon } from '@/components/ui/PageChrome'
+import { PrimaryButton, SecondaryButton, PlusIcon, FilterBar, FilterPills, FilterSearch, FilterCount } from '@/components/ui/PageChrome'
 import { DialogShell, DialogHead, dialogBtn } from '@/components/ui/DeleteConfirm'
 import { RowMenu, useRowMenu } from '@/components/ui/RowMenu'
-import { P, fmt, AccHeader, SectionHeader } from './shared'
+import { P, fmt, AccHeader } from './shared'
 import { get, post, put, errText, F, inputStyle, labelStyle, Chip, loadAccSettings, useAccounts } from './arShared'
 import { METHOD_OPTS } from './AssetPanel'
 import { uploadFile, fileHref } from '@/lib/storage'
 import { useAuth } from '@/contexts/AuthContext'
 import { goAccounting, accountingMenu, setAccountingMenu } from '@/lib/accountingNav'
-import { todayPk } from './arShared'
+import { todayPk, useAccSettings } from './arShared'
 import { PROVINCES, SALE_TYPES } from './fbrShared'
+import { SecondBar } from './SecondBar'
+import { Codes } from './TaxTab'
+import { WhtSections } from './WhtSections'
+import { FbrInvoices, FbrRegistration } from './FbrTab'
+import { ImportsTab } from './ImportsTab'
+import { AuditTab } from './AuditTab'
 
 const NAVY = P.navyGr, TEAL = P.tealGr
 const lab = { ...labelStyle, color: TEAL }
@@ -27,15 +32,29 @@ const box = { ...inputStyle, padding: '6px 9px', fontSize: 12.5 }
 const REG = { ppe: 'Fixed assets', intangible: 'Intangibles', investment: 'Investment property' }
 const METHOD_LABEL = Object.fromEntries(METHOD_OPTS.map(o => [o.value, o.label]))
 
-function Section({ n, title, note = null, action = null, children }) {
-  return (
-    <div style={{ background: '#fff', borderRadius: 14, border: `1px solid ${P.border}`, padding: 16, marginBottom: 12, fontFamily: F }}>
-      <SectionHeader title={`${n}. ${title}`} action={action} />
-      {note && <p style={{ fontSize: 12, color: NAVY, margin: '0 0 10px' }}>{note}</p>}
-      {children}
+const GROUPS = [
+  { title: 'Company', items: [['company', 'Company Profile'], ['menu', 'Accounting Menu'], ['security', 'Sign-in Security']] },
+  { title: 'Books and Entries', items: [['period', 'Period and Lock'], ['dimensions', 'Dimensions'], ['currencies', 'Currencies'], ['reminders', 'Payment Reminders']] },
+  { title: 'Tax', items: [['tax', 'Tax on Entries'], ['codes', 'Sales Tax Codes'], ['sections', 'Withholding Sections']] },
+  { title: 'FBR', items: [['fbr', 'FBR Setup'], ['fbr-invoices', 'FBR Invoices'], ['fbr-registration', 'FBR Registration']] },
+  { title: 'Fixed Assets', items: [['classes', 'Asset Classes'], ['rooms', 'Asset Locations'], ['property', 'Investment Property'], ['runs', 'Depreciation Runs']] },
+  { title: 'Data and Records', items: [['imports', 'Imports'], ['audit', 'Audit Trail']] },
+].map(g => ({ ...g, items: g.items.map(([key, name]) => ({ key, name })) }))
+const PAGES = GROUPS.flatMap(g => g.items)
+/** The pages that are screens of their own, with their own heading, filter bar and table. */
+const SCREENS = { codes: Codes, sections: WhtSections, 'fbr-invoices': FbrInvoices, 'fbr-registration': FbrRegistration, classes: Classes, rooms: Rooms, runs: Runs, imports: ImportsTab, audit: AuditTab }
+
+/** One setting: what it is on the left, its control on the right; `full`: the control takes the whole width under it. */
+const Row = ({ label, note = null, full = false, children }) => (
+  <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '10px 28px', padding: '14px 18px' }}>
+    <div style={{ flex: full ? '1 1 100%' : '1 1 300px', minWidth: 0 }}>
+      <div style={{ fontSize: 13, fontWeight: 800, color: NAVY }}>{label}</div>
+      {note && <p style={{ margin: '2px 0 0', fontSize: 12, lineHeight: 1.45, color: NAVY, maxWidth: full ? undefined : 560 }}>{note}</p>}
     </div>
-  )
-}
+    <div style={full ? { flex: '1 1 100%', minWidth: 0 } : { maxWidth: '100%' }}>{children}</div>
+  </div>
+)
+const text = { margin: 0, fontSize: 13, color: NAVY }
 
 /** Two to four choices as pills: navy when chosen */
 function Choice({ value, onChange, options }) {
@@ -49,12 +68,15 @@ function Choice({ value, onChange, options }) {
   )
 }
 
-export function SettingsTab() {
+/** `page`: the page asked for, the first without one; `n` changes on every pick, so picking a page again starts it afresh. */
+export function SettingsTab({ page, n }) {
   const { user } = useAuth()
   const boss = user?.role === 'ADMIN' || user?.role === 'DIRECTOR'   // only they move the lock date and the two-step rule
   const [s, setS] = useState(null), [saved, setSaved] = useState(null)
   const [msg, setMsg] = useState(''), [err, setErr] = useState(''), [busy, setBusy] = useState(false), [locking, setLocking] = useState(false)
   useEffect(() => { get('/accounting/settings').then(x => { setS(x); setSaved(x) }).catch(e => setErr(errText(e))) }, [])
+  const at = PAGES.find(p => p.key === page) ?? PAGES[0], Screen = SCREENS[at.key]
+  useEffect(() => setMsg(''), [at.key])
   const set = (p) => { setS(x => ({ ...x, ...p })); setMsg('') }
   const dirty = s && saved && JSON.stringify(s) !== JSON.stringify(saved)
   async function save() {
@@ -63,66 +85,79 @@ export function SettingsTab() {
     catch (e) { setErr(errText(e)) } finally { setBusy(false) }
   }
   const saveBtn = dirty && <PrimaryButton onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save Settings'}</PrimaryButton>
+  const problem = err && <p style={{ margin: '0 0 8px', color: '#DC2626', fontSize: 12.5 }}>{err}</p>
   return (
-    <>
-      <AccHeader title="Accounting Settings" actions={saveBtn} />
-      {err && <p style={{ color: '#DC2626', fontSize: 12.5 }}>{err}</p>}
-      {msg && <p style={{ color: '#16A34A', fontSize: 12.5, fontWeight: 700 }}>{msg}</p>}
-      {s && (
+    <SecondBar title="Settings" find="Find a setting" groups={GROUPS} value={at.key} direct={!!page} onPick={k => goAccounting('settings', k)}
+      footer={Screen && dirty ? <>{problem}{saveBtn}</> : null}>
+      {Screen ? <Screen key={`${at.key}${n}`} /> : (
         <>
-          <Section n={1} title="Company" note="Printed on invoices, statements and asset tags.">
-            <Company s={s} set={set} />
-          </Section>
-          <Section n={2} title="Accounting menu" action={saveBtn} note="What the sidebar lists under Accounting, for everyone who has Accounting. Drag a row, or use its arrows, to move it. A screen taken off the menu still opens from Accounting Home.">
-            <MenuPicker s={s} set={set} />
-          </Section>
-          <Section n={3} title="Reporting period" note="Depreciation and amortisation post by themselves at the end of each period, dated its last day.">
-            <Choice value={s.frequency} onChange={v => set({ frequency: v })} options={[['monthly', 'Monthly'], ['quarterly', 'Quarterly'], ['yearly', 'Yearly']]} />
-          </Section>
-          <Section n={4} title="Dimensions on entries" note="Switched off, a dimension shows on no entry, bill or invoice. What is already tagged stays tagged.">
-            <div style={{ display: 'flex', gap: 28, flexWrap: 'wrap' }}>
-              {[['useLocations', 'Locations (offices)'], ['useProjects', 'Projects'], ['useCostCentres', 'Cost centres']].map(([k, l]) => (
-                <div key={k}><label style={lab}>{l}</label><Choice value={s[k]} onChange={v => set({ [k]: v })} options={[[true, 'On'], [false, 'Off']]} /></div>
+          <AccHeader title={at.name} actions={saveBtn} />
+          {problem}
+          {msg && <p style={{ margin: '0 0 8px', color: '#16A34A', fontSize: 12.5, fontWeight: 700 }}>{msg}</p>}
+          {s && (
+            <div className="divide-y divide-[#E0DDD5]" style={{ maxWidth: 1000, background: '#fff', borderRadius: 14, border: `1px solid ${P.border}`, boxShadow: '0 1px 6px rgba(19,46,87,0.05)', fontFamily: F }}>
+              {at.key === 'company' && <Row full label="Company details" note="Printed on invoices, statements and asset tags."><Company s={s} set={set} /></Row>}
+              {at.key === 'menu' && (
+                <Row full label="Sections in the sidebar" note="What the sidebar lists under Accounting, for everyone who has Accounting. Drag a row, or use its arrows, to move it. A section taken off the menu still opens from Accounting Home.">
+                  <MenuPicker s={s} set={set} />
+                </Row>
+              )}
+              {at.key === 'security' && (
+                <Row label="Two-step sign-in for admins, directors and accountants" note="A code from an authenticator app on the phone is needed after the password. Each person turns it on from their profile.">
+                  {boss
+                    ? <Choice value={s.require2fa} onChange={v => set({ require2fa: v })} options={[[true, 'Required'], [false, 'Optional']]} />
+                    : <p style={text}>{s.require2fa ? 'Required.' : 'Optional.'} Only an admin or director can change this.</p>}
+                </Row>
+              )}
+              {at.key === 'period' && <>
+                <Row label="Reporting period" note="Depreciation and amortisation post by themselves at the end of each period, dated its last day.">
+                  <Choice value={s.frequency} onChange={v => set({ frequency: v })} options={[['monthly', 'Monthly'], ['quarterly', 'Quarterly'], ['yearly', 'Yearly']]} />
+                </Row>
+                <Row label="Books lock" note="Nothing dated on or before the lock date can be added, changed or deleted, by anyone or anything. Lock each month once it is closed.">
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
+                    <p style={text}>
+                      {saved.lockDate
+                        ? <>Locked up to <b>{longDate(saved.lockDate)}</b>{saved.lockedBy ? <>, by {saved.lockedBy} on {longDate(saved.lockedAt?.slice(0, 10))}</> : null}.</>
+                        : 'The books are open.'}
+                      {!boss && ' Only an admin or director can move the lock date.'}
+                    </p>
+                    {boss && <PrimaryButton onClick={() => setLocking(true)}>{saved.lockDate ? 'Change Lock Date' : 'Lock Books'}</PrimaryButton>}
+                  </div>
+                </Row>
+              </>}
+              {at.key === 'dimensions' && [['useLocations', 'Locations', 'The offices.'], ['useProjects', 'Projects', ''], ['useCostCentres', 'Cost centres', '']].map(([k, l, about]) => (
+                <Row key={k} label={l} note={`${about} Switched off, it shows on no entry, bill or invoice. What is already tagged stays tagged.`.trim()}>
+                  <Choice value={s[k]} onChange={v => set({ [k]: v })} options={[[true, 'On'], [false, 'Off']]} />
+                </Row>
               ))}
+              {at.key === 'currencies' && (
+                <Row full label="Currencies in use" note="What entries, customers and vendors may use. PKR is the books' own currency. A currency in use cannot be removed.">
+                  <Currencies list={s.currencies ?? ['PKR']} onChange={currencies => set({ currencies })} />
+                </Row>
+              )}
+              {at.key === 'reminders' && (
+                <Row label="Days after the due date" note="An email reminder goes once to the customer for each invoice this many days after it falls due, at 10 in the morning. Invoices already late when this is switched on are left to you. Empty: no automatic reminders. A reminder can always be sent by right-clicking an invoice.">
+                  <input type="number" min={1} max={90} step={1} value={s.reminderDays ?? ''} placeholder="Off" aria-label="Days after the due date"
+                    onChange={e => set({ reminderDays: e.target.value === '' ? null : Math.round(Number(e.target.value)) })} style={{ ...inputStyle, width: 120 }} />
+                </Row>
+              )}
+              {at.key === 'tax' && (
+                <Row label="Sales tax and withholding on entries" note="When on, entries get a Tax column and Amounts are (exclusive or inclusive of tax), payments take the tax we withhold, and receipts the tax withheld from us. The rates are under Sales Tax Codes and Withholding Sections.">
+                  <Choice value={!!s.taxEnabled} onChange={v => set({ taxEnabled: v })} options={[[true, 'On'], [false, 'Off']]} />
+                </Row>
+              )}
+              {at.key === 'fbr' && s.fbr && <Fbr v={s.fbr} set={p => set({ fbr: { ...s.fbr, ...p } })} boss={boss} />}
+              {at.key === 'property' && (
+                <Row label="Model for all investment property (IAS 40.30)" note="Fair value: changes go to profit or loss and nothing is depreciated. Cost: depreciated as fixed assets, fair value noted.">
+                  <Choice value={s.ipModel} onChange={v => set({ ipModel: v })} options={[['cost', 'Cost model'], ['fair_value', 'Fair value model']]} />
+                </Row>
+              )}
             </div>
-          </Section>
-          <Section n={5} title="Investment property" note="One model for all investment property (IAS 40.30). Fair value: changes go to profit or loss and nothing is depreciated. Cost: depreciated as fixed assets, fair value noted.">
-            <Choice value={s.ipModel} onChange={v => set({ ipModel: v })} options={[['cost', 'Cost model'], ['fair_value', 'Fair value model']]} />
-          </Section>
-          <Section n={6} title="Currencies" note="Currencies entries, customers and vendors may use. PKR is the books' own currency. A currency in use cannot be removed.">
-            <Currencies list={s.currencies ?? ['PKR']} onChange={currencies => set({ currencies })} />
-          </Section>
-          <Section n={7} title="Books lock" action={boss && <PrimaryButton onClick={() => setLocking(true)}>{saved.lockDate ? 'Change Lock Date' : 'Lock Books'}</PrimaryButton>}
-            note="Nothing dated on or before the lock date can be added, changed or deleted, by anyone or anything. Lock each month once it is closed.">
-            <p style={{ margin: 0, fontSize: 13, color: NAVY }}>
-              {saved.lockDate
-                ? <>Locked up to <b>{longDate(saved.lockDate)}</b>{saved.lockedBy ? <>, by {saved.lockedBy} on {longDate(saved.lockedAt?.slice(0, 10))}</> : null}.</>
-                : 'The books are open. Every date can be changed.'}
-              {!boss && ' Only an admin or director can move the lock date.'}
-            </p>
-          </Section>
-          <Section n={8} title="Sign-in security" note="With two-step sign-in, a code from an authenticator app on the phone is needed after the password. Each person turns it on from their profile.">
-            <label style={lab}>Require two-step sign-in for admins, directors and accountants</label>
-            {boss
-              ? <Choice value={s.require2fa} onChange={v => set({ require2fa: v })} options={[[true, 'Required'], [false, 'Optional']]} />
-              : <p style={{ margin: 0, fontSize: 13, color: NAVY }}>{s.require2fa ? 'Required.' : 'Optional.'} Only an admin or director can change this.</p>}
-          </Section>
-          <Section n={9} title="Sales tax and withholding" note="When on, entries get a Tax column and Amounts are (exclusive or inclusive of tax), and Receive Payment and Pay Bills take tax withheld. Codes and reports are under Tax.">
-            <Choice value={!!s.taxEnabled} onChange={v => set({ taxEnabled: v })} options={[[true, 'On'], [false, 'Off']]} />
-          </Section>
-          <Section n={10} title="Payment reminders" note="An email reminder goes once to the customer for each invoice this many days after it falls due, at 10 in the morning. Invoices already late when this is switched on are left to you. Empty: no automatic reminders. A reminder can always be sent by right-clicking an invoice.">
-            <label style={lab}>Days after the due date</label>
-            <input type="number" min={1} max={90} step={1} value={s.reminderDays ?? ''} placeholder="Off"
-              onChange={e => set({ reminderDays: e.target.value === '' ? null : Math.round(Number(e.target.value)) })} style={{ ...inputStyle, width: 120 }} />
-          </Section>
-          {s.fbr && <Fbr v={s.fbr} set={p => set({ fbr: { ...s.fbr, ...p } })} boss={boss} />}
+          )}
         </>
       )}
       {locking && <LockPopup current={saved.lockDate} onClose={() => setLocking(false)} onSaved={x => { setLocking(false); setS(v => ({ ...v, lockDate: x.lockDate, lockedBy: x.lockedBy, lockedAt: x.lockedAt })); setSaved(x); loadAccSettings(true) }} />}
-      <Classes />
-      <Rooms useLocations={saved?.useLocations !== false} />
-      <Runs />
-    </>
+    </SecondBar>
   )
 }
 
@@ -131,28 +166,23 @@ const longDate = (d) => (d ? new Date(`${d}T00:00:00Z`).toLocaleDateString('en-G
 // ── FBR digital invoicing ─────────────────────────────────────────────────────
 function Fbr({ v, set, boss }) {
   const live = v.mode === 'production'
+  if (!boss) return <Row label="Digital invoicing" note="Only an admin or director can change this."><p style={text}>{v.on ? `On, ${live ? 'live' : 'sandbox'}.` : 'Off.'}</p></Row>
   return (
-    <Section n={11} title="FBR digital invoicing" note="Sends invoices to FBR and prints its number, QR code and logo on them. FBR gives the tokens in IRIS once this system and its internet address are registered there. Start with the sandbox: its numbers are tests only.">
-      {!boss
-        ? <p style={{ margin: 0, fontSize: 13, color: NAVY }}>{v.on ? `On, ${live ? 'live' : 'sandbox'}.` : 'Off.'} Only an admin or director can change this.</p>
-        : (
-          <div style={{ display: 'grid', gap: 12 }}>
-            <div style={{ display: 'flex', gap: 28, flexWrap: 'wrap' }}>
-              <div><label style={lab}>Digital invoicing</label><Choice value={v.on} onChange={on => set({ on })} options={[[true, 'On'], [false, 'Off']]} /></div>
-              <div><label style={lab}>FBR system</label><Choice value={v.mode} onChange={mode => set({ mode })} options={[['sandbox', 'Sandbox'], ['production', 'Live']]} /></div>
-            </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(145px, 1fr))', gap: 12 }}>
-              <div><label style={lab}>Your province</label><StyledSelect compact value={v.province ?? ''} onChange={province => set({ province: province || null })} options={PROVINCES} placeholder="Choose" /></div>
-              <div><label style={lab}>Usual sale type</label><StyledSelect compact value={v.saleType} onChange={saleType => set({ saleType })} options={SALE_TYPES} /></div>
-              <div><label style={lab}>Usual HS code</label><input value={v.hsCode ?? ''} onChange={e => set({ hsCode: e.target.value })} placeholder="9815.6000" style={box} /></div>
-              <div><label style={lab}>Usual unit</label><input value={v.uom} onChange={e => set({ uom: e.target.value })} style={box} /></div>
-              <div><label style={lab}>Sandbox scenario</label><input value={v.scenario ?? ''} onChange={e => set({ scenario: e.target.value })} placeholder="SN019" style={box} /></div>
-              <div><label style={lab}>FBR code for salaries</label><input value={v.salaryCode ?? ''} onChange={e => set({ salaryCode: e.target.value })} placeholder="From FBR's template" style={box} /></div>
-            </div>
-            <Tokens />
-          </div>
-        )}
-    </Section>
+    <>
+      <Row label="Digital invoicing" note="Sends invoices to FBR and prints its number, QR code and logo on them."><Choice value={v.on} onChange={on => set({ on })} options={[[true, 'On'], [false, 'Off']]} /></Row>
+      <Row label="FBR system" note="Start with the sandbox: its numbers are tests only."><Choice value={v.mode} onChange={mode => set({ mode })} options={[['sandbox', 'Sandbox'], ['production', 'Live']]} /></Row>
+      <Row full label="Tokens" note="FBR gives them in IRIS once this system and its internet address are registered there."><Tokens /></Row>
+      <Row full label="Details on every invoice">
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }}>
+          <div><label style={lab}>Your province</label><StyledSelect compact value={v.province ?? ''} onChange={province => set({ province: province || null })} options={PROVINCES} placeholder="Choose" /></div>
+          <div><label style={lab}>Usual sale type</label><StyledSelect compact value={v.saleType} onChange={saleType => set({ saleType })} options={SALE_TYPES} /></div>
+          <div><label style={lab}>Usual HS code</label><input value={v.hsCode ?? ''} onChange={e => set({ hsCode: e.target.value })} placeholder="9815.6000" style={box} /></div>
+          <div><label style={lab}>Usual unit</label><input value={v.uom} onChange={e => set({ uom: e.target.value })} style={box} /></div>
+          <div><label style={lab}>Sandbox scenario</label><input value={v.scenario ?? ''} onChange={e => set({ scenario: e.target.value })} placeholder="SN019" style={box} /></div>
+        </div>
+      </Row>
+      <Row label="FBR code for salaries" note="Goes on the withholding statement for IRIS. Every other section has its own code under Withholding Sections."><input value={v.salaryCode ?? ''} onChange={e => set({ salaryCode: e.target.value })} placeholder="From FBR's template" aria-label="FBR code for salaries" style={{ ...box, width: 180 }} /></Row>
+    </>
   )
 }
 
@@ -315,14 +345,23 @@ function LockPopup({ current, onClose, onSaved }) {
   )
 }
 
+const under = { margin: '8px 0 0', fontSize: 12, color: TEAL }   // the line under a table
+
 // ── Asset classes ─────────────────────────────────────────────────────────────
 function Classes() {
-  const [rows, setRows] = useState(null), [edit, setEdit] = useState(null)
+  const [rows, setRows] = useState(null), [edit, setEdit] = useState(null), [reg, setReg] = useState('all'), [q, setQ] = useState('')
   const load = () => get('/accounting/fixed-assets/classes').then(setRows).catch(() => setRows([]))
   useEffect(() => { load() }, [])
+  const list = (rows ?? []).filter(r => (reg === 'all' || r.register === reg) && `${r.accountCode} ${r.accountName}`.toLowerCase().includes(q.trim().toLowerCase()))
   return (
-    <Section n={12} title="Asset classes" action={<SecondaryButton onClick={() => goAccounting('assets', 'opening')}>Opening Register</SecondaryButton>} note="Every cost account under Property, Plant & Equipment, Intangible Assets and Investment Properties is a class. Click one to set its accounts, model and the method new assets start with. Opening Register brings in the assets the business already held when the books started.">
-      <DataTable id="far-classes" rows={rows ?? []} loading={!rows} rowKey={r => r.accountId} minWidth={1150} onRowClick={r => setEdit(r)} rowStyle={() => ({ cursor: 'pointer' })}
+    <>
+      <AccHeader title="Asset Classes" actions={<SecondaryButton onClick={() => goAccounting('assets', 'opening')}>Opening Register</SecondaryButton>} />
+      <FilterBar>
+        <FilterPills value={reg} onChange={setReg} options={[['all', 'All'], ...Object.entries(REG)]} />
+        <FilterSearch value={q} onChange={setQ} placeholder="Class or code" />
+        <FilterCount>{list.length} {list.length === 1 ? 'class' : 'classes'}</FilterCount>
+      </FilterBar>
+      <DataTable id="far-classes" rows={list} loading={!rows} rowKey={r => r.accountId} minWidth={1150} onRowClick={r => setEdit(r)} rowStyle={() => ({ cursor: 'pointer' })}
         emptyText="No asset classes in the chart of accounts yet."
         columns={[
           { key: 'n', label: '#', width: 46, align: 'center', resizable: false, render: (_, i) => i + 1 },
@@ -336,8 +375,9 @@ function Classes() {
           { key: 'life', label: 'Life or rate', width: 110, align: 'center', render: r => (r.method === 'wdv' ? (r.rate ? `${r.rate}%` : '') : r.lifeMonths ? `${r.lifeMonths} months` : '') },
           { key: 'assets', label: 'Assets', width: 80, align: 'center', render: r => r.assets },
         ]} />
+      <p style={under}>Every cost account under Property, Plant & Equipment, Intangible Assets and Investment Properties is a class. Click one to set its accounts, model and the method new assets start with. Opening Register brings in the assets the business already held when the books started.</p>
       {edit && <ClassPopup c={edit} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); load() }} />}
-    </Section>
+    </>
   )
 }
 
@@ -388,19 +428,24 @@ function ClassPopup({ c, onClose, onSaved }) {
 }
 
 // ── Asset locations: rooms and areas, under an office when there are several ──
-function Rooms({ useLocations }) {
-  const [rows, setRows] = useState(null), [offices, setOffices] = useState([]), [edit, setEdit] = useState(null)
+function Rooms() {
+  const useLocations = useAccSettings()?.useLocations !== false
+  const [rows, setRows] = useState(null), [offices, setOffices] = useState([]), [edit, setEdit] = useState(null), [q, setQ] = useState('')
   const menu = useRowMenu()
   const load = () => Promise.all([get('/accounting/fixed-assets/sub-locations'), get('/accounting/dimensions/locations')])
     .then(([s, o]) => { setRows(s ?? []); setOffices((o?.data ?? o ?? []).filter(x => x.isActive !== false)) }).catch(() => setRows([]))
   useEffect(() => { load() }, [])
   const multi = useLocations && offices.length > 1
   const office = (id) => offices.find(o => o.id === id)?.name ?? ''
-  const list = (rows ?? []).slice().sort((a, b) => (multi ? office(a.locationId).localeCompare(office(b.locationId)) : 0) || a.name.localeCompare(b.name))
+  const list = (rows ?? []).filter(r => `${r.name} ${multi ? office(r.locationId) : ''}`.toLowerCase().includes(q.trim().toLowerCase())).sort((a, b) => (multi ? office(a.locationId).localeCompare(office(b.locationId)) : 0) || a.name.localeCompare(b.name))
   const toggle = async (r) => { await put(`/accounting/fixed-assets/sub-locations/${r.id}`, { name: r.name, locationId: r.locationId, isActive: !r.isActive }); load() }
   return (
-    <Section n={13} title="Asset locations" action={<PrimaryButton onClick={() => setEdit({ name: '', locationId: '' })}><PlusIcon /> Add Location</PrimaryButton>}
-      note={multi ? 'Rooms and areas inside each office (HR office, Admin office, Hall), kept apart from the offices themselves.' : 'Rooms and areas where assets sit (HR office, Admin office, CEO office, Hall).'}>
+    <>
+      <AccHeader title="Asset Locations" actions={<PrimaryButton onClick={() => setEdit({ name: '', locationId: '' })}><PlusIcon /> Add Location</PrimaryButton>} />
+      <FilterBar>
+        <FilterSearch value={q} onChange={setQ} placeholder={multi ? 'Location or office' : 'Location'} width={240} />
+        <FilterCount>{list.length} {list.length === 1 ? 'location' : 'locations'}</FilterCount>
+      </FilterBar>
       <DataTable id="far-rooms" rows={list} loading={!rows} rowKey={r => r.id} minWidth={560} emptyText="No asset locations yet."
         onRowContextMenu={(e, r) => menu.open(e, r)} rowStyle={r => ({ cursor: 'context-menu', ...(r.isActive ? {} : { opacity: 0.55 }) })}
         columns={[
@@ -409,12 +454,13 @@ function Rooms({ useLocations }) {
           { key: 'name', label: 'Location', width: 260, render: r => r.name },
           { key: 'status', label: 'Status', width: 100, align: 'center', render: r => <Chip tone={r.isActive ? ['#166534', '#DCFCE7'] : [NAVY, '#E3E9F3']}>{r.isActive ? 'Active' : 'Disabled'}</Chip> },
         ]} />
+      <p style={under}>{multi ? 'Rooms and areas inside each office (HR office, Admin office, Hall), kept apart from the offices themselves.' : 'Rooms and areas where assets sit (HR office, Admin office, CEO office, Hall).'}</p>
       {menu.menu && <RowMenu at={menu.menu} onClose={menu.close} actions={[
         { label: 'Edit', onClick: () => setEdit(menu.menu.row) },
         menu.menu.row.isActive ? { label: 'Disable', tone: 'warn', onClick: () => toggle(menu.menu.row) } : { label: 'Enable', tone: 'ok', onClick: () => toggle(menu.menu.row) },
       ]} />}
       {edit && <RoomPopup r={edit} offices={multi ? offices : []} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); load() }} />}
-    </Section>
+    </>
   )
 }
 
@@ -455,8 +501,12 @@ function Runs() {
   }
   const due = d?.due ?? []
   return (
-    <Section n={14} title="Depreciation runs" action={due.length > 0 && <PrimaryButton onClick={postDue} disabled={busy}>{busy ? 'Posting…' : `Post ${due.length} Due Period${due.length === 1 ? '' : 's'}`}</PrimaryButton>}
-      note={due.length ? `Due now: ${due.join(', ')}. They also post by themselves overnight.` : 'Every finished period is posted. The next posts by itself the night after the period ends.'}>
+    <>
+      <AccHeader title="Depreciation Runs" actions={due.length > 0 && <PrimaryButton onClick={postDue} disabled={busy}>{busy ? 'Posting…' : `Post ${due.length} Due Period${due.length === 1 ? '' : 's'}`}</PrimaryButton>} />
+      <FilterBar>
+        <span style={{ padding: '4px 8px', fontSize: 12, fontWeight: 600, color: '#fff', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{due.length ? `Due now: ${due.join(', ')}. They also post by themselves overnight.` : 'Every finished period is posted. The next posts by itself the night after the period ends.'}</span>
+        <FilterCount>{d?.rows?.length ?? 0} {d?.rows?.length === 1 ? 'run' : 'runs'}</FilterCount>
+      </FilterBar>
       {err && <p style={{ color: '#DC2626', fontSize: 12.5 }}>{err}</p>}
       {msg && <p style={{ color: '#16A34A', fontSize: 12.5, fontWeight: 700 }}>{msg}</p>}
       <DataTable id="far-runs" rows={d?.rows ?? []} loading={!d} rowKey={r => r.periodEnd} minWidth={620} emptyText="No runs yet."
@@ -467,6 +517,6 @@ function Runs() {
           { key: 'amount', label: 'Charged', width: 140, align: 'right', render: r => fmt(r.amount) },
           { key: 'postedAt', label: 'Posted on', width: 170, align: 'center', render: r => new Date(r.postedAt).toLocaleString('en-GB', { timeZone: 'Asia/Karachi', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) },
         ]} />
-    </Section>
+    </>
   )
 }

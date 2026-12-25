@@ -20,7 +20,7 @@ type Invoice = Prisma.VoucherGetPayload<{ include: typeof INVOICE }>
 /**
  * FBR digital invoicing (user, 2026-12-24): checks invoices with FBR, sends them and keeps the numbers it gives, looks
  * up who is registered for sales tax, and lays out the withholding statement for IRIS. FBR gives no way to make a PSID
- * or a CPR from outside, so those stay in Tax Deposits.
+ * or a CPR from outside, so those stay in Payment Slips.
  */
 @Injectable()
 export class FbrService {
@@ -45,9 +45,9 @@ export class FbrService {
   /** What every call needs: FBR switched on, and the token of the system in use. */
   private async ready() {
     const company = await this.fa.settings(), s = company.fbr
-    if (!s.on) fail('FBR digital invoicing is off. Switch it on in Settings.')
+    if (!s.on) fail('FBR digital invoicing is off. Switch it on in Settings, FBR Setup.')
     const token = (await this.prisma.appSetting.findUnique({ where: { key: tokenKey(s.mode) } }))?.value
-    if (!token) fail(`There is no ${s.mode} token yet. An admin or director adds it in Settings, FBR digital invoicing.`)
+    if (!token) fail(`There is no ${s.mode} token yet. An admin or director adds it in Settings, FBR Setup.`)
     return { company, s, token }
   }
 

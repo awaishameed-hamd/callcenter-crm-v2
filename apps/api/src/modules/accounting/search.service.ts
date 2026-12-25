@@ -42,7 +42,7 @@ export class SearchService {
     const where: Prisma.VoucherWhereInput = { AND: all, status: { not: 'draft' }, voucherType: { notIn: PAPERS } }   // drafts are found as Inbox items
     const newest: Prisma.VoucherOrderByWithRelationInput[] = [{ date: 'desc' }, { createdAt: 'desc' }]
     const [parties, accounts, assets, entries, total, papers, inbox, bank] = await Promise.all([
-      this.prisma.accountingParty.findMany({ where: { AND: words.map(w => ({ OR: [{ name: has(w) }, { email: has(w) }, { taxNumber: has(w) }] })) }, select: { id: true, name: true, type: true, currency: true }, orderBy: { name: 'asc' }, take: OTHERS }),
+      this.prisma.accountingParty.findMany({ where: { type: { not: 'employee' }, AND: words.map(w => ({ OR: [{ name: has(w) }, { email: has(w) }, { taxNumber: has(w) }] })) }, select: { id: true, name: true, type: true, currency: true }, orderBy: { name: 'asc' }, take: OTHERS }),
       this.prisma.account.findMany({ where: { isPosting: true, AND: words.map(w => ({ OR: [{ accountName: has(w) }, { accountCode: has(w) }] })) }, select: { id: true, accountCode: true, accountName: true }, orderBy: { accountCode: 'asc' }, take: OTHERS }),
       this.prisma.fixedAsset.findMany({ where: { AND: words.map(w => ({ OR: [{ name: has(w) }, { code: has(w) }, { serialNo: has(w) }] })) }, select: { id: true, code: true, name: true }, orderBy: { code: 'asc' }, take: OTHERS }),
       this.prisma.voucher.findMany({

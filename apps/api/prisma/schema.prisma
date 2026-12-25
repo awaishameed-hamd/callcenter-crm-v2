@@ -163,6 +163,7 @@ model User {
   payrollEntries     PayrollEntry[]      @relation("PayrollEntryEmployee")
   payrollLoans       PayrollLoan[]       @relation("PayrollLoanEmployee")
   payrollSettlements PayrollSettlement[] @relation("PayrollSettlementEmployee")
+  payee              AccountingParty?
 
   @@index([role])
   @@index([isActive])
@@ -735,7 +736,9 @@ model CoaClass {
 model AccountingParty {
   id        String   @id @default(cuid())
   name      String
-  type      String   @default("both") // customer | supplier | both
+  type      String   @default("both") // customer | supplier | both | employee
+  userId    String?  @unique // type employee: whose payee this is
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
   email     String?
   phone     String?
   address   String?  @db.Text
@@ -843,7 +846,7 @@ model Voucher {
   source             Voucher?             @relation("VoucherSource", fields: [sourceId], references: [id], onDelete: SetNull)
   made               Voucher[]            @relation("VoucherSource")
   withholdings       Withholding[]
-  taxDeposit         TaxDeposit?
+  taxDeposits        TaxDeposit[]
   fbrInvoice         FbrInvoice?
   /// Last emailed: when and to whom
   sentAt             DateTime?
@@ -1266,7 +1269,7 @@ model TaxDeposit {
   psid        String?
   cprNo       String?   @unique
   depositedOn DateTime? @db.Date
-  voucherId   String?   @unique // the bank payment
+  voucherId   String? // the payment; one can pay several slips
   voucher     Voucher?  @relation(fields: [voucherId], references: [id], onDelete: SetNull)
   createdById String
   createdAt   DateTime  @default(now())
@@ -1278,6 +1281,7 @@ model TaxDeposit {
 
   @@index([month])
   @@index([taxCodeId])
+  @@index([voucherId])
   @@map("tax_deposits")
 }
 

@@ -3,7 +3,7 @@ import { Prisma } from '@prisma/client'
 import { PrismaService } from '../prisma/prisma.service'
 import { AccountingService, toPkr } from './accounting.service'
 import { V, fail } from '../../common/utils/validate'
-import { taxOn } from './tax'
+import { isWht, taxOn } from './tax'
 import { readPicks, recordWithheld, sectionLabel, workOutOrFail, type Worked } from './withholding'
 import { PKT_TZ, todayIn, dateOnly, fmtDateOnly, diffDays, parseYmd, addDays, addMonths, monthStart } from '../../common/utils/time'
 
@@ -343,18 +343,20 @@ export class ArApService {
   }
 
   /**
-   * Tax a customer withheld from what they paid us: the code, and the amount (its rate on what is settled unless
-   * typed). It must leave something received.
+   * Tax a customer withheld from what they paid us: the code or any section, and the amount (our rate on what is
+   * settled unless typed). It must leave something received.
    */
-  private async whtOf(b: Record<string, any>, base: number): Promise<Wht[]> {
+  private async whtOf(b: Record<string, any>, base: number, date: string): Promise<Wht[]> {
     const id = V.str(b.whtCodeId, 'Tax withheld') ?? null
     if (!id) return []
-    const code = await this.prisma.taxCode.findUnique({ where: { id } })
+    const code = await this.prisma.taxCode.findUnique({ where: { id }, include: { rates: true } })
     if (!code || !code.isActive) fail('That withholding code is not available.')
-    if (code!.kind !== 'wht_suffered') fail(`${code!.name} is not withholding a customer deducts.`)
-    const amount = V.num(b.whtAmount, 'Tax withheld', { min: 0 }) ?? -taxOn(base, Number(code!.rate), 'wht_suffered', 'exclusive').tax
+    if (!isWht(code!.kind)) fail(`${code!.name} is not withholding tax.`)
+    const held = await this.acc.heldFromUs(code!, date), typed = V.num(b.whtAmount, 'Tax withheld', { min: 0 }) ?? null
+    if (typed === null && held.rate === null) fail(`Type the tax withheld: ${code!.name} has no fixed rate for us.`)
+    const amount = typed ?? -taxOn(base, held.rate!, 'wht_suffered', 'exclusive').tax
     if (amount >= base - EPS) fail('The tax withheld must be less than the amount paid.')
-    return [{ code: code!, amount: r2(amount) }]
+    return [{ code: { ...code!, accountId: held.accountId }, amount: r2(amount) }]
   }
 
   /** Receive Payment: from a customer into Undeposited Funds (default) or straight into a bank, applied to invoices. */
@@ -367,7 +369,7 @@ export class ArApService {
     await this.cashAccount(accountId, 'Deposit to')
     const apps = this.readApps(b.applications)
     if (sum(apps, a => a.amount) > amount + EPS) fail('Amount applied is more than the payment received.')
-    const wht = await this.whtOf(b, amount)
+    const wht = await this.whtOf(b, amount, date)
     const payment = await this.prisma.$transaction(tx => this.createPayment(tx, actorId, 'customer', {
       party, date, amount, rate, accountId, wht,
       method: V.str(b.method, 'Payment method', { max: 50 }) ?? null,

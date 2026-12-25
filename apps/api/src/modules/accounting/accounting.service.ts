@@ -6,8 +6,9 @@ import { V, fail, pageArgs, toPage } from '../../common/utils/validate'
 import { PKT_TZ, todayIn, dateOnly, fmtDateOnly, parseYmd, addDays } from '../../common/utils/time'
 import { DEFAULT_COA, DEFAULT_SUBS, DEFAULT_EXTRA_CLASSES } from './default-coa'
 import { FixedAssetsService } from './fixed-assets.service'
-import { taxOn, kindProblem } from './tax'
-import { readPartyTax, readPicks, recordWithheld, sectionLabel, workOutOrFail, type Worked } from './withholding'
+import { isWht, taxOn, kindProblem, rateFor } from './tax'
+import { payTax, readTaxPaid } from './tax-paid'
+import { readPartyTax, readPicks, recordWithheld, sectionLabel, toSection, workOutOrFail, type Worked } from './withholding'
 
 type Tx = Prisma.TransactionClient
 /** Vouchers Record Transaction and the invoice and bill forms make, which can be edited in place. */
@@ -69,6 +70,7 @@ export const SYSTEM_ACCOUNTS = {
   inputTax:   { code: '126000003', name: 'Sales Tax Receivable',    l1: 'Assets',      l2: 'Current Assets',      l3: 'Other Current Assets', type: 'asset',     match: 'sales tax receivable' },
   whtPayable: { code: '354000001', name: 'Withholding Tax Payable', l1: 'Liabilities', l2: 'Current Liabilities', l3: 'Tax Liabilities',      type: 'liability', match: 'withholding tax payable' },
   advanceTax: { code: '126000002', name: 'Advance Income Tax',      l1: 'Assets',      l2: 'Current Assets',      l3: 'Other Current Assets', type: 'asset',     match: 'advance income tax' },
+  salesTaxHeld: { code: '126000005', name: 'Sales Tax Withheld by Customers', l1: 'Assets', l2: 'Current Assets',    l3: 'Other Current Assets', type: 'asset',     match: 'sales tax withheld' },
   // Payroll statutory items (Phase 7), made the first time one is switched on: what is owed, and the company's own cost
   salaryTax:       { code: '354000004', name: 'Income Tax on Salaries Payable',        l1: 'Liabilities', l2: 'Current Liabilities',     l3: 'Tax Liabilities',               type: 'liability', match: 'income tax on salaries' },
   eobiPayable:     { code: '352000002', name: 'EOBI Payable',                          l1: 'Liabilities', l2: 'Current Liabilities',     l3: 'Accrued Liabilities',           type: 'liability', match: 'eobi payable' },
@@ -413,6 +415,20 @@ export class AccountingService {
     return this.prisma.accountingParty.create({ data })
   }
 
+  /** Who a payment can go to besides vendors and customers: the staff, each with their payee once they have one. */
+  async staffPayees() {
+    const list = await this.prisma.user.findMany({ where: { isActive: true, role: { not: 'ADMIN' } }, select: { id: true, displayName: true, payee: { select: { id: true } } }, orderBy: { displayName: 'asc' } })
+    return list.map(u => ({ userId: u.id, name: u.displayName, partyId: u.payee?.id ?? null }))
+  }
+
+  /** An employee's payee, made the first time they are chosen, so tax withheld is kept against their name and CNIC. */
+  async staffPayee(b: Record<string, any>) {
+    const user = await this.prisma.user.findUnique({ where: { id: V.str(b.userId, 'Employee', { required: true })! }, select: { id: true, displayName: true, cnic: true, address: true, phone: true } })
+    if (!user) fail('Employee not found.')
+    const data = { name: user!.displayName, cnic: user!.cnic, address: user!.address, phone: user!.phone }
+    return this.prisma.accountingParty.upsert({ where: { userId: user!.id }, update: data, create: { ...data, userId: user!.id, type: 'employee', entityType: 'individual' } })
+  }
+
   async partiesUpdate(id: string, b: Record<string, any>) {
     const current = await this.prisma.accountingParty.findUnique({ where: { id }, select: { currency: true, _count: { select: { vouchers: true } } } })
     if (!current) throw new NotFoundException('Party not found.')
@@ -516,7 +532,15 @@ export class AccountingService {
    * their real number when posted (vouchersPost), so the numbering has no gaps. `after` runs in the same
    * transaction: a credit memo goes onto its invoices there.
    */
-  async vouchersStore(actorId: string, b: Record<string, any>, opts: { draft?: boolean; replace?: Editable; after?: (tx: Tx, v: Voucher) => Promise<void>; tx?: Tx } = {}) {
+  /** Tax somebody takes from what they pay us, under a code of our own or any withholding section: our rate that day (null: it must be typed) and the ledger it waits on. */
+  async heldFromUs(c: Prisma.TaxCodeGetPayload<{ include: { rates: true } }>, date: string) {
+    if (c.kind === 'wht_suffered') return { rate: Number(c.rate) as number | null, accountId: c.accountId }
+    const s = toSection(c)
+    if (s.endsOn && date > s.endsOn) fail(`${s.name} ended on ${s.endsOn.split('-').reverse().join('/')}. Choose the section that replaced it.`)
+    return { rate: s.basis === 'sales_tax' ? null : rateFor(s.rates, date)?.company ?? null, accountId: (await this.systemAccount(c.levy === 'sales' ? 'salesTaxHeld' : 'advanceTax')).id }
+  }
+
+  async vouchersStore(actorId: string, b: Record<string, any>, opts: { draft?: boolean; replace?: Editable; after?: (tx: Tx, v: Voucher) => Promise<void>; tx?: Tx; opening?: boolean } = {}) {
     const status = opts.draft ? 'draft' : 'posted'
     // An import runs many entries inside its own transaction, so they land all together or not at all
     const inTx = <T>(fn: (tx: Tx) => Promise<T>) => (opts.tx ? fn(opts.tx) : this.prisma.$transaction(fn, { timeout: 60000 }))
@@ -527,6 +551,7 @@ export class AccountingService {
     // An edited voucher keeps its id, so its receipts, links and WhatsApp entry stay with it; what the new form leaves out is cleared
     const write = async (tx: Tx, data: Prisma.VoucherUncheckedCreateInput & { lines: any }) => {
       if (keep) await tx.withholding.deleteMany({ where: { voucherId: keep.id } })   // written again below; the database refuses when the tax is in a deposit
+      if (keep) await tx.taxDeposit.updateMany({ where: { voucherId: keep.id }, data: { voucherId: null, depositedOn: null } })   // paid again below by what is ticked now
       return keep
       ? tx.voucher.update({
           where: { id: keep.id },
@@ -600,7 +625,8 @@ export class AccountingService {
     // Withholding is negative, so it lands on the other side and the bank or party moves the net
     const taxed = lines.filter(l => l.taxCodeId)
     const amountsAre = V.oneOf(b.amountsAre, 'Amounts are', ['exclusive', 'inclusive', 'none'] as const) ?? (taxed.length ? 'exclusive' : 'none')
-    const codes = taxed.length ? await this.prisma.taxCode.findMany({ where: { id: { in: [...new Set(taxed.map(l => l.taxCodeId!))] } } }) : []
+    const codes = taxed.length ? await this.prisma.taxCode.findMany({ where: { id: { in: [...new Set(taxed.map(l => l.taxCodeId!))] } }, include: { rates: true } }) : []
+    const fromUs = new Map<string, { rate: number; accountId: string }>()
     for (const l of taxed) {
       const c = codes.find(x => x.id === l.taxCodeId)
       if (!c) fail('One or more tax codes are invalid.')
@@ -608,13 +634,25 @@ export class AccountingService {
       const why = kindProblem(c!, form)
       if (why) fail(why)
       if (amountsAre === 'none' && !c!.kind.startsWith('wht')) fail('Amounts are out of scope of tax, so the lines cannot carry a sales tax code.')
+      if (!isWht(c!.kind)) continue
+      if (!l.partyId && !partyId) fail(`Choose who withheld the ${c!.name} tax: the customer, vendor or employee on that line.`)
+      if (fromUs.has(c!.id)) continue
+      const h = await this.heldFromUs(c!, date)
+      if (h.rate === null) fail(`${c!.name} has no fixed rate for us. Record it with Receive Payment, where the tax is typed.`)
+      fromUs.set(c!.id, { rate: h.rate!, accountId: h.accountId })
+    }
+    // A journal that takes tax from somebody says from whom. An opening balance is many payees at once, and salary tax has its people in Payroll
+    if (journal && !opts.opening) {
+      const open = lines.filter(l => l.credit > 0 && !l.partyId)
+      const code = open.length ? await this.prisma.taxCode.findFirst({ where: { kind: 'wht_deducted', accountId: { in: open.map(l => l.accountId!), not: (await this.findSystemAccount('salaryTax'))?.id } }, select: { account: { select: { accountName: true } } } }) : null
+      if (code) fail(`Choose who the tax was withheld from on the ${code.account.accountName} line: an employee, a vendor or a customer.`)
     }
     type Row = (typeof lines)[number] & { taxAmount?: number | null; isTax?: boolean }
     const rows: Row[] = journal ? lines : lines.flatMap(l => {
       const c = codes.find(x => x.id === l.taxCodeId)
       if (!c) return [{ ...l, taxCodeId: null }]
-      const t = taxOn(l.amount, Number(c.rate), c.kind, amountsAre)
-      const taxRow: Row = { ...l, accountId: c.accountId, amount: t.tax, description: l.description ? `${c.name}, ${l.description}` : c.name, isBillable: false, project: null, costCentreId: null, projectId: null, locationId: null, serviceId: null, assets: undefined, taxAmount: null, isTax: true }
+      const held = fromUs.get(c.id), t = taxOn(l.amount, held?.rate ?? Number(c.rate), c.kind, amountsAre)
+      const taxRow: Row = { ...l, accountId: held?.accountId ?? c.accountId, amount: t.tax, description: l.description ? `${c.name}, ${l.description}` : c.name, isBillable: false, project: null, costCentreId: null, projectId: null, locationId: null, serviceId: null, assets: undefined, taxAmount: null, isTax: true }
       return t.tax ? [{ ...l, amount: t.net, taxAmount: t.tax }, taxRow] : [{ ...l, amount: t.net, taxAmount: 0 }]
     })
 
@@ -636,6 +674,14 @@ export class AccountingService {
         })
       }
     }
+
+    // Withheld tax this entry pays to the government (user, 2026-12-25): what was ticked must be what goes on the tax's ledger
+    const salaryLedger = () => this.systemAccount('salaryTax')
+    if (b.taxPaid?.length && !(journal || form === 'expense' || form === 'cheque')) fail('Withheld tax is paid on a payment or a journal.')
+    if (b.taxPaid?.length && currency !== 'PKR') fail('Withheld tax is paid in rupees.')
+    const onLedger = new Map<string, { name: string; amount: number }>()
+    for (const l of lines) onLedger.set(l.accountId!, { name: found.find(a => a.id === l.accountId)!.accountName, amount: r2((onLedger.get(l.accountId!)?.amount ?? 0) + (journal ? l.debit - l.credit : l.amount)) })
+    const taxPaid = opts.draft ? [] : await readTaxPaid(this.prisma, salaryLedger, b.taxPaid, onLedger, keep?.id)
 
     // Lines on asset classes need their assets; the register's own accounts are not entered by hand
     const creditSide = form === 'sales_receipt' || form === 'bank_deposit' || form === 'invoice' || form === 'vendor_credit'
@@ -672,6 +718,7 @@ export class AccountingService {
           isAdjusting: V.bool(b.isAdjusting) ?? false, status, createdById: actorId,
           lines: { create: ex.lines.map(l => ({ ...(l as any), ...common })) },
         })
+        await payTax(tx, actorId, { id: saved.id, date }, taxPaid, salaryLedger)
         await this.fa.afterWrite(tx, saved.id, ex.created)
         await opts.after?.(tx, saved)
         return saved
@@ -751,6 +798,7 @@ export class AccountingService {
         ...common, memo, status, createdById: actorId,
         lines: { createMany: { data: ex.lines.map(l => ({ ...(l as any), ...common })) } },
       })
+      await payTax(tx, actorId, { id: saved.id, date }, taxPaid, salaryLedger)
       if (payee) await recordWithheld(tx, { voucherId: saved.id, partyId: payee, date, currency, rate }, withheld)
       await this.fa.afterWrite(tx, saved.id, ex.created)
       await opts.after?.(tx, saved)
@@ -771,7 +819,8 @@ export class AccountingService {
     if (v.deposit?.status === 'posted') fail(`${v.voucherNumber} is in deposit ${v.deposit.voucherNumber}. Reverse the deposit first.`)
     await this.fa.assertEditable(id, v.voucherNumber)
     await this.assertNotLoanOrSettlement(id, v.voucherNumber)
-    if (await this.prisma.taxDeposit.count({ where: { voucherId: id } })) fail(`${v.voucherNumber} pays a tax deposit. Reverse it, then record the payment again in Tax, Tax Deposits.`)
+    // The entry screen sends what is ticked now; anything else would leave the slips paid by an entry that no longer pays them
+    if (b.taxPaid === undefined && (await this.prisma.taxDeposit.count({ where: { voucherId: id } }))) fail(`${v.voucherNumber} pays withheld tax. Change it on Record Transaction, where the tax it pays is ticked.`)
     return this.vouchersStore(actorId, b, { replace: v })
   }
 
@@ -912,7 +961,7 @@ export class AccountingService {
       // The tax withheld on it is taken back too, on the reversal's date as in the ledger
       const held = await tx.withholding.findMany({ where: { voucherId: v.id }, include: { deposit: { select: { title: true } } } })
       const paid = held.find(h => h.deposit)
-      if (paid) fail(`The tax withheld on ${v.voucherNumber} is in a tax deposit (${paid.deposit!.title}). Take it out in Tax, Tax Deposits first.`)
+      if (paid) fail(`The tax withheld on ${v.voucherNumber} is in a payment slip (${paid.deposit!.title}). Take that slip apart in Withholding Tax, Payment Slips first.`)
       if (held.length) {
         await tx.withholding.createMany({
           data: held.map(h => ({
