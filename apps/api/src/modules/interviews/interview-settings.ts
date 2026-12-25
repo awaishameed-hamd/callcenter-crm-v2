@@ -4,11 +4,15 @@ import { V, fail } from '../../common/utils/validate'
 const KEY = 'interview_settings'
 /** What a status or result colour can be picked for */
 const TONES = ['SELECTED', 'ON_HOLD', 'REJECTED', 'PENDING', 'SCHEDULED', 'ARRIVED', 'COMPLETED', 'NO_SHOW', 'CANCELLED']
+/** Screens whose headings can have a colour of their own */
+const HEADS = ['schedule', 'walkin', 'form']
 
 /** What Admin can change on Interviews, Settings (user, 2026-12-25), with what applies until someone does. */
 export const INTERVIEW_DEFAULTS = {
   /** Empty: the company's heading colour from Sale Form */
   headColor: '',
+  /** By screen; a screen not in it takes headColor */
+  heads: {} as Record<string, string>,
   colors: {} as Record<string, string>,
   /** A candidate left waiting (arrived, or interviewed with no result) this many days is rejected automatically (user, 2026-12-23); 0 is never */
   autoRejectDays: 15,
@@ -32,6 +36,7 @@ const hex = (v: unknown, label: string) => {
   if (!/^#[0-9a-f]{6}$/i.test(String(v))) fail(`${label} must be a hex value like #1E8496.`)
   return String(v)
 }
+const palette = (v: unknown, keys: string[]) => Object.fromEntries(Object.entries(v ?? {}).filter(([k, c]) => keys.includes(k) && c).map(([k, c]) => [k, hex(c, 'Colour')]))
 /** `max` is what the candidate's own field holds */
 const options = (v: unknown, label: string, max: number) => {
   const out = [...new Set((Array.isArray(v) ? v : []).map(x => String(x ?? '').trim()).filter(Boolean))]
@@ -44,7 +49,8 @@ export async function saveInterviewSettings(prisma: PrismaService, b: Record<str
   const int = (k: 'autoRejectDays' | 'reminderMinutes' | 'durationMin', label: string, min: number, max: number) => V.int(b[k], label, { min, max }) ?? INTERVIEW_DEFAULTS[k]
   const next: InterviewSettings = {
     headColor: b.headColor ? hex(b.headColor, 'Heading colour') : '',
-    colors: Object.fromEntries(Object.entries(b.colors ?? {}).filter(([k, v]) => TONES.includes(k) && v).map(([k, v]) => [k, hex(v, 'Colour')])),
+    heads: palette(b.heads, HEADS),
+    colors: palette(b.colors, TONES),
     autoRejectDays: int('autoRejectDays', 'Days before a candidate is rejected', 0, 365),
     reminderMinutes: int('reminderMinutes', 'Reminder minutes', 5, 240),
     durationMin: int('durationMin', 'Interview length', 5, 480),

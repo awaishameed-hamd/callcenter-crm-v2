@@ -7,13 +7,15 @@
 import { useState } from 'react'
 import { P } from '@/lib/palette'
 import { apiPut, errMsg } from '@/lib/api'
-import { SALE_HEAD_DEFAULT } from '@/lib/saleHead'
+import { SALE_HEAD_DEFAULT, inkOn } from '@/lib/saleHead'
 import { ColorPicker } from '@/components/ui/ColorPicker'
 import StyledSelect from '@/components/ui/StyledSelect'
 import { Field } from '@/components/sales/saleUi'
-import { FONT, IC, HUES, DURATIONS, Btn, ErrorBox, Panel, Pill, ScreenHead, STATUS, RESULT, inputCls, paint, type IvSettings } from './shared'
+import { FONT, IC, HUES, DURATIONS, Btn, ErrorBox, Panel, Pill, ScreenHead, STATUS, RESULT, inputCls, paint, type HeadOf, type IvSettings } from './shared'
 
 const TONES = { ...RESULT, ...STATUS }
+const HEADS: [HeadOf | '', string][] = [['', 'All Interviews'], ['schedule', 'Schedule Interview'], ['walkin', 'Walk-in'], ['form', 'Interview Form']]
+const sub: React.CSSProperties = { margin: '0 0 8px', fontSize: 12.5, fontWeight: 700, color: P.navy, fontFamily: FONT }
 const note: React.CSSProperties = { margin: '4px 0 0', fontSize: 11.5, fontWeight: 600, color: P.teal, fontFamily: FONT }
 
 /** The choices of one dropdown: a cross removes one, Enter adds one. */
@@ -68,12 +70,22 @@ export default function InterviewSettings({ saved, onBack, onSaved, notify }: {
       <ScreenHead title="Interview Settings" onBack={back} actions={dirty && <Btn tone="primary" icon={IC.check} onClick={save} disabled={busy}>{busy ? 'Saving...' : 'Save Settings'}</Btn>} />
       <ErrorBox text={error} />
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 420px), 1fr))', gap: 12, alignItems: 'start' }}>
-        <Panel title="Colours" icon={IC.star} action={(s.headColor || Object.keys(s.colors).length > 0) && <Btn small onClick={() => set({ headColor: '', colors: {} })}>Standard Colours</Btn>}>
+        <Panel title="Colours" icon={IC.star} action={(s.headColor || Object.keys({ ...s.heads, ...s.colors }).length > 0) && <Btn small onClick={() => set({ headColor: '', heads: {}, colors: {} })}>Standard Colours</Btn>}>
+          <p style={sub}>Headings</p>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '8px 20px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <ColorPicker value={s.headColor || saleHead} onPick={c => set({ headColor: c })} />
-              <span style={{ fontSize: 12.5, fontWeight: 700, color: P.navy, fontFamily: FONT }}>Box headings</span>
-            </div>
+            {HEADS.map(([k, label]) => {
+              const c = (k && s.heads[k]) || s.headColor || saleHead
+              return (
+                <div key={k} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <ColorPicker value={c} onPick={v => set(k ? { heads: { ...s.heads, [k]: v } } : { headColor: v })} />
+                  <span style={{ flex: 1, padding: '6px 14px', borderRadius: 8, background: c, color: inkOn(c), fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.07em', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', fontFamily: FONT }}>{label}</span>
+                </div>
+              )
+            })}
+          </div>
+          <p style={{ ...note, margin: '8px 0 14px' }}>All Interviews colours every heading; pick one of the other three to give that form its own. Interview Form also covers an opened interview.</p>
+          <p style={sub}>Statuses and results</p>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '8px 20px' }}>
             {(Object.keys(TONES) as (keyof typeof HUES)[]).map(k => (
               <div key={k} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 <ColorPicker value={s.colors[k] ?? HUES[k][3]} onPick={c => set({ colors: { ...s.colors, [k]: c } })} />
@@ -81,7 +93,7 @@ export default function InterviewSettings({ saved, onBack, onSaved, notify }: {
               </div>
             ))}
           </div>
-          <p style={{ ...note, marginTop: 10 }}>Used on every Interviews screen. Sales keep their own heading colour from Sale Form.</p>
+          <p style={{ ...note, marginTop: 10 }}>Sales keep their own heading colour from Sale Form.</p>
         </Panel>
 
         <Panel title="Rules" icon={IC.clock}>
@@ -102,7 +114,7 @@ export default function InterviewSettings({ saved, onBack, onSaved, notify }: {
           <Choices label="How they found us" value={s.sources} onChange={sources => set({ sources })} />
           <Choices label="Preferred shift" value={s.shifts} onChange={shifts => set({ shifts })} />
           <Choices label="Education" value={s.education} onChange={education => set({ education })} />
-          <p style={{ ...note, margin: 0 }}>A choice you remove stays on the candidates who already have it.</p>
+          <p style={{ ...note, margin: 0 }}>These are the dropdowns under Experience and Expectations on Schedule Interview and Walk-in. A choice you remove stays on the candidates who already have it.</p>
         </Panel>
 
         <Panel title="Invitation Email" icon={IC.mail}>

@@ -206,8 +206,9 @@ export default function InterviewsPage() {
   )
 
   // The Settings screen paints itself with what is being picked
+  const on = creating ?? (openId || screen === 'forms' ? 'form' : undefined)
   return (
-    <div style={{ display: 'contents', ...paint(screen === 'settings' ? undefined : meta?.settings) }}>
+    <div style={{ display: 'contents', ...paint(screen === 'settings' && !on ? undefined : meta?.settings, on) }}>
       {body}
       {/* Right-click on a row: open it, or copy its details into a new interview */}
       {ctx && <>

@@ -83,12 +83,12 @@ try {
   await mailer.mail(four.id, 'invite', admin.id)
   await db.interview.update({ where: { id: four.id }, data: { mode: 'Phone' } }); await mailer.mail(four.id, 'invite', admin.id)
   check('the invitation carries the office and the closing lines, a phone interview no office', mails[0]?.location === '5 Test Road' && mails[0].note === 'Bring a pen.' && !mails[1]?.location, mails)
-  const bad = [{ headColor: 'red' }, { colors: { SELECTED: 'url(x)' } }, { sources: [] }, { sources: 'x' }, { shifts: ['x'.repeat(41)] }, { autoRejectDays: -1 }, { reminderMinutes: 1 }]
+  const bad = [{ headColor: 'red' }, { colors: { SELECTED: 'url(x)' } }, { heads: { form: 'blue' } }, { sources: [] }, { sources: 'x' }, { shifts: ['x'.repeat(41)] }, { autoRejectDays: -1 }, { reminderMinutes: 1 }]
   const let_in = []
   for (const p of bad) if (!await refused(() => set(p))) let_in.push(p)
   check('settings that make no sense are refused', !let_in.length, let_in)
-  const ok = await set({ headColor: '#112233', colors: { SELECTED: '#00FF00', OTHER: '#000000' }, sources: [' Friend ', 'Friend', 'Other'] })
-  check('colours and choices are kept, cleaned', ok.headColor === '#112233' && JSON.stringify(ok.colors) === '{"SELECTED":"#00FF00"}' && ok.sources.join() === 'Friend,Other' && (await svc.meta(admin)).settings.headColor === '#112233', ok)
+  const ok = await set({ headColor: '#112233', heads: { walkin: '#445566', other: '#000000' }, colors: { SELECTED: '#00FF00', OTHER: '#000000' }, sources: [' Friend ', 'Friend', 'Other'] })
+  check('colours and choices are kept, cleaned', ok.headColor === '#112233' && JSON.stringify(ok.heads) === '{"walkin":"#445566"}' && JSON.stringify(ok.colors) === '{"SELECTED":"#00FF00"}' && ok.sources.join() === 'Friend,Other' && (await svc.meta(admin)).settings.headColor === '#112233', ok)
 
   const odd = `Spelling ${tag}`
   for (const position of [odd, odd, `${odd.toLowerCase()} `]) await mk({ position, status: 'ARRIVED', createdAt: new Date('2001-01-05T08:00:00Z') })

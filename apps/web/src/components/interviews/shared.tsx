@@ -61,9 +61,11 @@ export interface InterviewFull extends Omit<InterviewRow, 'candidate' | 'form'> 
 export interface FormSummary { id: string; name: string; kind: Kind; description?: string | null }
 export interface FormFull extends FormSummary { questions: Question[]; isActive: boolean; sortOrder: number; used: number }
 export interface Meta { forms: FormSummary[]; interviewers: (Person & { role: string; managerType?: string | null })[]; modes: string[]; settings: IvSettings }
+/** Screens whose headings can have a colour of their own: Schedule Interview, Walk-in, and the interview form (its screen, and an opened interview) */
+export type HeadOf = 'schedule' | 'walkin' | 'form'
 /** Interviews, Settings: what Admin can change. An empty heading colour is the Sale Form's; `colors` holds only what was picked. */
 export interface IvSettings {
-  headColor: string; colors: Partial<Record<Status | Result, string>>; autoRejectDays: number; reminderMinutes: number; durationMin: number
+  headColor: string; heads: Partial<Record<HeadOf, string>>; colors: Partial<Record<Status | Result, string>>; autoRejectDays: number; reminderMinutes: number; durationMin: number
   sources: string[]; shifts: string[]; education: string[]; office: string; emailNote: string
 }
 export const DURATIONS = [15, 20, 30, 45, 60, 90].map(n => ({ value: String(n), label: `${n} minutes` }))
@@ -84,8 +86,8 @@ const tone = (k: Status | Result) => { const [label, bg, text, color] = HUES[k];
 export const STATUS = { SCHEDULED: tone('SCHEDULED'), ARRIVED: tone('ARRIVED'), COMPLETED: tone('COMPLETED'), NO_SHOW: tone('NO_SHOW'), CANCELLED: tone('CANCELLED') }
 export const RESULT = { PENDING: tone('PENDING'), SELECTED: tone('SELECTED'), REJECTED: tone('REJECTED'), ON_HOLD: tone('ON_HOLD') }
 /** The colours picked in Settings, as the variables the pills and headings above read: put on the box around a screen. */
-export const paint = (s?: IvSettings): React.CSSProperties => Object.fromEntries([
-  ...(s?.headColor ? [['--sale-head', s.headColor], ['--sale-head-ink', inkOn(s.headColor)]] : []),
+export const paint = (s?: IvSettings, on?: HeadOf): React.CSSProperties => Object.fromEntries([
+  ...[(on && s?.heads[on]) || s?.headColor].flatMap(c => (c ? [['--sale-head', c], ['--sale-head-ink', inkOn(c)]] : [])),
   ...Object.entries(s?.colors ?? {}).flatMap(([k, c]) => [[`--iv-${k}`, c], [`--iv-${k}-bg`, `color-mix(in srgb, ${c} 16%, #fff)`], [`--iv-${k}-ink`, `color-mix(in srgb, ${c} 45%, #000)`]]),
 ])
 export const QTYPE_LABEL: Record<QType, string> = {
@@ -251,7 +253,7 @@ export function Panel({ title, icon, badge, action, children, bodyStyle }: { tit
     <section style={{ background: '#fff', borderRadius: 12, border: `1px solid ${P.border}`, minWidth: 0 }}>
       <header style={{ display: 'flex', alignItems: 'center', gap: 8, padding: action ? '4px 6px 4px 14px' : '8px 14px', background: HEAD, color: HEAD_INK, borderRadius: '11px 11px 0 0' }}>
         <Svg d={icon} size={14} />
-        <h3 style={{ margin: 0, fontFamily: FONT, fontSize: 11, fontWeight: 700, letterSpacing: '0.07em', textTransform: 'uppercase' }}>{title}</h3>
+        <h3 style={{ margin: 0, color: 'inherit', fontFamily: FONT, fontSize: 11, fontWeight: 700, letterSpacing: '0.07em', textTransform: 'uppercase' }}>{title}</h3>
         {badge != null && <span style={{ fontFamily: FONT, fontSize: 11, fontWeight: 700, padding: '0 8px', borderRadius: 99, border: `1px solid ${HEAD_INK}` }}>{badge}</span>}
         {action && <div style={{ marginLeft: 'auto' }}>{action}</div>}
       </header>
