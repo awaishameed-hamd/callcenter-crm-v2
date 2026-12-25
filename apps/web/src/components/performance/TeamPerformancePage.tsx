@@ -98,7 +98,7 @@ export default function TeamPerformancePage() {
     <PageShell>
       {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
       {rate !== null && (
-        <Modal title="CPA to CPL" width={420} onClose={() => setRate(null)}>
+        <Modal eyebrow="PERFORMANCE" title="CPA to CPL" width={420} onClose={() => setRate(null)}>
           <form onSubmit={saveRate} style={{ padding: '20px 28px' }}>
             <label style={labelStyle} htmlFor="cpa-rate">1 CPA counts as (CPL)</label>
             <input id="cpa-rate" type="number" min={1} max={1000} step="any" required autoFocus value={rate} onChange={e => setRate(e.target.value)} style={iStyle} />

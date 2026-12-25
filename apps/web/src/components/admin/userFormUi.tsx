@@ -1,7 +1,7 @@
 'use client'
 
 // The create/edit user popup's look, shared by My Team (create and edit any user) and Profile
-// (each person editing their own details): the window, grey-headed section cards, labels and the
+// (each person editing their own details): the window, section cards as in Settings' forms, labels and the
 // field boxes drawn from the Profile Form (Profile page, admin). Fields only HR may change show locked.
 
 import { useState } from 'react'
@@ -13,6 +13,7 @@ import DateInput from '@/components/ui/DateInput'
 import { MoneyInput } from '@/components/ui/MoneyInput'
 import StyledSelect from '@/components/ui/StyledSelect'
 import BankFields from '@/components/ui/BankFields'
+import { DialogHead, DialogShell, dialogBtn } from '@/components/ui/DeleteConfirm'
 import { P } from '@/lib/palette'
 import { fmtDay } from '@/lib/format'
 import type { FormField } from '@/types'
@@ -26,7 +27,7 @@ export const iStyle: React.CSSProperties = {
 }
 export const readOnlyStyle: React.CSSProperties = { ...iStyle, background: '#F8FAFC', color: P.teal, fontWeight: 700, letterSpacing: '0.06em' }
 export const labelStyle: React.CSSProperties = {
-  display: 'block', fontSize: 11, fontWeight: 700, color: P.textMuted, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 5,
+  display: 'block', fontSize: 12, fontWeight: 700, color: P.navy, marginBottom: 4,
 }
 export const roleName = (r: string) => (r === 'SUPPORT' ? 'Support Staff' : r === 'IT' ? 'IT Team' : r.charAt(0) + r.slice(1).toLowerCase())
 
@@ -39,38 +40,38 @@ export function formatCNIC(raw: string) {
 export function Field({ label, required, error, children }: { label: string; required?: boolean; error?: string; children: React.ReactNode }) {
   return (
     <div>
-      <label className="block text-xs font-semibold text-gray-600 uppercase tracking-wide mb-1.5">{label}{required && <span className="text-red-500 ml-0.5">*</span>}</label>
+      <label style={labelStyle}>{label}{required && <span style={{ color: '#D62828' }}> *</span>}</label>
       {children}
       {error && <p className="mt-1 text-xs text-red-500">{error}</p>}
     </div>
   )
 }
 
-// A different colour per section heading, flat fill (user, 2026-12-18; made stronger 2026-12-19)
-const SECTION_TONES = [['#A3DCE4', '#0B4A56'], ['#B3CDF7', '#173D7C'], ['#FBD38D', '#6B3A04'], ['#D2C2F7', '#43308A'], ['#A6E3BC', '#0D5230'], ['#F9BAC8', '#85203C']]
-
-export function SectionCard({ title, children, tone = 0 }: { title: string; children: React.ReactNode; tone?: number }) {
-  const [fill, ink] = SECTION_TONES[tone % SECTION_TONES.length]
+/** A white card with a teal heading, as the Profile Form in Settings */
+export function SectionCard({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div className="bg-white rounded-xl border border-gray-200 shadow-sm" style={{ overflow: 'visible' }}>
-      <div className="px-5 py-2.5 border-b border-gray-200" style={{ background: fill, borderRadius: '12px 12px 0 0' }}>
-        <h3 className="text-xs font-bold uppercase tracking-widest" style={{ color: ink }}>{title}</h3>
-      </div>
-      <div className="px-5 py-3">{children}</div>
-    </div>
+    <section style={{ background: '#fff', borderRadius: 10, border: `1px solid ${P.border}` }}>
+      <h3 style={{ margin: 0, padding: '7px 16px', borderBottom: `1px solid ${P.border}`, font: 'var(--title-side)', fontSize: 14, textTransform: 'uppercase', color: P.teal }}>{title}</h3>
+      <div style={{ padding: '12px 16px 14px' }}>{children}</div>
+    </section>
   )
 }
 
-export function Modal({ title, onClose, children, width = 780 }: { title: string; onClose: () => void; children: React.ReactNode; width?: number }) {
+export function Modal({ eyebrow, title, sub = '', onClose, children, width = 780 }: { eyebrow: string; title: string; sub?: string; onClose: () => void; children: React.ReactNode; width?: number }) {
   return (
-    <div style={{ position: 'fixed', inset: 0, zIndex: 1000, background: 'rgba(19,46,87,0.5)', display: 'flex', alignItems: 'flex-start', justifyContent: 'center', padding: '24px 16px', overflowY: 'auto' }}>
-      <div style={{ background: '#F8FAFC', borderRadius: 18, width: '100%', maxWidth: width, boxShadow: '0 32px 80px rgba(0,0,0,0.3)', marginBottom: 24 }}>
-        <div style={{ padding: '18px 28px', borderBottom: `1px solid ${P.border}`, display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: 'linear-gradient(135deg, #DDE3EC 0%, #D0D8E4 100%)', borderRadius: '18px 18px 0 0' }}>
-          <h2 style={{ margin: 0, fontFamily: '"Aptos", sans-serif', fontSize: 18, fontWeight: 900, color: P.navy, letterSpacing: '0.04em' }}>{title}</h2>
-          <button onClick={onClose} aria-label="Close" style={{ border: 0, background: 'transparent', cursor: 'pointer', fontSize: 24, color: P.textMuted, lineHeight: 1 }}>×</button>
-        </div>
-        {children}
-      </div>
+    <DialogShell width={width}>
+      <DialogHead color={P.teal} eyebrow={eyebrow} title={title} sub={sub} onClose={onClose} />
+      <div style={{ overflowY: 'auto', overscrollBehavior: 'contain', background: '#F8FAFC' }}>{children}</div>
+    </DialogShell>
+  )
+}
+
+/** Cancel and Save, always in sight at the bottom of a Modal. Without `onSave` the button submits its form. */
+export function ModalFoot({ label, busy, onCancel, onSave }: { label: string; busy: boolean; onCancel: () => void; onSave?: () => void }) {
+  return (
+    <div style={{ position: 'sticky', bottom: 0, zIndex: 1, display: 'flex', justifyContent: 'flex-end', gap: 8, padding: '10px 20px', borderTop: `1px solid ${P.border}`, background: '#fff' }}>
+      <button type="button" onClick={onCancel} style={dialogBtn('#fff', P.navy, P.border)}>Cancel</button>
+      <button type={onSave ? 'button' : 'submit'} onClick={onSave} disabled={busy} style={{ ...dialogBtn(`linear-gradient(135deg, ${P.teal} 0%, #0E5F6E 100%)`), opacity: busy ? 0.7 : 1, cursor: busy ? 'not-allowed' : 'pointer' }}>{busy ? 'Saving...' : label}</button>
     </div>
   )
 }
@@ -101,7 +102,7 @@ export function DisplayNameInput({ value, onChange, error }: { value: string; on
         onChange={e => onChange(e.target.value.replace(/[\s-]/g, ''))} onBlur={() => onChange(properCase(value))} />
       {error
         ? <p style={{ margin: '4px 0 0', fontSize: 12, color: '#EF4444' }}>{error}</p>
-        : <p style={{ margin: '4px 0 0', fontSize: 11.5, color: '#94A3B8' }}>One name only, no spaces</p>}
+        : <p style={{ margin: '4px 0 0', fontSize: 11.5, color: P.teal }}>One name only, no spaces</p>}
     </div>
   )
 }
@@ -118,7 +119,7 @@ export function DynamicField({ field, value, onChange, error, plain, locked }: {
   const err = shownError ? 'border-red-400' : ''
   const handle = (e: React.ChangeEvent<any>) => onChange(key, e.target.value)
   const blur = () => setTouched(true)
-  const hint = (t: string) => <p className="mt-1 text-xs text-gray-400">{t}</p>
+  const hint = (t: string) => <p style={{ margin: '4px 0 0', fontSize: 11.5, color: P.teal }}>{t}</p>
   // Bank: chosen from HR's list (its Bank Code is only in the server's banking export)
   if (field.fieldKey === 'bank') return (
     <div style={plain ? undefined : { gridColumn: `span ${COL_SPAN[field.colSpan] ?? 2}`, minWidth: 0 }}>

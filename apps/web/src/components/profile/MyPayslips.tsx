@@ -118,7 +118,7 @@ export default function MyPayslips({ Card }: { Card: (p: CardProps) => React.Rea
       <PayItems Card={Card} th={th} td={td} money={money} />
 
       {open && (
-        <Modal title={`Pay Slip, ${open.sheet.label}`} width={880} onClose={() => setOpen(null)}>
+        <Modal eyebrow="PROFILE" title="Pay Slip" sub={open.sheet.label} width={880} onClose={() => setOpen(null)}>
           <div style={{ padding: '16px 24px 24px' }}>
             <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 12 }}>
               <button type="button" onClick={() => printSlip(slipRef.current, `Payslip ${open.line.name} ${open.sheet.label}`)}

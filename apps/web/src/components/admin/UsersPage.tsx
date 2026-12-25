@@ -20,7 +20,7 @@ import { exportTeamExcel, exportTeamPDF } from './exportTeamExcel'
 import { ExportBtn } from '@/components/accounting/shared'
 import { ProfilePopup } from '@/components/profile/ProfilePage'
 import { UserAccessTab } from '@/components/crm/UserAccessTab'
-import { inputCls, iStyle, readOnlyStyle, labelStyle, roleName, SectionCard, Modal, DynamicField, DisplayNameInput, pkr } from './userFormUi'
+import { inputCls, iStyle, readOnlyStyle, labelStyle, roleName, SectionCard, Modal, ModalFoot, DynamicField, DisplayNameInput, pkr } from './userFormUi'
 import { useKept } from '@/lib/drill'
 import { hasHrDesk, roleBase } from '@/lib/roles'
 import { useRouter } from 'next/navigation'
@@ -166,7 +166,7 @@ function UserForm({ initial, prefill, allowedRoles, onSubmit, onCancel, loading,
 
   return (
     <form onSubmit={submit}>
-      <div style={{ padding: '20px 28px', display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <div style={{ padding: '14px 20px', display: 'flex', flexDirection: 'column', gap: 12 }}>
         <SectionCard title="Account">
           {/* Same for every role: Role, Type, Department, then User Code, Email, Password */}
           <div className="grid grid-cols-3 gap-4 mb-4">
@@ -228,7 +228,7 @@ function UserForm({ initial, prefill, allowedRoles, onSubmit, onCancel, loading,
         </SectionCard>
 
         {form.role === Role.AGENT && (
-          <SectionCard title="Performance Target" tone={5}>
+          <SectionCard title="Performance Target">
             <div className="grid grid-cols-3 gap-4">
               <div>
                 <label style={labelStyle} htmlFor="cpl-target">Monthly Target (CPL)</label>
@@ -254,11 +254,11 @@ function UserForm({ initial, prefill, allowedRoles, onSubmit, onCancel, loading,
           </SectionCard>
         )}
 
-        {order.map((section, i) => {
+        {order.map(section => {
           const list = grouped[section] ?? []
           const salary = SALARY_KEYS.some(k => list.some(f => f.fieldKey === k))
           return (
-            <SectionCard key={section} title={section} tone={i + 1}>
+            <SectionCard key={section} title={section}>
               <div className="grid gap-4" style={{ gridTemplateColumns: 'repeat(6, 1fr)' }}>
                 {list.flatMap(f => {
                   const el = <DynamicField key={f.fieldKey} field={f} value={(CORE_KEYS.has(f.fieldKey) ? form[f.fieldKey] : extra[f.fieldKey]) ?? ''} onChange={handleField} error={err(f.fieldKey)} />
@@ -277,16 +277,7 @@ function UserForm({ initial, prefill, allowedRoles, onSubmit, onCancel, loading,
         })}
       </div>
 
-      <div style={{ padding: '16px 28px', borderTop: `1px solid ${P.border}`, display: 'flex', justifyContent: 'flex-end', gap: 10, background: '#fff', borderRadius: '0 0 18px 18px' }}>
-        <button type="button" onClick={onCancel}
-          style={{ padding: '9px 20px', borderRadius: 8, border: `1px solid ${P.border}`, background: '#fff', color: P.textMuted, fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>
-          Cancel
-        </button>
-        <button type="submit" disabled={loading}
-          style={{ padding: '9px 24px', borderRadius: 8, border: 0, background: `linear-gradient(135deg, ${P.teal} 0%, #0E5F6E 100%)`, color: '#fff', fontSize: 13, fontWeight: 700, cursor: loading ? 'not-allowed' : 'pointer', opacity: loading ? 0.7 : 1, fontFamily: '"Aptos", sans-serif', letterSpacing: '0.04em' }}>
-          {loading ? 'Saving...' : isEdit ? 'Save Changes' : 'Create User'}
-        </button>
-      </div>
+      <ModalFoot label={isEdit ? 'Save Changes' : 'Create User'} busy={loading} onCancel={onCancel} />
     </form>
   )
 }
@@ -506,18 +497,18 @@ export default function UsersPage() {
       {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
 
       {showAccess && (
-        <Modal title="User Access Level" width={900} onClose={() => { setShowAccess(false); fetchUsers() }}>
+        <Modal eyebrow="MY TEAM" title="User Access Level" width={900} onClose={() => { setShowAccess(false); fetchUsers() }}>
           <div style={{ padding: '20px 28px' }}><UserAccessTab setToast={setToast} /></div>
         </Modal>
       )}
       {picking && <SelectedPicker onPick={addFromInterview} onClose={() => setPicking(false)} />}
       {showCreate && (
-        <Modal title={fromIv ? `New Employee: ${[fromIv.prefill.first_name, fromIv.prefill.mid_name, fromIv.prefill.last_name].filter(Boolean).join(' ')}, selected for ${fromIv.position}` : 'Create New User'} onClose={() => { setShowCreate(false); setFromIv(null); setFormErrors({}) }}>
+        <Modal eyebrow="MY TEAM" title={fromIv ? 'New Employee' : 'Create New User'} sub={fromIv ? `${[fromIv.prefill.first_name, fromIv.prefill.mid_name, fromIv.prefill.last_name].filter(Boolean).join(' ')}, selected for ${fromIv.position}` : ''} onClose={() => { setShowCreate(false); setFromIv(null); setFormErrors({}) }}>
           <UserForm prefill={fromIv?.prefill} allowedRoles={allowedRoles} onSubmit={save} onCancel={() => { setShowCreate(false); setFromIv(null); setFormErrors({}) }} loading={busy} errors={formErrors} />
         </Modal>
       )}
       {editUser && (
-        <Modal title={`Edit ${editUser.displayName}`} onClose={() => { setEditUser(null); setFormErrors({}) }}>
+        <Modal eyebrow="MY TEAM" title={`Edit ${editUser.displayName}`} sub={editUser.userCode} onClose={() => { setEditUser(null); setFormErrors({}) }}>
           <UserForm initial={editUser} allowedRoles={allowedRoles} onSubmit={save} onCancel={() => { setEditUser(null); setFormErrors({}) }} loading={busy} errors={formErrors} />
         </Modal>
       )}

@@ -11,7 +11,7 @@ import { useRouter } from 'next/navigation'
 import { STANDARD_FIELD_KEYS, snakeToCamel } from '@crm/shared'
 import Toast from '@/components/ui/Toast'
 import { PageTitle, CARD_FONT, CARD_LABEL, CARD_VALUE, BackButton } from '@/components/ui/PageChrome'
-import { Modal, SectionCard, DynamicField, LockedValue, DisplayNameInput, iStyle, labelStyle, readOnlyStyle, roleName, pkr } from '@/components/admin/userFormUi'
+import { Modal, ModalFoot, SectionCard, DynamicField, LockedValue, DisplayNameInput, iStyle, labelStyle, readOnlyStyle, roleName, pkr } from '@/components/admin/userFormUi'
 import { Hero } from '@/components/accounting/scenes'
 import { useAuth } from '@/contexts/AuthContext'
 import { useCompact } from '@/hooks/useMediaQuery'
@@ -554,8 +554,8 @@ export default function ProfilePage({ userId }: { userId?: string } = {}) {
   const displayNameInput = <DisplayNameInput key="display_name" value={form.display_name ?? ''} onChange={v => onField('display_name', v)} error={err('display_name')} />
   const editSections = sections.map(s => ({ ...s, list: s.list.filter(f => !ACCOUNT_KEYS.has(f.fieldKey)) })).filter(s => s.list.length)
   const editModal = editing && profile && (
-    <Modal title="Edit Profile" onClose={closeEdit}>
-      <div style={{ padding: '20px 28px', display: 'flex', flexDirection: 'column', gap: 16 }}>
+    <Modal eyebrow="PROFILE" title="Edit Profile" onClose={closeEdit}>
+      <div style={{ padding: '14px 20px', display: 'flex', flexDirection: 'column', gap: 12 }}>
         <SectionCard title="Account">
           <div className="grid grid-cols-3 gap-4 mb-4">
             <div><label style={labelStyle}>Role</label><LockedValue value={roleName(profile.role)} /></div>
@@ -577,10 +577,10 @@ export default function ProfilePage({ userId }: { userId?: string } = {}) {
           </div>
         </SectionCard>
 
-        {editSections.map((s, i) => {
+        {editSections.map(s => {
           const isSalary = SALARY_KEYS.some(k => s.list.some(f => f.fieldKey === k))
           return (
-            <SectionCard key={s.name} title={s.name} tone={i + 1}>
+            <SectionCard key={s.name} title={s.name}>
               <div className="grid gap-4" style={{ gridTemplateColumns: 'repeat(6, 1fr)' }}>
                 {s.list.flatMap(f => {
                   const el = <DynamicField key={f.fieldKey} field={f} value={fieldValue(f.fieldKey)} onChange={onField} error={err(f.fieldKey)} locked={READONLY_KEYS.has(f.fieldKey)} />
@@ -600,16 +600,7 @@ export default function ProfilePage({ userId }: { userId?: string } = {}) {
         <p style={{ margin: 0, fontSize: 12, color: P.textMuted }}>Fields with a lock (role, department, joining date and salary) are managed by HR.</p>
       </div>
 
-      <div style={{ padding: '16px 28px', borderTop: `1px solid ${P.border}`, display: 'flex', justifyContent: 'flex-end', gap: 10, background: '#fff', borderRadius: '0 0 18px 18px' }}>
-        <button type="button" onClick={closeEdit}
-          style={{ padding: '9px 20px', borderRadius: 8, border: `1px solid ${P.border}`, background: '#fff', color: P.textMuted, fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>
-          Cancel
-        </button>
-        <button type="button" onClick={save} disabled={loading}
-          style={{ padding: '9px 24px', borderRadius: 8, border: 0, background: `linear-gradient(135deg, ${P.teal} 0%, #0E5F6E 100%)`, color: '#fff', fontSize: 13, fontWeight: 700, cursor: loading ? 'not-allowed' : 'pointer', opacity: loading ? 0.7 : 1, fontFamily: '"Aptos", sans-serif', letterSpacing: '0.04em' }}>
-          {loading ? 'Saving...' : 'Save Changes'}
-        </button>
-      </div>
+      <ModalFoot label="Save Changes" busy={loading} onCancel={closeEdit} onSave={save} />
     </Modal>
   )
 
@@ -618,7 +609,7 @@ export default function ProfilePage({ userId }: { userId?: string } = {}) {
       {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
       {editModal}
       {showForm && (
-        <Modal title="Profile Form" width={1000} onClose={() => setShowForm(false)}>
+        <Modal eyebrow="PROFILE" title="Profile Form" width={1000} onClose={() => setShowForm(false)}>
           <div style={{ padding: '20px 28px' }}>
             <FormManagementTab formType="user" formLabel="Profile Form" setToast={setToast} saveButton={({ onClick, saving }) => (
               <button type="button" onClick={onClick} disabled={saving} style={{ ...btn(true), opacity: saving ? 0.65 : 1, cursor: saving ? 'not-allowed' : 'pointer' }}>
