@@ -7,6 +7,7 @@
 import { useState } from 'react'
 import { P } from '@/lib/palette'
 import { apiPut, errMsg } from '@/lib/api'
+import { FilterButton } from '@/components/ui/PageChrome'
 import { SALE_HEAD_DEFAULT, inkOn } from '@/lib/saleHead'
 import { ColorPicker } from '@/components/ui/ColorPicker'
 import StyledSelect from '@/components/ui/StyledSelect'
@@ -70,7 +71,7 @@ export default function InterviewSettings({ saved, onBack, onSaved, notify }: {
       <ScreenHead title="Interview Settings" onBack={back} actions={dirty && <Btn tone="primary" icon={IC.check} onClick={save} disabled={busy}>{busy ? 'Saving...' : 'Save Settings'}</Btn>} />
       <ErrorBox text={error} />
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 420px), 1fr))', gap: 12, alignItems: 'start' }}>
-        <Panel title="Colours" icon={IC.star} action={(s.headColor || Object.keys({ ...s.heads, ...s.colors }).length > 0) && <Btn small onClick={() => set({ headColor: '', heads: {}, colors: {} })}>Standard Colours</Btn>}>
+        <Panel title="Colours" icon={IC.star} action={(s.headColor || Object.keys({ ...s.heads, ...s.colors }).length > 0) && <FilterButton onClick={() => set({ headColor: '', heads: {}, colors: {} })}>Standard Colours</FilterButton>}>
           <p style={sub}>Headings</p>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '8px 20px' }}>
             {HEADS.map(([k, label]) => {
