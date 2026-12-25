@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
 import { ALL_APPROVED, ALL_PENDING, ALL_REJECTED, BY_AGENT, SalesLink, salesUrl, useUrlState } from '@/lib/drill'
 import { BackButton, StatCard } from '@/components/ui/PageChrome'
+import { DateRangeDialog, spanLabel } from '@/components/ui/PeriodSelect'
 import { PersonLink } from '@/components/profile/ProfilePage'
 import { DialogShell, DialogHead } from '@/components/ui/DeleteConfirm'
 import { staffRole } from '@/lib/roles'
@@ -207,8 +208,6 @@ export default function DashboardPage() {
   const { period, fromDate, toDate } = view
   const setPeriod = (p: string) => setView(v => ({ ...v, period: p }))
   const [showOnline, setShowOnline] = useState(false)
-  const [draftFrom, setDraftFrom] = useState('')
-  const [draftTo, setDraftTo]     = useState('')
   const [showDateModal, setShowDateModal] = useState(false)
   const [loading, setLoading]     = useState(true)
   const [error, setError]         = useState('')
@@ -297,11 +296,11 @@ export default function DashboardPage() {
         <div style={{ display: 'flex', gap: 2, background: '#fff', border: `1px solid ${P.border}`, borderRadius: 8, padding: 3 }}>
           {PERIODS.map(p => (
             <button key={p.key}
-              onClick={() => (p.key === 'custom' ? (setDraftFrom(fromDate), setDraftTo(toDate), setShowDateModal(true)) : setPeriod(p.key))}
+              onClick={() => (p.key === 'custom' ? setShowDateModal(true) : setPeriod(p.key))}
               style={{ background: period === p.key ? P.navy : 'transparent', color: period === p.key ? '#fff' : P.slate, border: 'none', padding: '5px 13px', borderRadius: 6, fontSize: 11, fontWeight: period === p.key ? 600 : 400, cursor: 'pointer', whiteSpace: 'nowrap', transition: 'all 0.15s', fontFamily: F }}>
               {p.label}
               {p.key === 'custom' && period === 'custom' && fromDate && toDate && (
-                <span style={{ marginLeft: 5, fontSize: 9, opacity: 0.85 }}>({fmtShort(fromDate)} to {fmtShort(toDate)})</span>
+                <span style={{ marginLeft: 5, fontSize: 9, opacity: 0.85 }}>({spanLabel(fromDate, toDate)})</span>
               )}
             </button>
           ))}
@@ -453,28 +452,8 @@ export default function DashboardPage() {
         </DialogShell>
       )}
 
-      {showDateModal && (
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(6,19,33,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 9999 }} onClick={() => setShowDateModal(false)}>
-          <div onClick={e => e.stopPropagation()} style={{ background: '#fff', borderRadius: 12, padding: 24, minWidth: 320, boxShadow: '0 10px 40px rgba(0,0,0,0.25)' }}>
-            <div style={{ fontSize: 14, fontWeight: 700, color: P.navy, marginBottom: 16 }}>Select Date Range</div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              {([['From Date', draftFrom, setDraftFrom, undefined, draftTo || today], ['To Date', draftTo, setDraftTo, draftFrom, today]] as const).map(([label, val, setter, min, max]) => (
-                <div key={label}>
-                  <label style={{ fontSize: 11, color: P.textLabel, display: 'block', marginBottom: 4, fontWeight: 600 }}>{label}</label>
-                  <input type="date" value={val} min={min || undefined} max={max} onChange={e => setter(e.target.value)}
-                    style={{ width: '100%', padding: '7px 10px', border: `1px solid ${P.border}`, borderRadius: 6, fontSize: 12, color: P.navy, outline: 'none' }} />
-                </div>
-              ))}
-            </div>
-            <div style={{ display: 'flex', gap: 8, marginTop: 20, justifyContent: 'flex-end' }}>
-              <button onClick={() => setShowDateModal(false)} style={{ background: 'transparent', color: P.slate, border: `1px solid ${P.border}`, padding: '7px 16px', borderRadius: 6, fontSize: 12, cursor: 'pointer' }}>Cancel</button>
-              <button disabled={!draftFrom || !draftTo || draftFrom > draftTo}
-                onClick={() => { setView({ period: 'custom', fromDate: draftFrom, toDate: draftTo }); setShowDateModal(false) }}
-                style={{ background: P.navy, color: '#fff', border: 'none', padding: '7px 16px', borderRadius: 6, fontSize: 12, cursor: 'pointer', opacity: !draftFrom || !draftTo || draftFrom > draftTo ? 0.5 : 1 }}>Apply</button>
-            </div>
-          </div>
-        </div>
-      )}
+      {showDateModal && <DateRangeDialog from={fromDate} to={toDate} max={today} onClose={() => setShowDateModal(false)}
+        onApply={(from, to) => setView({ period: 'custom', fromDate: from, toDate: to })} />}
     </div>
   )
 }

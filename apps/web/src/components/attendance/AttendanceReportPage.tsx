@@ -12,7 +12,8 @@ import { formatTime12h } from '@/lib/utils'
 import { fullName } from '@crm/shared'
 import { pktToday, addDaysStr, periodDates } from '@/lib/format'
 import { staffRole, rolePill, isHrManager, canManageAttendance } from '@/lib/roles'
-import { FilterDate, BackButton } from '@/components/ui/PageChrome'
+import { DateRangeDialog, spanLabel } from '@/components/ui/PeriodSelect'
+import { BackButton } from '@/components/ui/PageChrome'
 import { errText } from '@/components/accounting/arShared'
 import { useKept } from '@/lib/drill'
 
@@ -530,6 +531,7 @@ export default function AttendanceReportPage() {
   // Monthly or custom dates; no "All Time", it would load every record ever (user, 2026-12-14)
   const [viewMode,      setViewMode]      = useKept<'monthly' | 'custom'>('view', 'monthly')
   const [range,         setRange]         = useKept('range', periodDates('month', pktToday())!)
+  const [asking,        setAsking]        = useState(false)   // for the custom dates
   const [month,         setMonth]         = useKept('month', nowMonth)
   const [year,          setYear]          = useKept('year', nowYear)
   const [search,        setSearch]        = useKept('q', '')
@@ -623,7 +625,8 @@ export default function AttendanceReportPage() {
 
           {/* View mode toggle */}
           {pillBtn('Monthly',  viewMode === 'monthly', () => setViewMode('monthly'))}
-          {pillBtn('Custom Dates', viewMode === 'custom', () => setViewMode('custom'))}
+          {pillBtn(viewMode === 'custom' ? `Custom Dates (${spanLabel(range.dateFrom, range.dateTo)})` : 'Custom Dates', viewMode === 'custom', () => setAsking(true))}
+          {asking && <DateRangeDialog from={range.dateFrom} to={range.dateTo} onApply={(dateFrom, dateTo) => { setRange({ dateFrom, dateTo }); setViewMode('custom') }} onClose={() => setAsking(false)} />}
 
           {/* Separator */}
           <div style={{ width: 1, height: 22, background: 'rgba(255,255,255,0.3)', flexShrink: 0, margin: '0 2px' }} />
@@ -651,11 +654,6 @@ export default function AttendanceReportPage() {
             options={availableYears.map(y => ({ value: String(y), label: String(y) }))} />
 
             {/* Separator */}
-            <div style={{ width: 1, height: 22, background: 'rgba(255,255,255,0.3)', flexShrink: 0, margin: '0 2px' }} />
-          </>)}
-          {viewMode === 'custom' && (<>
-            <FilterDate value={range.dateFrom} onChange={v => setRange(r => ({ ...r, dateFrom: v }))} title="From" />
-            <FilterDate value={range.dateTo} onChange={v => setRange(r => ({ ...r, dateTo: v }))} title="To" />
             <div style={{ width: 1, height: 22, background: 'rgba(255,255,255,0.3)', flexShrink: 0, margin: '0 2px' }} />
           </>)}
 

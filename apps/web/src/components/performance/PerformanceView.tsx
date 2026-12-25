@@ -9,9 +9,8 @@ import { apiGet, errMsg } from '@/lib/api'
 import { P } from '@/lib/palette'
 import { businessToday } from '@/lib/format'
 import { useAutoRefresh } from '@/hooks/useAutoRefresh'
-import DateInput from '@/components/ui/DateInput'
-import { PrimaryButton, SecondaryButton, CARD_LABEL, CARD_VALUE, CARD_NOTE } from '@/components/ui/PageChrome'
-import { Modal, inputCls, labelStyle } from '@/components/admin/userFormUi'
+import { CARD_LABEL, CARD_VALUE, CARD_NOTE } from '@/components/ui/PageChrome'
+import { DateRangeDialog } from '@/components/ui/PeriodSelect'
 import DataTable from '@/components/ui/DataTable'
 import MoodCat from './MoodCat'
 import Link from 'next/link'
@@ -94,35 +93,21 @@ export function Progress({ p, height = 7 }: { p: Period; height?: number }) {
 
 /** The Sales Dashboard's period pills; Custom asks for the two dates first. */
 export function PeriodPills({ view, onChange }: { view: View; onChange: (v: View) => void }) {
-  const [pick, setPick] = useState<{ from: string; to: string } | null>(null)
-  const today = businessToday()
+  const [asking, setAsking] = useState(false)
   return (
     <>
       <div style={{ display: 'flex', gap: 2, background: '#fff', border: `1px solid ${P.border}`, borderRadius: 8, padding: 3, flexWrap: 'wrap' }}>
         {Object.entries(PILLS).map(([key, label]) => {
           const on = key === view.key
           return (
-            <button key={key} type="button" onClick={() => (key === 'custom' ? setPick({ from: view.from ?? '', to: view.to ?? '' }) : onChange({ ...view, key }))}
+            <button key={key} type="button" onClick={() => (key === 'custom' ? setAsking(true) : onChange({ ...view, key }))}
               style={{ background: on ? P.navy : 'transparent', color: on ? '#fff' : P.slate, border: 'none', padding: '5px 13px', borderRadius: 6, fontSize: 11, fontWeight: on ? 600 : 400, cursor: 'pointer', whiteSpace: 'nowrap', transition: 'all 0.15s', fontFamily: F }}>
               {label}{key === 'custom' && on && view.from && view.to && <span style={{ marginLeft: 5, fontSize: 9, opacity: 0.85 }}>({span({ from: view.from, to: view.to })})</span>}
             </button>
           )
         })}
       </div>
-      {pick && (
-        <Modal title="Custom Dates" width={420} onClose={() => setPick(null)}>
-          <form onSubmit={e => { e.preventDefault(); onChange({ key: 'custom', ...pick }); setPick(null) }} style={{ padding: '20px 28px' }}>
-            <div className="grid grid-cols-2 gap-4">
-              <div><label style={labelStyle}>From Date</label><DateInput required value={pick.from} max={pick.to || today} onChange={e => setPick({ ...pick, from: e.target.value })} className={inputCls} /></div>
-              <div><label style={labelStyle}>To Date</label><DateInput required value={pick.to} min={pick.from || undefined} max={today} onChange={e => setPick({ ...pick, to: e.target.value })} className={inputCls} /></div>
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 20 }}>
-              <SecondaryButton onClick={() => setPick(null)}>Cancel</SecondaryButton>
-              <PrimaryButton type="submit" disabled={!pick.from || !pick.to}>Apply</PrimaryButton>
-            </div>
-          </form>
-        </Modal>
-      )}
+      {asking && <DateRangeDialog from={view.from ?? ''} to={view.to ?? ''} max={businessToday()} onApply={(from, to) => onChange({ key: 'custom', from, to })} onClose={() => setAsking(false)} />}
     </>
   )
 }

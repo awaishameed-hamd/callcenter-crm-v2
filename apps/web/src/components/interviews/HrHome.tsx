@@ -49,7 +49,7 @@ function useDates(k: string, start: Period, periods: Period[], ahead = false) {
   const [cf, setCf] = useKept(`${k}f`, '')
   const [ct, setCt] = useKept(`${k}t`, '')
   const [from, to] = period === 'custom' ? [cf, ct] : periodRange(period, ahead)
-  const filter = <PeriodFilter periods={periods} dim="all" value={period} from={from} to={to} onPick={p => { if (p === 'custom') { setCf(from); setCt(to) } setPeriod(p) }} onFrom={setCf} onTo={setCt} />
+  const filter = <PeriodFilter periods={periods} dim="all" value={period} from={from} to={to} onPick={setPeriod} onDates={(f, t) => { setCf(f); setCt(t); setPeriod('custom') }} />
   return { period, from, to, filter, key: `${from}|${to}` }
 }
 const PAST: Period[] = ['today', 'week', 'month', 'last', 'quarter', 'custom']

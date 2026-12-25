@@ -6,6 +6,7 @@ import api from '@/lib/api'
 import { P } from '@/lib/palette'
 import { useAutoRefresh } from '@/hooks/useAutoRefresh'
 import PillSelect from '@/components/ui/PillSelect'
+import PeriodSelect from '@/components/ui/PeriodSelect'
 import DataTable from '@/components/ui/DataTable'
 import { NAVY, TEAL, F, money, fmtDate, fmtPeriod, KIND_META, METHOD_LABEL, StatCard } from './invoiceShared'
 
@@ -203,8 +204,7 @@ export default function InvoiceDetailsPage() {
       .sort((a, b) => a.label.localeCompare(b.label))
   }, [clients, clientId])
 
-  // Presets fill the two date boxes, Custom hands them back to the user
-  const dates = useMemo(() => range === 'custom' && from && to ? { from, to } : rangeDates(range === 'custom' ? 'thisYear' : range), [range, from, to])
+  const dates = useMemo(() => range === 'custom' ? { from, to } : rangeDates(range), [range, from, to])
 
   const fetchRows = useCallback((silent = false) => {
     if (!silent) setLoading(true)
@@ -274,20 +274,11 @@ export default function InvoiceDetailsPage() {
 
               <div style={{ width: 1, height: 22, background: 'rgba(255,255,255,0.3)', flexShrink: 0, margin: '0 2px' }} />
 
-              <PillSelect
+              <PeriodSelect
                 value={range} onChange={setRange} dimValue="thisYear" minWidth={140}
                 options={RANGES.map(r => ({ value: r.key, label: r.label }))}
+                from={dates.from} to={dates.to} onDates={(f, t) => { setFrom(f); setTo(t); setRange('custom') }}
               />
-
-              {range === 'custom' && (
-                <>
-                  <input type="date" value={from} onChange={e => setFrom(e.target.value)}
-                    style={{ flexShrink: 0, padding: '3px 8px', borderRadius: 30, border: '1.5px solid rgba(255,255,255,0.35)', fontSize: 11, outline: 'none', background: 'rgba(255,255,255,0.15)', color: '#fff', fontFamily: F }} />
-                  <span style={{ color: 'rgba(255,255,255,0.8)', fontSize: 11, fontWeight: 700 }}>to</span>
-                  <input type="date" value={to} onChange={e => setTo(e.target.value)}
-                    style={{ flexShrink: 0, padding: '3px 8px', borderRadius: 30, border: '1.5px solid rgba(255,255,255,0.35)', fontSize: 11, outline: 'none', background: 'rgba(255,255,255,0.15)', color: '#fff', fontFamily: F }} />
-                </>
-              )}
 
               <div style={{ width: 1, height: 22, background: 'rgba(255,255,255,0.3)', flexShrink: 0, margin: '0 2px' }} />
 

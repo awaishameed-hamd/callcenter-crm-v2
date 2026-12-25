@@ -5,8 +5,8 @@
 
 import { useState, useRef, useEffect } from 'react'
 import StyledSelect from '@/components/ui/StyledSelect'
-import PillSelect from '@/components/ui/PillSelect'
-import { PageTitle, FilterBar as CrmFilterBar, FilterDate, DownloadIcon, HEAD_BTN } from '@/components/ui/PageChrome'
+import { PageTitle, FilterBar as CrmFilterBar, DownloadIcon, HEAD_BTN } from '@/components/ui/PageChrome'
+import PeriodSelect from '@/components/ui/PeriodSelect'
 import { pktToday } from '@/lib/format'
 import { HomeButton, AccountingBack } from './scenes'
 export { HomeButton }
@@ -647,7 +647,7 @@ export const FilterBar = CrmFilterBar
 /** White label inside the filter bar, e.g. "Compare". */
 export const FilterLabel = ({ children }) => <span style={{ flexShrink: 0, color: '#fff', fontSize: 12, fontWeight: 700, padding: '0 2px' }}>{children}</span>
 
-// ── Date presets, like QuickBooks Online: pick "Last 30 days" etc., or Custom to type the dates ──
+// ── Date presets, like QuickBooks Online: pick "Last 30 days" etc., or Custom for your own dates ──
 const d0  = (s) => new Date(s + 'T00:00:00Z')
 const iso = (d) => d.toISOString().slice(0, 10)
 const addDays = (s, n) => { const d = d0(s); d.setUTCDate(d.getUTCDate() + n); return iso(d) }
@@ -684,29 +684,20 @@ export function presetRange(key, base = null) {
   return ['', '']   // 'none'
 }
 
-/** A date range chosen from presets. Switching to Custom starts from the dates the preset showed. */
+/** A date range chosen from presets. */
 export function usePeriod(initial = 'last30', base = null, range = null) {
-  const [preset, setRaw] = useState(initial)
+  const [preset, setPreset] = useState(initial)
   const [custom, setCustom] = useState(range ?? ['', ''])
   const [from, to] = preset === 'custom' ? custom : presetRange(preset, base)
   return {
-    preset, from, to,
-    setPreset: (v) => { if (v === 'custom') setCustom([from, to]); setRaw(v) },
-    setFrom: (v) => setCustom(c => [v, c[1]]),
-    setTo:   (v) => setCustom(c => [c[0], v]),
+    preset, from, to, setPreset,
+    setDates: (f, t) => { setCustom([f, t]); setPreset('custom') },
   }
 }
 
-/** Preset pill for the filter bar; the date boxes appear only for Custom. `single` = one "as of" date. */
+/** Preset pill for the filter bar. `single` = one "as of" date. */
 export function PeriodPicker({ p, options = RANGE_PRESETS, single = false }) {
-  return (
-    <>
-      <PillSelect value={p.preset} onChange={p.setPreset} options={options} searchable={false} minWidth={190} />
-      {p.preset === 'custom' && (single
-        ? <FilterDate value={p.to} onChange={p.setTo} title="As of" />
-        : <><FilterDate value={p.from} onChange={p.setFrom} title="From" /><FilterLabel>to</FilterLabel><FilterDate value={p.to} onChange={p.setTo} title="To" /></>)}
-    </>
-  )
+  return <PeriodSelect value={p.preset} onChange={p.setPreset} options={options} minWidth={190} from={p.from} to={p.to} onDates={p.setDates} single={single} />
 }
 
 export function Input({ label, value, onChange, type = 'text', required, placeholder, disabled, className = '' }) {

@@ -5,6 +5,7 @@ import api from '@/lib/api'
 import { uploadFile } from '@/lib/storage'
 import { P } from '@/lib/palette'
 import PillSelect from '@/components/ui/PillSelect'
+import PeriodSelect from '@/components/ui/PeriodSelect'
 import DataTable from '@/components/ui/DataTable'
 import { PILL_BOX, pillBtn, BackButton } from '@/components/ui/PageChrome'
 import InvoiceFormPanel from '@/components/invoices/InvoiceFormPanel'
@@ -53,12 +54,7 @@ export default function InvoicingPage() {
   const [ctxMenu,    setCtxMenu]    = useState<{ x: number; y: number; client: any } | null>(null)
   const [payMenu,    setPayMenu]    = useState<{ x: number; y: number; payment: any } | null>(null)
 
-  // A custom range only applies once both ends are picked, so the ledger doesn't
-  // blank out while the user is halfway through choosing.
-  const bounds = useMemo(() => {
-    if (range !== 'custom') return rangeBounds(range)
-    return customFrom && customTo ? { from: customFrom, to: customTo } : rangeBounds('month')
-  }, [range, customFrom, customTo])
+  const bounds = useMemo(() => (range === 'custom' ? { from: customFrom, to: customTo } : rangeBounds(range)), [range, customFrom, customTo])
 
   const fetchClients = useCallback(() => {
     api.get('/invoices/clients', { params: searchInput ? { search: searchInput } : undefined })
@@ -338,20 +334,11 @@ export default function InvoicingPage() {
 
                 <div style={{ width: 1, height: 22, background: 'rgba(255,255,255,0.3)', flexShrink: 0, margin: '0 2px' }} />
 
-                <PillSelect
+                <PeriodSelect
                   value={range} onChange={v => setRange(v as RangeKey)} dimValue="month" minWidth={140}
                   options={RANGES.map(r => ({ value: r.key, label: r.label }))}
+                  from={bounds.from} to={bounds.to} onDates={(from, to) => { setCustomFrom(from); setCustomTo(to); setRange('custom') }}
                 />
-
-                {range === 'custom' && (
-                  <>
-                    <input type="date" value={customFrom} onChange={e => setCustomFrom(e.target.value)}
-                      style={{ flexShrink: 0, padding: '3px 8px', borderRadius: 30, border: '1.5px solid rgba(255,255,255,0.35)', fontSize: 11, outline: 'none', background: 'rgba(255,255,255,0.15)', color: '#fff', fontFamily: F }} />
-                    <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.7)' }}>to</span>
-                    <input type="date" value={customTo} onChange={e => setCustomTo(e.target.value)}
-                      style={{ flexShrink: 0, padding: '3px 8px', borderRadius: 30, border: '1.5px solid rgba(255,255,255,0.35)', fontSize: 11, outline: 'none', background: 'rgba(255,255,255,0.15)', color: '#fff', fontFamily: F }} />
-                  </>
-                )}
 
                 <span style={{ flex: 1 }} />
 

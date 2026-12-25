@@ -4,9 +4,10 @@ import { useState, useEffect, useCallback } from 'react'
 import { CustomerStatus, Role, FRONTER, UNVERIFIED_STATUSES, fullName } from '@crm/shared'
 import Toast from '@/components/ui/Toast'
 import PillSelect from '@/components/ui/PillSelect'
+import PeriodSelect from '@/components/ui/PeriodSelect'
 import DataTable, { type Column } from '@/components/ui/DataTable'
 import { RowMenu, useRowMenu } from '@/components/ui/RowMenu'
-import { PageShell, PageHeader, FilterBar, FilterSep, FilterSearch, FilterDate, FilterButton, FilterCount, SecondaryButton, ColumnPicker, Pager } from '@/components/ui/PageChrome'
+import { PageShell, PageHeader, FilterBar, FilterSep, FilterSearch, FilterButton, FilterCount, SecondaryButton, ColumnPicker, Pager } from '@/components/ui/PageChrome'
 import { P } from '@/lib/palette'
 import { useAuth } from '@/contexts/AuthContext'
 import { apiGet } from '@/lib/api'
@@ -213,9 +214,8 @@ export default function ReportsPage({ links = false }: { links?: boolean }) {
     const t = setTimeout(() => { if (searchInput.trim() !== filters.search) setF('search', searchInput.trim()) }, 350)
     return () => clearTimeout(t)
   }, [searchInput]) // eslint-disable-line react-hooks/exhaustive-deps
-  const handlePeriod = (p: PeriodKey) => {
+  const handlePeriod = (p: PeriodKey, dates = periodDates(p)) => {
     setPeriod(p)
-    const dates = periodDates(p)
     if (dates) { setFilters(prev => ({ ...prev, ...dates })); setPage(1) }
   }
   const handleReset = () => { setFilters({ ...base, ...periodDates('week')! }); setPeriod('week'); setSearchInput(''); setPage(1) }
@@ -287,14 +287,8 @@ export default function ReportsPage({ links = false }: { links?: boolean }) {
         <FilterBar>
           <FilterSearch value={searchInput} onChange={setSearchInput} placeholder="Search name or phone..." width={210} />
           <FilterSep />
-          <PillSelect value={period} onChange={v => handlePeriod(v as PeriodKey)} dimValue="week" minWidth={150} searchable={false}
-            options={PERIODS.map(p => ({ value: p.key, label: p.label }))} />
-          {period === 'custom' && (
-            <>
-              <FilterDate value={filters.dateFrom} onChange={v => setF('dateFrom', v)} title="From" />
-              <FilterDate value={filters.dateTo} onChange={v => setF('dateTo', v)} title="To" />
-            </>
-          )}
+          <PeriodSelect value={period} onChange={v => handlePeriod(v as PeriodKey)} dimValue="week" minWidth={150} options={PERIODS.map(p => ({ value: p.key, label: p.label }))}
+            from={filters.dateFrom} to={filters.dateTo} onDates={(dateFrom, dateTo) => handlePeriod('custom', { dateFrom, dateTo })} />
           <FilterSep />
           {links && <PillSelect value={filters.link} onChange={v => setF('link', v)} dimValue="" minWidth={140} searchable={false}
             options={[{ value: '', label: 'All Links' }, { value: 'yes', label: 'With Link' }, { value: 'no', label: 'Without Link' }]} />}

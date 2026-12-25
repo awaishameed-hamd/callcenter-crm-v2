@@ -6,7 +6,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Toast from '@/components/ui/Toast'
 import PillSelect from '@/components/ui/PillSelect'
-import { PageShell, PageHeader, HeadPills, FilterBar, FilterDate, FilterButton, FilterCount, SecondaryButton } from '@/components/ui/PageChrome'
+import { PageShell, PageHeader, HeadPills, FilterBar, FilterButton, FilterCount, SecondaryButton } from '@/components/ui/PageChrome'
+import { DateRangeDialog, spanLabel } from '@/components/ui/PeriodSelect'
 import { PERIODS, useReportLists } from '@/components/reports/reportLists'
 import { useAuth } from '@/contexts/AuthContext'
 import { useAutoRefresh } from '@/hooks/useAutoRefresh'
@@ -73,6 +74,7 @@ export default function LiveBoardPage() {
   const [d, setD]             = useState<Board | null>(null)
   const [error, setError]     = useState('')
   const [full, setFull]       = useState(false)
+  const [asking, setAsking]   = useState(false)   // for the custom dates
   const latest = useRef(0)
 
   // The dates are worked out on every fetch: a screen left on moves to the new day by itself
@@ -104,14 +106,12 @@ export default function LiveBoardPage() {
     <PageShell style={full ? { position: 'fixed', inset: 0, zIndex: 100, minHeight: 0, display: 'flex', flexDirection: 'column', padding: '0 28px 20px' } : undefined}>
       {error && <Toast message={error} type="error" onClose={() => setError('')} />}
       <PageHeader title="Live Board" actions={<>
-        <HeadPills value={period} onChange={setPeriod} options={PERIODS.map(p => [p.key, p.label] as const)} />
+        <HeadPills value={period} onChange={p => (p === 'custom' ? setAsking(true) : setPeriod(p))}
+          options={PERIODS.map(p => [p.key, p.key === 'custom' && period === 'custom' ? `${p.label} (${spanLabel(dateFrom, dateTo)})` : p.label] as const)} />
         <SecondaryButton onClick={toggleFull}>{full ? 'Exit Full Screen' : 'Full Screen'}</SecondaryButton>
       </>} />
+      {asking && <DateRangeDialog from={dateFrom} to={dateTo} onApply={(dateFrom, dateTo) => { setPeriod('custom'); setCustom({ dateFrom, dateTo }) }} onClose={() => setAsking(false)} />}
       <FilterBar>
-        {period === 'custom' && (<>
-          <FilterDate value={custom.dateFrom} onChange={v => v && setCustom(c => ({ ...c, dateFrom: v }))} title="From" />
-          <FilterDate value={custom.dateTo} onChange={v => v && setCustom(c => ({ ...c, dateTo: v }))} title="To" />
-        </>)}
         <PillSelect value={filters.verticalType} onChange={setF('verticalType')} dimValue="" minWidth={130} searchable
           options={[{ value: '', label: 'All Verticals' }, ...verticals.map(v => ({ value: v.name, label: v.name }))]} />
         <PillSelect value={filters.did} onChange={setF('did')} dimValue="" minWidth={110} searchable

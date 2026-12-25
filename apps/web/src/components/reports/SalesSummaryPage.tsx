@@ -8,8 +8,9 @@ import { useCallback, useEffect, useState } from 'react'
 import { Role, fullName } from '@crm/shared'
 import Toast from '@/components/ui/Toast'
 import PillSelect from '@/components/ui/PillSelect'
+import PeriodSelect from '@/components/ui/PeriodSelect'
 import DataTable, { type Column } from '@/components/ui/DataTable'
-import { PageShell, PageHeader, HeadPills, FilterBar, FilterSep, FilterSearch, FilterDate, FilterButton, FilterCount } from '@/components/ui/PageChrome'
+import { PageShell, PageHeader, HeadPills, FilterBar, FilterSep, FilterSearch, FilterButton, FilterCount } from '@/components/ui/PageChrome'
 import { ExportBtn, makePDF, makeXLSX } from '@/components/accounting/shared'
 import { P } from '@/lib/palette'
 import { useAuth } from '@/contexts/AuthContext'
@@ -60,7 +61,7 @@ export default function SalesSummaryPage({ by }: { by: By }) {
   useAutoRefresh(() => fetchData(true), { sales: true })
 
   const setF = (name: keyof typeof base, value: string) => setFilters(p => ({ ...p, [name]: value }))
-  const pickPeriod = (p: PeriodKey) => { setPeriod(p); const d = periodDates(p); if (d) setFilters(f => ({ ...f, ...d })) }
+  const pickPeriod = (p: PeriodKey, d = periodDates(p)) => { setPeriod(p); if (d) setFilters(f => ({ ...f, ...d })) }
   const dirty = search || period !== 'week' || filters.source || filters.verticalType || filters.agentId || filters.did || filters.companyId || filters.companyName
 
   const find = search.trim().toLowerCase(), rows = (data?.rows ?? []).filter(r => `${r.client ?? ''} ${r.name} ${r.codes?.join(' ') ?? ''} ${r.vertical ?? ''}`.toLowerCase().includes(find)), heads = data?.dids ?? []
@@ -137,11 +138,8 @@ export default function SalesSummaryPage({ by }: { by: By }) {
         <FilterBar>
           <FilterSearch value={search} onChange={setSearch} placeholder={`Search ${by === 'did' ? 'DID' : FIRST[by].toLowerCase()}...`} width={210} />
           <FilterSep />
-          <PillSelect value={period} onChange={v => pickPeriod(v as PeriodKey)} dimValue="week" minWidth={150} searchable={false} options={PERIODS.map(p => ({ value: p.key, label: p.label }))} />
-          {period === 'custom' && (<>
-            <FilterDate value={filters.dateFrom} onChange={v => setF('dateFrom', v)} title="From" />
-            <FilterDate value={filters.dateTo} onChange={v => setF('dateTo', v)} title="To" />
-          </>)}
+          <PeriodSelect value={period} onChange={v => pickPeriod(v as PeriodKey)} dimValue="week" minWidth={150} options={PERIODS.map(p => ({ value: p.key, label: p.label }))}
+            from={filters.dateFrom} to={filters.dateTo} onDates={(dateFrom, dateTo) => pickPeriod('custom', { dateFrom, dateTo })} />
           <FilterSep />
           <PillSelect value={filters.verticalType} onChange={v => setF('verticalType', v)} dimValue="" minWidth={130} searchable
             options={[{ value: '', label: 'All Verticals' }, ...verticals.map(v => ({ value: v.name, label: v.name }))]} />

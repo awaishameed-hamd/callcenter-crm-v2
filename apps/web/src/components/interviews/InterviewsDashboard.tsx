@@ -129,7 +129,6 @@ export default function InterviewsDashboard({ onDrill, notify }: { onDrill: (d: 
   useEffect(() => { load() }, [from, to]) // eslint-disable-line react-hooks/exhaustive-deps
   useAutoRefresh(load)
 
-  const pick = (p: Period) => { if (p === 'custom') { setCf(from); setCt(to) } setPeriod(p) }
   const open = (view: string, result = '') => onDrill({ view, result, from, to })
 
   const cols = (c: string): React.CSSProperties => ({ display: 'grid', gridTemplateColumns: compact ? 'minmax(0, 1fr)' : c, gap: 12, marginBottom: 12, alignItems: 'start' })
@@ -137,7 +136,7 @@ export default function InterviewsDashboard({ onDrill, notify }: { onDrill: (d: 
   return (
     <div style={{ fontFamily: FONT }}>
       <FilterBar>
-        <PeriodFilter periods={['month', 'last', 'quarter', 'custom']} dim="quarter" value={period} from={from} to={to} onPick={pick} onFrom={setCf} onTo={setCt} />
+        <PeriodFilter periods={['month', 'last', 'quarter', 'custom']} dim="quarter" value={period} from={from} to={to} onPick={setPeriod} onDates={(f, t) => { setCf(f); setCt(t); setPeriod('custom') }} />
         {period !== 'quarter' && <FilterButton onClick={() => setPeriod('quarter')}>Reset</FilterButton>}
         {d && <FilterCount>{d.total} candidate{d.total === 1 ? '' : 's'}</FilterCount>}
       </FilterBar>

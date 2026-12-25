@@ -9,8 +9,8 @@ import { formatTime12h } from '@/lib/utils'
 import { fullName } from '@crm/shared'
 import { staffRole, rolePill, hasHrDesk } from '@/lib/roles'
 import { useAuth } from '@/contexts/AuthContext'
-import PillSelect from '@/components/ui/PillSelect'
-import { FilterDate, CARD_LABEL, CARD_VALUE, BackButton } from '@/components/ui/PageChrome'
+import PeriodSelect from '@/components/ui/PeriodSelect'
+import { CARD_LABEL, CARD_VALUE, BackButton } from '@/components/ui/PageChrome'
 import AttTabs from './AttTabs'
 import AttendanceApplicabilitySettings from '@/components/settings/AttendanceApplicabilitySettings'
 import { periodDates, pktToday, type PeriodKey } from '@/lib/format'
@@ -97,7 +97,7 @@ export default function AttendanceApprovalPage() {
   const hrDesk = hasHrDesk(user)
   const [period,    setPeriod]    = useKept<PeriodKey>('period', 'today')
   const [range,     setRange]     = useKept('range', periodDates('today', pktToday())!)
-  const pickPeriod = (p: PeriodKey) => { setPeriod(p); const d = periodDates(p, pktToday()); if (d) setRange(d) }
+  const pickPeriod = (p: PeriodKey, d = periodDates(p, pktToday())) => { setPeriod(p); if (d) setRange(d) }
   const rangeLabel = range.dateFrom === range.dateTo ? range.dateFrom : `${range.dateFrom} to ${range.dateTo}`
   const [search,    setSearch]    = useKept('q', '')
   const [statusTab, setStatusTab] = useKept('status', 'all')
@@ -273,13 +273,8 @@ export default function AttendanceApprovalPage() {
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, background: P.teal, borderRadius: 40, padding: '5px 8px', flexWrap: 'nowrap' }}>
 
           {/* Date */}
-          <PillSelect value={period} onChange={v => pickPeriod(v as PeriodKey)} dimValue="today" minWidth={140} searchable={false} options={PERIODS} />
-          {period === 'custom' && (
-            <>
-              <FilterDate value={range.dateFrom} onChange={v => setRange(r => ({ ...r, dateFrom: v }))} title="From" />
-              <FilterDate value={range.dateTo} onChange={v => setRange(r => ({ ...r, dateTo: v }))} title="To" />
-            </>
-          )}
+          <PeriodSelect value={period} onChange={v => pickPeriod(v as PeriodKey)} dimValue="today" minWidth={140} options={PERIODS}
+            from={range.dateFrom} to={range.dateTo} onDates={(dateFrom, dateTo) => pickPeriod('custom', { dateFrom, dateTo })} />
 
           {/* Separator */}
           <div style={{ width: 1, height: 22, background: 'rgba(255,255,255,0.3)', flexShrink: 0, margin: '0 2px' }} />

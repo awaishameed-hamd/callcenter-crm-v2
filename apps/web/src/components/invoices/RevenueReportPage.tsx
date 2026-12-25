@@ -7,9 +7,9 @@
 import { useState, useEffect, useCallback } from 'react'
 import { apiGet } from '@/lib/api'
 import { useAutoRefresh } from '@/hooks/useAutoRefresh'
-import PillSelect from '@/components/ui/PillSelect'
+import PeriodSelect from '@/components/ui/PeriodSelect'
 import DataTable, { type Column } from '@/components/ui/DataTable'
-import { PageShell, PageHeader, HeadPills, FilterBar, FilterDate, FilterCount } from '@/components/ui/PageChrome'
+import { PageShell, PageHeader, HeadPills, FilterBar, FilterCount } from '@/components/ui/PageChrome'
 import { usd } from '@/lib/format'
 import { P } from '@/lib/palette'
 import { useKept } from '@/lib/drill'
@@ -58,14 +58,8 @@ export default function RevenueReportPage() {
     <PageShell>
       <PageHeader title="Revenue Report" actions={<HeadPills value={group} onChange={v => { if (v !== group) { setGroup(v); setRows([]) } }} options={GROUPS} />} />
       <FilterBar>
-        <PillSelect value={period} onChange={setPeriod} dimValue="month" minWidth={140} options={PERIODS} />
-        {period === 'custom' && (
-          <>
-            <FilterDate value={fromDate} onChange={setFromDate} title="From" />
-            <span style={{ color: 'rgba(255,255,255,0.8)', fontSize: 11, fontWeight: 700 }}>to</span>
-            <FilterDate value={toDate} onChange={setToDate} title="To" />
-          </>
-        )}
+        <PeriodSelect value={period} onChange={setPeriod} dimValue="month" minWidth={140} options={PERIODS}
+          from={fromDate} to={toDate} onDates={(from, to) => { setFromDate(from); setToDate(to); setPeriod('custom') }} />
         {!loading && <FilterCount>{rows.length} {rows.length === 1 ? 'row' : 'rows'}</FilterCount>}
       </FilterBar>
 

@@ -9,7 +9,8 @@ import { useAuth } from '@/contexts/AuthContext'
 import { useLayout } from '@/components/layout/AppLayout'
 import DataTable, { type Column } from '@/components/ui/DataTable'
 import PillSelect from '@/components/ui/PillSelect'
-import { PageShell, PageTitle, StatCard, FilterBar, FilterSep, FilterSearch, FilterDate, FilterButton, FilterCount, Pager } from '@/components/ui/PageChrome'
+import PeriodSelect from '@/components/ui/PeriodSelect'
+import { PageShell, PageTitle, StatCard, FilterBar, FilterSep, FilterSearch, FilterButton, FilterCount, Pager } from '@/components/ui/PageChrome'
 import { PERIODS, useReportLists } from '@/components/reports/reportLists'
 import { buildCols, cell } from '@/components/reports/saleColumns'
 import { useAutoRefresh } from '@/hooks/useAutoRefresh'
@@ -100,6 +101,7 @@ export default function ApprovalsList({ viewSwitch, actions, onOpen, othersOn }:
       },
     })),
   ]
+  const shown = periodDates(period as PeriodKey) ?? f
   const all = (label: string) => ({ value: '', label })
   const dirty = Object.entries(f).some(([k, v]) => k !== 'listPage' && v !== base[k as keyof typeof base])
 
@@ -121,12 +123,8 @@ export default function ApprovalsList({ viewSwitch, actions, onOpen, othersOn }:
       <FilterBar>
         <FilterSearch value={typed} onChange={setTyped} placeholder="Search name or phone..." width={210} />
         <FilterSep />
-        <PillSelect value={period} dimValue="all" minWidth={130} searchable={false} options={[{ value: 'all', label: 'All Dates' }, ...PERIODS.map(p => ({ value: p.key, label: p.label }))]}
-          onChange={v => set({ period: v, ...periodDates((v === 'custom' ? period : v) as PeriodKey) })} />
-        {period === 'custom' && (<>
-          <FilterDate value={f.dateFrom} onChange={v => set({ dateFrom: v })} title="From" />
-          <FilterDate value={f.dateTo} onChange={v => set({ dateTo: v })} title="To" />
-        </>)}
+        <PeriodSelect value={period} dimValue="all" minWidth={130} options={[{ value: 'all', label: 'All Dates' }, ...PERIODS.map(p => ({ value: p.key, label: p.label }))]}
+          onChange={v => set({ period: v, dateFrom: '', dateTo: '' })} from={shown.dateFrom} to={shown.dateTo} onDates={(dateFrom, dateTo) => set({ period: 'custom', dateFrom, dateTo })} />
         <FilterSep />
         <PillSelect value={stage} onChange={v => set({ stage: v })} dimValue="" minWidth={160} searchable={false} options={STAGES} />
         <PillSelect value={f.verticalType} onChange={v => set({ verticalType: v })} dimValue="" minWidth={130} searchable options={[all('All Verticals'), ...verticals.map(v => ({ value: v.name, label: v.name }))]} />

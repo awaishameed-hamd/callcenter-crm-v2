@@ -5,8 +5,8 @@
 
 import { useEffect, useState } from 'react'
 import { P } from '@/lib/palette'
-import { pillBtn, PageTitle, HEAD_BTN, FilterDate } from '@/components/ui/PageChrome'
-import PillSelect from '@/components/ui/PillSelect'
+import PeriodSelect from '@/components/ui/PeriodSelect'
+import { pillBtn, PageTitle, HEAD_BTN } from '@/components/ui/PageChrome'
 import { Svg, Info, popFill, POP_EYEBROW, POP_TITLE, HEAD, HEAD_INK, BEBAS, CRISP } from '@/components/sales/saleUi'
 import { addDaysStr, monthStartStr, periodDates, weekStartStr } from '@/lib/format'
 import { inkOn } from '@/lib/saleHead'
@@ -304,7 +304,7 @@ export function CandidateBar({ eyebrow, name, sub, below, children }: { eyebrow:
 /** Label over a value, as New Sale and Approvals show one */
 export const Detail = Info
 
-// ── Dates, as the General Report filters them: a period, and two dates only for Custom ──
+// ── Dates, as the General Report filters them ──
 export type Period = 'all' | 'today' | 'week' | 'month' | 'last' | 'quarter' | 'custom'
 const PERIOD_LABEL: Record<Period, string> = { all: 'All Dates', today: 'Today', week: 'This Week', month: 'This Month', last: 'Last Month', quarter: 'Last 3 Months', custom: 'Custom' }
 /** From and to of a period in Pakistan dates. `ahead`: a week or month runs to its last day, for interviews still to come. */
@@ -317,15 +317,10 @@ export function periodRange(p: Period, ahead = false): [string, string] {
   const d = periodDates(p, t)
   return d ? [d.dateFrom, d.dateTo] : ['', '']
 }
-export function PeriodFilter({ periods, value, dim, from, to, onPick, onFrom, onTo }: {
-  periods: Period[]; value: Period; dim: Period; from: string; to: string; onPick: (p: Period) => void; onFrom: (v: string) => void; onTo: (v: string) => void
+export function PeriodFilter({ periods, value, dim, from, to, onPick, onDates }: {
+  periods: Period[]; value: Period; dim: Period; from: string; to: string; onPick: (p: Period) => void; onDates: (from: string, to: string) => void
 }) {
-  return (
-    <>
-      <PillSelect value={value} onChange={v => onPick(v as Period)} dimValue={dim} minWidth={150} searchable={false} options={periods.map(p => ({ value: p, label: PERIOD_LABEL[p] }))} />
-      {value === 'custom' && <><FilterDate value={from} onChange={onFrom} title="From" /><FilterDate value={to} onChange={onTo} title="To" /></>}
-    </>
-  )
+  return <PeriodSelect value={value} onChange={v => onPick(v as Period)} dimValue={dim} minWidth={150} options={periods.map(p => ({ value: p, label: PERIOD_LABEL[p] }))} from={from} to={to} onDates={onDates} />
 }
 
 /** Head of a screen opened inside Interviews (a form, an interview): title, pills, actions and a Back that closes it. */

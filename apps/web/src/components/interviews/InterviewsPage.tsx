@@ -183,7 +183,7 @@ export default function InterviewsPage() {
           <FilterSep />
         </>}
         <PeriodFilter periods={['all', 'today', 'week', 'month', 'last', 'custom']} dim="all" value={period} from={from} to={to}
-          onPick={p => { if (p === 'custom') { setCf(from); setCt(to) } setPeriod(p); setPage(1) }} onFrom={v => { setCf(v); setPage(1) }} onTo={v => { setCt(v); setPage(1) }} />
+          onPick={p => { setPeriod(p); setPage(1) }} onDates={(f, t) => { setCf(f); setCt(t); setPeriod('custom'); setPage(1) }} />
         <PillSelect value={kind} onChange={v => { setKind(v); setPage(1) }} dimValue="" minWidth={110}
           options={[{ value: '', label: 'All Kinds' }, { value: 'SCHEDULED', label: 'Scheduled' }, { value: 'WALK_IN', label: 'Walk-in' }]} />
         <PillSelect value={interviewerId} onChange={v => { setInterviewerId(v); setPage(1) }} dimValue="" minWidth={150} options={interviewerOpts} />
