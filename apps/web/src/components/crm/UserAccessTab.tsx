@@ -6,6 +6,7 @@ import { useState, useEffect, useCallback } from 'react'
 import StyledSelect from '@/components/ui/StyledSelect'
 import { apiGet, apiPut, errMsg } from '@/lib/api'
 import type { User } from '@/types'
+import { fullName } from '@crm/shared'
 import DataTable from '@/components/ui/DataTable'
 import { useAutoRefresh } from '@/hooks/useAutoRefresh'
 import { P } from '@/lib/palette'
@@ -43,7 +44,7 @@ export function UserAccessTab({ setToast }: { setToast: SetToast }) {
     setSaving(s => ({ ...s, [user.id]: true }))
     try {
       const res = await apiPut<{ user: User }>(`/crm/users/${user.id}/role`, { role })
-      setToast({ type: 'success', message: `Role updated for ${user.displayName ?? user.userCode}.` })
+      setToast({ type: 'success', message: `Role updated for ${fullName(user) || user.userCode}.` })
       setPending(p => { const n = { ...p }; delete n[user.id]; return n })
       setUsers(us => us.map(u => u.id === user.id ? { ...u, ...res.user } : u))
     } catch (err) {
@@ -67,11 +68,11 @@ export function UserAccessTab({ setToast }: { setToast: SetToast }) {
       containerStyle={{ overflowX: 'visible' }}
       columns={[
         { key: 'code', label: 'User ID', width: 90, headerStyle: { borderTopLeftRadius: 11 }, render: u => <span style={{ fontSize: 12, fontWeight: 700, color: P.teal, letterSpacing: '0.04em' }}>{u.userCode}</span> },
-        { key: 'name', label: 'Name', width: 180, render: u => <span style={{ fontWeight: 600, color: P.textHeading }}>{u.displayName || 'N/A'}</span> },
-        { key: 'role', label: 'Role', width: 170, cellStyle: { overflow: 'visible' }, render: u => (
+        { key: 'name', label: 'Name', width: 220, render: u => <span style={{ fontWeight: 600, color: P.textHeading }}>{fullName(u) || 'N/A'}</span> },
+        { key: 'role', label: 'Role', width: 150, cellStyle: { overflow: 'visible' }, render: u => (
           <StyledSelect value={pending[u.id] ?? u.role} onChange={v => setPending(p => ({ ...p, [u.id]: v }))} options={ROLE_OPTS} borderColor={isDirty(u) ? TEAL : undefined} compact />
         ) },
-        { key: 'dept', label: 'Department', width: 170, render: u => <span style={{ fontSize: 12, color: P.slate }}>{u.department ?? u.managerType ?? 'N/A'}</span> },
+        { key: 'dept', label: 'Department', width: 150, render: u => <span style={{ fontSize: 12, color: P.slate }}>{u.department ?? u.managerType ?? 'N/A'}</span> },
         { key: 'status', label: 'Status', width: 110, render: u => {
           const s = statusOf(u)
           const [bg, color, text] = STATUS_PILL[s]
