@@ -13,7 +13,7 @@ import { formatTime12h } from '@/lib/utils'
 import { pktToday, addDaysStr, periodDates } from '@/lib/format'
 import { staffRole, rolePill, isHrManager, canManageAttendance } from '@/lib/roles'
 import { DateRangeDialog, spanLabel } from '@/components/ui/PeriodSelect'
-import { BackButton } from '@/components/ui/PageChrome'
+import { BackButton, cardFill } from '@/components/ui/PageChrome'
 import { errText } from '@/components/accounting/arShared'
 import { useKept } from '@/lib/drill'
 
@@ -100,15 +100,15 @@ function RangeDetailModal({ emp, label, onClose }: { emp: EmpSummary; label: str
   return (
     <div style={{ background: '#fff', borderRadius: 12, border: `1px solid ${P.border}`, overflow: 'hidden', boxShadow: '0 2px 12px rgba(0,0,0,0.06)' }}>
       {/* Header */}
-      <div style={{ background: '#64748B', padding: '10px 20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0 }}>
+      <div style={{ background: cardFill(P.teal), padding: '10px 20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <h2 style={{ fontFamily: "'Aptos', sans-serif", fontSize: 22, fontWeight: 800, display: 'inline-block', color: '#F1F5F9', letterSpacing: '0.04em', margin: 0 }}>
+          <h2 style={{ fontFamily: "'Aptos', sans-serif", fontSize: 22, fontWeight: 800, display: 'inline-block', color: '#000', letterSpacing: '0.04em', margin: 0 }}>
             {emp.userName}
           </h2>
-          <span style={{ fontSize: 11, padding: '2px 8px', borderRadius: 9999, background: 'rgba(255,255,255,0.18)', color: '#E2E8F0', fontWeight: 700, fontFamily: '"Aptos", sans-serif' }}>
+          <span style={{ fontSize: 11, padding: '2px 8px', borderRadius: 9999, background: 'rgba(255,255,255,0.65)', color: '#000', fontWeight: 700, fontFamily: '"Aptos", sans-serif' }}>
             {staffRole(emp.userRole, emp.userType)}
           </span>
-          <span style={{ fontSize: 11, padding: '2px 8px', borderRadius: 9999, background: 'rgba(255,255,255,0.18)', color: '#E2E8F0', fontWeight: 600, fontFamily: '"Aptos", sans-serif' }}>
+          <span style={{ fontSize: 11, padding: '2px 8px', borderRadius: 9999, background: 'rgba(255,255,255,0.65)', color: '#000', fontWeight: 600, fontFamily: '"Aptos", sans-serif' }}>
             {label}
           </span>
         </div>
@@ -121,13 +121,13 @@ function RangeDetailModal({ emp, label, onClose }: { emp: EmpSummary; label: str
             { label: 'Holiday', val: emp.holiday ?? 0 },
           ].map(({ label, val }) => (
             <span key={label} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-              <span style={{ fontWeight: 900, color: '#F1F5F9', fontSize: 14, fontFamily: '"Aptos", sans-serif' }}>{val}</span>
-              <span style={{ color: '#CBD5E1', fontWeight: 600, fontFamily: '"Aptos", sans-serif' }}>{label}</span>
+              <span style={{ fontWeight: 900, color: '#000', fontSize: 14, fontFamily: '"Aptos", sans-serif' }}>{val}</span>
+              <span style={{ color: '#000', fontWeight: 600, fontFamily: '"Aptos", sans-serif' }}>{label}</span>
             </span>
           ))}
           <button onClick={onClose} style={{
-            marginLeft: 8, cursor: 'pointer', color: '#E2E8F0', fontWeight: 700,
-            background: 'rgba(255,255,255,0.15)', border: '1px solid rgba(255,255,255,0.3)',
+            marginLeft: 8, cursor: 'pointer', color: '#000', fontWeight: 700,
+            background: 'rgba(255,255,255,0.65)', border: `1px solid ${P.teal}55`,
             borderRadius: 8, padding: '4px 12px', fontSize: 12,
             fontFamily: '"Aptos", sans-serif', display: 'flex', alignItems: 'center', gap: 5,
           }}>
@@ -312,19 +312,19 @@ function DetailModal({ emp, month, year, onClose }: { emp: EmpSummary; month: nu
   return (
     <>
     <div style={{ background: '#fff', borderRadius: 12, border: `1px solid ${P.border}`, overflow: 'hidden', boxShadow: '0 2px 12px rgba(0,0,0,0.06)' }}>
-        <div style={{ background: '#64748B', padding: '10px 20px', borderBottom: `1px solid ${P.border}`, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0 }}>
+        <div style={{ background: cardFill(P.teal), padding: '10px 20px', borderBottom: `1px solid ${P.border}`, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <h2 style={{ fontFamily: "'Aptos', sans-serif", fontSize: 22, fontWeight: 800, display: 'inline-block', color: '#F1F5F9', letterSpacing: '0.04em', margin: 0 }}>
+            <h2 style={{ fontFamily: "'Aptos', sans-serif", fontSize: 22, fontWeight: 800, display: 'inline-block', color: '#000', letterSpacing: '0.04em', margin: 0 }}>
               {emp.userName}
             </h2>
-            <span style={{ fontSize: 11, padding: '2px 8px', borderRadius: 9999, background: 'rgba(255,255,255,0.18)', color: '#E2E8F0', fontWeight: 700, fontFamily: '"Aptos", sans-serif' }}>
+            <span style={{ fontSize: 11, padding: '2px 8px', borderRadius: 9999, background: 'rgba(255,255,255,0.65)', color: '#000', fontWeight: 700, fontFamily: '"Aptos", sans-serif' }}>
               {staffRole(emp.userRole, emp.userType)}
             </span>
-            <span style={{ fontSize: 11, padding: '2px 8px', borderRadius: 9999, background: 'rgba(255,255,255,0.18)', color: '#E2E8F0', fontWeight: 600, fontFamily: '"Aptos", sans-serif' }}>
+            <span style={{ fontSize: 11, padding: '2px 8px', borderRadius: 9999, background: 'rgba(255,255,255,0.65)', color: '#000', fontWeight: 600, fontFamily: '"Aptos", sans-serif' }}>
               {MONTH_NAMES[month - 1]} {year}
             </span>
             {canEdit && (
-              <span style={{ fontSize: 10, padding: '2px 8px', borderRadius: 9999, background: 'rgba(255,255,255,0.15)', color: '#E2E8F0', fontWeight: 700, border: '1px solid rgba(255,255,255,0.25)', fontFamily: '"Aptos", sans-serif' }}>
+              <span style={{ fontSize: 10, padding: '2px 8px', borderRadius: 9999, background: 'rgba(255,255,255,0.65)', color: '#000', fontWeight: 700, border: `1px solid ${P.teal}55`, fontFamily: '"Aptos", sans-serif' }}>
                 ✎ Edit Mode
               </span>
             )}
@@ -339,13 +339,13 @@ function DetailModal({ emp, month, year, onClose }: { emp: EmpSummary; month: nu
               { label: 'Holiday', val: summary.holiday },
             ].map(({ label, val }) => (
               <span key={label} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                <span style={{ fontWeight: 900, color: '#F1F5F9', fontSize: 14, fontFamily: '"Aptos", sans-serif' }}>{val}</span>
-                <span style={{ color: '#CBD5E1', fontWeight: 600, fontFamily: '"Aptos", sans-serif' }}>{label}</span>
+                <span style={{ fontWeight: 900, color: '#000', fontSize: 14, fontFamily: '"Aptos", sans-serif' }}>{val}</span>
+                <span style={{ color: '#000', fontWeight: 600, fontFamily: '"Aptos", sans-serif' }}>{label}</span>
               </span>
             ))}
             <button onClick={onClose} style={{
-              marginLeft: 8, cursor: 'pointer', color: '#E2E8F0', fontWeight: 700,
-              background: 'rgba(255,255,255,0.15)', border: '1px solid rgba(255,255,255,0.3)',
+              marginLeft: 8, cursor: 'pointer', color: '#000', fontWeight: 700,
+              background: 'rgba(255,255,255,0.65)', border: `1px solid ${P.teal}55`,
               borderRadius: 8, padding: '4px 12px', fontSize: 12,
               fontFamily: '"Aptos", sans-serif', display: 'flex', alignItems: 'center', gap: 5,
             }}>

@@ -1,5 +1,5 @@
 ﻿'use client'
-import { CARD_LABEL, CARD_VALUE, BackButton } from '@/components/ui/PageChrome'
+import { CARD_LABEL, CARD_VALUE, BackButton, cardFill } from '@/components/ui/PageChrome'
 import { useKept } from '@/lib/drill'
 
 import { useState, useEffect, useMemo } from 'react'
@@ -83,30 +83,30 @@ function CalendarView({ calendar, year, month, userName, userRole, summary }: {
   return (
     <div>
       {/* Header bar, matches Attendance Report's calendar header */}
-      <div style={{ background: '#64748B', padding: '10px 20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0 }}>
+      <div style={{ background: cardFill(P.teal), padding: '10px 20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <h2 style={{ fontFamily: "'Aptos', sans-serif", fontSize: 22, fontWeight: 800, display: 'inline-block', color: '#F1F5F9', letterSpacing: '0.04em', margin: 0 }}>
+          <h2 style={{ fontFamily: "'Aptos', sans-serif", fontSize: 22, fontWeight: 800, display: 'inline-block', color: '#000', letterSpacing: '0.04em', margin: 0 }}>
             {userName ?? 'My Attendance'}
           </h2>
           {userRole && (
-            <span style={{ fontSize: 11, padding: '2px 8px', borderRadius: 9999, background: 'rgba(255,255,255,0.18)', color: '#E2E8F0', fontWeight: 700, fontFamily: '"Aptos", sans-serif' }}>
+            <span style={{ fontSize: 11, padding: '2px 8px', borderRadius: 9999, background: 'rgba(255,255,255,0.65)', color: '#000', fontWeight: 700, fontFamily: '"Aptos", sans-serif' }}>
               {userRole}
             </span>
           )}
-          <span style={{ fontSize: 11, padding: '2px 8px', borderRadius: 9999, background: 'rgba(255,255,255,0.18)', color: '#E2E8F0', fontWeight: 600, fontFamily: '"Aptos", sans-serif' }}>
+          <span style={{ fontSize: 11, padding: '2px 8px', borderRadius: 9999, background: 'rgba(255,255,255,0.65)', color: '#000', fontWeight: 600, fontFamily: '"Aptos", sans-serif' }}>
             {MONTH_NAMES[month - 1]} {year}
           </span>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 18, fontSize: 12 }}>
           {[
-            { label: 'Present', val: summary.present ?? 0, color: '#86efac' },
-            { label: 'Absent',  val: summary.absent ?? 0,  color: '#fca5a5' },
-            { label: 'Late',    val: summary.late ?? 0,    color: '#fde68a' },
-            { label: 'Leave',   val: summary.leave ?? 0,   color: '#93c5fd' },
-            { label: 'Holiday', val: summary.holiday ?? 0, color: '#ddd6fe' },
-          ].map(({ label, val, color }) => (
-            <span key={label} style={{ display: 'flex', alignItems: 'center', gap: 4, color: '#F1F5F9', fontFamily: '"Aptos", sans-serif', fontWeight: 700 }}>
-              <span style={{ color }}>{val}</span> {label}
+            { label: 'Present', val: summary.present ?? 0 },
+            { label: 'Absent',  val: summary.absent ?? 0 },
+            { label: 'Late',    val: summary.late ?? 0 },
+            { label: 'Leave',   val: summary.leave ?? 0 },
+            { label: 'Holiday', val: summary.holiday ?? 0 },
+          ].map(({ label, val }) => (
+            <span key={label} style={{ display: 'flex', alignItems: 'center', gap: 4, color: '#000', fontFamily: '"Aptos", sans-serif', fontWeight: 700 }}>
+              <span>{val}</span> {label}
             </span>
           ))}
         </div>

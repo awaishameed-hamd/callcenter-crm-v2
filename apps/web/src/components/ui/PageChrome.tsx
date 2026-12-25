@@ -71,12 +71,15 @@ export const CARD_NOTE: React.CSSProperties = { fontFamily: CARD_FONT, color: '#
 const TIGHT_NOTE: React.CSSProperties = { fontSize: 10.5, letterSpacing: '-0.03em' }
 
 /** The Sales Dashboard's number card: heading, number and note on the left, small figures on the right. `on`: its sales are the ones listed below. `slim`: a little lower, for a card with no note (84px: 59 looked squeezed, 92 too tall; user, 2026-12-25). */
+/** A Dashboard card's fill; the attendance calendars' heading wears the Approved card's (user, 2026-12-26) */
+export const cardFill = (color: string) => `linear-gradient(135deg, color-mix(in srgb, ${color} 30%, #fff) 0%, color-mix(in srgb, ${color} 14%, #fff) 100%)`
+
 export function StatCard({ label, value, color, hint, lines, loading, onClick, title, on, slim }: {
   label: string; value: React.ReactNode; color: string; hint?: string | null; lines?: { label: string; value: React.ReactNode }[] | null
   loading?: boolean; onClick?: () => void; title?: string; on?: boolean; slim?: boolean
 }) {
   return (
-    <div onClick={onClick} title={title} style={{ cursor: onClick ? 'pointer' : undefined, background: `linear-gradient(135deg, color-mix(in srgb, ${color} 30%, #fff) 0%, color-mix(in srgb, ${color} 14%, #fff) 100%)`, border: `1px solid ${on ? color : `${color}55`}`, boxShadow: on ? `0 0 0 1px ${color}` : undefined, borderRadius: 8, padding: slim ? '10px 14px' : 14, minHeight: slim ? 84 : 80, boxSizing: 'border-box', display: 'flex', justifyContent: 'space-between', alignItems: slim ? 'center' : 'flex-start', overflow: 'hidden' }}>
+    <div onClick={onClick} title={title} style={{ cursor: onClick ? 'pointer' : undefined, background: cardFill(color), border: `1px solid ${on ? color : `${color}55`}`, boxShadow: on ? `0 0 0 1px ${color}` : undefined, borderRadius: 8, padding: slim ? '10px 14px' : 14, minHeight: slim ? 84 : 80, boxSizing: 'border-box', display: 'flex', justifyContent: 'space-between', alignItems: slim ? 'center' : 'flex-start', overflow: 'hidden' }}>
       <div style={{ minWidth: 0 }}>
         <div style={CARD_LABEL}>{label}</div>
         {loading
