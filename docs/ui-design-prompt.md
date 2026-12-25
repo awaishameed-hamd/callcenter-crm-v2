@@ -76,7 +76,7 @@ Fonts and where they appear:
 | Font | Source | Use |
 |---|---|---|
 | **Aptos** (Regular 400, Bold 700, Italic) | Self-hosted TTF in `/public/fonts` | All body text, tables, inputs, buttons. Only two weights are declared so anything heavier than 700 renders as true Bold. |
-| **Amasis MT Pro**, else **Bitter** | Amasis from the computer, Bitter from Google Fonts | Page titles, uppercase, teal, 24px (17px in side panels); number card headings, 12px. Weight 700 |
+| **Amasis MT Pro**, else **Bitter** | Amasis from the computer, Bitter from Google Fonts | Page titles, uppercase, teal, 24px (17px in side panels), italic, weight 900; number card headings, navy, 10.5px, weight 500 |
 | **Ethnocentric Rg** | fonts.cdnfonts.com | Only the brand wordmark "META-VOICE" in the sidebar (1.15rem) and the **New Sale** button (14px). Weight 300. |
 | **Rajdhani** 400–700 | Google Fonts | Sidebar nav items (16px, 600, letter-spacing .03em), field labels on sale forms (12.5px, 700, uppercase, .06em), CRM sub-menu, action buttons (12.5px uppercase) |
 | **Bebas Neue** | Google Fonts | Big customer names in summary bars (22px, .05em), DID codes (17px), the **Record Sale** button (20px, .12em). Always `font-weight 400; font-synthesis none`. |
