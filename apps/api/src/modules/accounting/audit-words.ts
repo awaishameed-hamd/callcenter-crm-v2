@@ -46,7 +46,8 @@ const LABEL: Record<string, string> = {
   from: 'Applies from', company: 'Company rate', companyNon: 'Company rate, not active', other: 'Others rate', otherNon: 'Others rate, not active', levy: 'Tax', authority: 'Paid to', basis: 'Worked out on',
   floor: 'Yearly minimum', hints: 'Words', endsOn: 'Last day', psid: 'PSID', cprNo: 'CPR number', depositedOn: 'Deposited on', voucherId: 'Entry', taxCodeId: 'Tax code', fbrNumber: 'FBR number', fbrCode: 'FBR code',
   ruleId: 'Bank rule', categoryId: 'Account used', textContains: 'Words to find', minAmount: 'Amount from', maxAmount: 'Amount up to', chargeVoucherId: 'Bank charges entry', interestVoucherId: 'Interest entry', matchLineId: 'Matched entry line',
-  sourceVoucherId: 'Bought in', tagToken: 'QR tag', logoKey: 'Logo', lifeMonths: 'Life (months)', parentId: 'Part of', costCentreId: 'Cost centre', projectId: 'Project', locationId: 'Location', rateDate: 'Rate date',
+  sourceVoucherId: 'Bought in', tagToken: 'QR tag', logoKey: 'Logo', thanksLine: 'Closing line of papers', paymentTerms: 'Payment terms (days)', creditReasons: 'Credit note reasons', debitReasons: 'Debit note reasons', matchDays: 'Days to match in Banking', yearStart: 'Financial year starts in month', invoiceDays: 'Client invoices due after (days)', invoiceMethods: 'Client payment methods',
+  coreManagement: 'Shown as core management', slipNote: 'Line under the pay slip', lifeMonths: 'Life (months)', parentId: 'Part of', costCentreId: 'Cost centre', projectId: 'Project', locationId: 'Location', rateDate: 'Rate date',
 }
 const WORDS: Record<string, string> = { slm: 'Straight line', wdv: 'Reducing balance', uop: 'By use', wht_deducted: 'Withheld from vendors', wht_suffered: 'Withheld by customers', sales: 'Sales tax', posted: 'Posted', none: 'None' }
 // Bookkeeping columns nobody needs to read: ids, who and when (shown once for the whole save), search indexes, stored copies

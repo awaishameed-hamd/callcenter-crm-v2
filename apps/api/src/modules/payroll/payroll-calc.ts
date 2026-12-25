@@ -185,6 +185,8 @@ export interface PayrollSettings {
   staffExpenseAccountId?: string | null   // agent = Non management salaries, staff = Management salaries (the profile's department)
   journalSides?: Record<string, 'debit' | 'credit'>   // a column's side on the salary journal when not the usual one, by item id or built-in key
   statutory?: StatutorySettings   // Phase 7; none = all off
+  coreManagement?: string[]       // employee codes whose pay the net payable is also shown without (user, 2026-12-25: picked in Settings)
+  slipNote?: string               // the line under a pay slip
 }
 
 export const DEFAULT_SETTINGS: PayrollSettings = {
@@ -197,6 +199,8 @@ export const DEFAULT_SETTINGS: PayrollSettings = {
   notOnPayroll: [],
   columns: { travelling: 'off', other: 'off', lateDock: 'on', paid: 'on', balance: 'on', bank: 'on', accountTitle: 'on', accountNo: 'on' },
   labels: {},
+  coreManagement: ['M0001', 'M0003', 'M0004', 'M0007'],
+  slipNote: 'This is a system generated payslip.',
 }
 
 /** Whether a built-in column counts, for settings saved before the column existed too. */

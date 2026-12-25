@@ -38,6 +38,11 @@ let savedMenu: SavedMenu | null = null   // set by the sidebar when it loads and
 export const setAccountingMenu = (s: SavedMenu) => { savedMenu = s; listeners.forEach(l => l()) }
 export const useAccountingMenu = () => accountingMenu(useSyncExternalStore(subscribe, () => savedMenu, () => null)).shown
 
+/** The month the financial year starts in, from Accounting Settings (loadAccSettings): "This year" on every report goes by it */
+export const fiscal = { month: 1 }
+/** The first day of the financial year a date falls in */
+export const yearStart = (d: string) => `${Number(d.slice(0, 4)) - (Number(d.slice(5, 7)) < fiscal.month ? 1 : 0)}-${String(fiscal.month).padStart(2, '0')}-01`
+
 type Spot = { tab: string; intent: string | null }
 type Nav = Spot & { n: number; from: Spot | null; depth: number }   // depth: Accounting steps behind this one, for Back
 /** Imports and Audit Trail were sections of their own: anything still asking for one gets its page in Settings. */

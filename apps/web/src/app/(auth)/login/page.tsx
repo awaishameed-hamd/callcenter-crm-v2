@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useAuth, type LoginResponse } from '@/contexts/AuthContext'
 import { roleHome } from '@/lib/roles'
+import { API_URL } from '@/lib/api'
 
 const fieldStyle: React.CSSProperties = {
   position: 'relative', display: 'flex', alignItems: 'center', background: '#e6ebee',
@@ -127,7 +128,7 @@ export default function LoginPage() {
         <header style={{ textAlign: 'center', marginBottom: 32 }}>
           <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 22 }}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/logo.png" alt="Meta Voice logo" style={{ width: 130, height: 'auto', filter: 'drop-shadow(0 12px 22px rgba(74,90,99,.3))' }} />
+            <img src={`${API_URL}/brand/logo`} onError={e => { if (!e.currentTarget.src.endsWith('/logo.png')) e.currentTarget.src = '/logo.png' }} alt="Company logo" style={{ width: 130, height: 'auto', filter: 'drop-shadow(0 12px 22px rgba(74,90,99,.3))' }} />
           </div>
           <h1 style={{ fontFamily: "'Outfit', sans-serif", fontSize: 38, fontWeight: 700, letterSpacing: '-.02em', color: '#4a5a63', lineHeight: 1.05, margin: 0 }}>User Login</h1>
           <p style={{ marginTop: 16, fontSize: 13, letterSpacing: '.22em', textTransform: 'uppercase', color: '#8a9aa2', fontWeight: 700 }}>Welcome to Meta-Voice</p>

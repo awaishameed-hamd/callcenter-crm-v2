@@ -8,6 +8,7 @@ import { V, fail } from '../../common/utils/validate'
 import { PKT_TZ, todayIn, dateOnly, fmtDateOnly, parseYmd, ymd, addDays, monthEnd } from '../../common/utils/time'
 import { AccountingService } from './accounting.service'
 import { fbrSettings, readFbrSettings, type FbrSettings } from './fbr'
+import { COMPANY_KEY, FIXED_REASONS, companySettings, readCompany, readDays, readList, yearStart, type Company } from '../../common/company'
 import { runEngine, posOf, posAfter, Params, Method, Ev, EngineIn } from './fa-engine'
 
 /**
@@ -53,8 +54,8 @@ const METHODS = ['slm', 'wdv', 'uop', 'none'] as const
 const PREFIX: Record<Register, string> = { ppe: 'FA', intangible: 'IA', investment: 'IP' }
 const FREQS = ['monthly', 'quarterly', 'yearly'] as const
 /** Accounting settings (user, 2026-12-23, as a company's settings in QuickBooks): the reporting period depreciation posts by, which dimensions entries use, the investment property model */
-export type Settings = {
-  companyName: string; address: string | null; phone: string | null; email: string | null; ntn: string | null; strn: string | null; logoKey: string | null
+export type Settings = Company & {
+  ntn: string | null; strn: string | null
   frequency: (typeof FREQS)[number]; ipModel: 'cost' | 'fair_value'; useLocations: boolean; useProjects: boolean; useCostCentres: boolean
   currencies: string[]; lockDate: string | null; lockedBy: string | null; lockedAt: string | null; require2fa: boolean
   taxEnabled: boolean; reminderDays: number | null; fbr: FbrSettings
@@ -63,7 +64,6 @@ export type Settings = {
 export const DEFAULT_CURRENCIES = ['PKR', 'USD', 'GBP', 'EUR']
 const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v : null)
 const keyList = (v: unknown): v is string[] => Array.isArray(v) && v.length <= 50 && new Set(v).size === v.length && v.every(k => typeof k === 'string' && /^[a-z]{1,30}$/.test(k))
-const SETTINGS_KEY = 'accounting_settings'
 const ACC_SELECT = { id: true, accountName: true, accountCode: true, level3: true, level4: true, level5: true, parentId: true, isPosting: true } as const
 // As POSTED in accounting.service (not imported: the two files load each other)
 const VOUCHER_LIVE: Prisma.VoucherWhereInput = { status: { in: ['posted', 'reversed'] } }
@@ -84,12 +84,11 @@ export class FixedAssetsService {
   // ══ Settings, classes and rooms ═══════════════════════════════════════════
 
   async settings(): Promise<Settings> {
-    const raw = await this.prisma.appSetting.findUnique({ where: { key: SETTINGS_KEY } })
+    const raw = await this.prisma.appSetting.findUnique({ where: { key: COMPANY_KEY } })
     const s = raw ? JSON.parse(raw.value) : {}
     return {
-      companyName: typeof s.companyName === 'string' && s.companyName.trim() ? s.companyName : 'Meta Voice',   // on asset tags and their page
-      // Company profile (user, 2026-12-23): printed on invoices, statements and other papers
-      address: str(s.address), phone: str(s.phone), email: str(s.email), ntn: str(s.ntn), strn: str(s.strn), logoKey: str(s.logoKey),
+      // Company profile (user, 2026-12-23): printed on asset tags, invoices, statements and other papers; and the lists of the books
+      ...readCompany(s), ntn: str(s.ntn), strn: str(s.strn),
       // Currencies entries may use; PKR is the books' own currency and always first
       currencies: Array.isArray(s.currencies) && s.currencies.length ? ['PKR', ...s.currencies.filter((c: string) => c !== 'PKR')] : DEFAULT_CURRENCIES,
       // Books lock (user, 2026-12-23): nothing posted on or before it changes; enforced by a database trigger, not only here
@@ -150,7 +149,15 @@ export class FixedAssetsService {
     const menu = b.menu ?? cur.menu, menuHidden = b.menuHidden ?? cur.menuHidden
     if (!keyList(menu) || !keyList(menuHidden)) fail('The accounting menu is not a valid list.')
     const text = (k: string, label: string, max: number) => (b[k] === undefined ? (cur as any)[k] : V.str(b[k], label, { max }) ?? null)
+    const reasons = (k: 'creditReasons' | 'debitReasons', label: string) => (b[k] === undefined ? cur[k] : readList(b[k], label, FIXED_REASONS[k]))
     const next: Settings = {
+      thanksLine: text('thanksLine', 'The closing line', 200),
+      paymentMethods: b.paymentMethods === undefined ? cur.paymentMethods : readList(b.paymentMethods, 'Payment methods'),
+      invoiceMethods: b.invoiceMethods === undefined ? cur.invoiceMethods : readList(b.invoiceMethods, 'Payment methods'),
+      paymentTerms: b.paymentTerms === undefined ? cur.paymentTerms : readDays(b.paymentTerms, 'Payment terms'),
+      creditReasons: reasons('creditReasons', 'Credit note reasons'), debitReasons: reasons('debitReasons', 'Debit note reasons'),
+      matchDays: V.int(b.matchDays, 'Days to match', { min: 0, max: 60 }) ?? cur.matchDays, yearStart: V.int(b.yearStart, 'First month of the year', { min: 1, max: 12 }) ?? cur.yearStart,
+      invoiceDays: V.int(b.invoiceDays, 'Days to pay', { min: 0, max: 365 }) ?? cur.invoiceDays,
       companyName: V.str(b.companyName, 'Company name', { max: 120 }) ?? cur.companyName,
       address: text('address', 'Address', 300), phone: text('phone', 'Phone', 40), email, ntn: text('ntn', 'NTN', 30), strn: text('strn', 'STRN', 30), logoKey,
       currencies, lockDate, lockedBy, lockedAt, require2fa, taxEnabled: V.bool(b.taxEnabled) ?? cur.taxEnabled,
@@ -159,7 +166,7 @@ export class FixedAssetsService {
       useLocations: V.bool(b.useLocations) ?? cur.useLocations, useProjects: V.bool(b.useProjects) ?? cur.useProjects, useCostCentres: V.bool(b.useCostCentres) ?? cur.useCostCentres,
     }
     const value = JSON.stringify(next)
-    await this.prisma.appSetting.upsert({ where: { key: SETTINGS_KEY }, update: { value }, create: { key: SETTINGS_KEY, value } })
+    await this.prisma.appSetting.upsert({ where: { key: COMPANY_KEY }, update: { value }, create: { key: COMPANY_KEY, value } })
     return next
   }
 
@@ -425,7 +432,7 @@ export class FixedAssetsService {
       this.prisma.fixedAsset.findMany({ where, include: { subLocation: { select: { name: true } } }, orderBy: { code: 'asc' } }),
       this.balances(),
       this.prisma.location.findMany({ select: { id: true, name: true } }),
-      this.prisma.voucherLine.groupBy({ by: ['assetId', 'accountId', 'assetEvent'], where: { assetId: { not: null }, accountId: { in: [...accMap.keys()] }, voucher: { ...VOUCHER_LIVE, date: { gte: dateOnly(ymd(parseYmd(today).y, 1, 1)), lte: dateOnly(today) } } }, _sum: { debitPkr: true, creditPkr: true } }),
+      this.prisma.voucherLine.groupBy({ by: ['assetId', 'accountId', 'assetEvent'], where: { assetId: { not: null }, accountId: { in: [...accMap.keys()] }, voucher: { ...VOUCHER_LIVE, date: { gte: dateOnly(yearStart(today, (await companySettings(this.prisma)).yearStart)), lte: dateOnly(today) } } }, _sum: { debitPkr: true, creditPkr: true } }),
     ])
     const rows = assets.map(a => {
       const b = bal.get(a.id), acc = accMap.get(a.accountId)
@@ -483,8 +490,8 @@ export class FixedAssetsService {
     const now = runEngine(s.input, posAfter(today))
     const costModel = s.model === 'revaluation' ? runEngine({ ...s.input, skip: ['revaluation'] }, posAfter(today)) : null
     // The next periods, as the runs would post them
-    const freq = (await this.settings()).frequency
-    const ends = this.periodEnds(addDays(today, 1), ymd(parseYmd(today).y + 2, 12, 31), freq).slice(0, 12)
+    const { frequency, yearStart: first } = await this.settings()
+    const ends = this.periodEnds(addDays(today, 1), ymd(parseYmd(today).y + 2, 12, 31), frequency, first).slice(0, 12)
     let prev = runEngine(s.input, posAfter(today)).dep
     const projection = ends.map(e => { const d = runEngine(s.input, posAfter(e)).dep; const row = { periodEnd: e, charge: r2(d - prev) }; prev = d; return row })
     const [loc, sub, parts, parent] = await Promise.all([
@@ -1111,11 +1118,11 @@ export class FixedAssetsService {
       }
       const change = await tx.fixedAssetChange.create({ data: { assetId: id, kind, date: dateOnly(date), ...p, note, createdById: actorId } })
       s = await this.state(tx, id)
-      const yearStart = ymd(parseYmd(date).y, 1, 1)
+      const yearFrom = yearStart(date, (await companySettings(tx as any)).yearStart)
       const due = r2(runEngine(s.input, posOf(date)).dep)
-      const dueBefore = r2(runEngine(s.input, posOf(yearStart)).dep)
-      const bookedBefore = r2(n((await tx.voucherLine.aggregate({ where: { assetId: id, assetEvent: 'depreciation', voucher: { ...VOUCHER_LIVE, date: { lt: dateOnly(yearStart) } }, account: { level4: { not: 'Cost' } } }, _sum: { creditPkr: true } }))._sum.creditPkr)
-        - n((await tx.voucherLine.aggregate({ where: { assetId: id, assetEvent: 'depreciation', voucher: { ...VOUCHER_LIVE, date: { lt: dateOnly(yearStart) } }, account: { level4: { not: 'Cost' } } }, _sum: { debitPkr: true } }))._sum.debitPkr))
+      const dueBefore = r2(runEngine(s.input, posOf(yearFrom)).dep)
+      const bookedBefore = r2(n((await tx.voucherLine.aggregate({ where: { assetId: id, assetEvent: 'depreciation', voucher: { ...VOUCHER_LIVE, date: { lt: dateOnly(yearFrom) } }, account: { level4: { not: 'Cost' } } }, _sum: { creditPkr: true } }))._sum.creditPkr)
+        - n((await tx.voucherLine.aggregate({ where: { assetId: id, assetEvent: 'depreciation', voucher: { ...VOUCHER_LIVE, date: { lt: dateOnly(yearFrom) } }, account: { level4: { not: 'Cost' } } }, _sum: { debitPkr: true } }))._sum.debitPkr))
       const prior = r2(dueBefore - bookedBefore)
       const current = r2(due - s.fig.depBooked - prior)
       const label = `Correction of depreciation, ${s.asset.code} ${s.asset.name}`
@@ -1305,13 +1312,14 @@ export class FixedAssetsService {
 
   // ══ Period runs ═══════════════════════════════════════════════════════════
 
-  periodEnds(from: string, to: string, freq: Settings['frequency']) {
+  /** `first`: the month the financial year starts in; quarters and years end by it */
+  periodEnds(from: string, to: string, freq: Settings['frequency'], first = 1) {
     const out: string[] = []
     let { y, m } = parseYmd(from)
     for (;;) {
       const e = monthEnd(ymd(y, m, 1))
       if (e > to) break
-      if (freq === 'monthly' || (freq === 'quarterly' && m % 3 === 0) || (freq === 'yearly' && m === 12)) if (e >= from) out.push(e)
+      if (freq === 'monthly' || (freq === 'quarterly' && (m - first + 13) % 3 === 0) || (freq === 'yearly' && m === (first + 10) % 12 + 1)) if (e >= from) out.push(e)
       if (++m > 12) { m = 1; y++ }
     }
     return out
@@ -1337,7 +1345,7 @@ export class FixedAssetsService {
     const from = last ? addDays(fmtDateOnly(last.periodEnd)!, 1) : fmtDateOnly(first.voucher.date)!
     const s = await this.settings()
     // A locked period is never posted into; its depreciation is caught up in the first open period (the engine posts what is due less what is booked)
-    return this.periodEnds(from, addDays(todayIn(PKT_TZ), -1), s.frequency).filter(e => !s.lockDate || e > s.lockDate)
+    return this.periodEnds(from, addDays(todayIn(PKT_TZ), -1), s.frequency, s.yearStart).filter(e => !s.lockDate || e > s.lockDate)
   }
 
   /** Posts every finished period not yet posted, oldest first: each period's depreciation as one journal on its last day */
@@ -1371,7 +1379,7 @@ export class FixedAssetsService {
 
   async schedule(q: Record<string, string | undefined>) {
     const today = todayIn(PKT_TZ)
-    const from = V.date(q.from, 'From') ?? ymd(parseYmd(today).y, 1, 1)
+    const from = V.date(q.from, 'From') ?? yearStart(today, (await companySettings(this.prisma)).yearStart)
     const to = V.date(q.to, 'To') ?? today
     const reg = (['ppe', 'intangible', 'investment'] as const).find(r => r === q.register) ?? 'ppe'
     const accs = await this.prisma.account.findMany({ where: { level3: { in: Object.entries(REGISTERS).filter(([, r]) => r === reg).map(([k]) => k) } }, select: ACC_SELECT })

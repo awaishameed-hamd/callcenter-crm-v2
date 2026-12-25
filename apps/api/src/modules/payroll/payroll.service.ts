@@ -81,9 +81,10 @@ export class PayrollService {
     return { ...DEFAULT_SETTINGS, ...saved, punctuality: { ...DEFAULT_SETTINGS.punctuality, ...punctuality }, late: { ...DEFAULT_SETTINGS.late, ...saved.late, spareMinutes }, columns: { ...DEFAULT_SETTINGS.columns, ...saved.columns }, statutory: { ...DEFAULT_STATUTORY, ...saved.statutory } }
   }
 
-  async saveSettings(b: Record<string, any>) {
-    const p = b.punctuality ?? {}, l = b.late ?? {}
+  /** What is sent changes, the rest stays as it is. */
+  async saveSettings(sent: Record<string, any>) {
     const current = await this.settings()
+    const b: Record<string, any> = { ...current, ...sent }, p = { ...current.punctuality, ...sent.punctuality }, l = { ...current.late, ...sent.late }
     const int = (v: unknown, label: string, min: number, max: number) => V.int(v, label, { required: true, min, max })!
     const optInt = (v: unknown, label: string, min: number, max: number) => (v === null || v === '' || v === undefined ? null : int(v, label, min, max))
     const slabs = (Array.isArray(l.slabs) ? l.slabs : []).map((x: any, i: number) => {
@@ -146,6 +147,7 @@ export class PayrollService {
       })) as PayrollSettings['labels'],
       rules,
       statutory: current.statutory,   // changed only under Settings, Statutory
+      coreManagement: list(b.coreManagement).slice(0, 200), slipNote: V.str(b.slipNote, 'The line under the pay slip', { max: 200 }) ?? '',
     }
     const value = JSON.stringify(s)
     await this.prisma.appSetting.upsert({ where: { key: SETTINGS_KEY }, update: { value }, create: { key: SETTINGS_KEY, value } })
@@ -825,7 +827,8 @@ export class PayrollService {
     }
     return {
       month: s.month, label: monthLabel(s.month), status: s.status, returnNote: s.returnNote, period: s.period,
-      workingDays: s.workingDays, upcomingDays: s.upcomingDays, settings: s.settings, columns: s.columns,
+      workingDays: s.workingDays, upcomingDays: s.upcomingDays, columns: s.columns,
+      settings: { coreManagement: DEFAULT_SETTINGS.coreManagement, ...s.settings },   // a month sent before it was a setting
       features: { loans: !!now.loans?.on, settlement: !!now.settlement?.on },   // as set today, whatever month is open
       lines, totals, payments: s.payments, meta: s.meta, taxYearMissing: s.taxYearMissing ?? null,
       salaryMissing: lines.filter(l => l.salaryMissing && !l.excluded).map(l => ({ id: l.userId, name: l.name })),

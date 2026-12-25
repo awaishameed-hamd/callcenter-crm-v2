@@ -49,7 +49,7 @@ function Shell({ sub, error, notice, children }: { sub: string; error: string; n
         <header style={{ textAlign: 'center', marginBottom: 28 }}>
           <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 18 }}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/logo.png" alt="Meta Voice logo" style={{ width: 110, height: 'auto', filter: 'drop-shadow(0 12px 22px rgba(74,90,99,.3))' }} />
+            <img src={`${API}/brand/logo`} onError={e => { if (!e.currentTarget.src.endsWith('/logo.png')) e.currentTarget.src = '/logo.png' }} alt="Company logo" style={{ width: 110, height: 'auto', filter: 'drop-shadow(0 12px 22px rgba(74,90,99,.3))' }} />
           </div>
           <h1 style={{ fontFamily: "'Outfit', sans-serif", fontSize: 30, fontWeight: 700, letterSpacing: '-.02em', color: '#4a5a63', lineHeight: 1.05, margin: 0 }}>Forgot Password</h1>
           <p style={{ marginTop: 12, fontSize: 13, letterSpacing: '.18em', textTransform: 'uppercase', color: '#8a9aa2', fontWeight: 700 }}>{sub}</p>

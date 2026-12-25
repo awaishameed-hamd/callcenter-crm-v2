@@ -5,6 +5,7 @@ import { PrismaService } from '../prisma/prisma.service'
 import { AccountingService, POSTED, isMoneyAccount } from './accounting.service'
 import { ArApService } from './ar-ap.service'
 import { V, fail } from '../../common/utils/validate'
+import { companySettings } from '../../common/company'
 import { PKT_TZ, todayIn, dateOnly, fmtDateOnly, fmtLongDate, addDays } from '../../common/utils/time'
 
 /**
@@ -27,7 +28,6 @@ const n = (v: unknown) => Number(v ?? 0)
 const r2 = (v: number) => Math.round(v * 100) / 100
 const EPS = 0.005
 const sum = <T>(list: T[], f: (x: T) => number) => r2(list.reduce((s, x) => s + f(x), 0))
-const MATCH_DAYS = 7
 const DIRECTIONS = ['in', 'out'], ACTIONS = ['suggest', 'add', 'exclude'], STATUSES = ['review', 'added', 'matched', 'excluded']
 
 /** A ledger line in its bank account's currency, money in positive */
@@ -309,15 +309,15 @@ export class BankingService {
     }
   }
 
-  /** Entries already in the books with the same amount within a week, open invoices or bills of that amount, and the rule */
+  /** Entries already in the books with the same amount within the days set in Settings, open invoices or bills of that amount, and the rule */
   private async suggest(a: Acc, rows: Row[]) {
     const out = new Map<string, { matches: any[]; documents: any[]; rule: any }>()
     if (!rows.length) return out
-    const t = rows.map(r => r.date.getTime())
+    const t = rows.map(r => r.date.getTime()), { matchDays } = await companySettings(this.prisma)
     const [taken, lines, rules] = await Promise.all([
       this.prisma.bankTransaction.findMany({ where: { accountId: a.id, status: { in: ['matched', 'added'] } }, select: { matchLineId: true, voucherId: true } }),
       this.prisma.voucherLine.findMany({
-        where: { accountId: a.id, cleared: { not: 'reconciled' }, voucher: { ...POSTED, date: { gte: dateOnly(addDays(fmtDateOnly(new Date(Math.min(...t)))!, -MATCH_DAYS)), lte: dateOnly(addDays(fmtDateOnly(new Date(Math.max(...t)))!, MATCH_DAYS)) } } },
+        where: { accountId: a.id, cleared: { not: 'reconciled' }, voucher: { ...POSTED, date: { gte: dateOnly(addDays(fmtDateOnly(new Date(Math.min(...t)))!, -matchDays)), lte: dateOnly(addDays(fmtDateOnly(new Date(Math.max(...t)))!, matchDays)) } } },
         include: { party: { select: { name: true } }, voucher: { select: { id: true, voucherNumber: true, voucherType: true, date: true, memo: true, party: { select: { name: true } } } } },
       }),
       this.prisma.bankRule.findMany({ where: { id: { in: rows.map(r => r.ruleId).filter(Boolean) as string[] } } }),
@@ -330,7 +330,7 @@ export class BankingService {
     for (const r of rows) {
       const amt = n(r.amount)
       const matches = free
-        .filter(l => Math.abs(lineAmount(l, a.currency) - amt) < EPS && days(l.voucher.date, r.date) <= MATCH_DAYS)
+        .filter(l => Math.abs(lineAmount(l, a.currency) - amt) < EPS && days(l.voucher.date, r.date) <= matchDays)
         .sort((x, y) => days(x.voucher.date, r.date) - days(y.voucher.date, r.date))
         .slice(0, 5)
         .map(l => ({ lineId: l.id, voucherId: l.voucher.id, number: l.voucher.voucherNumber, date: fmtDateOnly(l.voucher.date), payee: l.party?.name ?? l.voucher.party?.name ?? null, memo: l.voucher.memo ?? l.description }))

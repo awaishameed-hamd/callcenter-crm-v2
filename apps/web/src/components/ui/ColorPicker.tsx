@@ -72,7 +72,7 @@ const LINE = '#DFE3E8', SEP = '#D5D8DC'
 const SWATCH = 'relative hover:z-10 hover:outline hover:outline-2 hover:outline-[#F29436]'
 const ITEM = 'flex w-full items-center gap-2.5 px-3 text-left hover:bg-[#EAEAEA]'
 
-export function ColorPicker({ value, onPick }: { value: string; onPick: (c: string) => void }) {
+export function ColorPicker({ value, onPick, size = 28 }: { value: string; onPick: (c: string) => void; size?: number }) {
   const [at, setAt] = useState<{ left: number; top: number } | null>(null)
   const [more, setMore] = useState(false)
   const btn = useRef<HTMLButtonElement>(null)
@@ -97,7 +97,7 @@ export function ColorPicker({ value, onPick }: { value: string; onPick: (c: stri
   return (
     <>
       <button ref={btn} type="button" onClick={open} title="Change colour"
-        style={{ width: 28, height: 28, borderRadius: 8, border: '2px solid #fff', background: value, cursor: 'pointer', boxShadow: `0 0 0 1px ${P.border}` }} />
+        style={{ width: size, height: size, flexShrink: 0, borderRadius: size > 20 ? 8 : 4, border: '2px solid #fff', background: value, cursor: 'pointer', boxShadow: `0 0 0 1px ${P.border}` }} />
       {at && createPortal(
         <>
           <div style={{ position: 'fixed', inset: 0, zIndex: 3000 }} onClick={() => setAt(null)} onContextMenu={e => { e.preventDefault(); e.stopPropagation(); setAt(null) }} />

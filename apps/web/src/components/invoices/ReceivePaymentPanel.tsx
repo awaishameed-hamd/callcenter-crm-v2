@@ -6,7 +6,8 @@ import { uploadFile } from '@/lib/storage'
 import { P } from '@/lib/palette'
 import { MoneyInput } from '@/components/ui/MoneyInput'
 import StyledSelect from '@/components/ui/StyledSelect'
-import { NAVY, TEAL, F, PAYMENT_METHODS, blankAdj, adjNum, adjTotal, money, fmtDate, fmtPeriod, inputStyle, labelStyle, btn } from './invoiceShared'
+import { NAVY, TEAL, F, PAYMENT_METHODS, METHOD_LABEL, blankAdj, adjNum, adjTotal, money, fmtDate, fmtPeriod, inputStyle, labelStyle, btn } from './invoiceShared'
+import { useAccSettings } from '@/components/accounting/arShared'
 import type { Adj } from './invoiceShared'
 
 export default function ReceivePaymentPanel({ client, payment, onClose, onSaved }: { client: any; payment?: any; onClose: () => void; onSaved: () => void }) {
@@ -19,6 +20,9 @@ export default function ReceivePaymentPanel({ client, payment, onClose, onSaved 
   // ticked on load so the default stays "settle the oldest first".
   const [selected,  setSelected]  = useState<Record<string, boolean>>({})
   const [method,    setMethod]    = useState(isEdit ? payment.method : 'WIRE')
+  // The list from Accounting Settings, with the one this payment has when it was taken off it since
+  const list: string[] = useAccSettings()?.invoiceMethods ?? PAYMENT_METHODS.map(m => m.value)
+  const methods = (list.includes(method) ? list : [...list, method]).map(value => ({ value, label: METHOD_LABEL[value] ?? value }))
   const [reference, setReference] = useState(isEdit ? (payment.reference ?? '') : '')
   const [paidAt,    setPaidAt]    = useState(isEdit ? (payment.paidAt ?? '').split('T')[0] : new Date().toISOString().split('T')[0])
   const [notes,     setNotes]     = useState(isEdit ? (payment.notes ?? '') : '')
@@ -185,7 +189,7 @@ export default function ReceivePaymentPanel({ client, payment, onClose, onSaved 
             </div>
             <div>
               <label style={labelStyle}>Method <span style={{ color: '#ef4444' }}>*</span></label>
-              <StyledSelect value={method} onChange={setMethod} options={PAYMENT_METHODS} />
+              <StyledSelect value={method} onChange={setMethod} options={methods} />
             </div>
             <div>
               <label style={labelStyle}>Date</label>

@@ -8,6 +8,7 @@ import type ExcelJS from 'exceljs'
 import { bankCodeOf, fullName } from '@crm/shared'
 import type { User } from '@/types'
 import { cplTarget, fmtDay } from '@/lib/format'
+import { loadBrand } from '@/lib/brand'
 
 const NAVY = '132E57', TEAL = '1E8496', LINE = 'E2E8F0'
 const argb = (hex: string) => ({ argb: 'FF' + hex })
@@ -84,21 +85,21 @@ const ON_SCREEN: Record<string, (u: User) => string> = {
   hiredFrom: u => (u.hiredFrom ? `Interview, ${day(u.hiredFrom.completedAt)}` : 'Direct'),
   status: u => (u.isActive ? 'Active' : u.inactiveSince ? `Inactive since ${day(u.inactiveSince)}` : 'Inactive'),
 }
-export const exportTeamPDF = (users: User[], filters: Filters, cols: { key: string; label: string }[]) => makePDF({
-  title: 'Team Directory', subtitle: about(users, filters).join('   |   '), filename: `Meta Voice Team ${new Date().toISOString().slice(0, 10)}.pdf`, orientation: 'landscape', wide: true,
+export const exportTeamPDF = async (users: User[], filters: Filters, cols: { key: string; label: string }[]) => makePDF({
+  title: 'Team Directory', subtitle: about(users, filters).join('   |   '), filename: `${(await loadBrand()).name} Team ${new Date().toISOString().slice(0, 10)}.pdf`, orientation: 'landscape', wide: true,
   cols: [{ label: '#' }, ...cols.map(c => ({ label: c.label, right: c.key === 'salary' }))],
   body: users.map((u, i) => [i + 1, ...cols.map(c => ON_SCREEN[c.key](u))]),
   footerRow: cols.some(c => c.key === 'salary') ? ['', ...cols.map((c, i) => (c.key === 'salary' ? rupees(users.reduce((s, u) => s + Number(u.basicSalary || 0), 0)) : i === 0 ? 'Total' : ''))] : null,
 })
 
 export async function exportTeamExcel(users: User[], filters: Filters) {
-  const Excel = (await import('exceljs')).default
+  const Excel = (await import('exceljs')).default, { name } = await loadBrand()
   const wb = new Excel.Workbook()
-  wb.creator = 'Meta Voice CRM'
+  wb.creator = `${name} CRM`
   wb.created = new Date()
   const ws = wb.addWorksheet('Team', {
     pageSetup: { orientation: 'landscape', paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 0, margins: { left: 0.3, right: 0.3, top: 0.5, bottom: 0.5, header: 0.2, footer: 0.2 } },
-    headerFooter: { oddFooter: '&L&8Meta Voice: Team Directory&R&8Page &P of &N' },
+    headerFooter: { oddFooter: `&L&8 ${name.replace(/&/g, '&&')}: Team Directory&R&8Page &P of &N` },
   })
 
   const cols = GROUPS.flatMap(g => g.cols)
@@ -111,7 +112,7 @@ export async function exportTeamExcel(users: User[], filters: Filters) {
   // 1. Title band
   ws.mergeCells(1, 1, 1, n)
   const title = ws.getCell(1, 1)
-  title.value = 'META VOICE  |  TEAM DIRECTORY'
+  title.value = `${name.toUpperCase()}  |  TEAM DIRECTORY`
   title.font = { name: HEAD_FONT, size: 16, bold: true, color: argb('FFFFFF') }
   title.fill = { type: 'pattern', pattern: 'solid', fgColor: argb(TEAL) }
   title.alignment = { horizontal: 'left', vertical: 'middle', indent: 1 }
@@ -205,7 +206,7 @@ export async function exportTeamExcel(users: User[], filters: Filters) {
   const url = URL.createObjectURL(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }))
   const a = document.createElement('a')
   a.href = url
-  a.download = `Meta Voice Team ${new Date().toISOString().slice(0, 10)}.xlsx`
+  a.download = `${name} Team ${new Date().toISOString().slice(0, 10)}.xlsx`
   document.body.appendChild(a); a.click(); a.remove()
   URL.revokeObjectURL(url)
 }

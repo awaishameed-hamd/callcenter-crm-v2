@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react'
 import api from '@/lib/api'
 import { P } from '@/lib/palette'
+import { useBrand } from '@/lib/brand'
 import { NAVY, F, STATUS_META, METHOD_LABEL, loadImage, money, fmtDate, fmtPeriod, btn, balanceOf, dueOf, hexToRgb } from './invoiceShared'
 import type { Invoice } from './invoiceShared'
 
@@ -47,6 +48,7 @@ export default function InvoiceView({ inv: initialInv, onClose, onDeleted, onEdi
   const items      = (inv.items ?? []) as any[]
   const lines      = summaryLines(inv)
   const opening    = inv.kind === 'OPENING'
+  const brand = useBrand()
   const [busy, setBusy] = useState(false)
   const [confirmDel, setConfirmDel] = useState(false)
   const [delBusy,    setDelBusy]    = useState(false)
@@ -105,13 +107,13 @@ export default function InvoiceView({ inv: initialInv, onClose, onDeleted, onEdi
       pdf.roundedRect(left, margin, contentW, headerH, 4, 4, 'F')
       let logoRight = left + 8
       try {
-        const logo = await loadImage('/logo.png')
+        const logo = await loadImage(brand.logo)
         const logoH = 15, logoW = logoH * (logo.w / logo.h)
         pdf.addImage(logo.dataUrl, 'PNG', left + 8, margin + (headerH - logoH) / 2, logoW, logoH)
         logoRight = left + 8 + logoW + 4
       } catch { /* logo optional */ }
       pdf.setTextColor(...NV); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(16)
-      pdf.text('META VOICE', logoRight, margin + headerH / 2 + 2)
+      pdf.text(brand.name.toUpperCase(), logoRight, margin + headerH / 2 + 2)
       pdf.setFontSize(22)
       pdf.text('INVOICE', right - 8, margin + 15, { align: 'right' })
       pdf.setFont('helvetica', 'normal'); pdf.setFontSize(10); pdf.setTextColor(...GREY)
@@ -298,8 +300,8 @@ export default function InvoiceView({ inv: initialInv, onClose, onDeleted, onEdi
         <div id="invoice-print" style={{ background: '#fff', borderRadius: 14, overflow: 'hidden', boxShadow: '0 8px 40px rgba(0,0,0,0.2)', padding: 16 }}>
           <div style={{ background: 'linear-gradient(90deg, #E4E9F0, #EDF0F5)', color: NAVY, padding: '18px 28px', borderRadius: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-              <img src="/logo.png" alt="Meta Voice" style={{ height: 46, display: 'block' }} />
-              <span style={{ fontSize: 20, fontWeight: 900, letterSpacing: '0.08em', fontFamily: F, color: NAVY }}>META VOICE</span>
+              <img src={brand.logo} alt="" style={{ height: 46, maxWidth: 150, objectFit: 'contain', display: 'block' }} />
+              <span style={{ fontSize: 20, fontWeight: 900, letterSpacing: '0.08em', fontFamily: F, color: NAVY }}>{brand.name.toUpperCase()}</span>
             </div>
             <div style={{ textAlign: 'right' }}>
               <div style={{ fontSize: 24, fontWeight: 900, letterSpacing: '0.1em', fontFamily: F, color: NAVY }}>INVOICE</div>

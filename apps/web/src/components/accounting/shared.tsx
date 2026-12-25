@@ -8,6 +8,7 @@ import StyledSelect from '@/components/ui/StyledSelect'
 import { PageTitle, FilterBar as CrmFilterBar, DownloadIcon, HEAD_BTN } from '@/components/ui/PageChrome'
 import PeriodSelect from '@/components/ui/PeriodSelect'
 import { pktToday } from '@/lib/format'
+import { fiscal } from '@/lib/accountingNav'
 import { HomeButton, AccountingBack } from './scenes'
 export { HomeButton }
 // ── Palette — uses the same CRM-wide colours ──────────────────────────────────
@@ -660,7 +661,8 @@ export const AS_OF_PRESETS = opts([['today', 'Today'], ['lastMonth', 'End of las
 
 /** [from, to] for a preset. prevPeriod and prevYear are worked out from `base`, the main [from, to]. */
 export function presetRange(key, base = null) {
-  const t = today(), y = +t.slice(0, 4), m = +t.slice(5, 7) - 1, q = m - (m % 3)
+  // Quarters and years are the financial year's: `y` is the year it began in, `f` its first month
+  const t = today(), y = +t.slice(0, 4), m = +t.slice(5, 7) - 1, f = fiscal.month - 1, q = m - ((m - f + 12) % 3), fy = m < f ? y - 1 : y
   switch (key) {
     case 'today':       return [t, t]
     case 'last30':      return [addDays(t, -29), t]
@@ -670,9 +672,9 @@ export function presetRange(key, base = null) {
     case 'lastMonth':   return [ymd(y, m - 1, 1), ymd(y, m, 0)]
     case 'quarter':     return [ymd(y, q, 1), ymd(y, q + 3, 0)]
     case 'lastQuarter': return [ymd(y, q - 3, 1), ymd(y, q, 0)]
-    case 'ytd':         return [ymd(y, 0, 1), t]
-    case 'year':        return [ymd(y, 0, 1), ymd(y, 11, 31)]
-    case 'lastYear':    return [ymd(y - 1, 0, 1), ymd(y - 1, 11, 31)]
+    case 'ytd':         return [ymd(fy, f, 1), t]
+    case 'year':        return [ymd(fy, f, 1), ymd(fy + 1, f, 0)]
+    case 'lastYear':    return [ymd(fy - 1, f, 1), ymd(fy, f, 0)]
   }
   if (!base?.[0] || !base?.[1]) return ['', '']
   if (key === 'prevPeriod') { const days = Math.round((d0(base[1]) - d0(base[0])) / 864e5), to = addDays(base[0], -1); return [addDays(to, -days), to] }

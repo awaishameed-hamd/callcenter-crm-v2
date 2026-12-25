@@ -4,7 +4,7 @@ import { avatarUrl } from '@/lib/avatar'
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { useAuth } from '@/contexts/AuthContext'
-import api from '@/lib/api'
+import api, { API_URL } from '@/lib/api'
 import { uploadFile, fileHref } from '@/lib/storage'
 import { getSocket } from '@/lib/socket'
 import { useAutoRefresh } from '@/hooks/useAutoRefresh'
@@ -733,7 +733,7 @@ export default function ChatPage() {
       if (!isFromMe && !isViewingThisChat && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
         new Notification(msg.sender?.displayName ?? 'New message', {
           body: lastMessagePreview(msg),
-          icon: '/logo.png',
+          icon: `${API_URL}/brand/logo`,
           tag:  msg.conversationId, // collapses rapid notifications from the same chat
         })
       }

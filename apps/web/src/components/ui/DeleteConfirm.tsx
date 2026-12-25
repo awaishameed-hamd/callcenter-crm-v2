@@ -33,10 +33,10 @@ export function DialogHead({ color, eyebrow, title, sub, onClose, right }: { col
   )
 }
 
-export function DialogShell({ width, children }: { width: number; children: React.ReactNode }) {
+export function DialogShell({ width, radius = 16, children }: { width: number; radius?: number; children: React.ReactNode }) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45" style={{ backdropFilter: 'blur(2px)' }}>
-      <div role="dialog" aria-modal="true" style={{ overscrollBehavior: 'contain', background: '#fff', borderRadius: 16, width: '100%', maxWidth: width, maxHeight: 'calc(100vh - 32px)', display: 'flex', flexDirection: 'column', overflow: 'hidden', boxShadow: '0 30px 60px -20px rgba(19,46,87,0.45)', fontFamily: FONT }}>
+      <div role="dialog" aria-modal="true" style={{ overscrollBehavior: 'contain', background: '#fff', borderRadius: radius, width: '100%', maxWidth: width, maxHeight: 'calc(100vh - 32px)', display: 'flex', flexDirection: 'column', overflow: 'hidden', boxShadow: '0 30px 60px -20px rgba(19,46,87,0.45)', fontFamily: FONT }}>
         {children}
       </div>
     </div>

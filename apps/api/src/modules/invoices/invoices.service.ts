@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client'
 import { CustomerStatus, fullName } from '@crm/shared'
 import { PrismaService } from '../prisma/prisma.service'
 import { V, fail } from '../../common/utils/validate'
+import { companySettings } from '../../common/company'
 import { BUSINESS_TZ, todayIn, addDays, dayRangeUtc, dateOnly, fmtDateOnly, isYmd, fmtShortDate } from '../../common/utils/time'
 
 // Billing & Payments, argroup's Invoicing ported to the call center, in USD and separate from
@@ -22,9 +23,7 @@ import { BUSINESS_TZ, todayIn, addDays, dayRangeUtc, dateOnly, fmtDateOnly, isYm
 
 const BILLABLE = ['SENT', 'OVERDUE', 'PARTIALLY_PAID', 'PAID']          // money really owed
 const AWAITING = ['SENT', 'OVERDUE', 'PARTIALLY_PAID']                  // can take a payment
-const METHODS  = ['WIRE', 'ACH', 'PAYONEER', 'WISE', 'PAYPAL', 'CHECK', 'CASH', 'OTHER'] as const
 const DEFAULT_CYCLE = 30
-const DUE_AFTER_DAYS = 7
 const r2 = (n: number) => Math.round(n * 100) / 100
 const num = (d: Prisma.Decimal | number | null | undefined) => Number(d ?? 0)
 
@@ -539,7 +538,7 @@ export class InvoicesService {
     const end = V.date(b.periodEnd, 'Period end') ?? start
     if (end < start) fail('Period end must be on or after the period start.')
     const invoiceDate = V.date(b.issueDate, 'Invoice date') ?? today
-    const dueDate = V.date(b.dueDate, 'Due date') ?? addDays(invoiceDate, DUE_AFTER_DAYS)
+    const dueDate = V.date(b.dueDate, 'Due date') ?? addDays(invoiceDate, (await companySettings(this.prisma)).invoiceDays)
     const inv = await this.prisma.$transaction(async tx => {
       // One invoice for a line at a time: two "Create" clicks serialize here, so the second reads the
       // first's items and readLines rejects the already-billed sales instead of billing them twice.
@@ -697,10 +696,12 @@ export class InvoicesService {
     }
   }
 
-  private readPaymentFields(b: Record<string, any>, creating: boolean) {
+  /** `had`: the method the payment being edited has, which may be off the list since */
+  private async readPaymentFields(b: Record<string, any>, had: string | null) {
+    const creating = had === null, { invoiceMethods } = await companySettings(this.prisma)
     return {
       amount: V.num(b.amount, 'Amount received', { required: creating, min: 0 }),
-      method: V.oneOf(b.method, 'Method', METHODS, { required: creating }),
+      method: V.oneOf(b.method, 'Method', had ? [...invoiceMethods, had] : invoiceMethods, { required: creating }),
       reference: V.str(b.reference, 'Reference', { max: 120 }),
       proofUrl: V.str(b.proofUrl, 'Proof', { max: 500 }),
       paidAt: V.date(b.paidAt, 'Date received'),
@@ -715,7 +716,7 @@ export class InvoicesService {
    */
   async receivePayment(b: Record<string, any>, userId: string) {
     const clientId = V.str(b.clientId, 'Client', { required: true })!
-    const f = this.readPaymentFields(b, true)
+    const f = await this.readPaymentFields(b, null)
     const allocs = this.readAllocs(b.allocations)
     const cash = allocs.reduce((s, a) => s + a.amount, 0)
     if (cash > f.amount! + 0.001) fail('Cash applied to invoices is more than the payment received.')
@@ -787,7 +788,7 @@ export class InvoicesService {
   async updatePayment(paymentId: string, b: Record<string, any>) {
     const payment = await this.prisma.payment.findUnique({ where: { id: paymentId }, include: { allocations: true } })
     if (!payment) throw new NotFoundException('Payment not found.')
-    const f = this.readPaymentFields(b, false)
+    const f = await this.readPaymentFields(b, payment.method)
     const amount = f.amount ?? num(payment.amount)
     let touched: string[] = []
     if (b.allocations !== undefined) {

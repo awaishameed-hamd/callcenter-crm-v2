@@ -8,7 +8,7 @@ import api from './accApi'
 import { FilterSep, FilterPills } from '@/components/ui/PageChrome'
 import { P, usePeriod, PeriodPicker, COMPARE_PRESETS, AS_OF_PRESETS, pkr, fmt, makePDF, makeXLSX, ExportBtn, FilterBar, FilterLabel, EmptyState, Th, Td, THEAD_STYLE } from './shared'
 import { Hero } from './scenes'
-import { SecondBar } from './SecondBar'
+import { RibbonPage, RI } from '@/components/ui/Ribbon'
 import { get, errText } from './arShared'
 import { PackReport } from './ReportsPack'
 import { goAccounting } from '@/lib/accountingNav'
@@ -582,7 +582,7 @@ function SegmentReport({ by, label }) {
   )
 }
 
-// Every report by group (user, 2026-12-25: this order, in a second sidebar and under Home's Reports pill): [key, name], or [key, name, tab] for one that lives on its own screen
+// Every report by group (user, 2026-12-25: this order, in the bar on top and under Home's Reports pill): [key, name], or [key, name, tab] for one that lives on its own screen
 export const REPORT_GROUPS = [
   { title: 'Profit and Loss', items: [['pnl', 'Profit and loss'], ['pnl-months', 'Profit and loss by month'], ...Object.entries(SEGMENTS).map(([k, s]) => [k, `By ${s.label.toLowerCase()}`])] },
   { title: 'Balance Sheet', items: [['bs', 'Balance sheet'], ['bs-compare', 'Balance sheet comparison']] },
@@ -596,6 +596,16 @@ export const REPORT_GROUPS = [
   { title: 'Payroll', items: [['payroll-summary', 'Payroll summary'], ['payroll-tax', 'Income tax deducted from salaries'], ['payroll-eobi', 'EOBI contributions'], ['payroll-pessi', 'Social security contributions'], ['staff-loans', 'Employee loans']] },
 ].map(g => ({ ...g, items: g.items.map(([key, name, tab]) => ({ key, name, tab })) }))
 const ALL = REPORT_GROUPS.flatMap(g => g.items)
+/** The bar's tabs, each with its groups, and each group's icon and colour; a group's main report is a big button */
+const REPORT_TABS = [
+  ['statements', 'Statements', ['Profit and Loss', 'Balance Sheet', 'Business Overview']], ['accountant', 'Accountant', ['Accountant']],
+  ['parties', 'Customers and Vendors', ['Customers', 'Vendors']], ['money', 'Banking and Payroll', ['Banking', 'Payroll']],
+]
+const REPORT_LOOK = {
+  'Profit and Loss': [RI.chart, '#1E8496'], 'Balance Sheet': [RI.book, '#1E5AA8'], 'Business Overview': [RI.coins, '#B7791F'], Accountant: [RI.list, '#1E5AA8'],
+  Customers: [RI.people, '#15803D'], Vendors: [RI.building, '#B45309'], Banking: [RI.card, '#1E8496'], Payroll: [RI.coins, '#6D28D9'],
+}
+const MAIN = ['pnl', 'bs', 'cash-flow', 'day-book', 'x-tb', 'ar', 'ap', 'uncleared', 'payroll-summary']
 const FAV_KEY = 'acc.reports.starred'   // kept in this browser, like column widths
 
 /** `report`: the report asked for; without one the first opens. `n` changes on every pick, so picking a report again reads it again. */
@@ -609,9 +619,17 @@ export function ReportsTab({ report, n }) {
   }
   const asked = ALL.find(r => r.key === report && !r.tab), { key, name } = asked ?? ALL[0], seg = SEGMENTS[key]
   const pick = (k) => { const r = ALL.find(x => x.key === k); r.tab ? goAccounting(r.tab) : goAccounting('reports', k) }
+  const home = REPORT_TABS.find(([, , groups]) => REPORT_GROUPS.some(g => groups.includes(g.title) && g.items.some(i => i.key === key)))[0]
+  const [tab, setTab] = useState(home)
+  useEffect(() => { setTab(t => (t === 'starred' && starred.includes(key) ? t : home)) }, [key])
+  const group = (g, items = g.items) => ({ name: g.title, items: items.map(r => ({
+    key: r.key, label: r.name, kind: MAIN.includes(r.key) ? 'big' : 'small', icon: REPORT_LOOK[g.title][0], tone: REPORT_LOOK[g.title][1], active: r.key === key,
+    onClick: () => pick(r.key), onStar: () => star(r.key), starred: starred.includes(r.key), width: 76,
+  })) })
+  const mine = REPORT_GROUPS.map(g => group(g, g.items.filter(i => starred.includes(i.key)))).filter(g => g.items.length)
+  const tabs = [...(mine.length ? [{ key: 'starred', name: 'Starred', groups: mine }] : []), ...REPORT_TABS.map(([k, label, groups]) => ({ key: k, name: label, groups: REPORT_GROUPS.filter(g => groups.includes(g.title)).map(g => group(g)) }))]
   return (
-    <SecondBar title="Reports" find="Find a report" value={key} direct={!!asked} onPick={pick} starred={starred} onStar={star}
-      groups={[{ title: 'Starred', items: ALL.filter(r => starred.includes(r.key)) }, ...REPORT_GROUPS].filter(g => g.items.length)}>
+    <RibbonPage title="Reports" find="Find a report" at={key} tabs={tabs} tab={tabs.some(t => t.key === tab) ? tab : home} onTab={setTab}>
       <Hero scene="reports" height={72} bleed={70} home>
         <h1 style={{ margin: 0, minHeight: 52, paddingRight: 200, display: 'flex', alignItems: 'center', font: 'var(--title)', textTransform: 'uppercase', color: P.tealGr }}>
           {seg ? `Profit and loss by ${seg.label.toLowerCase()}` : name}
@@ -621,6 +639,6 @@ export function ReportsTab({ report, n }) {
         {key === 'pnl' ? <PnLReport /> : key === 'bs' ? <BalanceSheetReport /> : key === 'ar' || key === 'ap' ? <Ageing side={key} />
           : seg ? <SegmentReport by={seg.by} label={seg.label} /> : <PackReport k={key} />}
       </div>
-    </SecondBar>
+    </RibbonPage>
   )
 }

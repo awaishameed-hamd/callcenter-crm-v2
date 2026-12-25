@@ -159,11 +159,7 @@ export default function InterviewsPage() {
       <InterviewsDashboard onDrill={drill} notify={notify} />
     </PageShell>
   )
-  else if (screen === 'settings') body = (
-    <PageShell>
-      {meta && <InterviewSettings saved={meta.settings} onSaved={loadForms} notify={notify} onBack={() => setScreen('home')} />}
-    </PageShell>
-  )
+  else if (screen === 'settings') body = meta && <InterviewSettings saved={meta.settings} onSaved={loadForms} onBack={() => setScreen('home')} />
   else if (screen === 'forms') body = (
     <PageShell>
       <FormsManager forms={forms} reload={loadForms} notify={notify} onBack={() => setScreen('home')} />

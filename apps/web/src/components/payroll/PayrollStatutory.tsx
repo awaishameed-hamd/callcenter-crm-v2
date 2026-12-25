@@ -1,8 +1,7 @@
 // @ts-nocheck
 'use client'
 
-// Statutory payroll (Phase 7): Payroll Settings, Statutory (income tax, EOBI, social security, provident fund,
-// gratuity, each off until switched on), Employee Loans, and Final Settlement for someone leaving.
+// Statutory payroll (Phase 7): Employee Loans, and Final Settlement for someone leaving. Its settings are in PayrollStatutorySetup.
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import StyledSelect from '@/components/ui/StyledSelect'
@@ -12,7 +11,7 @@ import { MoneyInput } from '@/components/ui/MoneyInput'
 import { DeleteConfirm, DialogShell, DialogHead } from '@/components/ui/DeleteConfirm'
 import { RowMenu, useRowMenu, ROW_HINT } from '@/components/ui/RowMenu'
 import { FilterBar, FilterSearch, FilterPills, FilterSep, FilterCount, HEAD_BTN, CARD_LABEL, CARD_NOTE, CARD_VALUE } from '@/components/ui/PageChrome'
-import { Panel, get, post, put, del, errText, useAccounts, todayPk, METHODS } from '@/components/accounting/arShared'
+import { Panel, get, post, put, del, errText, useAccounts, todayPk, useBookList } from '@/components/accounting/arShared'
 import { buildPdf, usePaperActions } from '@/components/accounting/papers'
 import { F, NAVY, TEAL, monthLabel, thisMonth, shortDate, amount, whole, ICON, Btn, Chip, Field, FormGroup, inputCss, MiniTable, td, card, Toggle } from './payrollShared'
 
@@ -25,151 +24,6 @@ const Percent = ({ value, onChange, ...rest }) => <input inputMode="decimal" val
 const slim = { ...inputCss, height: 27, padding: '0 9px', fontSize: 12.5, textAlign: 'right' }   // inside a 33px table row
 const Note = ({ children }) => <p style={{ margin: 0, fontSize: 12, color: TEAL, lineHeight: 1.5 }}>{children}</p>
 
-// ── Settings, Statutory ──────────────────────────────────────────────────────
-
-/** One numbered part with its own switch; its details show only while it is on. */
-function Part({ n, title, sub, on, onToggle, children = null }) {
-  return (
-    <section style={{ ...card, boxShadow: 'none', padding: '12px 16px' }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-        <span style={{ width: 24, height: 24, borderRadius: 7, display: 'flex', alignItems: 'center', justifyContent: 'center', background: TEAL, color: '#fff', fontSize: 12, fontWeight: 800, flexShrink: 0 }}>{n}</span>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontFamily: "'Outfit', sans-serif", fontSize: 14.5, fontWeight: 700, color: NAVY }}>{title}</div>
-          <div style={{ fontSize: 11.5, color: TEAL }}>{sub}</div>
-        </div>
-        <span style={{ fontSize: 12, fontWeight: 700, color: on ? TEAL : NAVY }}>{on ? 'On' : 'Off'}</span>
-        <Toggle checked={on} onChange={onToggle} />
-      </div>
-      {on && children && <div style={{ marginTop: 14, paddingTop: 14, borderTop: '1px solid #DCEBEE', display: 'flex', flexDirection: 'column', gap: 14 }}>{children}</div>}
-    </section>
-  )
-}
-const Grid = ({ children }) => <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 14 }}>{children}</div>
-
-export function StatutorySettings({ flash, onChanged }) {
-  const [b, setB] = useState(null), [staff, setStaff] = useState([]), [year, setYear] = useState(''), [saving, setSaving] = useState(false)
-  const { all } = useAccounts()
-  useEffect(() => {
-    Promise.all([get('/payroll/statutory'), get('/payroll/staff')]).then(([s, p]) => { setB(s); setStaff(p); setYear(Object.keys(s.tax.years).sort().at(-1) ?? '') }).catch(e => flash(errText(e), false))
-  }, []) // eslint-disable-line
-  if (!b) return <Note>Loading…</Note>
-
-  const set = (part, change) => setB(x => ({ ...x, [part]: { ...x[part], ...change } }))
-  const people = staff.map(p => ({ value: p.id, label: p.name }))
-  const exempt = (part) => (
-    <Field label="Does not apply to">
-      <MultiSelect value={b.exempt[part] ?? []} onChange={v => setB(x => ({ ...x, exempt: { ...x.exempt, [part]: v } }))} options={people} allLabel="Nobody, it applies to everyone" />
-    </Field>
-  )
-  const account = (id, key, usual, type) => (
-    <Field key={`${id}${key}`} label={key === 'expenseAccountId' ? `${b.accounts[id].name}, cost account` : `${b.accounts[id].name}, ${type === 'asset' ? 'loan' : 'payable'} account`}>
-      <StyledSelect value={b.accounts[id][key] ?? ''} onChange={v => setB(x => ({ ...x, accounts: { ...x.accounts, [id]: { ...x.accounts[id], [key]: v || null } } }))} placeholder={usual}
-        options={all.filter(a => a.accountType === type).map(a => ({ value: a.id, code: a.accountCode, label: a.accountName }))} />
-    </Field>
-  )
-  const accounts = (part) => Object.entries(b.accounts).filter(([, a]) => a.part === part).flatMap(([id, a]) => [
-    account(id, 'accountId', a.usual, part === 'loans' ? 'asset' : 'liability'), ...(a.usualExpense ? [account(id, 'expenseAccountId', a.usualExpense, 'expense')] : []),
-  ])
-
-  const years = Object.keys(b.tax.years).sort(), slabs = b.tax.years[year] ?? []
-  const setSlabs = (list) => set('tax', { years: { ...b.tax.years, [year]: list } })
-  const addYear = () => { const y = String(Number(years.at(-1) ?? thisMonth().slice(0, 4)) + 1); set('tax', { years: { ...b.tax.years, [y]: (b.tax.years[years.at(-1)] ?? [{ over: 0, rate: 0 }]).map(s => ({ ...s })) } }); setYear(y) }
-  const opening = b.tax.opening[year] ?? {}
-  const setOpening = (o) => set('tax', { opening: { ...b.tax.opening, [year]: o } })
-
-  async function save() {
-    setSaving(true)
-    try { setB(await put('/payroll/statutory', b)); onChanged(); flash('Saved. Months not sent yet use it from now on.') } catch (e) { flash(errText(e), false) } finally { setSaving(false) }
-  }
-
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 12, fontFamily: F }}>
-      <Note>Each part stays off until you switch it on. A change reaches months still in draft; a month already sent or approved keeps the figures it was sent with.</Note>
-
-      <Part n={1} title="Income tax" sub="Section 149, worked out from the year's salary and settled exactly by June" on={b.tax.on} onToggle={on => set('tax', { on })}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          <FilterPills value={year} onChange={setYear} options={years.map(y => [y, `Tax year ${y}`])} />
-          <Btn icon={ICON.plus} style={{ padding: '5px 11px' }} onClick={addYear}>Next tax year</Btn>
-          {year && <span style={{ fontSize: 12, color: TEAL }}>July {Number(year) - 1} to June {year}</span>}
-        </div>
-        <div style={{ maxWidth: 560 }}>
-          <MiniTable heads={['#', 'Yearly income over', 'Rate %', '']}>
-            {slabs.map((s, i) => (
-              <tr key={i}>
-                <td style={td({ textAlign: 'center', width: 44, padding: '2px 12px' })}>{i + 1}</td>
-                <td style={td({ padding: '2px 12px' })}><Money value={s.over} disabled={i === 0} style={slim} aria-label={`Slab ${i + 1}, income over`} onChange={v => setSlabs(slabs.map((x, j) => (j === i ? { ...x, over: v } : x)))} /></td>
-                <td style={td({ width: 130, padding: '2px 12px' })}><Percent value={s.rate} style={slim} aria-label={`Slab ${i + 1}, rate`} onChange={v => setSlabs(slabs.map((x, j) => (j === i ? { ...x, rate: v } : x)))} /></td>
-                <td style={td({ width: 80, textAlign: 'center', padding: '2px 12px' })}>{i > 0 && <button type="button" onClick={() => setSlabs(slabs.filter((_, j) => j !== i))} style={{ border: 'none', background: 'none', color: '#B91C1C', fontWeight: 700, fontSize: 12, cursor: 'pointer' }}>Remove</button>}</td>
-              </tr>
-            ))}
-          </MiniTable>
-          <Btn icon={ICON.plus} style={{ padding: '5px 11px', marginTop: 8 }} onClick={() => setSlabs([...slabs, { over: Number(slabs.at(-1)?.over ?? 0) + 1000000, rate: slabs.at(-1)?.rate ?? 0 }])}>Add slab</Btn>
-        </div>
-        <div>
-          <div style={{ fontSize: 13, fontWeight: 800, color: NAVY, marginBottom: 2 }}>Already paid in tax year {year}</div>
-          <Note>Salary paid and tax taken before payroll started here, or by an earlier employer. The tax for the months left takes it into account.</Note>
-          {Object.keys(opening).length > 0 && (
-            <div style={{ maxWidth: 760, marginTop: 8 }}>
-              <MiniTable heads={['Name', 'Salary already paid', 'Tax already taken', '']}>
-                {Object.entries(opening).map(([id, o]) => (
-                  <tr key={id}>
-                    <td style={td({ fontWeight: 700, color: NAVY, padding: '2px 12px' })}>{staff.find(p => p.id === id)?.name ?? 'Former employee'}</td>
-                    <td style={td({ width: 190, padding: '2px 12px' })}><Money value={o.taxable} style={slim} aria-label="Salary already paid" onChange={v => setOpening({ ...opening, [id]: { ...o, taxable: v } })} /></td>
-                    <td style={td({ width: 190, padding: '2px 12px' })}><Money value={o.tax} style={slim} aria-label="Tax already taken" onChange={v => setOpening({ ...opening, [id]: { ...o, tax: v } })} /></td>
-                    <td style={td({ width: 80, textAlign: 'center', padding: '2px 12px' })}><button type="button" onClick={() => { const { [id]: _, ...rest } = opening; setOpening(rest) }} style={{ border: 'none', background: 'none', color: '#B91C1C', fontWeight: 700, fontSize: 12, cursor: 'pointer' }}>Remove</button></td>
-                  </tr>
-                ))}
-              </MiniTable>
-            </div>
-          )}
-          <div style={{ width: 280, marginTop: 8 }}>
-            <StyledSelect value="" onChange={id => id && setOpening({ ...opening, [id]: { taxable: 0, tax: 0 } })} placeholder="Add a person" options={people.filter(p => !opening[p.value])} />
-          </div>
-        </div>
-        <Grid>{exempt('tax')}{accounts('tax')}</Grid>
-      </Part>
-
-      <Part n={2} title="EOBI" sub="A percent of the minimum wage, whatever the salary" on={b.eobi.on} onToggle={on => set('eobi', { on })}>
-        <Grid>
-          <Field label="Minimum wage (PKR)"><Money value={b.eobi.wage} onChange={wage => set('eobi', { wage })} /></Field>
-          <Field label="From the employee (%)"><Percent value={b.eobi.employee} onChange={employee => set('eobi', { employee })} /></Field>
-          <Field label="From the company (%)"><Percent value={b.eobi.employer} onChange={employer => set('eobi', { employer })} /></Field>
-          {exempt('eobi')}{accounts('eobi')}
-        </Grid>
-      </Part>
-
-      <Part n={3} title="Social security (PESSI)" sub="Paid by the company for people whose monthly pay is within the limit" on={b.pessi.on} onToggle={on => set('pessi', { on })}>
-        <Grid>
-          <Field label="Monthly pay up to (PKR)"><Money value={b.pessi.ceiling} onChange={ceiling => set('pessi', { ceiling })} /></Field>
-          <Field label="Rate (%)"><Percent value={b.pessi.rate} onChange={rate => set('pessi', { rate })} /></Field>
-          {exempt('pessi')}{accounts('pessi')}
-        </Grid>
-      </Part>
-
-      <Part n={4} title="Provident fund" sub="A percent of basic for the month, from both sides" on={b.pf.on} onToggle={on => set('pf', { on })}>
-        <Grid>
-          <Field label="From the employee (%)"><Percent value={b.pf.employee} onChange={employee => set('pf', { employee })} /></Field>
-          <Field label="From the company (%)"><Percent value={b.pf.employer} onChange={employer => set('pf', { employer })} /></Field>
-          {exempt('pf')}{accounts('pf')}
-        </Grid>
-      </Part>
-
-      <Part n={5} title="Gratuity" sub="Set aside each month as a cost, and paid when someone leaves" on={b.gratuity.on} onToggle={on => set('gratuity', { on })}>
-        <Grid>
-          <Field label="Days of basic for each year"><Percent value={b.gratuity.days} onChange={days => set('gratuity', { days })} /></Field>
-          <Field label="Years before it is due"><Percent value={b.gratuity.minYears} onChange={minYears => set('gratuity', { minYears })} /></Field>
-          {exempt('gratuity')}{accounts('gratuity')}
-        </Grid>
-      </Part>
-
-      <Part n={6} title="Employee loans" sub="Give a loan and take it back from pay each month" on={b.loans.on} onToggle={on => set('loans', { on })}><Grid>{accounts('loans')}</Grid></Part>
-      <Part n={7} title="Final settlement" sub="Last salary, leave, gratuity, provident fund and loans of someone leaving, in one entry" on={b.settlement.on} onToggle={on => set('settlement', { on })} />
-
-      <div style={{ display: 'flex', justifyContent: 'flex-end', paddingRight: 44 /* clear of the refresh button */ }}><Btn kind="teal" icon={ICON.check} disabled={saving} onClick={save}>{saving ? 'Saving…' : 'Save statutory settings'}</Btn></div>
-    </div>
-  )
-}
-
 // ── Shared: a payment from or into a bank ────────────────────────────────────
 
 function useBanks() {
@@ -179,13 +33,13 @@ function useBanks() {
 }
 const NO_PAY = { date: '', paymentAccountId: '', paymentMethod: 'Bank transfer', reference: '', inBooks: false }
 function PayFields({ value: v, onChange, banks, into = false, booksLabel = null }) {
-  const set = (x) => onChange({ ...v, ...x })
+  const set = (x) => onChange({ ...v, ...x }), methods = useBookList('paymentMethods', v.paymentMethod)
   return (
     <>
       <Field label="Date"><input type="date" value={v.date} max={todayPk()} onChange={e => set({ date: e.target.value })} style={inputCss} /></Field>
       {!v.inBooks && <>
         <Field label={into ? 'Received into' : 'Paid from'}><StyledSelect value={v.paymentAccountId} onChange={paymentAccountId => set({ paymentAccountId })} options={banks} placeholder="Bank or cash account" /></Field>
-        <Field label="Method"><StyledSelect value={v.paymentMethod} onChange={paymentMethod => set({ paymentMethod })} options={METHODS} /></Field>
+        <Field label="Method"><StyledSelect value={v.paymentMethod} onChange={paymentMethod => set({ paymentMethod })} options={methods} /></Field>
         <Field label="Reference"><input value={v.reference} maxLength={60} onChange={e => set({ reference: e.target.value })} style={inputCss} placeholder="Cheque or transfer number" /></Field>
       </>}
       {booksLabel && (

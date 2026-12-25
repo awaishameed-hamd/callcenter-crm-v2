@@ -10,6 +10,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import { apiPost, errMsg } from '@/lib/api'
 import { DialogShell, DialogHead, dialogBtn } from '@/components/ui/DeleteConfirm'
 import { roleBase } from '@/lib/roles'
+import { loadBrand } from '@/lib/brand'
 
 const NAVY = '#132E57', TEAL = '#1E8496'
 const box: React.CSSProperties = { width: '100%', padding: '8px 11px', borderRadius: 8, border: `1px solid #CBD5E1`, fontSize: 14, color: NAVY, outline: 'none' }
@@ -44,9 +45,10 @@ function SetupPopup({ onClose, onDone }: { onClose: () => void; onDone: () => vo
     setBusy(true); setErr('')
     try { const r = await apiPost<{ codes: string[] }>('/profile/2fa/enable', { code }); setCodes(r.codes); onDone() } catch (e) { setErr(errMsg(e)) } finally { setBusy(false) }
   }
-  const download = () => {
-    const blob = new Blob([`Meta Voice recovery codes\nEach works once, in place of the app code.\n\n${codes!.join('\n')}\n`], { type: 'text/plain' })
-    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'Meta Voice recovery codes.txt'; a.click(); URL.revokeObjectURL(a.href)
+  const download = async () => {
+    const { name } = await loadBrand()
+    const blob = new Blob([`${name} recovery codes\nEach works once, in place of the app code.\n\n${codes!.join('\n')}\n`], { type: 'text/plain' })
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `${name} recovery codes.txt`; a.click(); URL.revokeObjectURL(a.href)
   }
   return (
     <DialogShell width={520}>

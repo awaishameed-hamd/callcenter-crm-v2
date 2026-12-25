@@ -71,7 +71,7 @@ try {
   check('the profile names the interview', person.hiredFrom?.id === decided.id && person.hiredFrom.position === tag, person.hiredFrom)
   // Settings (user, 2026-12-25)
   const base = await interviewSettings(db), set = p => svc.saveSettings({ ...base, ...p })
-  check('nothing saved: the values the module was built with', JSON.stringify(base) === JSON.stringify(INTERVIEW_DEFAULTS))
+  check('nothing saved: the values the module was built with, and the office from the company profile', JSON.stringify({ ...base, office: '' }) === JSON.stringify({ ...INTERVIEW_DEFAULTS, office: '' }) && base.office.includes('LGFS-2'), base)
   const six = await mk({ status: 'ARRIVED', arrivedAt: ago(6), createdAt: ago(6) }), four = await mk({ status: 'ARRIVED', arrivedAt: ago(4), createdAt: ago(4) })
   const resultOf = async iv => (await db.interview.findUnique({ where: { id: iv.id }, select: { result: true } })).result
   await set({ autoRejectDays: 0 }); await svc.autoRejectStale()
@@ -101,13 +101,16 @@ try {
   const passed = []
   for (const [i, f] of wrong.entries()) if (!await refused(f)) passed.push(i)
   check('an agent, a floor manager, an empty or too long choice and another setting are refused', !passed.length, passed)
+  const ways = await choose({ list: 'modes', values: ['Video', 'Phone', 'Home visit'] }), lens = await choose({ list: 'durations', values: [75, 20] })
+  check('a whole list is kept in its order, lengths by size, and both reach the form', ways.modes.join() === 'Video,Phone,Home visit' && lens.durations.join() === '20,75' && (await svc.meta(admin)).modes.join() === ways.modes.join() && lens.headColor === '#112233', lens)
+  check('an empty list and a length that makes no sense are refused', !!await refused(() => choose({ list: 'modes', values: [] })) && !!await refused(() => choose({ list: 'durations', values: [0] })))
 
-  const post = new EmailService({ get: () => undefined }), to = { name: 'Ali', position: 'Agent <b>', when: 'Mon 3 PM', mode: 'In person', location: base.office }
+  const post = new EmailService({ get: () => undefined }, db), to = { name: 'Ali', position: 'Agent <b>', when: 'Mon 3 PM', mode: 'In person', location: base.office }
   const invite = post.interviewEmail('invite', { ...to, lead: base.emails.invite, note: base.emailNote }), gone = post.interviewEmail('cancel', { ...to, lead: base.emails.cancel, note: base.emails.cancelEnd })
   check('the standard emails read as before, with the office address', invite.text.includes('interview for the Agent <b> position at Meta Voice.') && invite.text.includes(`Where: ${base.office}`) && gone.text.includes('position at Meta Voice, set for Mon 3 PM, has been cancelled.') && !gone.text.includes('Where:'), [invite.text, gone.text])
   const odd1 = post.interviewEmail('invite', { ...to, lead: '<script>x</script> {position}\nSecond line', note: 'End {when}' }).html
   check('typed wording is never HTML; line breaks are kept', !odd1.includes('<script>') && odd1.includes('<strong>Agent &lt;b&gt;</strong><br>Second line') && odd1.includes('End Mon 3 PM'))
-  const shown = new InterviewsService(db, post).previewEmail({ kind: 'reschedule', emails: { reschedule: 'Moved, {position}.' } })
+  const shown = await new InterviewsService(db, post).previewEmail({ kind: 'reschedule', emails: { reschedule: 'Moved, {position}.' } })
   check('the preview shows the wording being typed', shown.html.includes('Moved, <strong>Auto Insurance Agent</strong>.') && shown.html.includes('LGFS-2') && /New time/.test(shown.subject), shown.subject)
 
   const odd = `Spelling ${tag}`

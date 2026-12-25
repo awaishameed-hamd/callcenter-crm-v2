@@ -14,7 +14,7 @@ import { formatTime12h } from '@/lib/utils'
 import { MoneyInput } from '@/components/ui/MoneyInput'
 import { useCompact } from '@/hooks/useMediaQuery'
 import { Field, SectionCard, SummaryItem, ProgressRing, NotSet, Svg, ICONS, BEBAS, CRISP, withAlpha } from '@/components/sales/saleUi'
-import { ErrorBox, Btn, Segmented, ScreenHead, CandidateBar, inputCls, FONT, IC, todayPkt, pktParts, fmtDob, DURATIONS, type Candidate, type InterviewFull, type IvSettings, type Meta } from './shared'
+import { ErrorBox, Btn, Segmented, ScreenHead, CandidateBar, inputCls, FONT, IC, todayPkt, pktParts, fmtDob, lengths, type Candidate, type InterviewFull, type IvSettings, type Meta } from './shared'
 
 const opts = (list: string[] = [], current?: string) => [...list, ...(current && !list.includes(current) ? [current] : [])].map(v => ({ value: v, label: v }))
 const GENDERS = ['Male', 'Female', 'Other']
@@ -68,7 +68,7 @@ export default function CandidateModal({ mode, meta, interview, copyFrom, onClos
     const t = pktParts(new Date(Date.now() + 60 * 60_000)); return `${t.time.slice(0, 2)}:00`
   })
   const [duration, setDuration] = useState(String(copyFrom?.durationMin ?? settings?.durationMin ?? 30))
-  const [ivMode, setIvMode] = useState(copyFrom?.mode ?? 'In person')
+  const [ivMode, setIvMode] = useState(copyFrom?.mode ?? meta?.modes[0] ?? 'In person')
   const [location, setLocation] = useState(copyFrom?.location ?? '')
   const [interviewerId, setInterviewerId] = useState(copyFrom?.interviewerId ?? '')
   const [sendEmail, setSendEmail] = useState(true)
@@ -141,8 +141,8 @@ export default function CandidateModal({ mode, meta, interview, copyFrom, onClos
           <Field label="Time (Pakistan)" required><TimeInput className={inputCls} value={time} onChange={setTime} /></Field>
         </>}
         <Field label="Interviewer"><StyledSelect value={interviewerId} onChange={setInterviewerId} placeholder="Who takes it" options={interviewers} /></Field>
-        {mode === 'schedule' && <Field label="Duration"><StyledSelect value={duration} onChange={setDuration} options={DURATIONS} /></Field>}
-        <Field label="Mode"><Segmented tall value={ivMode} onChange={setIvMode} options={(meta?.modes ?? ['In person', 'Phone', 'Video']).map(m => [m, m] as [string, string])} /></Field>
+        {mode === 'schedule' && <Field label="Duration"><StyledSelect value={duration} onChange={setDuration} options={lengths(settings, duration)} /></Field>}
+        <Field label="Mode"><Segmented tall value={ivMode} onChange={setIvMode} options={[...new Set([...(meta?.modes ?? []), ivMode])].map(m => [m, m] as [string, string])} /></Field>
         {mode === 'schedule' && (
           <Field label={ivMode === 'Video' ? 'Meeting link' : ivMode === 'Phone' ? 'Note for the call' : 'Location'}>
             <input className={inputCls} value={location} onChange={e => setLocation(e.target.value)} placeholder={ivMode === 'Video' ? 'Zoom, Meet or WhatsApp link' : ivMode === 'Phone' ? 'Optional' : settings?.office || 'e.g. Head office, 2nd floor'} />

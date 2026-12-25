@@ -66,10 +66,12 @@ export type HeadOf = 'schedule' | 'walkin' | 'form'
 /** Interviews, Settings: what Admin can change. An empty heading colour is the Sale Form's; `colors` holds only what was picked. */
 export interface IvSettings {
   headColor: string; heads: Partial<Record<HeadOf, string>>; bars: Partial<Record<HeadOf, string>>; colors: Partial<Record<Status | Result, string>>; autoRejectDays: number; reminderMinutes: number; durationMin: number
-  sources: string[]; shifts: string[]; education: string[]; office: string; emailNote: string
+  sources: string[]; shifts: string[]; education: string[]; modes: string[]; durations: number[]; office: string; emailNote: string
   emails: { invite: string; reschedule: string; cancel: string; cancelEnd: string }
 }
-export const DURATIONS = [15, 20, 30, 45, 60, 90].map(n => ({ value: String(n), label: `${n} minutes` }))
+/** The interview lengths of Settings, with the one in use when it is not among them */
+export const lengths = (s: IvSettings | undefined, now: string | number) =>
+  [...new Set([...(s?.durations ?? []), Number(now)])].sort((a, b) => a - b).map(n => ({ value: String(n), label: `${n} minutes` }))
 
 // Label, pill fill, pill text and the strong shade for buttons, until Admin picks a colour; as the Attendance Report statuses
 export const HUES: Record<Status | Result, [string, string, string, string]> = {

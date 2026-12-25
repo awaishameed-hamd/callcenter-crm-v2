@@ -10,7 +10,7 @@ import StyledSelect from '@/components/ui/StyledSelect'
 import { HEAD_BTN } from '@/components/ui/PageChrome'
 import { NAVY, TEAL, F, fmtDate, inputStyle, labelStyle, btn } from '@/components/invoices/invoiceShared'
 import { P } from '@/lib/palette'
-import { goAccounting } from '@/lib/accountingNav'
+import { goAccounting, fiscal } from '@/lib/accountingNav'
 import { PayeeFields, BuyerFields, payeeForm, payeeBody } from './PayeeFields'
 
 export { NAVY, TEAL, F, fmtDate, inputStyle, labelStyle, btn }
@@ -42,12 +42,14 @@ export function useCurrencies() {
   const s = useAccSettings()
   return s?.currencies ? s.currencies.map(c => ({ value: c, label: c })) : CURRENCIES
 }
-export const TERMS = [
-  { value: '0', label: 'Due on receipt' }, { value: '7', label: 'Net 7' }, { value: '15', label: 'Net 15' },
-  { value: '30', label: 'Net 30' }, { value: '45', label: 'Net 45' }, { value: '60', label: 'Net 60' },
-]
-export const termsLabel = (d) => TERMS.find(t => Number(t.value) === Number(d))?.label ?? `Net ${d}`
-export const METHODS = ['Bank transfer', 'Cash', 'Cheque', 'Wire', 'Card', 'Online'].map(m => ({ value: m, label: m }))
+export const termsLabel = (d) => (Number(d) === 0 ? 'Due on receipt' : `Net ${d}`)
+const LISTS = { paymentMethods: ['Bank transfer', 'Cash', 'Cheque', 'Wire', 'Card', 'Online'], paymentTerms: [0, 7, 15, 30, 45, 60] }
+/** A list of Accounting Settings as dropdown options: `now` is what the form has, kept on it when taken off the list since. */
+export function useBookList(key, now = null) {
+  const s = useAccSettings(), list = s?.[key] ?? LISTS[key] ?? []
+  const has = now === null || now === '' || now === undefined || list.some(v => String(v) === String(now))
+  return (has ? list : [...list, now]).map(v => ({ value: String(v), label: key === 'paymentTerms' ? termsLabel(v) : String(v) }))
+}
 
 export const TYPE_LABEL = { INV: 'Invoice', RP: 'Payment', BILL: 'Bill', BP: 'Bill payment', DEP: 'Deposit', JV: 'Journal', BRV: 'Bank receipt', CRV: 'Cash receipt', BPV: 'Bank payment', CPV: 'Cash payment', TRF: 'Transfer', CM: 'Credit note', VC: 'Debit note', WO: 'Write-off' }
 const TYPE_TONE = { INV: ['#1E40AF', '#DBEAFE'], BILL: ['#92400E', '#FEF3C7'], RP: ['#166534', '#DCFCE7'], BP: ['#166534', '#DCFCE7'], DEP: ['#0E5F6E', '#E0F2F4'], CM: ['#6D28D9', '#EFE8FD'], VC: ['#6D28D9', '#EFE8FD'], WO: ['#B91C1C', '#FDECEC'] }
@@ -89,8 +91,8 @@ export function useAccounts() {
  * investment property model. Read once per page load; Settings reloads it after a save.
  */
 let settingsReq = null
-export const loadAccSettings = (fresh = false) => (settingsReq = !fresh && settingsReq ? settingsReq : get('/accounting/settings').catch(() => { settingsReq = null; return null }))
-export function useAccSettings() {
+export const loadAccSettings = (fresh = false) => (settingsReq = !fresh && settingsReq ? settingsReq : get('/accounting/settings').then(s => { fiscal.month = s.yearStart ?? 1; return s }).catch(() => { settingsReq = null; return null }))
+export function useAccSettings(): any {
   const [s, setS] = useState(null)
   useEffect(() => { let on = true; loadAccSettings().then(v => on && setS(v)); return () => { on = false } }, [])
   return s
@@ -174,6 +176,7 @@ export function PartyModal({ side, party, name = '', onClose, onSaved }) {
     currency: party?.currency ?? 'PKR', termsDays: String(party?.termsDays ?? 0), taxNumber: party?.taxNumber ?? '', address: party?.address ?? '',
   })
   // Withholding tax on what this vendor is paid (user, 2026-12-24)
+  const terms = useBookList('paymentTerms', f.termsDays)
   const settings = useAccSettings(), taxed = !!settings?.taxEnabled && (isVendor || f.type === 'both'), atFbr = !!settings?.fbr?.on && (!isVendor || f.type === 'both')
   const [tax, setTax] = useState(() => payeeForm(party))
   const [saving, setSaving] = useState(false), [error, setError] = useState('')
@@ -195,7 +198,7 @@ export function PartyModal({ side, party, name = '', onClose, onSaved }) {
             <Field label="Email"><input type="email" value={f.email} onChange={e => set('email')(e.target.value)} style={inputStyle} /></Field>
             <Field label="Phone"><input value={f.phone} onChange={e => set('phone')(e.target.value)} style={inputStyle} /></Field>
             <Field label="Currency"><StyledSelect value={f.currency} onChange={set('currency')} options={currencies} /></Field>
-            <Field label="Terms"><StyledSelect value={f.termsDays} onChange={set('termsDays')} options={TERMS} /></Field>
+            <Field label="Terms"><StyledSelect value={f.termsDays} onChange={set('termsDays')} options={terms} /></Field>
             <Field label="Tax / NTN number"><input value={f.taxNumber} onChange={e => set('taxNumber')(e.target.value)} style={inputStyle} /></Field>
             <Field label="Also a">
               <StyledSelect value={f.type} onChange={set('type')} options={[{ value: isVendor ? 'supplier' : 'customer', label: `${who} only` }, { value: 'both', label: 'Customer and vendor' }]} />

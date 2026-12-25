@@ -2,8 +2,8 @@
 'use client'
 
 // Payroll, laid out like Accounting's Vendors page: the photo header with its buttons, KPI cards, then the
-// month's sheet in the CRM filter bar and table. Nothing opens in a pop-up: a person's month, Fines & Bonuses,
-// Payments and Settings open in place with a Back button. The sheet is worked out live (GET /payroll/runs/:month)
+// month's sheet in the CRM filter bar and table. A person's month, Fines & Bonuses, Payments and Settings open in place
+// with a Back button. The sheet is worked out live (GET /payroll/runs/:month)
 // until it is sent; then it is frozen, the director approves (the salary journal posts to Accounting).
 // Payments do not wait for approval.
 
@@ -35,9 +35,6 @@ import { LoansView, SettlementsView } from './PayrollStatutory'
 import { useKept } from '@/lib/drill'
 
 const COLS_KEY = 'payroll:columns'
-
-/** Core management (user, 2026-12-15): Hammad Tariq, Zulqarnain Haider, Muhammad Talha, Awais Hameed */
-const CORE_MANAGEMENT = ['M0001', 'M0003', 'M0004', 'M0007']
 
 export default function PayrollPage() {
   const { user } = useAuth()
@@ -78,6 +75,13 @@ export default function PayrollPage() {
   const departments = useMemo(() => [...new Set((sheet?.lines ?? []).map(l => l.department).filter(Boolean))].sort(), [sheet])
   const common = { sheet, month, flash, onBack: back, onChanged: load }
 
+  // A full page of its own, under the settings bar
+  if (view.name === 'settings' && month) return (
+    <>
+      <SettingsView month={month} items={items} departments={departments} flash={flash} onBack={back} onChanged={() => { loadItems(); load() }} />
+      {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
+    </>
+  )
   return (
     <div className="min-h-screen" style={{ background: P.bgMain }}>
       <div className="px-6 pt-4 pb-6" style={{ fontFamily: F }}>
@@ -97,7 +101,6 @@ export default function PayrollPage() {
               : <SettlementsView canApprove={canApprove} flash={flash} onBack={back} onChanged={load} onVoucher={openVoucher} />}
           </div>
         )}
-        {view.name === 'settings' && <SettingsView month={month} items={items} departments={departments} flash={flash} onBack={back} onChanged={() => { loadItems(); load() }} />}
 
         {view.name === 'sheet' && month && (
           // Opened here, with the sheet kept behind it, so Back returns to the same page and filters (user, 2026-12-18)
@@ -129,7 +132,7 @@ function SheetHome({ sheet, month, setMonth, canApprove, canSubmit, departments,
   const bonusCols = (sheet?.columns ?? []).filter(c => c.kind === 'earning' && (c.category ? c.category === 'bonus' : /bonus/i.test(c.name)))
   const bonusOf = (items) => bonusCols.reduce((s, c) => s + (items?.[c.id] ?? 0), 0)
   const bonusPeople = (sheet?.lines ?? []).filter(l => !l.excluded && bonusOf(l.items) > 0).length
-  const coreNet = (sheet?.lines ?? []).filter(l => !l.excluded && CORE_MANAGEMENT.includes(l.userCode)).reduce((s, l) => s + l.net, 0)
+  const coreNet = (sheet?.lines ?? []).filter(l => !l.excluded && (sheet.settings.coreManagement ?? []).includes(l.userCode)).reduce((s, l) => s + l.net, 0)
   const status = STATUS[sheet?.status] ?? STATUS.draft
   const draft = sheet?.status === 'draft'
 
@@ -183,7 +186,7 @@ function SheetHome({ sheet, month, setMonth, canApprove, canSubmit, departments,
           <Kpi onClick={() => document.getElementById('payroll-sheet-top')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} label="Gross salary" value={whole(t.gross)} tone={[TEAL, '#E0F2F4']} note={`Basic ${whole(t.basicForMonth)}`} />
           <Kpi onClick={() => go('entries')} label="Bonus" value={whole(bonusOf(t.items))} tone={['#6D28D9', '#EDE9FE']} note={bonusPeople ? `${bonusPeople} employee${bonusPeople === 1 ? '' : 's'}` : 'No bonus this month'} />
           <Kpi onClick={() => go('entries')} label="Deductions" value={whole(t.deductions)} tone={['#B91C1C', '#FDECEC']} note={`QA Dock ${whole(qaCol ? t.items?.[qaCol.id] ?? 0 : 0)}`} />
-          <Kpi onClick={() => document.getElementById('payroll-sheet-top')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} label="Net payable" value={whole(t.net)} tone={['#15803D', '#DCF5E5']} note={`Ex Mgmt ${whole(t.net - coreNet)}`} hint="Net payable without core management (Hammad Tariq, Zulqarnain Haider, Muhammad Talha, Awais Hameed)" />
+          <Kpi onClick={() => document.getElementById('payroll-sheet-top')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} label="Net payable" value={whole(t.net)} tone={['#15803D', '#DCF5E5']} note={`Ex Mgmt ${whole(t.net - coreNet)}`} hint="Net payable without core management, picked in Settings, Staff on Payroll" />
           <Kpi onClick={() => go('payments')} label="Paid" value={whole(t.paid)} tone={['#B7791F', '#FBF0D6']} note={t.toPay ? `${t.toPay} left, ${whole(t.left)}` : 'Everyone paid'} />
         </div>
       )}

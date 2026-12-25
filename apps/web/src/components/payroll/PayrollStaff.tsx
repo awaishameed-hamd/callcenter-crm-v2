@@ -6,7 +6,7 @@
 // fines and bonuses, the payment and the late days.
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { OFFICE_ADDRESS } from '@crm/shared'
+import { useBrand } from '@/lib/brand'
 import { Panel, get, put, errText } from '@/components/accounting/arShared'
 import { usePaperActions } from '@/components/accounting/papers'
 import { EntryDelete } from './PayrollTabs'
@@ -280,6 +280,7 @@ function Box({ icon, label, value, note = null, tone }) {
 }
 
 export function Slip({ sheet, l }) {
+  const brand = useBrand()
   const earn = sheet.columns.filter(c => c.kind === 'earning'), ded = sheet.columns.filter(c => c.kind === 'deduction')
   const on = (k) => (sheet.settings?.columns?.[k] ?? 'on') === 'on'   // built-in columns switched off in Settings are left out
   const nm = (k, fallback) => colName(sheet.settings, k, fallback)
@@ -318,11 +319,11 @@ export function Slip({ sheet, l }) {
 
         {/* Company and month */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 14, paddingBottom: 16, borderBottom: `1px solid ${LINE}` }}>
-          <img src="/logo.png" alt="" style={{ height: 50, display: 'block' }} />
+          <img src={brand.logo} alt="" style={{ height: 50, maxWidth: 150, objectFit: 'contain', display: 'block' }} />
           <div style={{ flex: 1, minWidth: 0 }}>
             {/* Named in full, not var(--amasis): slipPdf takes along only the fonts it finds named here */}
-            <div style={{ fontFamily: "'Amasis MT Pro', 'Bitter', serif", fontSize: 24, fontWeight: 700, color: NAVY, letterSpacing: '0.01em', lineHeight: 1, whiteSpace: 'nowrap' }}>META-VOICE</div>
-            <div style={{ fontSize: 11, color: SOFT, marginTop: 4 }}>{OFFICE_ADDRESS}</div>
+            <div style={{ fontFamily: "'Amasis MT Pro', 'Bitter', serif", fontSize: 24, fontWeight: 700, color: NAVY, letterSpacing: '0.01em', lineHeight: 1, whiteSpace: 'nowrap' }}>{brand.name.toUpperCase()}</div>
+            <div style={{ fontSize: 11, color: SOFT, marginTop: 4 }}>{brand.address}</div>
           </div>
           <div style={{ textAlign: 'right' }}>
             <div style={{ fontSize: 11, color: SOFT }}>Payslip for the month</div>
@@ -421,7 +422,7 @@ export function Slip({ sheet, l }) {
           {l.paid > 0 && l.balance !== 0 && <div style={{ fontSize: 12, fontWeight: 700, color: l.balance > 0 ? '#B45309' : '#B91C1C', marginTop: 3 }}>{l.balance > 0 ? `Balance still to pay: PKR ${amount(l.balance)}` : `Paid PKR ${amount(-l.balance)} more than due`}</div>}
         </div>
 
-        <div style={{ marginTop: 18, textAlign: 'center', fontSize: 10.5, color: '#9CA3AF' }}>This is a system generated payslip.</div>
+        <div style={{ marginTop: 18, textAlign: 'center', fontSize: 10.5, color: '#9CA3AF' }}>{sheet.settings?.slipNote ?? 'This is a system generated payslip.'}</div>
       </div>
 
     </div>

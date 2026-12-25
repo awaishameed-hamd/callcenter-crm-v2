@@ -4,6 +4,7 @@ import { PrismaService } from '../prisma/prisma.service'
 import { AccountingService, isMoneyAccount, POSTED } from './accounting.service'
 import { ArApService } from './ar-ap.service'
 import { V, fail } from '../../common/utils/validate'
+import { companySettings, yearStart } from '../../common/company'
 import { PKT_TZ, todayIn, dateOnly, fmtDateOnly, parseYmd, addDays, ymd, diffDays } from '../../common/utils/time'
 import { byStaffOrder, fullName } from '@crm/shared'
 import { loanBook, paidLines, taxOf, type PaidLine } from '../payroll/payroll-lines'
@@ -48,7 +49,8 @@ export class ReportsPackService {
 
   async run(key: string, q: Q): Promise<PackReport> {
     const k = V.oneOf(key, 'Report', PACK_KEYS, { required: true })! as Key
-    return this.reports[k](q)
+    // No From: the start of the financial year
+    return this.reports[k]({ ...q, from: q.from || yearStart(V.date(q.to, 'To') ?? this.today(), (await companySettings(this.prisma)).yearStart) })
   }
 
   // ══ Shared pieces ═══════════════════════════════════════════════════════════
@@ -56,7 +58,7 @@ export class ReportsPackService {
   private today() { return todayIn(PKT_TZ) }
   private range(q: Q) {
     const to = V.date(q.to, 'To') ?? this.today()
-    const from = V.date(q.from, 'From') ?? `${parseYmd(to).y}-01-01`
+    const from = V.date(q.from, 'From', { required: true })!
     if (from > to) fail('From must be on or before To.')
     return { from, to }
   }

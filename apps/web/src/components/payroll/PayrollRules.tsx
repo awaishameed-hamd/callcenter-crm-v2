@@ -5,12 +5,15 @@
 // added to their column on the sheet. Management gets manual entries only.
 
 import { useEffect, useState } from 'react'
+import DataTable from '@/components/ui/DataTable'
 import StyledSelect from '@/components/ui/StyledSelect'
 import MultiSelect from '@/components/ui/MultiSelect'
 import { MoneyInput } from '@/components/ui/MoneyInput'
 import { DeleteConfirm } from '@/components/ui/DeleteConfirm'
+import { RowMenu, useRowMenu } from '@/components/ui/RowMenu'
+import { Pop, PopField, PopCheck, popInput, popNote } from '@/components/ui/Ribbon'
 import { get, post, put, del, errText } from '@/components/accounting/arShared'
-import { NAVY, amount, EARN, DEDUCT, ICON, Btn, Chip, Field, inputCss, MiniTable, td, Toggle } from './payrollShared'
+import { NAVY, amount, EARN, DEDUCT, Chip, under, num, RowToggle, SetHead } from './payrollShared'
 
 const AGENT_TYPES = ['Verifier', 'Fronter', 'Closer', 'Self Closer']
 const MEASURES = [
@@ -38,114 +41,87 @@ function condition(r) {
     : r.measure === 'over_target' ? `${range} over target` : `${range} short of target`
 }
 const payText = (r) => r.per === 'basic_rate' ? 'Basic ÷ target per sale' : r.per === 'per_sale' ? `${amount(r.amount)} per sale` : amount(r.amount)
+const columnsOf = (items) => items.filter(i => (i.kind === 'earning' || i.kind === 'deduction') && !i.builtin)
 
-export function AutoRules({ items, flash, onChanged }) {
-  const [rules, setRules] = useState(null)
-  const [edit, setEdit] = useState(null)
-  const [deleting, setDeleting] = useState(null)
-  const load = () => get('/payroll/rules').then(setRules).catch(e => flash(errText(e), false))
-  useEffect(() => { load() }, []) // eslint-disable-line
-  const columns = items.filter(i => (i.kind === 'earning' || i.kind === 'deduction') && !i.builtin)
-  const colOf = (id) => columns.find(c => c.id === id)
-  const changed = () => { load(); onChanged() }
-
+/** `tick` moves on when a rule is saved in its popup */
+export function AutoRules({ items, tick, open, flash, onChanged }) {
+  const [rules, setRules] = useState(null), [deleting, setDeleting] = useState(null), menu = useRowMenu()
+  const load = () => get('/payroll/rules').then(setRules).catch(e => { setRules([]); flash(errText(e), false) })
+  useEffect(() => { load() }, [tick]) // eslint-disable-line
+  const cols = columnsOf(items)
   async function toggle(r, isActive) {
-    try { await put(`/payroll/rules/${r.id}`, { ...r, isActive }); flash(isActive ? `${r.name} is on.` : `${r.name} is off.`); changed() }
+    try { await put(`/payroll/rules/${r.id}`, { ...r, isActive }); flash(isActive ? `${r.name} is on.` : `${r.name} is off.`); load(); onChanged() }
     catch (e) { flash(errText(e), false) }
   }
-
-  if (!rules) return <p style={{ margin: 0, fontSize: 13, color: '#94A3B8' }}>Loading the rules…</p>
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-        <div style={{ flex: 1, fontSize: 12, color: '#64748B' }}>
-          For agents only; management is entered by hand. Counted: sales the manager passed that the director has not rejected since, by the day submitted.
-          Against a target, a CPA sale counts at the CPL rate. A period counts once it is over. A month already sent keeps what it was sent with.
-        </div>
-        <Btn kind="teal" icon={ICON.plus} onClick={() => setEdit({})}>Add rule</Btn>
-      </div>
-      {edit && <RuleForm rule={edit} columns={columns} flash={flash} onCancel={() => setEdit(null)} onSaved={() => { setEdit(null); changed() }} />}
-      <MiniTable heads={['#', 'Rule', 'For', 'Period', 'When', 'Amount', 'Column', 'On', '']}>
-        {rules.length === 0 && <tr><td colSpan={9} style={td({ textAlign: 'center', color: '#94A3B8', padding: 24 })}>No rules yet.</td></tr>}
-        {rules.map((r, i) => {
-          const col = colOf(r.itemId)
-          return (
-            <tr key={r.id} style={{ background: '#fff', color: r.isActive ? undefined : '#94A3B8' }}>
-              <td style={td({ textAlign: 'center', color: '#94A3B8', width: 44 })}>{i + 1}</td>
-              <td style={td({ fontWeight: 800, color: r.isActive ? NAVY : '#94A3B8' })}>{r.name}</td>
-              <td style={td()}>{r.agentTypes.length ? r.agentTypes.join(', ') : 'All agents'}</td>
-              <td style={td()}>{periodText(r)}</td>
-              <td style={td()}>{condition(r)}</td>
-              <td style={td({ textAlign: 'right', fontWeight: 700 })}>{payText(r)}</td>
-              <td style={td()}>{col ? <Chip tone={col.kind === 'earning' ? EARN : DEDUCT}>{col.name}</Chip> : 'Column off'}</td>
-              <td style={td({ textAlign: 'center' })}><Toggle checked={r.isActive} onChange={v => toggle(r, v)} /></td>
-              <td style={td({ textAlign: 'right', whiteSpace: 'nowrap' })}>
-                <span style={{ display: 'inline-flex', gap: 6 }}>
-                  <Btn style={{ padding: '4px 11px' }} onClick={() => setEdit(r)}>Edit</Btn>
-                  <Btn kind="red" style={{ padding: '4px 11px' }} onClick={() => setDeleting(r)}>Delete</Btn>
-                </span>
-              </td>
-            </tr>
-          )
-        })}
-      </MiniTable>
+    <>
+      <SetHead title="Auto Rules" />
+      <DataTable id="payroll-auto-rules" rows={rules ?? []} loading={!rules} rowKey={r => r.id} minWidth={1120} emptyText="No rules yet. Add one from the bar above."
+        onRowClick={r => open('rule', r)} onRowContextMenu={(e, r) => menu.open(e, r)} rowStyle={r => ({ cursor: 'pointer', ...(r.isActive ? {} : { opacity: 0.55 }) })}
+        columns={[
+          num,
+          { key: 'name', label: 'Rule', width: 190, render: r => <b style={{ color: NAVY }}>{r.name}</b> },
+          { key: 'for', label: 'For', width: 150, render: r => (r.agentTypes.length ? r.agentTypes.join(', ') : 'All agents') },
+          { key: 'period', label: 'Period', width: 110, align: 'center', render: periodText },
+          { key: 'when', label: 'When', width: 240, render: condition },
+          { key: 'amount', label: 'Amount', width: 160, align: 'right', render: r => <b>{payText(r)}</b> },
+          { key: 'column', label: 'Column', width: 170, align: 'center', render: r => { const col = cols.find(c => c.id === r.itemId); return col ? <Chip tone={col.kind === 'earning' ? EARN : DEDUCT}>{col.name}</Chip> : 'Column off' } },
+          { key: 'on', label: 'On', width: 80, align: 'center', resizable: false, render: r => <RowToggle checked={r.isActive} onChange={v => toggle(r, v)} /> },
+        ]} />
+      <p style={under}>For agents only; management is entered by hand. Counted: sales the manager passed that the director has not rejected since, by the day submitted. Against a target, a CPA sale counts at the CPL rate. A period counts once it is over. Months already sent keep what they were sent with.</p>
+      {menu.menu && <RowMenu at={menu.menu} onClose={menu.close} actions={[
+        { label: 'Edit', onClick: () => open('rule', menu.menu.row) },
+        { label: 'Delete', tone: 'danger', onClick: () => setDeleting(menu.menu.row) },
+      ]} />}
       {deleting && (
-        <DeleteConfirm eyebrow="AUTO RULES" title={`Delete ${deleting.name}`} name={deleting.name} confirmLabel="Delete" onClose={() => setDeleting(null)}
-          onConfirm={async () => { await del(`/payroll/rules/${deleting.id}`); setDeleting(null); flash('Deleted.'); changed() }}>
+        <DeleteConfirm eyebrow="AUTO RULES" title="Delete Rule" name={deleting.name} confirmLabel="Delete" onClose={() => setDeleting(null)}
+          onConfirm={async () => { await del(`/payroll/rules/${deleting.id}`); setDeleting(null); flash('Deleted.'); load(); onChanged() }}>
           Delete the rule <strong style={{ color: NAVY }}>{deleting.name}</strong>? Months already sent keep what it added; draft months lose it.
         </DeleteConfirm>
       )}
-    </div>
+    </>
   )
 }
 
-function RuleForm({ rule, columns, flash, onCancel, onSaved }) {
+export function RulePop({ rule, items, onClose, onSaved }) {
   const [f, setF] = useState({
     name: rule.name ?? '', itemId: rule.itemId ?? '', agentTypes: rule.agentTypes ?? ['Verifier', 'Fronter'],
     period: rule.period === 'days' ? ([5, 7, 15].includes(rule.days) ? String(rule.days) : 'days') : rule.period ?? 'month', days: rule.days ? String(rule.days) : '',
     measure: rule.measure ?? 'target_pct', min: rule.min != null ? String(rule.min) : '', max: rule.max != null ? String(rule.max) : '',
     per: rule.per ?? 'fixed', amount: rule.amount != null ? String(rule.amount) : '', isActive: rule.isActive ?? false,
   })
-  const [saving, setSaving] = useState(false)
-  const set = (k) => (v) => setF(x => ({ ...x, [k]: v }))
+  const set = (k) => (v) => setF(x => ({ ...x, [k]: v })), keep = (k) => (v) => v && set(k)(v)
   const pers = PERS.filter(p => p.value !== 'basic_rate' || f.measure === 'short_target' || f.measure === 'over_target')
+  const per = pers.some(p => p.value === f.per) ? f.per : 'fixed'
   const unit = f.measure === 'target_pct' ? '%' : 'sales'
-
   async function save() {
     const preset = ['5', '7', '15'].includes(f.period)
     const body = {
       name: f.name.trim(), itemId: f.itemId, agentTypes: f.agentTypes,
       period: preset || f.period === 'days' ? 'days' : f.period, days: preset ? Number(f.period) : f.period === 'days' ? Number(f.days) : null,
       measure: f.measure, min: f.min === '' ? null : Number(f.min), max: f.max === '' ? null : Number(f.max),
-      per: pers.some(p => p.value === f.per) ? f.per : 'fixed', amount: f.per === 'basic_rate' ? null : Number(f.amount), isActive: f.isActive,
+      per, amount: per === 'basic_rate' ? null : Number(f.amount), isActive: f.isActive,
     }
-    setSaving(true)
-    try {
-      if (rule.id) await put(`/payroll/rules/${rule.id}`, body); else await post('/payroll/rules', body)
-      flash(`${body.name} saved.`); onSaved()
-    } catch (e) { flash(errText(e), false) } finally { setSaving(false) }
+    rule.id ? await put(`/payroll/rules/${rule.id}`, body) : await post('/payroll/rules', body)
+    onSaved()
   }
-
+  const box = (k, ph) => <input inputMode="decimal" value={f[k]} placeholder={ph} onChange={e => set(k)(e.target.value.replace(/[^\d.]/g, ''))} style={{ ...popInput, textAlign: 'right' }} />
   return (
-    <div style={{ background: '#fff', border: '1px solid #E6EAF0', borderRadius: 14, padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
-      <div style={{ fontSize: 14, fontWeight: 800, color: NAVY }}>{rule.id ? `Edit ${rule.name}` : 'New rule'}</div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 12 }}>
-        <Field label="Rule name"><input value={f.name} onChange={e => set('name')(e.target.value)} placeholder="For example: Target hit" style={inputCss} maxLength={80} autoFocus /></Field>
-        <Field label="Adds to column"><StyledSelect value={f.itemId} onChange={set('itemId')} placeholder="Pick a column" options={columns.map(c => ({ value: c.id, label: `${c.name}, ${c.kind === 'earning' ? 'bonus' : 'deduction'}` }))} /></Field>
-        <Field label="For"><MultiSelect value={f.agentTypes} onChange={set('agentTypes')} allLabel="All agents" options={AGENT_TYPES.map(t => ({ value: t, label: t }))} /></Field>
-        <Field label="Period"><StyledSelect value={f.period} onChange={set('period')} options={PERIODS} /></Field>
-        {f.period === 'days' && <Field label="Days in each period"><input type="number" min="2" max="31" value={f.days} onChange={e => set('days')(e.target.value)} style={inputCss} /></Field>}
-        <Field label="Counted as"><StyledSelect value={f.measure} onChange={set('measure')} options={MEASURES} /></Field>
-        <Field label={`From (${unit})`} hint="Reached at this number."><input type="number" min="0" value={f.min} onChange={e => set('min')(e.target.value)} placeholder={f.measure === 'target_pct' ? '100' : '1'} style={inputCss} /></Field>
-        <Field label={`Below (${unit}, optional)`} hint="Not reached at this number; for bands like 80% to 100%."><input type="number" min="0" value={f.max} onChange={e => set('max')(e.target.value)} placeholder="No upper end" style={inputCss} /></Field>
-        <Field label="Amount is"><StyledSelect value={pers.some(p => p.value === f.per) ? f.per : 'fixed'} onChange={set('per')} options={pers} /></Field>
-        {f.per !== 'basic_rate' && <Field label="Amount (PKR)"><MoneyInput whole value={f.amount} onChange={set('amount')} placeholder="0" style={inputCss} /></Field>}
-        <Field label="On"><div style={{ height: 36, display: 'flex', alignItems: 'center' }}><Toggle checked={f.isActive} onChange={set('isActive')} /></div></Field>
+    <Pop title={rule.id ? `Edit ${rule.name}` : 'New Auto Rule'} width={460} onClose={onClose} onSave={save} disabled={!f.name.trim() || !f.itemId || (per !== 'basic_rate' && !(Number(f.amount) > 0))}>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px 10px' }}>
+        <PopField label="Rule name"><input value={f.name} autoFocus maxLength={80} onChange={e => set('name')(e.target.value)} placeholder="For example Target hit" style={popInput} /></PopField>
+        <PopField label="Adds to column"><StyledSelect compact value={f.itemId} onChange={keep('itemId')} placeholder="Pick a column" options={columnsOf(items).map(c => ({ value: c.id, label: `${c.name}, ${c.kind === 'earning' ? 'bonus' : 'deduction'}` }))} /></PopField>
+        <PopField label="For"><MultiSelect compact value={f.agentTypes} onChange={set('agentTypes')} allLabel="All agents" options={AGENT_TYPES.map(t => ({ value: t, label: t }))} /></PopField>
+        <PopField label="Period"><StyledSelect compact value={f.period} onChange={keep('period')} options={PERIODS} /></PopField>
+        {f.period === 'days' && <PopField label="Days in each period" span={2}>{box('days', '2 to 31')}</PopField>}
+        <PopField label="Counted as" span={2}><StyledSelect compact value={f.measure} onChange={keep('measure')} options={MEASURES} /></PopField>
+        <PopField label={`From (${unit})`}>{box('min', f.measure === 'target_pct' ? '100' : '1')}</PopField>
+        <PopField label={`To below (${unit})`}>{box('max', 'No upper end')}</PopField>
+        <PopField label="Amount is"><StyledSelect compact value={per} onChange={keep('per')} options={pers} /></PopField>
+        {per !== 'basic_rate' && <PopField label="Amount (PKR)"><MoneyInput whole value={f.amount} onChange={set('amount')} placeholder="0" style={{ ...popInput, textAlign: 'right' }} /></PopField>}
       </div>
-      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-        <Btn onClick={onCancel} disabled={saving}>Cancel</Btn>
-        <Btn kind="teal" icon={ICON.check} onClick={save} disabled={saving || !f.name.trim() || !f.itemId || (f.per !== 'basic_rate' && !(Number(f.amount) > 0))}>{saving ? 'Saving…' : 'Save rule'}</Btn>
-      </div>
-    </div>
+      <PopCheck on={f.isActive} onChange={set('isActive')}>Switched on</PopCheck>
+      <p style={popNote}>Reached at the From number, not at the To number: 80 to below 100, then 100 and over.</p>
+    </Pop>
   )
 }

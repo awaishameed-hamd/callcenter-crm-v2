@@ -3,6 +3,7 @@
 
 import type ExcelJS from 'exceljs'
 import { fitXLSX } from '@/components/accounting/shared'
+import { loadBrand } from '@/lib/brand'
 
 export type SheetRow = { r: number; cells: string[] }          // r = the row number in Excel
 export type Sheet    = { name: string; rows: SheetRow[]; cols: number }
@@ -128,9 +129,9 @@ export function guessMapping(s: Sheet): Mapping {
 const NAVY = 'FF132E57', GOLD = 'FFF2AC18', TEAL = 'FF1E8496'
 
 export async function downloadTemplate() {
-  const Excel = (await import('exceljs')).default
+  const Excel = (await import('exceljs')).default, { name } = await loadBrand()
   const wb = new Excel.Workbook()
-  wb.creator = 'Meta Voice CRM'
+  wb.creator = `${name} CRM`
 
   const ws = wb.addWorksheet('Sales', { views: [{ state: 'frozen', ySplit: 1 }], properties: { tabColor: { argb: TEAL } } })
   ws.columns = [
@@ -200,7 +201,7 @@ export async function downloadTemplate() {
   const url = URL.createObjectURL(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }))
   const a = document.createElement('a')
   a.href = url
-  a.download = 'Meta Voice Batch Approval Template.xlsx'
+  a.download = `${name} Batch Approval Template.xlsx`
   document.body.appendChild(a); a.click(); a.remove()
   URL.revokeObjectURL(url)
 }

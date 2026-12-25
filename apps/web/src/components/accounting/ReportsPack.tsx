@@ -7,7 +7,7 @@
 import { useState, useEffect } from 'react'
 import DataTable from '@/components/ui/DataTable'
 import { FilterSep, FilterPills, CARD_LABEL, CARD_VALUE, CARD_NOTE } from '@/components/ui/PageChrome'
-import { goAccounting } from '@/lib/accountingNav'
+import { goAccounting, yearStart } from '@/lib/accountingNav'
 import { P, usePeriod, PeriodPicker, AS_OF_PRESETS, fmt, makePDF, makeXLSX, ExportBtn, FilterBar, FilterLabel, EmptyState } from './shared'
 import { get, errText } from './arShared'
 import { VoucherView } from './GeneralLedgerTab'
@@ -58,10 +58,9 @@ export function PackReport({ k }) {
 
   const cols = data?.columns ?? [], rows = data?.rows ?? []
   const listed = rows.length > 0 && !rows.some(r => r._kind === 'head')   // a plain list gets a # column; a statement does not
-  const yearOf = (d) => `${d.slice(0, 4)}-01-01`
   const openLedger = (r, c) => {
     const end = c?.to ?? to
-    goAccounting('gl', JSON.stringify({ accountId: r._account, preset: 'custom', from: c?.from ?? (asks === 'range' ? from : yearOf(end)), to: end }))
+    goAccounting('gl', JSON.stringify({ accountId: r._account, preset: 'custom', from: c?.from ?? (asks === 'range' ? from : yearStart(end)), to: end }))
   }
   const click = (r) => {
     if (r._voucher) get(`/accounting/vouchers/${r._voucher}`).then(setVoucher).catch(e => setError(errText(e, 'Could not open the entry.')))

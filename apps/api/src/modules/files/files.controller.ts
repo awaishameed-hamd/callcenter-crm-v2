@@ -48,7 +48,7 @@ function dispositionName(name: string) {
   return `filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(name)}`
 }
 
-function sendDecrypted(req: Request, res: Response, file: string) {
+export function sendDecrypted(req: Request, res: Response, file: string) {
   const data = readDecryptedFile(file)
   res.type(path.extname(file) || 'application/octet-stream')
   // A browser must not sniff a type we did not set, and a served file may not run scripts or frame anything.

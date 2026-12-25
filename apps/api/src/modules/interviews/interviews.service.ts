@@ -18,7 +18,6 @@ import { interviewSettings, saveInterviewSettings, changeInterviewChoice, emailW
 
 export const KINDS    = ['SCHEDULED', 'WALK_IN'] as const
 export const RESULTS  = ['PENDING', 'SELECTED', 'REJECTED', 'ON_HOLD'] as const
-export const MODES    = ['In person', 'Phone', 'Video'] as const
 export const QUESTION_TYPES = ['text', 'textarea', 'rating', 'yesno', 'choice', 'number'] as const
 const GENDERS  = ['Male', 'Female', 'Other']
 const CV_KEY_RE = /^cv\/[0-9a-f-]{36}(\.[a-z0-9]{1,8})?$/
@@ -99,7 +98,8 @@ export class InterviewsService {
     return Object.fromEntries(Object.entries(data).filter(([, v]) => v !== undefined))
   }
 
-  private async details(b: Record<string, any>, kind: string) {
+  /** `had`: how the interview being edited happens, which may be off the list since */
+  private async details(b: Record<string, any>, kind: string, had?: string) {
     const formId = V.str(b.formId, 'Interview form')
     let formName: string | undefined
     if (formId) {
@@ -111,8 +111,9 @@ export class InterviewsService {
     if (!position) fail('Choose the position.')
     const interviewerId = V.str(b.interviewerId, 'Interviewer')
     if (interviewerId && !(await this.prisma.user.findUnique({ where: { id: interviewerId }, select: { id: true } }))) fail('Choose an interviewer from the list.')
-    const mode = V.str(b.mode, 'Mode') ?? 'In person'
-    if (!MODES.includes(mode as any)) fail('Choose how the interview happens.')
+    const { modes } = await interviewSettings(this.prisma)
+    const mode = V.str(b.mode, 'Mode') ?? (modes.includes('In person') ? 'In person' : modes[0])
+    if (!modes.includes(mode) && mode !== had) fail('Choose how the interview happens.')
     const durationMin = V.int(b.durationMin, 'Duration', { min: 5, max: 480 }) ?? 30
     return { formId: formId ?? null, position: position!, interviewerId: interviewerId ?? null, mode, durationMin, location: V.str(b.location, 'Location', { max: 255 }) ?? null, kind }
   }
@@ -281,10 +282,11 @@ export class InterviewsService {
   saveSettings(b: Record<string, any>) { return saveInterviewSettings(this.prisma, b) }
 
   /** The email as a candidate would get it, with the wording being typed in Settings. Admin only, as above. */
-  previewEmail(b: Record<string, any>) {
+  async previewEmail(b: Record<string, any>) {
     const kind = b.kind === 'cancel' || b.kind === 'reschedule' ? b.kind : 'invite', s = emailWords(b)
+    const [brand, now] = await Promise.all([this.email.brand(), interviewSettings(this.prisma)])
     const { subject, html } = this.email.interviewEmail(kind, {
-      name: 'Candidate Name', position: 'Auto Insurance Agent', when: fmtWhen(new Date(Date.now() + 86_400_000)), mode: 'In person', location: s.office,
+      ...brand, name: 'Candidate Name', position: 'Auto Insurance Agent', when: fmtWhen(new Date(Date.now() + 86_400_000)), mode: 'In person', location: s.office || now.office,
       lead: s.emails[kind as 'invite'], note: kind === 'cancel' ? s.emails.cancelEnd : s.emailNote,
     })
     return { subject, html }
@@ -304,7 +306,7 @@ export class InterviewsService {
       this.prisma.interviewForm.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }], select: { id: true, name: true, kind: true, description: true } }),
       this.prisma.user.findMany({ where: { isActive: true, role: { in: ['ADMIN', 'DIRECTOR', 'MANAGER'] } }, select: { id: true, displayName: true, role: true, managerType: true } }),
     ])
-    return { forms, interviewers: interviewers.sort(byDisplayName), modes: MODES, settings }
+    return { forms, interviewers: interviewers.sort(byDisplayName), modes: settings.modes, settings }
   }
 
   async get(actor: Actor, id: string) {
@@ -373,7 +375,7 @@ export class InterviewsService {
   async updateDetails(actor: Actor, id: string, b: Record<string, any>) {
     assertHrDesk(actor)
     const iv = await this.load(id)
-    const det = await this.details({ position: iv.position, formId: iv.formId, mode: iv.mode, durationMin: iv.durationMin, location: iv.location, interviewerId: iv.interviewerId, ...b }, iv.kind)
+    const det = await this.details({ position: iv.position, formId: iv.formId, mode: iv.mode, durationMin: iv.durationMin, location: iv.location, interviewerId: iv.interviewerId, ...b }, iv.kind, iv.mode)
     await this.prisma.interview.update({ where: { id }, data: det })
     await this.event(id, 'NOTE', actor.id, 'Interview details updated')
     return this.get(actor, id)

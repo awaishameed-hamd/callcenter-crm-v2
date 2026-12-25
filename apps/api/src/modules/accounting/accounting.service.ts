@@ -3,6 +3,7 @@ import { randomUUID } from 'crypto'
 import { Prisma, Voucher } from '@prisma/client'
 import { PrismaService } from '../prisma/prisma.service'
 import { V, fail, pageArgs, toPage } from '../../common/utils/validate'
+import { companySettings, yearStart } from '../../common/company'
 import { PKT_TZ, todayIn, dateOnly, fmtDateOnly, parseYmd, addDays } from '../../common/utils/time'
 import { DEFAULT_COA, DEFAULT_SUBS, DEFAULT_EXTRA_CLASSES } from './default-coa'
 import { FixedAssetsService } from './fixed-assets.service'
@@ -1145,7 +1146,7 @@ export class AccountingService {
 
   // ══ Reports ═════════════════════════════════════════════════════════════════
 
-  private yearStart() { return `${parseYmd(todayIn(PKT_TZ)).y}-01-01` }
+  private async yearStart() { return yearStart(todayIn(PKT_TZ), (await companySettings(this.prisma)).yearStart) }
 
   async pnlData(from: string, to: string) {
     const totals = await this.lineTotals({ voucher: { date: { gte: dateOnly(from), lte: dateOnly(to) } }, account: { accountType: { in: ['revenue', 'expense'] } } })
@@ -1164,7 +1165,7 @@ export class AccountingService {
   }
 
   async profitAndLoss(q: Record<string, string | undefined>) {
-    const from = V.date(q.from, 'From') ?? this.yearStart()
+    const from = V.date(q.from, 'From') ?? await this.yearStart()
     const to   = V.date(q.to, 'To') ?? todayIn(PKT_TZ)
     const cmpFrom = V.date(q.cmpFrom, 'Compare from'), cmpTo = V.date(q.cmpTo, 'Compare to')
     return { current: await this.pnlData(from, to), compare: cmpFrom && cmpTo ? await this.pnlData(cmpFrom, cmpTo) : null }
@@ -1177,7 +1178,7 @@ export class AccountingService {
    */
   async segmentReport(q: Record<string, string | undefined>) {
     const by = V.oneOf(q.by, 'Segment', SEGMENTS, { required: true })! as Segment
-    const from = V.date(q.from, 'From') ?? this.yearStart()
+    const from = V.date(q.from, 'From') ?? await this.yearStart()
     const to   = V.date(q.to, 'To') ?? todayIn(PKT_TZ)
     const key = by === 'party' ? Prisma.sql`COALESCE(l."partyId", v."partyId")` : Prisma.raw(`l."${SEGMENT_COL[by]}"`)
     const cells = await this.prisma.$queryRaw<{ key: string | null; accountId: string; d: number; c: number }[]>`

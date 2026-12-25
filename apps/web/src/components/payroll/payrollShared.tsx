@@ -5,7 +5,7 @@
 // teal and white buttons, chips and money formats.
 
 import { P } from '@/lib/palette'
-import { CARD_LABEL, CARD_NOTE, CARD_VALUE } from '@/components/ui/PageChrome'
+import { CARD_LABEL, CARD_NOTE, CARD_VALUE, PageTitle } from '@/components/ui/PageChrome'
 import { F, NAVY, TEAL, Chip } from '@/components/accounting/arShared'
 
 export { F, NAVY, TEAL, Chip, P }
@@ -172,13 +172,21 @@ export function Toggle({ checked, onChange, disabled = false }) {
   )
 }
 
+/** The heading of a Payroll Settings page; Back is in the bar above it */
+export const SetHead = ({ title }) => <div style={{ display: 'flex', alignItems: 'center', minHeight: 52, margin: '-16px 0 8px' }}><PageTitle>{title}</PageTitle></div>
+
+/** The tables of Payroll Settings: the row number, a switch in a row that opens on a click, and the line under the table. */
+export const num = { key: 'n', label: '#', width: 46, align: 'center', resizable: false, render: (_, i) => i + 1 }
+export const RowToggle = (p) => <span onClick={e => e.stopPropagation()} style={{ display: 'inline-flex', verticalAlign: 'middle' }}><Toggle {...p} /></span>
+export const under = { margin: '8px 0 0', fontSize: 12, color: TEAL }
+
 /** A numbered step inside a form. */
 export function FormGroup({ n, title, children }) {
   return (
     <div style={{ background: '#fff', border: '1px solid #EEF1F5', borderRadius: 14, padding: '14px 16px' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
         <span style={{ width: 22, height: 22, borderRadius: 7, display: 'flex', alignItems: 'center', justifyContent: 'center', background: `linear-gradient(135deg, ${TEAL}, #0E5F6E)`, color: '#fff', fontSize: 11.5, fontWeight: 800 }}>{n}</span>
-        <span style={{ fontFamily: "'Outfit', sans-serif", fontSize: 14, fontWeight: 700, color: NAVY }}>{title}</span>
+        <span style={{ fontSize: 14, fontWeight: 700, color: NAVY }}>{title}</span>
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: 14 }}>{children}</div>
     </div>

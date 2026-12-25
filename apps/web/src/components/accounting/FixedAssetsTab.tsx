@@ -15,6 +15,7 @@ import { FilterBar, FilterSearch, FilterSep, FilterCount, FilterDate, FilterPill
 import { DeleteConfirm, DialogShell, DialogHead, dialogBtn } from '@/components/ui/DeleteConfirm'
 import { RowMenu, useRowMenu } from '@/components/ui/RowMenu'
 import { uploadFile, fileHref } from '@/lib/storage'
+import { yearStart } from '@/lib/accountingNav'
 import { P, fmt, today, AccHeader, SectionHeader, ExportBtn, makePDF, makeXLSX, MoneyInput } from './shared'
 import { get, post, put, del, errText, F, inputStyle, labelStyle, Chip, useAccSettings } from './arShared'
 import { METHOD_OPTS } from './AssetPanel'
@@ -653,7 +654,7 @@ function movementLines(dep, classes) {
 }
 
 function Schedule({ ctx }) {
-  const [from, setFrom] = useState(`${today().slice(0, 4)}-01-01`), [to, setTo] = useState(today())
+  const [from, setFrom] = useState(yearStart(today())), [to, setTo] = useState(today())
   const [d, setD] = useState(null), [proof, setProof] = useState(false)
   useEffect(() => { setD(null); get('/accounting/fixed-assets/schedule', { register: ctx.reg, from, to }).then(setD).catch(() => setD({ rows: [], recon: [] })) }, [ctx.reg, from, to])
   const dep = DEP_WORD[ctx.reg], classes = d?.rows ?? [], recon = d?.recon ?? []

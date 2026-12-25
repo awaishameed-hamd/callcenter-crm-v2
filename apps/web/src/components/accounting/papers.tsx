@@ -12,7 +12,7 @@ import StyledSelect from '@/components/ui/StyledSelect'
 import { FilterBar, FilterPills, FilterSearch, FilterSep, PrimaryButton, PlusIcon } from '@/components/ui/PageChrome'
 import { DeleteConfirm, DialogShell, DialogHead, dialogBtn } from '@/components/ui/DeleteConfirm'
 import { RowMenu, useRowMenu } from '@/components/ui/RowMenu'
-import { fileHref } from '@/lib/storage'
+import { logoOf } from '@/lib/brand'
 import { loadImage } from '@/components/invoices/invoiceShared'
 import { P } from '@/lib/palette'
 import { AccHeader } from './shared'
@@ -33,14 +33,12 @@ const methodLabel = (m) => String(m ?? '').replace(/_/g, ' ').replace(/^./, c =>
 
 async function header(doc, s, title, meta) {
   let ly = 14
-  if (s.logoKey) {
-    try {
-      const img = await loadImage(fileHref(s.logoKey))
-      const k = Math.min(42 / img.w, 18 / img.h)
-      doc.addImage(img.dataUrl, 'PNG', M, ly, img.w * k, img.h * k)
-      ly += img.h * k + 3
-    } catch { /* no logo: the name stands alone */ }
-  }
+  try {
+    const img = await loadImage(logoOf(s.logoKey))
+    const k = Math.min(42 / img.w, 18 / img.h)
+    doc.addImage(img.dataUrl, 'PNG', M, ly, img.w * k, img.h * k)
+    ly += img.h * k + 3
+  } catch { /* no logo: the name stands alone */ }
   doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.setTextColor(...C.navy)
   doc.text(t(s.companyName || 'Meta Voice'), M, ly + 4); ly += 9
   doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(...C.soft)
@@ -109,7 +107,7 @@ function footer(doc, s, text = null) {
   for (let i = 1; i <= n; i++) {
     doc.setPage(i)
     doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(...C.soft)
-    doc.text(t(text ?? `${s.companyName || 'Meta Voice'}. Thank you for your business.`), M, 289)
+    doc.text(t(text ?? [s.companyName || 'Meta Voice', s.thanksLine].filter(Boolean).join('. ')), M, 289)
     doc.text(`Page ${i} of ${n}`, W - M, 289, { align: 'right' })
   }
 }

@@ -347,7 +347,7 @@ export class PapersService {
 
   private async company() {
     const s = await this.fa.settings()
-    return { name: s.companyName || 'Meta Voice', email: s.email, reminderDays: s.reminderDays }
+    return { name: s.companyName, email: s.email, reminderDays: s.reminderDays }
   }
 
   /** An invoice, credit note, receipt, quote, order or statement, built as a PDF on the screen and sent from here. */

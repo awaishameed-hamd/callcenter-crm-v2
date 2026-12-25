@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client'
 import { PrismaService } from '../prisma/prisma.service'
 import { AccountingService, toPkr } from './accounting.service'
 import { V, fail } from '../../common/utils/validate'
+import { companySettings, yearStart } from '../../common/company'
 import { isWht, taxOn } from './tax'
 import { readPicks, recordWithheld, sectionLabel, workOutOrFail, type Worked } from './withholding'
 import { PKT_TZ, todayIn, dateOnly, fmtDateOnly, diffDays, parseYmd, addDays, addMonths, monthStart } from '../../common/utils/time'
@@ -46,7 +47,6 @@ const ufAmount = (v: { currency: string; total: Prisma.Decimal | number; lines: 
 const sideOf = (type: string): Side => (type === 'BILL' || type === 'BP' || type === 'VC' ? 'vendor' : 'customer')
 /** What can settle a document: a payment, or a credit memo. */
 const isCredit = (side: Side, type: string) => (SIDES[side].credits as readonly string[]).includes(type)
-const REASONS = { customer: ['Bad debt', 'Sales return', 'Invoice reversal', 'Discount or allowance', 'Other'], vendor: ['Bill forgiven', 'Purchase return', 'Bill reversal', 'Discount received', 'Other'] }
 
 const DOC_INCLUDE = {
   party:          { select: { id: true, name: true, currency: true } },
@@ -449,7 +449,7 @@ export class ArApService {
   async creditMemo(actorId: string, b: Record<string, any>) {
     const side: Side = b.side === 'vendor' ? 'vendor' : 'customer'   // vendor: a vendor credit (VC) on bills
     await this.partyOf(b.partyId, side)
-    const paymentMethod = V.oneOf(b.reason, 'Reason', REASONS[side], { required: true })!
+    const paymentMethod = V.oneOf(b.reason, 'Reason', (await companySettings(this.prisma))[side === 'vendor' ? 'debitReasons' : 'creditReasons'], { required: true })!
     const apps = this.readApps(b.applications)
     const writeOff = side === 'customer' && paymentMethod === 'Bad debt'
     if (writeOff) {
@@ -592,7 +592,7 @@ export class ArApService {
     const byMonth = new Map(trend.map(t => [t.month, t]))
     const openInvoices = docs.filter(d => d.type === 'INV' && d.open > EPS)
     const age = (lo: number, hi: number) => sum(openInvoices.filter(d => d.daysOverdue >= lo && d.daysOverdue <= hi && (lo > 0 || d.status !== 'Overdue')), d => inPkr(d, d.open))
-    const year = `${parseYmd(today).y}-01-01`, top = new Map<string, { name: string; amount: number }>()
+    const year = yearStart(today, (await companySettings(this.prisma)).yearStart), top = new Map<string, { name: string; amount: number }>()
     for (const d of docs) if (d.type === 'INV' && d.date >= year && d.party) {
       const t = top.get(d.party.id) ?? { name: d.party.name, amount: 0 }
       t.amount = r2(t.amount + inPkr(d, d.total)); top.set(d.party.id, t)

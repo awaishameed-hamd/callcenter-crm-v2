@@ -11,7 +11,7 @@ import ReceiptThumb from '@/components/inbox/ReceiptThumb'
 import AttachBox, { attachments } from './AttachBox'
 import {
   NAVY, TEAL, F, fmtDate, inputStyle, get, post, put, saveVia, errText, money, r2, todayPk, plusDays, savedRate,
-  METHODS, StatusChip, Panel, Field, Totals, Actions, cell, headCell, numIn, termsLabel, useAccounts, PartyModal,
+  useBookList, StatusChip, Panel, Field, Totals, Actions, cell, headCell, numIn, termsLabel, useAccounts, PartyModal,
 } from './arShared'
 import { MoneyInput } from './shared'
 import { LineItemsTable, ColumnsButton, useLineCols, useDimension, useParties } from './TransactionsTab'
@@ -290,10 +290,6 @@ export function DocumentPanel({ side, parties, partyId: initialParty, accounts, 
 
 // ── Credit Memo ───────────────────────────────────────────────────────────────
 const REVERSALS = ['Invoice reversal', 'Bill reversal'], NEW_CUSTOMER = 'new'
-const REASONS = {
-  customer: ['Sales return', 'Invoice reversal', 'Discount or allowance', 'Other'].map(r => ({ value: r, label: r })),
-  vendor:   ['Bill forgiven', 'Purchase return', 'Bill reversal', 'Discount received', 'Other'].map(r => ({ value: r, label: r })),
-}
 const SIDE_OPTIONS = [{ value: 'customer', label: 'A customer: Credit Note on invoices' }, { value: 'vendor', label: 'A vendor: Debit Note on bills' }]
 /**
  * Takes an amount off what a customer owes, as QuickBooks' Credit Memo, on its own voucher (CM) that says why
@@ -309,6 +305,7 @@ export function CreditMemoPanel({ parties, partyId: initialParty, accounts, onCl
   const list = side === firstSide ? parties : other ?? []
   const who = vendor ? 'vendor' : 'customer', docWord = vendor ? 'bill' : 'invoice'
   const noun = writeOff ? 'Bad Debt Write-off' : vendor ? 'Debit Note' : 'Credit Note'
+  const reasons = useBookList(vendor ? 'debitReasons' : 'creditReasons').filter(r => r.value !== 'Bad debt')   // a bad debt has its own form
   const [partyId, setPartyId] = useState(initialParty ?? inbox?.partyId ?? '')
   const [added, setAdded] = useState([]), [adding, setAdding] = useState(false)
   const customers = [...list, ...added.filter(a => !list.some(p => p.id === a.id))]
@@ -425,7 +422,7 @@ export function CreditMemoPanel({ parties, partyId: initialParty, accounts, onCl
             options={[...customers.filter(p => p.isActive !== false).map(p => ({ value: p.id, label: `${p.name}  (${p.currency})` })), { value: NEW_CUSTOMER, label: `+ Add new ${who}` }]} />
         </Field>
         <Field label="Date" required><input type="date" value={date} onChange={e => setDate(e.target.value)} style={inputStyle} /></Field>
-        {!writeOff && <Field label="Reason" required><StyledSelect value={reason} onChange={pickReason} placeholder="Why is it credited?" options={REASONS[side]} /></Field>}
+        {!writeOff && <Field label="Reason" required><StyledSelect value={reason} onChange={pickReason} placeholder="Why is it credited?" options={reasons} /></Field>}
         <Field label="Reference"><input value={reference} onChange={e => setReference(e.target.value)} placeholder="Optional" style={inputStyle} /></Field>
         <RateField currency={currency} rate={rate} setRate={setRate} />
       </HeadFields>
@@ -470,6 +467,7 @@ export function ReceivePaymentPanel({ party, accounts, onClose, onSaved }) {
   const [picked, setPicked] = useState({}), [amounts, setAmounts] = useState({})
   const [received, setReceived] = useState('')
   const [date, setDate] = useState(todayPk()), [method, setMethod] = useState('Bank transfer'), [reference, setReference] = useState('')
+  const methods = useBookList('paymentMethods', method)
   const [depositTo, setDepositTo] = useState(''), [rate, setRate] = useState(''), [memo, setMemo] = useState('')
   const [saving, setSaving] = useState(false), [error, setError] = useState(''), [files, setFiles] = useState([])
   const whtCodes = useWhtCodes(), [whtCode, setWhtCode] = useState(''), [whtAmt, setWhtAmt] = useState('')
@@ -520,7 +518,7 @@ export function ReceivePaymentPanel({ party, accounts, onClose, onSaved }) {
         <Field label={whtCode ? `Amount settled, before tax (${currency})` : `Amount received (${currency})`} required><MoneyInput value={received} onChange={onAmount} placeholder="0.00" style={inputStyle} autoFocus /></Field>
         <Field label="Payment date" required><input type="date" value={date} onChange={e => setDate(e.target.value)} style={inputStyle} /></Field>
         <Field label="Deposit to"><StyledSelect value={depositTo} onChange={setDepositTo} options={depositOptions} /></Field>
-        <Field label="Method"><StyledSelect value={method} onChange={setMethod} options={METHODS} /></Field>
+        <Field label="Method"><StyledSelect value={method} onChange={setMethod} options={methods} /></Field>
         <Field label="Reference"><input value={reference} onChange={e => setReference(e.target.value)} placeholder="Cheque or transfer no." style={inputStyle} /></Field>
         <RateField currency={currency} rate={rate} setRate={setRate} />
         {whtCodes && <Field label="Tax withheld by the customer"><StyledSelect value={whtCode} onChange={v => { setWhtCode(v); setWhtAmt('') }} options={[{ value: '', label: 'None' }, ...whtCodes.map(c => ({ value: c.id, label: c.label }))]} /></Field>}
@@ -598,6 +596,7 @@ export function PayBillsPanel({ vendor, accounts, onClose, onSaved, inbox = null
   const [bills, setBills] = useState(null), [allVendors, setAllVendors] = useState(!vendor)
   const [picked, setPicked] = useState({}), [amounts, setAmounts] = useState({})
   const [account, setAccount] = useState(''), [date, setDate] = useState(inbox?.date ?? todayPk()), [method, setMethod] = useState('Bank transfer')
+  const methods = useBookList('paymentMethods', method)
   const [reference, setReference] = useState(inbox?.reference ?? ''), [memo, setMemo] = useState(inbox?.memo ?? ''), [rate, setRate] = useState('')
   const [saving, setSaving] = useState(false), [error, setError] = useState(''), [files, setFiles] = useState([])
   useEffect(() => {
@@ -655,7 +654,7 @@ export function PayBillsPanel({ vendor, accounts, onClose, onSaved, inbox = null
         <Field label="Pay from" required><StyledSelect value={account} onChange={setAccount} options={accounts.bankNames} placeholder="Bank or cash account" /></Field>
         <Field label="Payment date" required><input type="date" value={date} onChange={e => setDate(e.target.value)} style={inputStyle} /></Field>
         <CurrencyBox currency={currency} />
-        <Field label="Method"><StyledSelect value={method} onChange={setMethod} options={METHODS} /></Field>
+        <Field label="Method"><StyledSelect value={method} onChange={setMethod} options={methods} /></Field>
         <BalanceBox accountId={account} />
         <Field label="Reference"><input value={reference} onChange={e => setReference(e.target.value)} placeholder="Cheque or transfer no." style={inputStyle} /></Field>
         <RateField currency={currency} rate={rate} setRate={setRate} />
@@ -710,6 +709,7 @@ export function DepositPanel({ accounts, parties, onClose, onSaved, inbox = null
   const [lines, setLines] = useState([])
   const [bank, setBank] = useState(''), [date, setDate] = useState(inbox?.date ?? todayPk()), [reference, setReference] = useState(inbox?.reference ?? ''), [memo, setMemo] = useState(inbox?.memo ?? ''), [rate, setRate] = useState('')
   const [method, setMethod] = useState('Bank transfer')
+  const methods = useBookList('paymentMethods', method)
   const [saving, setSaving] = useState(false), [error, setError] = useState(''), [files, setFiles] = useState([])
   const prefilled = useRef(!inbox?.partyId || !inbox?.amount)
   useEffect(() => {
@@ -762,7 +762,7 @@ export function DepositPanel({ accounts, parties, onClose, onSaved, inbox = null
         <Field label="Deposit to" required><StyledSelect value={bank} onChange={setBank} options={accounts.bankNames} placeholder="Bank account" /></Field>
         <Field label="Deposit date" required><input type="date" value={date} onChange={e => setDate(e.target.value)} style={inputStyle} /></Field>
         <CurrencyBox currency={currency} />
-        <Field label="Method"><StyledSelect value={method} onChange={setMethod} options={METHODS} /></Field>
+        <Field label="Method"><StyledSelect value={method} onChange={setMethod} options={methods} /></Field>
         <BalanceBox accountId={bank} />
         <Field label="Deposit slip no."><input value={reference} onChange={e => setReference(e.target.value)} style={inputStyle} /></Field>
         {needRate && <RateField currency={currency} rate={rate} setRate={setRate} />}

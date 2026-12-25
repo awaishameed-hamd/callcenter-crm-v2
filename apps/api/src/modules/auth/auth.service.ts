@@ -15,6 +15,7 @@ import { AttendanceService } from '../attendance/attendance.service'
 import { readBank } from '../users/users.service'
 import { readPersonFields, assertEmailReceivesMail, profileIssues } from '../../common/utils/profile-rules'
 import { EmailService } from '../email/email.service'
+import { companySettings } from '../../common/company'
 import { uploadRoot, AVATAR_RE } from '../files/files.controller'
 import { USER_SELECT } from '../users/users.service'
 import { V, fail, defined } from '../../common/utils/validate'
@@ -205,7 +206,7 @@ export class AuthService {
     if (u.totpEnabled) fail('Two-step sign-in is already on.')
     const secret = newTotpSecret()
     await this.prisma.user.update({ where: { id: userId }, data: { totpSecret: secret, totpLastStep: null } })
-    const url = otpauthUrl(secret, u.userCode, 'Meta Voice')
+    const url = otpauthUrl(secret, u.userCode, (await companySettings(this.prisma)).companyName)
     return { secret, qr: await QRCode.toDataURL(url, { margin: 1, width: 240 }) }
   }
 
