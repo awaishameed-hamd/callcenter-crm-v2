@@ -8,5 +8,6 @@ import { PayrollModule } from '../payroll/payroll.module'
   imports:     [AccountingModule, PayrollModule],   // vouchers are saved through the Accounting module
   controllers: [InboxController],
   providers:   [InboxService],
+  exports:     [InboxService],   // the sidebar badges
 })
 export class InboxModule {}

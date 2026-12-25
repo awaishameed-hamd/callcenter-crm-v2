@@ -910,13 +910,17 @@ export class InvoicesService {
    * For "invoice due" a sale counts once a manager approved it (final approval often comes later,
    * from the client's report); pending and rejected sales do not. No such sale: nothing is due.
    */
+  private unbilledWhere(lineId: string, end: string): Prisma.CustomerWhereInput {
+    return {
+      clientId: lineId, status: { in: [CustomerStatus.APPROVED, CustomerStatus.FINAL_APPROVED] },
+      createdAt: { lt: this.dayStart(end) },
+      invoiceItems: { none: { invoice: { status: { not: 'CANCELLED' } } } },
+    }
+  }
+
   private async unbilledBefore(lineId: string, end: string) {
     const sales = await this.prisma.customer.findMany({
-      where: {
-        clientId: lineId, status: { in: [CustomerStatus.APPROVED, CustomerStatus.FINAL_APPROVED] },
-        createdAt: { lt: this.dayStart(end) },
-        invoiceItems: { none: { invoice: { status: { not: 'CANCELLED' } } } },
-      },
+      where: this.unbilledWhere(lineId, end),
       select: { saleRateAmount: true, createdAt: true, client: { select: { rateOfSaleAmount: true } } },
     })
     return {
@@ -957,6 +961,17 @@ export class InvoicesService {
       })
     }
     return out
+  }
+
+  /** How many lines dueInvoices lists, asking only whether each has such a sale: the sidebar badge. */
+  async dueCount() {
+    const today = todayIn(BUSINESS_TZ)
+    const lines = await this.prisma.client.findMany({ where: { isActive: true }, select: InvoicesService.CYCLE_LINE })
+    const due = await Promise.all(lines.map(async l => {
+      const last = this.cyclePeriods(this.firstPeriod(l), l.cycleOfDay, today).pop()
+      return last && await this.prisma.customer.findFirst({ where: this.unbilledWhere(l.id, last.end), select: { id: true } })
+    }))
+    return due.filter(Boolean).length
   }
 
   /**

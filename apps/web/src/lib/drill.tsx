@@ -34,7 +34,8 @@ export function salesUrl(user: { role: string } | null | undefined, q: Q) {
 /** A figure that opens its sales; a zero stays plain. */
 export function SalesLink({ href, n, children, style }: { href: string; n?: number; children?: React.ReactNode; style?: React.CSSProperties }) {
   if (n === 0) return <>{children ?? n}</>
-  return <Link href={href} className="mv-drill" title="Open these sales" style={{ color: 'inherit', ...style }} onClick={e => e.stopPropagation()}>{children ?? n}</Link>
+  // prefetch off: a dashboard shows dozens of these, and each one asked the server for its page up front
+  return <Link href={href} prefetch={false} className="mv-drill" title="Open these sales" style={{ color: 'inherit', ...style }} onClick={e => e.stopPropagation()}>{children ?? n}</Link>
 }
 
 // Next copies our replaceState into useSearchParams a moment later: an older copy arriving after a newer

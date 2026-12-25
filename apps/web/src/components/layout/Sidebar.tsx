@@ -4,13 +4,13 @@ import { useState, useRef, useCallback, useEffect, useLayoutEffect } from 'react
 import { createPortal } from 'react-dom'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
-import { Role, FRONTER } from '@crm/shared'
+import { Role } from '@crm/shared'
 import { useAuth } from '@/contexts/AuthContext'
-import api from '@/lib/api'
+import api, { apiGet } from '@/lib/api'
 import { getSocket } from '@/lib/socket'
 import { useAutoRefresh } from '@/hooks/useAutoRefresh'
 import { useAvatar } from '@/lib/avatar'
-import { isHrManager, isAccountant, isFinalApprover, isSaleReviewer, roleLabel } from '@/lib/roles'
+import { isHrManager, isAccountant, isFinalApprover, roleLabel } from '@/lib/roles'
 import { goAccounting, setAccountingMenu, useAccountingMenu, useAccountingNav } from '@/lib/accountingNav'
 
 const C = {
@@ -309,50 +309,8 @@ export default function Sidebar({ collapsed, onToggle, compact = false }: Sideba
   const [counts, setCounts] = useState({ attApproval: 0, messages: 0, approvals: 0, invoicesDue: 0, waInbox: 0, general: 0, fronted: 0 })
   const fetchCounts = useCallback(() => {
     if (!user) return
-    // Approvals badge: the queue this user acts on (Manager Approval for QA/Floor managers,
-    // Final Approval for directors and admins)
-    // New Sale badge, for verifiers: fronters' calls waiting
-    const fronted = user.role === Role.AGENT && user.agentType !== FRONTER
-    const queue = isFinalApprover(user) ? 'APPROVED' : isSaleReviewer(user) ? 'PENDING' : fronted ? 'WITH_VERIFIER' : null
-    if (queue) {
-      api.get('/customers/counts').then(r => {
-        const d = r.data?.data ?? r.data
-        setCounts(c => ({ ...c, [fronted ? 'fronted' : 'approvals']: d?.[queue] ?? 0 }))
-      }).catch(() => {})
-    }
-    // Invoices Due badge: clients whose billing period ended with sales still to invoice
-    if (isFinalApprover(user)) {
-      api.get('/invoices/due').then(r => {
-        const d = r.data?.data ?? r.data
-        setCounts(c => ({ ...c, invoicesDue: Array.isArray(d) ? d.length : 0 }))
-      }).catch(() => {})
-    }
-    // General Approval badge: payroll months waiting for the director (user, 2026-12-17), and fines, bonuses and
-    // docks waiting for approval or for the accountant to book them (user, 2026-12-22)
-    if (isFinalApprover(user) || isAccountant(user)) {
-      Promise.all([
-        isFinalApprover(user) ? api.get('/payroll/history').then(r => r.data?.data ?? r.data).catch(() => []) : Promise.resolve([]),
-        api.get('/payroll/desk/requests').then(r => r.data?.data ?? r.data).catch(() => []),
-      ]).then(([runs, reqs]) => setCounts(c => ({ ...c,
-        general: (Array.isArray(runs) ? runs.filter((x: any) => x.status === 'submitted').length : 0) + (Array.isArray(reqs) ? reqs.length : 0) })))
-    }
-    // WhatsApp Inbox badge: receipts and instructions waiting for review
-    if (isFinalApprover(user) || isAccountant(user)) {
-      api.get('/inbox/counts').then(r => {
-        const d = r.data?.data ?? r.data
-        setCounts(c => ({ ...c, waInbox: d?.review ?? 0 }))
-      }).catch(() => {})
-    }
-    if (user.role !== Role.AGENT && user.role !== Role.IT && !isAccountant(user)) {
-      api.get('/attendance/pending-count').then(r => {
-        const d = r.data?.data ?? r.data
-        setCounts(c => ({ ...c, attApproval: typeof d === 'number' ? d : (d?.count ?? 0) }))
-      }).catch(() => {})
-    }
-    api.get('/chat/unread-count').then(r => {
-      const d = r.data?.data ?? r.data
-      setCounts(c => ({ ...c, messages: typeof d === 'number' ? d : (d?.count ?? 0) }))
-    }).catch(() => {})
+    // One answer with this user's badges (modules/badges); one that failed is left out and keeps its number
+    return apiGet<Partial<typeof counts>>('/badges').then(d => setCounts(c => ({ ...c, ...d }))).catch(() => {})
   }, [user])
   useEffect(() => { fetchCounts() }, [fetchCounts, pathname])
   useAutoRefresh(fetchCounts, { page: false, sales: true })

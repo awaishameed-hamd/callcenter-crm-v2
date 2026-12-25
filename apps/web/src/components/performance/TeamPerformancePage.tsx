@@ -124,7 +124,7 @@ export default function TeamPerformancePage() {
       </>} />
 
       <div className="grid grid-cols-2 lg:grid-cols-5" style={{ gap: 10, marginBottom: 10 }}>
-        <Link href={sales({ status: ALL_APPROVED })} title="Open the approved sales" style={{ display: 'block', background: P.fillNavy, border: `1px solid ${P.navy}26`, borderRadius: 8, padding: 14, color: 'inherit', textDecoration: 'none' }}>
+        <Link prefetch={false} href={sales({ status: ALL_APPROVED })} title="Open the approved sales" style={{ display: 'block', background: P.fillNavy, border: `1px solid ${P.navy}26`, borderRadius: 8, padding: 14, color: 'inherit', textDecoration: 'none' }}>
           <div style={CARD_LABEL}>Team Against Target</div>
           <div style={{ ...CARD_VALUE, color: P.navy }}>{num(sum('achieved', aimed(team)))}<span style={{ fontSize: 13, fontWeight: 500, color: P.textMuted }}> / {num(sum('due', team))} due by now</span></div>
         </Link>

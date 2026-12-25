@@ -253,7 +253,7 @@ export default function PerformanceView({ agentId, start, onBack }: { agentId?: 
 
           <div className="grid grid-cols-2" style={{ gap: 10 }}>
             {([['Submitted', m.submitted, P.navy, P.fillNavy, ''], ['Approved', m.approved, P.teal, P.fillTeal, ALL_APPROVED], ['Pending', m.pending, '#B27A08', P.fillGold, 'PENDING'], ['Rejected', m.rejected, P.brick, P.fillBrick, ALL_REJECTED]] as const).map(([label, value, ink, fill, status]) => (
-              <Link key={label} href={sales(m.from, m.to, status)} title="Open these sales" style={{ display: 'block', background: fill, border: `1px solid ${ink}26`, borderRadius: 8, padding: 14, color: 'inherit', textDecoration: 'none' }}>
+              <Link key={label} prefetch={false} href={sales(m.from, m.to, status)} title="Open these sales" style={{ display: 'block', background: fill, border: `1px solid ${ink}26`, borderRadius: 8, padding: 14, color: 'inherit', textDecoration: 'none' }}>
                 <div style={CARD_LABEL}>{label}</div>
                 <div style={{ ...CARD_VALUE, color: ink }}>{value}</div>
                 <div style={CARD_NOTE}>{label === 'Submitted' ? (m.key === 'custom' ? span(m) : PILLS[m.key]) : `${m.submitted ? Math.round((value / m.submitted) * 100) : 0}% of submitted`}</div>

@@ -14,6 +14,7 @@ const APPROVED: CustomerStatus[] = [CustomerStatus.APPROVED, CustomerStatus.FINA
 // The Recording Links report: every sale the manager approved, whatever the director decided after (user, 2026-12-19)
 const PAST_MANAGER: CustomerStatus[] = [CustomerStatus.APPROVED, CustomerStatus.FINAL_APPROVED, CustomerStatus.FINAL_DISAPPROVED]
 const FROZEN: CustomerStatus[] = [CustomerStatus.FINAL_APPROVED, CustomerStatus.DISAPPROVED, CustomerStatus.FINAL_DISAPPROVED]
+const EXPORT_PAGE = 5000
 
 @Injectable()
 export class ReportsService {
@@ -184,14 +185,19 @@ export class ReportsService {
   /** Every sale matching the filters (all pages), as rows for the Excel export the browser builds. */
   async exportRows(actor: Actor, q: Record<string, string | undefined>): Promise<{ headers: string[]; rows: unknown[][] }> {
     const showCommercial = FINAL_ROLES.includes(actor.role)
-    const rows = await this.prisma.customer.findMany({
-      where: this.where(actor, q),
-      include: {
-        agent:   { select: { displayName: true, firstName: true, midName: true, lastName: true } },
-        fronter: { select: { displayName: true, firstName: true, midName: true, lastName: true } },
-        client:  { select: { didCode: true, companyName: true, rateOfSaleAmount: true, rateType: true, saleType: true } },
+    const [people, clients] = await Promise.all([
+      this.prisma.user.findMany({ select: { id: true, displayName: true, firstName: true, midName: true, lastName: true } }),
+      this.prisma.client.findMany({ select: { id: true, didCode: true, companyName: true, rateOfSaleAmount: true, rateType: true, saleType: true } }),
+    ])
+    const nameOf = new Map(people.map(p => [p.id, fullName(p)])), clientOf = new Map(clients.map(c => [c.id, c]))
+    const page = (after?: string) => this.prisma.customer.findMany({
+      where: this.where(actor, q), orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: EXPORT_PAGE, ...(after && { cursor: { id: after }, skip: 1 }),
+      select: {
+        id: true, agentId: true, fronterId: true, clientId: true, status: true, createdAt: true, submittedAtPak: true, submittedAtEst: true,
+        firstName: true, midName: true, lastName: true, age: true, dateOfBirth: true, phone: true, address: true, city: true, state: true, postalCode: true,
+        verticalType: true, verticalOther: true, didComments: true, transferredFrom: true, qaComments: true, reason: true, managerNote: true, finalNote: true,
+        saleDidCode: true, saleCompanyName: true, saleRateAmount: true, saleRateType: true, recordingLink: true,
       },
-      orderBy: { createdAt: 'desc' },
     })
 
     const header = [
@@ -203,21 +209,23 @@ export class ReportsService {
       'Status', 'Pak Time (PKT)', 'USA Time (EST)', 'Date Submitted', ...(actor.role === Role.AGENT ? [] : ['Recording Link']),
     ]
     const lines: unknown[][] = []
-    for (const c of rows) {
-      const frozen = FROZEN.includes(c.status as CustomerStatus)
-      const did     = frozen && c.saleDidCode ? c.saleDidCode : c.client?.didCode
-      const company = frozen && c.saleCompanyName ? c.saleCompanyName : c.client?.companyName
-      const rate    = frozen && c.saleRateType ? c.saleRateAmount : c.client?.rateOfSaleAmount
-      const rateTyp = frozen && c.saleRateType ? c.saleRateType : c.client?.rateType
+    // A few thousand at a time, so a long export does not hold up everyone else's requests
+    for (let rows = await page(); rows.length; rows = rows.length < EXPORT_PAGE ? [] : await page(rows[rows.length - 1].id)) for (const c of rows) {
+      const client  = c.clientId ? clientOf.get(c.clientId) : undefined
+      const frozen  = FROZEN.includes(c.status as CustomerStatus)
+      const did     = frozen && c.saleDidCode ? c.saleDidCode : client?.didCode
+      const company = frozen && c.saleCompanyName ? c.saleCompanyName : client?.companyName
+      const rate    = frozen && c.saleRateType ? c.saleRateAmount : client?.rateOfSaleAmount
+      const rateTyp = frozen && c.saleRateType ? c.saleRateType : client?.rateType
       const rejection =
         c.status === CustomerStatus.DISAPPROVED       ? c.managerNote :
         c.status === CustomerStatus.FINAL_DISAPPROVED ? c.finalNote :
         c.status === CustomerStatus.AGENT_REJECTED    ? c.reason : ''
       lines.push([
-        fullName(c.agent), c.firstName, c.midName, c.lastName,
+        nameOf.get(c.agentId), c.firstName, c.midName, c.lastName,
         c.age, fmtDateOnly(c.dateOfBirth), c.phone, c.address, c.city, c.state, c.postalCode,
-        c.verticalType, c.verticalOther, c.didComments, c.fronter ? `${FRONTER} (${fullName(c.fronter)})` : c.transferredFrom, c.qaComments,
-        c.reason, rejection, did, c.client?.saleType,
+        c.verticalType, c.verticalOther, c.didComments, c.fronterId ? `${FRONTER} (${nameOf.get(c.fronterId)})` : c.transferredFrom, c.qaComments,
+        c.reason, rejection, did, client?.saleType,
         ...(showCommercial ? [company, rate == null ? null : Number(rate), rateTyp] : []),
         c.status, c.submittedAtPak, c.submittedAtEst, todayIn(BUSINESS_TZ, c.createdAt), ...(actor.role === Role.AGENT ? [] : [c.recordingLink]),
       ].map(v => v ?? ''))

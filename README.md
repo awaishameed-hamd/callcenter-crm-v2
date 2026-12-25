@@ -137,17 +137,13 @@ The app runs on the argroup VPS (`ssh argroup-vps`), next to argroup.cloud. Neve
 - Uploads (chat files, profile photos, candidate CVs): `UPLOAD_DIR` in `apps/api/.env`
 - Email (forgot password codes, interview invitations) goes through Resend: set `RESEND_API_KEY` in `apps/api/.env` (optional `RESEND_FROM_EMAIL`, default noreply@metavoice.cloud, and `RESEND_FROM_NAME`), then `pm2 restart metavoice-api`. The sending domain must be verified in Resend. Without a key the forgot password page says it is not set up
 
-To deploy, push to `main`, then on the server:
+To deploy, push to `main`, then from this folder:
 
 ```bash
-cd /var/www/callcenter-crm-v2
-git fetch origin && git reset --hard origin/main
-pnpm install --frozen-lockfile
-pnpm --filter @crm/shared build
-cd apps/api && npx prisma generate && npx prisma migrate deploy && rm -rf dist tsconfig.tsbuildinfo && npx nest build
-cd ../web && npx next build
-pm2 restart metavoice-api metavoice-web
+ssh argroup-vps 'bash -s' < deploy.sh
 ```
+
+The web app is built in `apps/web/.next-new` and swapped in when it is ready, so the site keeps working during the build. The build before it stays in `.next-old`.
 
 Start Next with `node_modules/next/dist/bin/next start -p 3100` and never add `-H 127.0.0.1`.
 

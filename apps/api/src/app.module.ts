@@ -14,6 +14,7 @@ import { EmailModule }         from './modules/email/email.module'
 import { InterviewsModule }    from './modules/interviews/interviews.module'
 import { CustomersModule }     from './modules/customers/customers.module'
 import { DashboardModule }     from './modules/dashboard/dashboard.module'
+import { BadgesModule }        from './modules/badges/badges.module'
 import { ReportsModule }       from './modules/reports/reports.module'
 import { PerformanceModule }   from './modules/performance/performance.module'
 import { CrmModule }           from './modules/crm/crm.module'
@@ -43,6 +44,7 @@ import { FilesModule }         from './modules/files/files.module'
     ClientsModule,
     CustomersModule,
     DashboardModule,
+    BadgesModule,
     ReportsModule,
     PerformanceModule,
     CrmModule,
