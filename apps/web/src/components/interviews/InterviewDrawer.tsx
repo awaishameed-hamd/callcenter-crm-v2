@@ -11,6 +11,7 @@ import { useRouter } from 'next/navigation'
 import { useAuth } from '@/contexts/AuthContext'
 import { PersonLink } from '@/components/profile/ProfilePage'
 import StyledSelect from '@/components/ui/StyledSelect'
+import PillSelect from '@/components/ui/PillSelect'
 import { Svg, SummaryItem, NotSet, RAJDHANI, withAlpha } from '@/components/sales/saleUi'
 import CandidateModal from './CandidateModal'
 import ActionModal, { type Action } from './ActionModal'
@@ -271,8 +272,10 @@ export default function InterviewDrawer({ id, meta, forms, onClose, onChanged, o
             </div>
 
             <Panel title="Interview Form" icon={IC.form} bodyStyle={{ padding: 0 }} badge={questions.length > 0 ? `${answeredCount} of ${questions.length} answered${requiredLeft ? `, ${requiredLeft} required left` : ''}` : undefined}
-              action={<div style={{ width: 260 }}><StyledSelect slim value={formId} disabled={readOnly} placeholder="Choose the interview form" onChange={v => { setFormId(v); setDirty(true) }}
-                options={forms.filter(f => f.isActive || f.id === formId).map(f => ({ value: f.id, label: f.name }))} /></div>}>
+              action={readOnly
+                ? <span style={{ padding: '0 8px', fontFamily: FONT, fontSize: 12, fontWeight: 600 }}>{forms.find(f => f.id === formId)?.name}</span>
+                : <PillSelect align="right" value={formId} onChange={v => { setFormId(v); setDirty(true) }}
+                    options={[...(formId ? [] : [{ value: '', label: 'Choose the interview form' }]), ...forms.filter(f => f.isActive || f.id === formId).map(f => ({ value: f.id, label: f.name }))]} />}>
               {questions.length > 0 && <div style={{ height: 3, background: '#E5F3F5', flexShrink: 0 }}><div style={{ height: 3, width: `${(answeredCount / questions.length) * 100}%`, background: P.teal, transition: 'width .3s' }} /></div>}
 
               <div style={{ padding: '12px 16px' }}>
