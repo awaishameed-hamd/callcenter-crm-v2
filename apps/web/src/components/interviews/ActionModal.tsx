@@ -7,6 +7,7 @@ import { P } from '@/lib/palette'
 import { apiDelete, apiPost, apiPut, errMsg } from '@/lib/api'
 import StyledSelect from '@/components/ui/StyledSelect'
 import DateInput from '@/components/ui/DateInput'
+import TimeInput from '@/components/ui/TimeInput'
 import { Field } from '@/components/sales/saleUi'
 import { Modal, ModalHead, ModalFoot, ErrorBox, Btn, Segmented, DURATIONS, inputCls, todayPkt, pktParts, fmtStamp, type InterviewFull, type Meta } from './shared'
 
@@ -63,7 +64,7 @@ export default function ActionModal({ action, iv, meta, onClose, onDone, onDelet
         {action === 'reschedule' && <>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <Field label="New date" required><DateInput value={date} onChange={e => setDate(e.target.value)} className={inputCls} min={todayPkt()} /></Field>
-            <Field label="New time (Pakistan)" required><input type="time" className={inputCls} value={time} onChange={e => setTime(e.target.value)} /></Field>
+            <Field label="New time (Pakistan)" required><TimeInput className={inputCls} value={time} onChange={setTime} /></Field>
           </div>
           <div style={{ marginTop: 12 }}><Field label="Reason"><textarea className={`${inputCls} resize-none`} rows={2} value={reason} onChange={e => setReason(e.target.value)} placeholder="e.g. Candidate asked for another day" /></Field></div>
           {emailBox('Email the new time to')}

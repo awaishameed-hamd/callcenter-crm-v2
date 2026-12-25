@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, useMemo } from 'react'
 import { ExportBtn, makePDF, makeXLSX } from '@/components/accounting/shared'
 import api from '@/lib/api'
 import { P } from '@/lib/palette'
+import TimeInput from '@/components/ui/TimeInput'
 import PillSelect from '@/components/ui/PillSelect'
 import { useColumnWidths } from '@/components/ui/useColumnWidths'
 import { useAuth } from '@/contexts/AuthContext'
@@ -484,7 +485,7 @@ function DetailModal({ emp, month, year, onClose }: { emp: EmpSummary; month: nu
                   {came && (
                     <div>
                       <label htmlFor="att-login" style={lbl}>Login Time</label>
-                      <input id="att-login" type="time" value={editForm.loginTime} onChange={e => setEditForm(f => ({ ...f, loginTime: e.target.value }))} style={{ ...box, width: '100%' }} />
+                      <TimeInput id="att-login" value={editForm.loginTime} onChange={loginTime => setEditForm(f => ({ ...f, loginTime }))} style={{ ...box, width: '100%' }} />
                     </div>
                   )}
                   <div>

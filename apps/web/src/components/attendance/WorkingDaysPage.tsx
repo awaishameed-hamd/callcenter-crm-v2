@@ -6,6 +6,8 @@ import { P } from '@/lib/palette'
 import PillSelect from '@/components/ui/PillSelect'
 import { useColumnWidths } from '@/components/ui/useColumnWidths'
 import { useVerticals } from '@/lib/verticals'
+import TimeInput from '@/components/ui/TimeInput'
+import { formatTime12h } from '@/lib/utils'
 import MultiSelect from '@/components/ui/MultiSelect'
 import { HEAD_BTN, CARD_LABEL, CARD_VALUE, BackButton } from '@/components/ui/PageChrome'
 import { useAuth } from '@/contexts/AuthContext'
@@ -336,14 +338,10 @@ export default function WorkingDaysPage() {
                               const val = row.login_time_formatted ?? (isEnabledWeekend ? weekendDefault : loginTime)
                               return isLocked
                                 ? <span style={{ fontFamily: '"Aptos", sans-serif', fontWeight: 700, color: P.textHeading, letterSpacing: '0.04em' }}>
-                                    {val}
+                                    {formatTime12h(val)}
                                   </span>
-                                : <input
-                                    type="time"
-                                    value={val}
-                                    onChange={e => setDayField(idx, 'login_time_formatted', e.target.value)}
-                                    style={{ ...CTRL, border: `1px solid ${P.border}`, color: P.textHeading }}
-                                  />
+                                : <TimeInput value={val} onChange={v => setDayField(idx, 'login_time_formatted', v)}
+                                    style={{ ...CTRL, width: 96, border: `1px solid ${P.border}`, background: '#fff', color: P.textHeading }} />
                             }
                             return <span style={{ color: P.textMuted, fontSize: 12, fontWeight: 600 }}>N/A</span>
                           })()}

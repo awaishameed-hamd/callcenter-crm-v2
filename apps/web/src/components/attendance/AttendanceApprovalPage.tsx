@@ -10,6 +10,7 @@ import { fullName } from '@crm/shared'
 import { staffRole, rolePill, hasHrDesk } from '@/lib/roles'
 import { useAuth } from '@/contexts/AuthContext'
 import PeriodSelect from '@/components/ui/PeriodSelect'
+import TimeInput from '@/components/ui/TimeInput'
 import { CARD_LABEL, CARD_VALUE, BackButton } from '@/components/ui/PageChrome'
 import AttTabs from './AttTabs'
 import AttendanceApplicabilitySettings from '@/components/settings/AttendanceApplicabilitySettings'
@@ -51,13 +52,12 @@ function EditTimeCell({ rec, onSaved }: { rec: any; onSaved: () => void }) {
 
   if (editing) {
     return (
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-1">
         {saving ? (
           <span className="text-xs text-gray-400">Saving…</span>
         ) : (
           <>
-            <input type="time" value={time} onChange={e => setTime(e.target.value)}
-              className="rounded border border-gray-300 px-1.5 py-0.5 text-xs outline-none focus:border-teal-400" />
+            <TimeInput value={time} onChange={setTime} className="rounded border border-gray-300 px-1.5 py-0.5 text-xs outline-none focus:border-teal-400" />
             <button onClick={save}
               className="px-2 py-0.5 rounded bg-teal-600 text-white text-xs font-semibold hover:bg-teal-700 transition-colors">
               Save
@@ -336,7 +336,7 @@ export default function AttendanceApprovalPage() {
                 return <span style={{ display: 'inline-flex', alignItems: 'center', padding: '2px 8px', borderRadius: 99, fontSize: 11, fontWeight: 600, background: s.bg, color: s.color }}>{staffRole(rec.userRole, rec.userType)}</span>
               } },
               { key: 'date', label: 'Date', width: 104, cellStyle: { color: P.navy } },
-              { key: 'loginTime', label: 'Login Time', width: 130, cellStyle: { overflow: 'visible' },
+              { key: 'loginTime', label: 'Login Time', width: 172, cellStyle: { overflow: 'visible' },
                 render: (rec: any) => <EditTimeCell rec={rec} onSaved={() => fetchData(true)} /> },
               { key: 'status', label: 'Status', width: 100, render: (rec: any) => {
                 const s = rec.status === 'PRESENT' ? { bg: '#E6F4F6', color: '#0E7490' }

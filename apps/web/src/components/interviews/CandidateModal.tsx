@@ -9,6 +9,8 @@ import { apiPost, apiPut, errMsg } from '@/lib/api'
 import { uploadFile, fileHref } from '@/lib/storage'
 import StyledSelect from '@/components/ui/StyledSelect'
 import DateInput from '@/components/ui/DateInput'
+import TimeInput from '@/components/ui/TimeInput'
+import { formatTime12h } from '@/lib/utils'
 import { MoneyInput } from '@/components/ui/MoneyInput'
 import { useCompact } from '@/hooks/useMediaQuery'
 import { Field, SectionCard, SummaryItem, ProgressRing, NotSet, Svg, ICONS, BEBAS, CRISP, withAlpha } from '@/components/sales/saleUi'
@@ -136,7 +138,7 @@ export default function CandidateModal({ mode, meta, interview, copyFrom, onClos
         <Field label="Position" required><input className={inputCls} value={position} onChange={e => setPosition(e.target.value)} placeholder="e.g. Medicare Agent" /></Field>
         {mode === 'schedule' && <>
           <Field label="Date" required><DateInput value={date} onChange={e => setDate(e.target.value)} className={inputCls} min={todayPkt()} /></Field>
-          <Field label="Time (Pakistan)" required><input className={inputCls} type="time" value={time} onChange={e => setTime(e.target.value)} /></Field>
+          <Field label="Time (Pakistan)" required><TimeInput className={inputCls} value={time} onChange={setTime} /></Field>
         </>}
         <Field label="Interviewer"><StyledSelect value={interviewerId} onChange={setInterviewerId} placeholder="Who takes it" options={interviewers} /></Field>
         {mode === 'schedule' && <Field label="Duration"><StyledSelect value={duration} onChange={setDuration} options={DURATIONS} /></Field>}
@@ -213,7 +215,7 @@ export default function CandidateModal({ mode, meta, interview, copyFrom, onClos
       <CandidateBar eyebrow={mode === 'edit' ? 'Candidate' : mode === 'walkin' ? 'Walk-in' : 'New interview'} name={c.fullName.trim() || 'New Candidate'} sub={c.phone || 'No phone yet'}>
         <SummaryItem icon={IC.briefcase} color={P.teal} label="Position" grow>{(mode === 'edit' ? interview?.position : position) || <NotSet />}</SummaryItem>
         {mode === 'schedule' && <>
-          <SummaryItem icon={ICONS.calendar} color={P.teal} label="When">{date && time ? `${fmtDob(date)}, ${time}` : <NotSet />}</SummaryItem>
+          <SummaryItem icon={ICONS.calendar} color={P.teal} label="When">{date && time ? `${fmtDob(date)}, ${formatTime12h(time)}` : <NotSet />}</SummaryItem>
           <SummaryItem icon={ICONS.mail} color={P.teal} label="Invitation">
             {hasEmail
               ? <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}><input type="checkbox" checked={sendEmail} onChange={e => setSendEmail(e.target.checked)} style={{ accentColor: P.teal, width: 14, height: 14 }} />Send by email</label>
