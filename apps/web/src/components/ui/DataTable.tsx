@@ -1,5 +1,5 @@
 'use client'
-import { useState, useRef, useEffect, useCallback } from 'react'
+import { Fragment, useState, useRef, useEffect, useCallback } from 'react'
 import { P } from '@/lib/palette'
 
 // The one table every list in the CRM renders through: gold header, compact
@@ -25,7 +25,7 @@ const lsSet = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.st
 
 export default function DataTable<T>({
   id, columns, rows, loading, emptyText = 'Nothing to show.', rowKey,
-  onRowClick, onRowContextMenu, rowStyle, minWidth, skeletonRows = 6, stickyHeader, footer, containerStyle, groups,
+  onRowClick, onRowContextMenu, rowStyle, minWidth, skeletonRows = 6, stickyHeader, footer, containerStyle, groups, section, expand,
 }: {
   // Storage key for this table's column widths. Leave it out to skip persisting.
   id?: string
@@ -44,6 +44,10 @@ export default function DataTable<T>({
   footer?: React.ReactNode
   // A heading row above the column names, each heading over `span` columns; columns under an empty label take both rows
   groups?: { label: string; span: number; style?: React.CSSProperties }[]
+  // A heading across the table before the first row of each run with the same words, such as a day
+  section?: (row: T) => string
+  // What opens under a row, across the table; null for nothing
+  expand?: (row: T) => React.ReactNode
   // For a table that already sits inside a card or a scroll pane, so it can drop
   // the border and let the parent own the scrolling.
   containerStyle?: React.CSSProperties
@@ -146,8 +150,13 @@ export default function DataTable<T>({
                 {emptyText}
               </td>
             </tr>
-          ) : rows.map((row, idx) => (
-            <tr key={rowKey(row, idx)}
+          ) : rows.map((row, idx) => {
+            const heading = section?.(row), under = expand?.(row)
+            return <Fragment key={rowKey(row, idx)}>
+            {heading && (idx === 0 || section!(rows[idx - 1]) !== heading) && (
+              <tr><th colSpan={columns.length} scope="colgroup" style={{ ...tdBase, textAlign: 'left', fontWeight: 800, color: P.navy, background: P.fillTeal }}>{heading}</th></tr>
+            )}
+            <tr
               onClick={onRowClick ? () => onRowClick(row, idx) : undefined}
               onContextMenu={onRowContextMenu ? e => onRowContextMenu(e, row, idx) : undefined}
               style={{
@@ -161,7 +170,9 @@ export default function DataTable<T>({
                 </td>
               ))}
             </tr>
-          ))}
+            {under && <tr><td colSpan={columns.length} style={{ padding: 12, borderBottom: `1px solid ${P.border}50` }}>{under}</td></tr>}
+            </Fragment>
+          })}
         </tbody>
         {footer}
       </table>

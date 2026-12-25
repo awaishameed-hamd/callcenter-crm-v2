@@ -15,7 +15,7 @@ import { PayeeFields, BuyerFields, payeeForm, payeeBody } from './PayeeFields'
 
 export { NAVY, TEAL, F, fmtDate, inputStyle, labelStyle, btn }
 
-const panelBtn: any = { ...HEAD_BTN, cursor: 'pointer', color: '#E2E8F0', background: 'rgba(255,255,255,0.15)', border: '1px solid rgba(255,255,255,0.3)', fontFamily: F }
+export const panelBtn: any = { ...HEAD_BTN, cursor: 'pointer', color: '#E2E8F0', background: 'rgba(255,255,255,0.15)', border: '1px solid rgba(255,255,255,0.3)', fontFamily: F }
 
 export const get  = (url, params?) => api.get(url, { params }).then(r => r.data?.data ?? r.data)
 export const post = (url, body?) => api.post(url, body).then(r => r.data?.data ?? r.data)

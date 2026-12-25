@@ -1046,6 +1046,7 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
         {payroll && !payroll.month && <span style={{ color: '#E2E8F0', fontSize: 12, fontWeight: 600 }}>{payroll.label}: PKR {Math.round(payroll.amount).toLocaleString('en-US')}</span>}
         {payroll?.month && <span style={{ color: '#E2E8F0', fontSize: 12, fontWeight: 600 }}>Salaries {payroll.label}: {payroll.count} {payroll.count === 1 ? 'person' : 'people'}{payroll.amount ? `, PKR ${Math.round(payroll.amount).toLocaleString('en-US')}` : ', part payment'}</span>}
         {inbox && <span style={{ color: '#E2E8F0', fontSize: 12, fontWeight: 600 }}>From WhatsApp: {inbox.senderName ?? inbox.chatName}</span>}
+        {voucher?.id && <HistoryButton voucherId={voucher.id} />}
         {locked && (
           <button type="button" onClick={() => setLocked(false)}
             style={{ display: 'inline-flex', alignItems: 'center', gap: 5, cursor: 'pointer', color: P.navyGr, ...HEAD_BTN, background: '#fff', border: '1px solid #fff' }}>
@@ -1220,7 +1221,6 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
                 style={{ borderColor: P.border, color: P.text }} />
             </div>
           <div className="flex justify-end gap-2 ml-auto self-end">
-            {voucher?.id && <HistoryButton voucherId={voucher.id} />}
             {!voucher && !payroll && <Btn variant="ghost" type="button" onClick={() => reset()}>Clear</Btn>}
             {payroll && <Btn variant="ghost" type="button" disabled={saving} onClick={onClose}>Cancel</Btn>}
             {!inbox && !voucher && !payroll && (

@@ -141,9 +141,9 @@ try {
   // ── Who did what ──
   const all = await db.voucher.findMany({ where: { status: 'posted' }, select: { id: true, voucherNumber: true } })
   const seen = await Promise.all(all.map(async v => [(await T('GET', `/accounting/vouchers/${v.id}/history`)).data, v.voucherNumber]))
-  check(`Audit trail: all ${all.length} entries show who made them`, all.length >= 10 && seen.every(([h]) => h.some(g => /^Month FM-/.test(g.user) && g.rows.some(r => r.entity === 'vouchers' && r.action === 'insert'))), seen.filter(([h]) => !h.some(g => /^Month FM-/.test(g.user))).map(([, n]) => n))
+  check(`Audit trail: all ${all.length} entries show who made them`, all.length >= 10 && seen.every(([h]) => h.some(g => /^Month FM-/.test(g.user) && g.records.some(r => r.entity === 'vouchers' && r.action === 'insert'))), seen.filter(([h]) => !h.some(g => /^Month FM-/.test(g.user))).map(([, n]) => n))
   const trail = must('Audit trail', await T('GET', '/accounting/audit?page=1'))
-  check('Audit trail: the lock is in it, with the admin who set it', JSON.stringify(trail).includes('lockDate') && (trail.data ?? trail).some?.(g => g.user === 'Month FM-ADM'), Object.keys(trail))
+  check('Audit trail: the lock is in it, with the admin who set it', trail.data?.some(g => /Books locked up to/.test(g.summary) && g.user === 'Month FM-ADM'), trail.data?.slice(0, 5))
   check('The entries made from the capital, laptop and customer payment are three of them', [cap, lap, got].every(x => all.some(v => v.id === x.id)), 0)
 } catch (e) { bad++; console.log('CRASH', e.message) }
 console.log(`${ok} passed, ${bad} failed`)

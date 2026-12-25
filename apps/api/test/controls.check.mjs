@@ -60,26 +60,30 @@ try {
   const edited = await call('PUT', `/accounting/vouchers/${v.data.id}`, { token: tAcc, body: jv(old, 750) })
   check('Journal edited', edited.status === 200, JSON.stringify(edited))
   const hist = await call('GET', `/accounting/vouchers/${v.data.id}/history`, { token: tAcc })
-  const all = (hist.data ?? []).flatMap(g => g.rows)
-  check('History: two groups (made, then edited), newest first', hist.data?.length === 2 && all.some(r => r.action === 'update' || r.action === 'delete'), JSON.stringify(hist.data?.map(g => g.rows.length)))
+  const all = (hist.data ?? []).flatMap(g => g.records)
+  check('History: two groups (made, then edited), newest first', hist.data?.map(g => `${g.action} ${g.kind}`).join() === 'update Journal,insert Journal' && all.length === 1, JSON.stringify(hist.data?.map(g => [g.action, g.kind, g.name, g.summary])))
   check('History: names the user, not an id', hist.data?.every(g => g.user === 'Controls ZCT1'), hist.data?.map(g => g.user).join())
-  const amountChange = all.flatMap(r => r.changes).find(c => c.field === 'debitPkr' || c.field === 'total')
-  check('History: shows before and after amounts', !!amountChange, JSON.stringify(all.slice(0, 3)))
+  const moved = hist.data?.[0]?.entries?.[0]?.lines ?? []
+  check('History: each line shows its amount before and after the edit', moved.length === 2 && moved.every(l => l.before && l.after && l.before.join() !== l.after.join()), JSON.stringify(hist.data?.[0]))
 
   const party = await call('POST', '/accounting/parties', { token: tAcc, body: { name: 'Controls Vendor ZCT', type: 'supplier', phone: '03001234567' } })
   made.parties.push(party.data?.id)
   const prow = await db.$queryRaw`SELECT user_id FROM audit_log WHERE id > ${startId} AND entity = 'accounting_parties' AND entity_id = ${party.data?.id}`
   check('Audit: a write outside a transaction still gets the user', prow.length === 1 && prow[0].user_id === accountant.id, JSON.stringify(prow) + JSON.stringify(party).slice(0, 300))
-  const plist = await call('GET', `/accounting/audit?entity=accounting_parties&userId=${accountant.id}`, { token: tAcc })
-  const pch = plist.data?.data?.[0]?.rows?.[0]?.changes ?? []
-  check('Audit list: filters by record and user', plist.data?.data?.length >= 1, JSON.stringify(plist))
-  check('Audit list: an encrypted phone shows as hidden, never as text', pch.some(c => c.field === 'phone' && c.after === 'hidden'), JSON.stringify(pch))
+  const plist = await call('GET', `/accounting/audit?area=parties&userId=${accountant.id}`, { token: tAcc })
+  const psave = await call('GET', `/accounting/audit/${plist.data?.data?.[0]?.txid}`, { token: tAcc })
+  const pch = psave.data?.records?.[0]?.fields ?? []
+  check('Audit list: filters by area and user, and names the record', plist.data?.data?.[0]?.kind === 'Vendor' && plist.data.data[0].name === 'Controls Vendor ZCT' && plist.data.counts.insert >= 1, JSON.stringify(plist))
+  check('Audit list: an encrypted phone shows as hidden, never as text', pch.some(c => c.label === 'Phone' && c.after === 'Hidden') && !JSON.stringify([plist, psave]).includes('03001234567'), JSON.stringify(pch))
   const sys = await db.voucher.update({ where: { id: v.data.id }, data: { memo: 'Changed by the system' } })
   const srow = await db.$queryRaw`SELECT user_id FROM audit_log WHERE id > ${startId} AND entity = 'vouchers' AND entity_id = ${sys.id} AND action = 'update' ORDER BY id DESC LIMIT 1`
   check('Audit: a change with no request is recorded as System', srow.length === 1 && srow[0].user_id === null)
   check('Audit: rows cannot be deleted, even by hand', /AUDIT_APPEND_ONLY/.test(await refused(db.$executeRaw`DELETE FROM audit_log WHERE id > ${startId}`)))
   check('Audit: rows cannot be edited, even by hand', /AUDIT_APPEND_ONLY/.test(await refused(db.$executeRaw`UPDATE audit_log SET user_id = NULL WHERE id > ${startId}`)))
-  check('Audit: an agent cannot read it', (await call('GET', '/accounting/audit', { token: tAgt })).status === 403)
+  check('Audit: an agent cannot read it, whole or one save', (await call('GET', '/accounting/audit', { token: tAgt })).status === 403 && (await call('GET', `/accounting/audit/${psave.data?.txid}`, { token: tAgt })).status === 403)
+  const found = await call('GET', '/accounting/audit?search=controls%20vendor%20zct', { token: tAcc })
+  check('Audit list: search finds a vendor by name', found.data?.data?.some(g => g.txid === psave.data?.txid), JSON.stringify(found).slice(0, 300))
+  check('Audit: a save that is not there is a 404, and a made-up number too', (await call('GET', '/accounting/audit/999999999999', { token: tAcc })).status === 404 && (await call('GET', '/accounting/audit/abc', { token: tAcc })).status === 404)
   check('Two-step rule: an accountant cannot change it', /Only an admin or director/.test((await call('PUT', '/accounting/settings', { token: tAcc, body: { require2fa: true } })).message ?? ''))
 
   // ── Books lock ────────────────────────────────────────────────────────
