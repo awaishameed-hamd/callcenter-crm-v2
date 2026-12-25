@@ -5,6 +5,7 @@ import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { useAuth } from '@/contexts/AuthContext'
 import api, { API_URL } from '@/lib/api'
+import { crmOptions } from '@/lib/crmOptions'
 import { uploadFile, fileHref } from '@/lib/storage'
 import { getSocket } from '@/lib/socket'
 import { useAutoRefresh } from '@/hooks/useAutoRefresh'
@@ -92,8 +93,8 @@ interface Reaction { emoji: string; userId: string; user: { id: string; displayN
 
 // Same lists as the API (chat.service.ts)
 const REACTIONS = ['👍', '👎', '❤️', '😂', '😊', '😮', '😢', '🙏']
-const EDIT_WINDOW_MS = 15 * 60_000
-const canEdit = (m: Message, myId?: string) => m.type === 'TEXT' && (m.senderId === myId || m.sender?.id === myId) && Date.now() - new Date(m.createdAt).getTime() < EDIT_WINDOW_MS
+let editMinutes = 15   // Settings, Chats; read when the page opens
+const canEdit = (m: Message, myId?: string) => m.type === 'TEXT' && (m.senderId === myId || m.sender?.id === myId) && Date.now() - new Date(m.createdAt).getTime() < editMinutes * 60_000
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 /** "@Name" followed by anything but a letter or digit, so "@Ali" does not match inside "@Alina" */
@@ -615,6 +616,7 @@ function GroupInfoModal({ conversationId, currentUserId, onClose, onChanged, onL
 }
 
 export default function ChatPage() {
+  useEffect(() => { crmOptions().then(o => { editMinutes = o.chatEditMinutes }).catch(() => {}) }, [])
   const { user } = useAuth()
   const searchParams = useSearchParams()
   const phone = usePhone()

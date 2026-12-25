@@ -16,7 +16,8 @@
 //     DIDs are the DIDs whose campaign is that vertical, and the "Other" vertical needs none.
 
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
-import { STANDARD_FIELD_KEYS, snakeToCamel, CANCEL_REASONS, FRONTER, fullName } from '@crm/shared'
+import { STANDARD_FIELD_KEYS, snakeToCamel, FRONTER, fullName } from '@crm/shared'
+import { useCancelReasons } from '@/lib/crmOptions'
 import Toast from '@/components/ui/Toast'
 import DateInput from '@/components/ui/DateInput'
 import { MoneyInput } from '@/components/ui/MoneyInput'
@@ -139,6 +140,7 @@ function VerticalPills({ options, value, onPick, error, right }: { options: Pick
 // ── Page ─────────────────────────────────────────────────────────────────────
 
 export default function NewSalePage() {
+  const reasons = useCancelReasons()
   const { user } = useAuth()
   const fronter = user?.agentType === FRONTER
   const compact = useCompact()
@@ -544,7 +546,7 @@ export default function NewSalePage() {
       {reason !== null && picked && (
         <DeleteConfirm eyebrow="FRONTER SALE" title="Reject Sale" name={fullName(picked)} confirmLabel="Confirm Reject" busyLabel="Processing" disabled={!reason} onClose={() => setReason(null)} onConfirm={rejectPicked}>
           <Field label="Reason of Cancellation" required>
-            <StyledSelect value={reason} onChange={setReason} placeholder="Select reason" options={(config.find(f => f.fieldKey === 'reason')?.options ?? CANCEL_REASONS).map(r => ({ value: r, label: r }))} />
+            <StyledSelect value={reason} onChange={setReason} placeholder="Select reason" options={(config.find(f => f.fieldKey === 'reason')?.options ?? reasons).map(r => ({ value: r, label: r }))} />
           </Field>
         </DeleteConfirm>
       )}

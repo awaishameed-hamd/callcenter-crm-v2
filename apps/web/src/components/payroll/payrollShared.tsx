@@ -5,7 +5,7 @@
 // teal and white buttons, chips and money formats.
 
 import { P } from '@/lib/palette'
-import { CARD_LABEL, CARD_NOTE, CARD_VALUE, PageTitle } from '@/components/ui/PageChrome'
+import { CARD_LABEL, CARD_NOTE, CARD_VALUE } from '@/components/ui/PageChrome'
 import { F, NAVY, TEAL, Chip } from '@/components/accounting/arShared'
 
 export { F, NAVY, TEAL, Chip, P }
@@ -171,9 +171,6 @@ export function Toggle({ checked, onChange, disabled = false }) {
     </button>
   )
 }
-
-/** The heading of a Payroll Settings page; Back is in the bar above it */
-export const SetHead = ({ title }) => <div style={{ display: 'flex', alignItems: 'center', minHeight: 52, margin: '-16px 0 8px' }}><PageTitle>{title}</PageTitle></div>
 
 /** The tables of Payroll Settings: the row number, a switch in a row that opens on a click, and the line under the table. */
 export const num = { key: 'n', label: '#', width: 46, align: 'center', resizable: false, render: (_, i) => i + 1 }

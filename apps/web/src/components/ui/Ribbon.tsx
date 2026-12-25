@@ -5,7 +5,7 @@
 // them, its groups split by thin lines with their names at the bottom, and the switches, boxes and lists set right there.
 // With it come the small popup a button opens (Pop), the list editor (ListPop) and the list of a tab's settings.
 
-import { useEffect, useRef, useState } from 'react'
+import { createContext, useEffect, useRef, useState } from 'react'
 import { P } from '@/lib/palette'
 import { errMsg } from '@/lib/api'
 import DataTable from './DataTable'
@@ -181,15 +181,18 @@ export function Ribbon({ title = null, tabs, tab, onTab, find = null, right = nu
   )
 }
 
+/** Settings pages: the bar names what is open, so a screen in one has no heading, Back or Home of its own (user, 2026-12-25) */
+export const Bare = createContext(false)
+
 /** A full page under a ribbon: the strip stays on top, the page scrolls; `at` is what is open, and a new one starts at its top. */
-export function RibbonPage({ at, children, ...bar }) {
+export function RibbonPage({ at, bare = false, children, ...bar }) {
   const phone = usePhone(), page = useRef(null)
   useEffect(() => { page.current?.scrollTo(0, 0) }, [at])
   return (
     <div style={{ height: '100vh', display: 'flex', flexDirection: 'column', overflow: 'hidden', background: P.bg, fontFamily: F }}>
       <Ribbon flush phone={phone} {...bar} />
       {/* The same padding as every other Accounting screen, so a screen fits in here as it is */}
-      <div ref={page} style={{ flex: 1, minHeight: 0, position: 'relative', overflowY: 'auto', overflowX: 'hidden', padding: '16px 24px 24px' }}>{children}</div>
+      <div ref={page} style={{ flex: 1, minHeight: 0, position: 'relative', overflowY: 'auto', overflowX: 'hidden', padding: '16px 24px 24px' }}><Bare.Provider value={bare}>{children}</Bare.Provider></div>
     </div>
   )
 }

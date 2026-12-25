@@ -1,7 +1,8 @@
 'use client'
 
 import { useState, useEffect, useCallback } from 'react'
-import { CustomerStatus, CANCEL_REASONS } from '@crm/shared'
+import { CustomerStatus } from '@crm/shared'
+import { useCancelReasons } from '@/lib/crmOptions'
 import Toast from '@/components/ui/Toast'
 import DateInput from '@/components/ui/DateInput'
 import StyledSelect from '@/components/ui/StyledSelect'
@@ -92,6 +93,7 @@ const toEditForm = (c: Customer): EditForm => ({
 })
 
 export default function ApprovalsPage() {
+  const reasons = useCancelReasons()
   const { user } = useAuth()
   const { sidebarCollapsed } = useLayout()
   const isFinalApprover = finalRole(user)   // final stage: Director and Admin
@@ -609,7 +611,7 @@ export default function ApprovalsPage() {
                         <div style={{ gridColumn: 'span 2' }}>
                           <Field label="Reason of Cancellation">
                             <StyledSelect slim value={editForm.reason} onChange={v => setEdit('reason', v)} placeholder="Select reason"
-                              options={[{ value: '', label: 'Select reason' }, ...CANCEL_REASONS.map(r => ({ value: r, label: r }))]} />
+                              options={[{ value: '', label: 'Select reason' }, ...reasons.map(r => ({ value: r, label: r }))]} />
                           </Field>
                         </div>
                         <div style={{ gridColumn: '1 / -1' }}>
@@ -724,7 +726,7 @@ export default function ApprovalsPage() {
                 ) : (
                   <>
                     <Field label="Reason of Cancellation" required>
-                      <StyledSelect value={noteReason} onChange={setNoteReason} placeholder="Select reason" options={CANCEL_REASONS.map(r => ({ value: r, label: r }))} />
+                      <StyledSelect value={noteReason} onChange={setNoteReason} placeholder="Select reason" options={reasons.map(r => ({ value: r, label: r }))} />
                     </Field>
                     <Field label="Additional Note (optional)">
                       <textarea value={noteText} onChange={e => setNoteText(e.target.value)} rows={3} placeholder="Extra note" className={`${inputCls} resize-none`} />

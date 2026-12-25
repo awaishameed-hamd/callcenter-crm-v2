@@ -13,7 +13,7 @@ import { DeleteConfirm } from '@/components/ui/DeleteConfirm'
 import { RowMenu, useRowMenu } from '@/components/ui/RowMenu'
 import { Pop, PopField, PopCheck, popInput, popNote } from '@/components/ui/Ribbon'
 import { get, post, put, del, errText } from '@/components/accounting/arShared'
-import { NAVY, amount, EARN, DEDUCT, Chip, under, num, RowToggle, SetHead } from './payrollShared'
+import { NAVY, amount, EARN, DEDUCT, Chip, under, num, RowToggle } from './payrollShared'
 
 const AGENT_TYPES = ['Verifier', 'Fronter', 'Closer', 'Self Closer']
 const MEASURES = [
@@ -55,7 +55,6 @@ export function AutoRules({ items, tick, open, flash, onChanged }) {
   }
   return (
     <>
-      <SetHead title="Auto Rules" />
       <DataTable id="payroll-auto-rules" rows={rules ?? []} loading={!rules} rowKey={r => r.id} minWidth={1120} emptyText="No rules yet. Add one from the bar above."
         onRowClick={r => open('rule', r)} onRowContextMenu={(e, r) => menu.open(e, r)} rowStyle={r => ({ cursor: 'pointer', ...(r.isActive ? {} : { opacity: 0.55 }) })}
         columns={[

@@ -1,9 +1,11 @@
 import { Injectable, ForbiddenException, NotFoundException } from '@nestjs/common'
 import { Prisma } from '@prisma/client'
-import { FORM_TYPES, FIELD_TYPES, COL_SPANS, FormType } from '@crm/shared'
+import { CANCEL_REASONS, FORM_TYPES, FIELD_TYPES, COL_SPANS, FormType } from '@crm/shared'
 import { PrismaService } from '../prisma/prisma.service'
 import { VerticalsService } from '../verticals/verticals.service'
 import { V, fail } from '../../common/utils/validate'
+import { readList } from '../../common/company'
+import { DEFAULT_RATE, RATE_KEY } from '../performance/performance.service'
 
 const PUBLIC_SELECT = {
   fieldKey: true, label: true, placeholder: true, isRequired: true, fieldType: true,
@@ -14,6 +16,7 @@ const PUBLIC_SELECT = {
 const VERTICAL_FIELDS: Record<string, 'vertical_type' | 'campaign' | 'department'> = { 'sale:vertical_type': 'vertical_type', 'client:campaign': 'campaign', 'user:department': 'department' }
 
 const HEAD_COLOR_KEY = 'sale_head_color'
+export const OPTIONS_KEY = 'crm_options', CHAT_EDIT_MINUTES = 15
 
 /** Transferred From left the sale form: New Sale's Bots and Fronters pills decide it (user, 2026-12-19). */
 const RETIRED = 'transferred_from'
@@ -30,6 +33,24 @@ export class CrmService {
       out.push(which ? { ...r, options: await this.verticals.optionsFor(which), optionsFromVerticals: true } : r)
     }
     return out
+  }
+
+  /** Set by the company under Settings: why a sale is rejected, and how long a chat message can be edited. */
+  async companyOptions() {
+    const [row, rate] = await Promise.all([this.prisma.appSetting.findUnique({ where: { key: OPTIONS_KEY } }), this.prisma.appSetting.findUnique({ where: { key: RATE_KEY } })])
+    const s = row ? JSON.parse(row.value) : {}, rates = rate ? Object.entries(JSON.parse(rate.value) as Record<string, number>).sort() : []
+    return { cancelReasons: (s.cancelReasons ?? CANCEL_REASONS) as string[], chatEditMinutes: (s.chatEditMinutes ?? CHAT_EDIT_MINUTES) as number, cpaToCpl: rates.at(-1)?.[1] ?? DEFAULT_RATE }
+  }
+
+  /** Only what is sent changes */
+  async setOptions(b: Record<string, unknown>) {
+    const cur = await this.companyOptions()
+    const value = JSON.stringify({
+      cancelReasons: b.cancelReasons === undefined ? cur.cancelReasons : readList(b.cancelReasons, 'Reasons'),
+      chatEditMinutes: V.int(b.chatEditMinutes, 'Minutes to edit a message', { min: 0, max: 1440 }) ?? cur.chatEditMinutes,
+    })
+    await this.prisma.appSetting.upsert({ where: { key: OPTIONS_KEY }, update: { value }, create: { key: OPTIONS_KEY, value } })
+    return this.companyOptions()
   }
 
   /** null until someone picks one: the web then uses its own default. */

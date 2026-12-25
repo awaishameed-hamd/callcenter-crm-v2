@@ -17,7 +17,7 @@ import { RibbonPage, SettingsList, Pop, PopField, PopCheck, popInput, popNote, p
 import { useVerticals } from '@/lib/verticals'
 import { useKept } from '@/lib/drill'
 import { get, post, put, del, errText, useAccounts } from '@/components/accounting/arShared'
-import { TEAL, NAVY, monthLabel, shortDate, ordinal, amount, periodOf, SLAB_TYPES, METHOD_LABEL, ROLE_OPTS, EARN, DEDUCT, Chip, colName, under, num, RowToggle, SetHead } from './payrollShared'
+import { TEAL, NAVY, monthLabel, shortDate, ordinal, amount, periodOf, SLAB_TYPES, METHOD_LABEL, ROLE_OPTS, EARN, DEDUCT, Chip, colName, under, num, RowToggle } from './payrollShared'
 import { AutoRules, RulePop } from './PayrollRules'
 import { statutoryGroups, StatutoryPop } from './PayrollStatutorySetup'
 
@@ -96,7 +96,7 @@ export function SettingsView({ month, items, departments, flash, onBack, onChang
   return (
     <RibbonPage title="Payroll Settings" find="Find a setting" at={shown ?? at?.key} tabs={tabs} tab={at?.key} onTab={k => setPage(tabs.find(t => t.key === k).first ?? k)} right={said} onBack={onBack}>
       {at && (Screen ? <Screen key={shown} info={shown === 'info'} s={s} save={save} set={set} staff={staff} items={items} tick={tick} open={(key, item) => setPop({ key, item })} flash={flash} onChanged={onChanged} />
-        : <><SetHead title={at.name} /><SettingsList tab={at} id={`payroll-settings-${at.key}`} /></>)}
+        : <SettingsList tab={at} id={`payroll-settings-${at.key}`} />)}
       {pop?.key === 'cuts' && <CutsPop s={s} onSave={save} onClose={close} />}
       {pop?.key === 'slipNote' && <SlipNotePop s={s} onSave={save} onClose={close} />}
       {pop?.key === 'column' && <ColumnPop item={pop.item} s={s} saveSettings={save} departments={departments} onClose={close} onSaved={saved} />}
@@ -178,7 +178,6 @@ function Staff({ s, set, staff }) {
   const shown = staff.filter(p => `${p.name} ${p.userCode} ${p.designation} ${p.department ?? ''}`.toLowerCase().includes(q.trim().toLowerCase()))
   return (
     <>
-      <SetHead title="Staff on Payroll" />
       <FilterBar><FilterSearch value={q} onChange={setQ} placeholder="Name, ID or designation" width={240} /><FilterCount>{shown.length - shown.filter(p => off.has(p.id)).length} of {shown.length} on payroll</FilterCount></FilterBar>
       <DataTable id="payroll-staff" rows={shown} loading={!staff.length} rowKey={p => p.id} minWidth={900} rowStyle={p => (off.has(p.id) ? { opacity: 0.55 } : undefined)}
         columns={[
@@ -209,7 +208,6 @@ function JournalAccounts({ flash, onChanged }) {
   }
   return (
     <>
-      <SetHead title="Journal Accounts" />
       <DataTable id="payroll-journal" rows={rows ?? []} loading={!rows} rowKey={r => r.key} minWidth={760}
         columns={[
           num,
@@ -291,7 +289,6 @@ function Columns({ info, s, save, items, open, flash, onChanged }) {
   }
   return (
     <>
-      <SetHead title={info ? 'Information Columns' : 'Salary Columns'} />
       <DataTable id={info ? 'payroll-info-columns' : 'payroll-salary-columns'} rows={rows} rowKey={c => c.key} minWidth={info ? 760 : 980} onRowClick={c => open('column', c.edit)} onRowContextMenu={(e, c) => menu.open(e, c)}
         rowStyle={c => ({ cursor: 'pointer', ...(c.on ? {} : { opacity: 0.55 }) })}
         columns={[

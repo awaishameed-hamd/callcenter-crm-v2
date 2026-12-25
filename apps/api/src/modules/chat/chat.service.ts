@@ -5,6 +5,7 @@ import { PrismaService } from '../prisma/prisma.service'
 import { PresenceService } from './presence.service'
 import { byDisplayName } from '../../common/crypto/prisma-encryption'
 import { kickFromConversation } from '../live/chat-events'
+import { OPTIONS_KEY, CHAT_EDIT_MINUTES } from '../crm/crm.service'
 
 const CONTACT_SELECT = { id: true, displayName: true, role: true, managerType: true, agentType: true, avatar: true, lastSeenAt: true }
 
@@ -17,8 +18,6 @@ const MESSAGE_INCLUDE = {
 
 /** The reactions offered in the chat (WhatsApp's quick set plus thumbs down). */
 export const REACTIONS = ['👍', '👎', '❤️', '😂', '😊', '😮', '😢', '🙏']
-/** Like WhatsApp, a text message can be edited for 15 minutes after it was sent. */
-export const EDIT_WINDOW_MS = 15 * 60_000
 
 // Who may start a chat with whom: Admin, Director and Manager with anyone; Agents only with
 // Managers and other Agents. Someone an Agent cannot reach may still start a chat with the Agent,
@@ -265,13 +264,14 @@ export class ChatService {
     return msg
   }
 
-  /** The sender changes the text of their own message within 15 minutes, as on WhatsApp. */
+  /** The sender changes the text of their own message within the minutes set in Settings, 15 unless changed. */
   async editMessage(messageId: string, userId: string, content: unknown, mentions?: unknown) {
     const message = await this.prisma.message.findUnique({ where: { id: messageId } })
     if (!message || message.deletedForUserIds.includes(userId)) throw new NotFoundException('Message not found')
     if (message.senderId !== userId) throw new ForbiddenException('You can only edit your own messages')
     if (message.type !== 'TEXT') throw new BadRequestException('Only text messages can be edited')
-    if (Date.now() - message.createdAt.getTime() > EDIT_WINDOW_MS) throw new BadRequestException('A message can only be edited within 15 minutes of sending it')
+    const saved = await this.prisma.appSetting.findUnique({ where: { key: OPTIONS_KEY } }), minutes: number = (saved && JSON.parse(saved.value).chatEditMinutes) ?? CHAT_EDIT_MINUTES
+    if (Date.now() - message.createdAt.getTime() > minutes * 60_000) throw new BadRequestException(minutes ? `A message can only be edited within ${minutes} minutes of sending it` : 'Messages cannot be edited')
     const text = typeof content === 'string' ? content.trim() : ''
     if (!text) throw new BadRequestException('The message cannot be empty')
     if (text.length > 5000) throw new BadRequestException('The message is too long')

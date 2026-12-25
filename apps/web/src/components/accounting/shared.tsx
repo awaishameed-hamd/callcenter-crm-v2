@@ -3,13 +3,14 @@
 
 // Palette, number helpers, PDF/Excel export, chart-of-accounts constants and the small UI pieces every accounting tab uses.
 
-import { useState, useRef, useEffect } from 'react'
+import { useState, useRef, useEffect, useContext } from 'react'
 import StyledSelect from '@/components/ui/StyledSelect'
 import { PageTitle, FilterBar as CrmFilterBar, DownloadIcon, HEAD_BTN } from '@/components/ui/PageChrome'
 import PeriodSelect from '@/components/ui/PeriodSelect'
 import { pktToday } from '@/lib/format'
 import { fiscal } from '@/lib/accountingNav'
 import { HomeButton, AccountingBack } from './scenes'
+import { Bare } from '@/components/ui/Ribbon'
 export { HomeButton }
 // ── Palette — uses the same CRM-wide colours ──────────────────────────────────
 export const P = {
@@ -584,6 +585,8 @@ export const ACCOUNT_TYPE_OPTS = [
  * a short note beside it, then the screen's actions, Back (when given) and Home on the right.
  */
 export function AccHeader({ title, note = null, actions = null, onBack = null, backLabel = 'Back' }) {
+  const bare = useContext(Bare)
+  if (bare && !onBack) return actions && <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>{actions}</div>
   return (
     // -16 cancels AccountingPage's pt-4, as the banner does, so the title sits at the same height as on every page
     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', minHeight: 52, margin: '-16px 0 8px', flexWrap: 'wrap', gap: 12 }}>

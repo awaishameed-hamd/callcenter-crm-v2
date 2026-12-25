@@ -31,6 +31,13 @@ export class CrmController {
   @Delete('form-fields/:formType/:fieldKey')
   remove(@Param('formType') formType: string, @Param('fieldKey') fieldKey: string) { return this.crm.deleteField(formType, fieldKey) }
 
+  @Get('options')
+  options() { return this.crm.companyOptions() }
+
+  @Roles(Role.ADMIN, Role.DIRECTOR)
+  @Put('options')
+  setOptions(@Body() b: Record<string, unknown>) { return this.crm.setOptions(b) }
+
   // The heading colour of the sale boxes: everyone who sees a sale reads it, the Sale Form's admin sets it
   @Get('sale-head-color')
   saleHeadColor() { return this.crm.saleHeadColor() }

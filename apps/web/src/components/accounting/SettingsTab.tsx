@@ -118,8 +118,8 @@ export function SettingsTab({ page, n }) {
   const close = () => setPop(null)
   const list = (key, title, more = {}) => pop === key && <ListPop title={title} list={s[key]} onClose={close} onSave={v => save({ [key]: v })} {...more} />
   return (
-    <RibbonPage title="Settings" find="Find a setting" at={shown ?? at?.key} tabs={tabs} tab={at?.key} onTab={k => goAccounting('settings', tabs.find(t => t.key === k).first ?? k)} right={said}>
-      {Screen ? <Screen key={`${shown}${n}`} /> : at && <><AccHeader title={at.name} /><SettingsList tab={at} id={`acc-settings-${at.key}`} /></>}
+    <RibbonPage bare title="Settings" onBack={() => (window.history.length > 1 ? window.history.back() : goAccounting('home'))} find="Find a setting" at={shown ?? at?.key} tabs={tabs} tab={at?.key} onTab={k => goAccounting('settings', tabs.find(t => t.key === k).first ?? k)} right={said}>
+      {Screen ? <Screen key={`${shown}${n}`} /> : at && <SettingsList tab={at} id={`acc-settings-${at.key}`} />}
       {s && pop === 'company' && <CompanyPop s={s} onSave={save} onClose={close} />}
       {s && pop === 'menu' && <MenuPop s={s} onSave={save} onClose={close} />}
       {s && pop === 'thanks' && <ThanksPop s={s} onSave={save} onClose={close} />}

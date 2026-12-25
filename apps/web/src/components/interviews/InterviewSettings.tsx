@@ -8,7 +8,6 @@ import { useEffect, useState } from 'react'
 import { P } from '@/lib/palette'
 import { apiPost, apiPut, errMsg } from '@/lib/api'
 import { SALE_HEAD_DEFAULT, inkOn } from '@/lib/saleHead'
-import { PageTitle } from '@/components/ui/PageChrome'
 import { RibbonPage, SettingsList, ListPop, Pop, PopField, popInput, popNote, useSaid, RI } from '@/components/ui/Ribbon'
 import { useKept } from '@/lib/drill'
 import { FONT, HUES, Pill, STATUS, RESULT, barFill, lengths, paint, rgb, type HeadOf, type IvSettings } from './shared'
@@ -104,7 +103,6 @@ export default function InterviewSettings({ saved, onBack, onSaved }: { saved: I
   return (
     <div style={{ display: 'contents', ...paint(s) }}>
       <RibbonPage title="Interview Settings" find="Find a setting" at={kind ?? at.key} tabs={tabs} tab={at.key} onTab={setPage} right={said} onBack={onBack}>
-        <div style={{ display: 'flex', alignItems: 'center', minHeight: 52, margin: '-16px 0 8px' }}><PageTitle>{at.key === 'emails' ? `${mailName} Email` : at.name}</PageTitle></div>
         {at.key === 'emails' ? <EmailPreview kind={mail} s={s} /> : <SettingsList tab={at} id={`interview-settings-${at.key}`} />}
         {list && <ListPop key={list[0]} title={list[1]} list={s[list[0]]} onClose={close} onSave={(values: unknown[]) => save({ list: list[0], values }, '/interviews/choices')}
           {...(minutes ? { suffix: 'minutes', placeholder: 'Minutes, for example 75', sort: (a: number, b: number) => a - b, clean: (t: string) => { if (!/^\d{1,3}$/.test(t) || Number(t) < 5 || Number(t) > 480) throw new Error('Type minutes from 5 to 480.'); return Number(t) } } : {})}

@@ -107,6 +107,7 @@ function navFor(user: NonNullable<ReturnType<typeof useAuth>['user']>): NavItem[
       it('revenue', 'Revenue Report', `${b}/revenue-report`),
       it('messages', 'Chats', `${b}/messages`),
       it('profile', 'Profile', `${b}/profile`),
+      it('settings', 'Settings', `${b}/settings`),   // every section's settings in one place (user, 2026-12-25)
     ]
     case Role.DIRECTOR: return [
       it('dashboard', 'Sales', `${b}/dashboard`), it('board', 'Live Board', `${b}/live-board`),
@@ -128,6 +129,7 @@ function navFor(user: NonNullable<ReturnType<typeof useAuth>['user']>): NavItem[
       it('revenue', 'Revenue Report', `${b}/revenue-report`),
       it('messages', 'Chats', `${b}/messages`),
       it('profile', 'Profile', `${b}/profile`),
+      it('settings', 'Settings', `${b}/settings`),   // every section's settings in one place (user, 2026-12-25)
     ]
     case Role.MANAGER:
       if (isHrManager(user)) return [

@@ -8,6 +8,7 @@ process.env.DATABASE_URL ??= 'postgresql://crm:crmtest@localhost:5433/callcenter
 if (!/localhost|127\.0\.0\.1/.test(process.env.DATABASE_URL)) throw new Error('Local test database only.')
 const { PrismaClient } = require('@prisma/client')
 const { FixedAssetsService } = require('../dist/modules/accounting/fixed-assets.service.js')
+const { CrmService } = require('../dist/modules/crm/crm.service.js')
 const { companySettings, yearStart, COMPANY_KEY } = require('../dist/common/company.js')
 
 const db = new PrismaClient(), svc = new FixedAssetsService(db)
@@ -15,7 +16,8 @@ let pass = 0, fail = 0
 const check = (name, ok, extra = '') => { ok ? pass++ : fail++; console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${ok ? '' : '  ' + JSON.stringify(extra)?.slice(0, 300)}`) }
 const refused = async (f) => { try { await f(); return '' } catch (e) { return e.message || 'refused' } }
 const boss = { id: 'check', role: 'ADMIN', displayName: 'Check' }, KEY = { key: COMPANY_KEY }
-const had = await db.appSetting.findUnique({ where: KEY })
+const had = await db.appSetting.findUnique({ where: KEY }), OPT = { key: 'crm_options' }, hadOpt = await db.appSetting.findUnique({ where: OPT })
+await db.appSetting.deleteMany({ where: OPT })
 await db.appSetting.deleteMany({ where: KEY })   // put back at the end
 try {
   const base = await companySettings(db)
@@ -36,7 +38,12 @@ try {
   check('a year from July', yearStart('2026-06-30', 7) === '2025-07-01' && yearStart('2026-07-01', 7) === '2026-07-01' && yearStart('2026-03-05', 1) === '2026-01-01')
   const ends = (f, first) => svc.periodEnds('2026-01-15', '2027-06-30', f, first).join()
   check('depreciation periods follow that year', ends('yearly', 7) === '2026-06-30,2027-06-30' && ends('yearly', 1) === '2026-12-31', [ends('yearly', 7), ends('yearly', 1), ends('quarterly', 7)])
+  const crm = new CrmService(db), o0 = await crm.companyOptions(), o1 = await crm.setOptions({ cancelReasons: ['Ringing', 'ringing ', 'Wrong number'] }), o2 = await crm.setOptions({ chatEditMinutes: 0 })
+  check('reasons and chat minutes: as before until set, one at a time, 0 minutes kept', o0.cancelReasons.includes('XFER') && o0.chatEditMinutes === 15 && o1.cancelReasons.join() === 'Ringing,Wrong number' && o1.chatEditMinutes === 15 && o2.cancelReasons.length === 2 && o2.chatEditMinutes === 0, [o0, o1, o2])
+  check('an empty reason list and a day and more are refused', !!await refused(() => crm.setOptions({ cancelReasons: [] })) && !!await refused(() => crm.setOptions({ chatEditMinutes: 1441 })))
 } finally {
+  await db.appSetting.deleteMany({ where: OPT })
+  if (hadOpt) await db.appSetting.create({ data: hadOpt })
   await db.appSetting.deleteMany({ where: KEY })
   if (had) await db.appSetting.create({ data: had })
   await db.$disconnect()

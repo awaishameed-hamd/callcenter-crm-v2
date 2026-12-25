@@ -4,7 +4,8 @@
 // editing on the Approvals page; the approval status itself is not changed here.
 
 import { useEffect, useState } from 'react'
-import { CANCEL_REASONS, CustomerStatus } from '@crm/shared'
+import { CustomerStatus } from '@crm/shared'
+import { useCancelReasons } from '@/lib/crmOptions'
 import DateInput from '@/components/ui/DateInput'
 import StyledSelect from '@/components/ui/StyledSelect'
 import { useVerticals } from '@/lib/verticals'
@@ -34,7 +35,7 @@ const TEAL_BTN = `linear-gradient(135deg, ${P.teal} 0%, #0E5F6E 100%)`
 
 export function EditSaleModal({ customer, onClose, onSaved }: { customer: Customer; onClose: () => void; onSaved: (c: Customer) => void }) {
   const { verticals } = useVerticals()
-  const [form, setForm] = useState<Form>(() => toForm(customer))
+  const [form, setForm] = useState<Form>(() => toForm(customer)), reasons = useCancelReasons()
   const [dids, setDids] = useState<DidOption[]>([])
   const [didsLoading, setDidsLoading] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -115,7 +116,7 @@ export function EditSaleModal({ customer, onClose, onSaved }: { customer: Custom
               <div style={{ gridColumn: 'span 2' }}>
                 <Field label="Reason of Cancellation">
                   <StyledSelect value={form.reason} onChange={v => set('reason', v)} placeholder="Select reason"
-                    options={[{ value: '', label: 'No reason' }, ...CANCEL_REASONS.map(r => ({ value: r, label: r })), ...(form.reason && !(CANCEL_REASONS as readonly string[]).includes(form.reason) ? [{ value: form.reason, label: form.reason }] : [])]} />
+                    options={[{ value: '', label: 'No reason' }, ...reasons.map(r => ({ value: r, label: r })), ...(form.reason && !reasons.includes(form.reason) ? [{ value: form.reason, label: form.reason }] : [])]} />
                 </Field>
                 {form.reason && !REJECTED.includes(customer.status) && (
                   <p style={{ margin: '4px 0 0', fontSize: 11.5, fontWeight: 600, color: '#DC2626' }}>Saving with a reason marks this sale Rejected by Manager.</p>
