@@ -158,6 +158,7 @@ model User {
   interviewsTaken   Interview[]      @relation("InterviewInterviewer")
   interviewsCreated Interview[]      @relation("InterviewCreator")
   interviewEvents   InterviewEvent[] @relation("InterviewEventActor")
+  hiredFrom         Interview?       @relation("InterviewEmployee")
 
   payrollEntries     PayrollEntry[]      @relation("PayrollEntryEmployee")
   payrollLoans       PayrollLoan[]       @relation("PayrollLoanEmployee")
@@ -1112,6 +1113,10 @@ model Interview {
   createdBy       User?          @relation("InterviewCreator", fields: [createdById], references: [id], onDelete: SetNull)
   createdAt       DateTime       @default(now())
   updatedAt       DateTime       @updatedAt
+
+  /// The My Team profile made from this interview; set once, when the selected candidate is added
+  employeeId String? @unique
+  employee   User?   @relation("InterviewEmployee", fields: [employeeId], references: [id], onDelete: SetNull)
 
   events InterviewEvent[]
 

@@ -30,7 +30,7 @@ import { useAutoRefresh } from '@/hooks/useAutoRefresh'
 import { apiGet, apiPost, errMsg, errFields } from '@/lib/api'
 import { P } from '@/lib/palette'
 import type { Customer, FormField } from '@/types'
-import { FONT, BEBAS, CRISP, RAJDHANI, ETHNO, inputCls, withAlpha, ICONS, Svg, Field, SectionCard, SaleTypeBadge, SummaryItem, NotSet, ViewingNote, RED, barBtn } from './saleUi'
+import { FONT, BEBAS, CRISP, RAJDHANI, ETHNO, inputCls, withAlpha, ICONS, Svg, Field, SectionCard, SaleTypeBadge, SummaryItem, ProgressRing, NotSet, ViewingNote, RED, barBtn } from './saleUi'
 import FrontedList, { FRONTED_COLOR } from './FrontedList'
 
 /** StyledSelect reports a plain value; the form's handlers expect a change event. */
@@ -135,25 +135,6 @@ function VerticalPills({ options, value, onPick, error, right }: { options: Pick
   )
 }
 
-
-/** Required-fields progress as a small ring with the count in the middle. */
-function ProgressRing({ done, total }: { done: number; total: number }) {
-  const r = 17, c = 2 * Math.PI * r
-  const pct = total ? done / total : 1
-  const complete = done === total
-  return (
-    <div style={{ position: 'relative', width: 44, height: 44, flexShrink: 0 }}>
-      <svg width={44} height={44} viewBox="0 0 44 44" style={{ transform: 'rotate(-90deg)' }}>
-        <circle cx={22} cy={22} r={r} fill="none" stroke={P.gridLine} strokeWidth={5} />
-        <circle cx={22} cy={22} r={r} fill="none" stroke={complete ? P.teal : P.gold} strokeWidth={5} strokeLinecap="round"
-          strokeDasharray={c} strokeDashoffset={c * (1 - pct)} style={{ transition: 'stroke-dashoffset .3s, stroke .3s' }} />
-      </svg>
-      <span style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: BEBAS, ...CRISP, fontSize: 14, letterSpacing: '0.02em', color: complete ? P.teal : P.navy }}>
-        {done}/{total}
-      </span>
-    </div>
-  )
-}
 
 // ── Page ─────────────────────────────────────────────────────────────────────
 

@@ -11,7 +11,7 @@ import DataTable from '@/components/ui/DataTable'
 import PillSelect from '@/components/ui/PillSelect'
 import StyledSelect from '@/components/ui/StyledSelect'
 import DateInput from '@/components/ui/DateInput'
-import { FilterBar, FilterSearch, FilterSep, FilterCount, FilterDate, PrimaryButton, SecondaryButton, PlusIcon, HeadPills, CARD_LABEL, CARD_VALUE } from '@/components/ui/PageChrome'
+import { FilterBar, FilterSearch, FilterSep, FilterCount, FilterDate, FilterPills, PrimaryButton, SecondaryButton, PlusIcon } from '@/components/ui/PageChrome'
 import { DeleteConfirm, DialogShell, DialogHead, dialogBtn } from '@/components/ui/DeleteConfirm'
 import { RowMenu, useRowMenu } from '@/components/ui/RowMenu'
 import { uploadFile, fileHref } from '@/lib/storage'
@@ -19,6 +19,7 @@ import { P, fmt, today, AccHeader, SectionHeader, ExportBtn, makePDF, makeXLSX, 
 import { get, post, put, del, errText, F, inputStyle, labelStyle, Chip, useAccSettings } from './arShared'
 import { METHOD_OPTS } from './AssetPanel'
 import { TagPicker, printTags } from './AssetTags'
+import { Kpi, Icon, ICON } from '@/components/payroll/payrollShared'
 
 const NAVY = P.navyGr, TEAL = P.tealGr
 const TITLE = { ppe: 'Fixed Assets', intangible: 'Intangible Assets', investment: 'Investment Property' }
@@ -58,32 +59,28 @@ export function FixedAssetsTab({ initial = null }) {
   useEffect(() => { loadClasses() }, [])
   const mine = classes.filter(c => c.register === reg)
   const toList = () => setView({ kind: 'list' })
-  const ctx = { reg, classes: mine, allClasses: classes, places, toList, open: (id) => setView({ kind: 'asset', id }) }
+  const ctx = { reg, setReg, classes: mine, allClasses: classes, places, toList, open: (id) => setView({ kind: 'asset', id }) }
   if (view.kind === 'asset') return <AssetScreen key={view.id} id={view.id} ctx={ctx} />
   if (view.kind === 'new') return <NewAsset ctx={ctx} />
   if (view.kind === 'opening') return <OpeningRegister ctx={ctx} />
   if (view.kind === 'revalue') return <Revalue ctx={ctx} />
   if (view.kind === 'schedule') return <Schedule ctx={ctx} />
-  return <RegisterList ctx={ctx} setReg={setReg} setView={setView} />
+  return <RegisterList ctx={ctx} setView={setView} />
 }
 
 // ══ The register ═════════════════════════════════════════════════════════════
 
-function Figure({ label, value, tone = NAVY }) {
-  return (
-    <div style={{ background: '#fff', borderRadius: 14, border: `1px solid ${P.border}`, boxShadow: '0 1px 6px rgba(19,46,87,0.05)', padding: '12px 16px', minWidth: 0 }}>
-      <div style={CARD_LABEL}>{label}</div>
-      <div style={{ ...CARD_VALUE, fontSize: 21, color: tone, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{value}</div>
-    </div>
-  )
-}
+// Small Payroll cards, only as wide as an amount needs (user, 2026-12-25: the full-width ones looked empty)
+const Cards = ({ children }) => <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(196px, 1fr))', maxWidth: 1040, gap: 10, marginBottom: 12 }}>{children}</div>
+const TONE = { navy: [NAVY, '#E8EEF7'], teal: [TEAL, '#E0F2F4'], red: ['#B91C1C', '#FDECEC'], green: ['#15803D', '#DCF5E5'], gold: ['#B7791F', '#FBF0D6'] }
 
-function RegisterList({ ctx, setReg, setView }) {
+function RegisterList({ ctx, setView }) {
   const { reg, classes, places } = ctx
   const [data, setData] = useState(null)
   const [q, setQ] = useState(''), [cls, setCls] = useState(''), [office, setOffice] = useState(''), [room, setRoom] = useState(''), [status, setStatus] = useState('')
   const [removing, setRemoving] = useState(null), [tagging, setTagging] = useState(false), [tagErr, setTagErr] = useState('')
   const menu = useRowMenu()
+  const [setup, setSetup] = useState(null)
   const load = () => get('/accounting/fixed-assets', { register: reg, q: q || undefined, accountId: cls || undefined, locationId: office || undefined, subLocationId: room || undefined, status: status || undefined }).then(setData).catch(() => setData({ rows: [], totals: {} }))
   useEffect(() => { setData(null); load() }, [reg, cls, office, room, status]) // eslint-disable-line
   useEffect(() => { const t = setTimeout(load, 300); return () => clearTimeout(t) }, [q]) // eslint-disable-line
@@ -95,20 +92,25 @@ function RegisterList({ ctx, setReg, setView }) {
   return (
     <>
       <AccHeader title={TITLE[reg]} actions={<>
-        <HeadPills value={reg} onChange={setReg} options={REG_PILLS} />
-        <SecondaryButton onClick={() => setView({ kind: 'schedule' })}>Movement Schedule</SecondaryButton>
-        <SecondaryButton onClick={() => setView({ kind: 'revalue' })}>{reg === 'investment' ? 'Fair Value' : 'Revalue'}</SecondaryButton>
-        <SecondaryButton onClick={() => setView({ kind: 'opening' })}>Opening Register</SecondaryButton>
+        <SecondaryButton onClick={() => setView({ kind: 'schedule' })}>Movement</SecondaryButton>
         {reg === 'ppe' && <SecondaryButton onClick={() => setTagging(true)} disabled={!rows.length}>Print Tags</SecondaryButton>}
+        {/* Rarely used, so kept out of sight (user, 2026-12-25) */}
+        <SecondaryButton onClick={e => { const r = e.currentTarget.getBoundingClientRect(); setSetup({ x: r.left, y: r.bottom + 4 }) }}><Icon d={ICON.cog} size={14} /> Settings</SecondaryButton>
         <PrimaryButton onClick={() => setView({ kind: 'new' })}><PlusIcon /> New Asset</PrimaryButton>
       </>} />
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 12, marginBottom: 12 }}>
-        <Figure label="Assets" value={t.count ?? 0} />
-        <Figure label="Cost" value={fmt(t.cost)} />
-        <Figure label={`Accumulated ${dep.toLowerCase()}`} value={fmt(t.acc)} tone={P.red} />
-        <Figure label="Book value" value={fmt(t.nbv)} tone={TEAL} />
-      </div>
+      {setup && <RowMenu at={setup} onClose={() => setSetup(null)} actions={[
+        { label: reg === 'investment' ? 'Fair Value' : 'Revalue Assets', onClick: () => setView({ kind: 'revalue' }) },
+        { label: 'Opening Register', onClick: () => setView({ kind: 'opening' }) },
+      ]} />}
+      <Cards>
+        <Kpi label="Assets" value={t.count ?? 0} tone={TONE.navy} onClick={() => { setQ(''); setCls(''); setOffice(''); setRoom(''); setStatus('') }} />
+        <Kpi label="Cost" value={fmt(t.cost)} tone={TONE.gold} onClick={() => setView({ kind: 'schedule' })} />
+        <Kpi label={`Accumulated ${dep.toLowerCase()}`} value={fmt(t.acc)} tone={TONE.red} onClick={() => setView({ kind: 'schedule' })} />
+        <Kpi label="Book value" value={fmt(t.nbv)} tone={TONE.teal} onClick={() => setView({ kind: 'schedule' })} />
+      </Cards>
       <FilterBar>
+        <FilterPills value={reg} onChange={ctx.setReg} options={REG_PILLS} />
+        <FilterSep />
         <FilterSearch value={q} onChange={setQ} placeholder="Search name, code or serial" width={220} />
         <FilterSep />
         <PillSelect value={cls} onChange={setCls} dimValue="" label="Class" options={[{ value: '', label: 'All' }, ...classes.map(c => ({ value: c.accountId, label: c.accountName }))]} />
@@ -121,7 +123,7 @@ function RegisterList({ ctx, setReg, setView }) {
           onXLSX={() => makeXLSX({ filename: `${TITLE[reg]} Register.xlsx`, sheetName: TITLE[reg], title: `${TITLE[reg]} Register`, subtitle: `As at ${today()}`, headers: heads, rows: rows.map((r, i) => [i + 1, r.code, r.name, r.className, where(r), r.availableDate ?? '', r.cost, r.acc, r.nbv, STATUS[r.status]?.[0] ?? r.status]), footerRow: ['', '', 'Total', '', '', '', t.cost, t.acc, t.nbv, ''], moneyCols: [6, 7, 8] })} />
       </FilterBar>
       <DataTable id={`far-${reg}`} rows={rows} loading={!data} rowKey={r => r.id} minWidth={1100}
-        emptyText={classes.length ? 'No assets yet. Record a purchase on Record Transaction or a bill, or bring existing assets in on Opening Register.' : `The chart of accounts has no cost account under ${reg === 'ppe' ? 'Property, Plant & Equipment' : reg === 'intangible' ? 'Intangible Assets' : 'Investment Properties'} yet.`}
+        emptyText={classes.length ? 'No assets yet. Record a purchase on Record Transaction or a bill, or bring existing assets in with Settings, Opening Register.' : `The chart of accounts has no cost account under ${reg === 'ppe' ? 'Property, Plant & Equipment' : reg === 'intangible' ? 'Intangible Assets' : 'Investment Properties'} yet.`}
         onRowClick={r => ctx.open(r.id)} onRowContextMenu={(e, r) => menu.open(e, r)} rowStyle={() => ({ cursor: 'pointer' })}
         columns={[
           { key: 'n', label: '#', width: 46, align: 'center', resizable: false, render: (_, i) => i + 1 },
@@ -277,13 +279,13 @@ function AssetScreen({ id, ctx }) {
         {actions.map(([k, l]) => <SecondaryButton key={k} onClick={() => setAction(k)}>{l}</SecondaryButton>)}
         {!d.history.length && <SecondaryButton onClick={() => setRemoving(true)}>Delete</SecondaryButton>}
       </>} />
-      <div style={{ display: 'grid', gridTemplateColumns: `repeat(${a.model === 'revaluation' ? 5 : 4}, minmax(0, 1fr))`, gap: 12, marginBottom: 12 }}>
-        <Figure label={fair ? 'Fair value' : 'Cost'} value={fmt(f.cost)} />
-        <Figure label={`Accumulated ${dep.toLowerCase()}`} value={fmt(f.acc)} tone={P.red} />
-        <Figure label="Book value" value={fmt(f.ca)} tone={TEAL} />
-        {a.model === 'revaluation' && <Figure label="Revaluation surplus" value={fmt(f.surplus)} />}
-        <Figure label="Status" value={<Chip tone={STATUS[f.status]?.[1]}>{STATUS[f.status]?.[0]}</Chip>} />
-      </div>
+      <Cards>
+        <Kpi label={fair ? 'Fair value' : 'Cost'} value={fmt(f.cost)} tone={TONE.gold} />
+        <Kpi label={`Accumulated ${dep.toLowerCase()}`} value={fmt(f.acc)} tone={TONE.red} />
+        <Kpi label="Book value" value={fmt(f.ca)} tone={TONE.teal} />
+        {a.model === 'revaluation' && <Kpi label="Revaluation surplus" value={fmt(f.surplus)} tone={TONE.green} />}
+        <Kpi label="Status" value={STATUS[f.status]?.[0]} tone={TONE.navy} />
+      </Cards>
       <Section n={1} title="Asset details" action={dirty && <PrimaryButton onClick={save} disabled={saving}>{saving ? 'Saving…' : 'Save Changes'}</PrimaryButton>}>
         <DetailFields v={v} set={set} places={ctx.places} />
         {saveErr && <p style={{ color: '#DC2626', fontSize: 12.5, margin: '8px 0 0' }}>{saveErr}</p>}
@@ -611,57 +613,90 @@ function Revalue({ ctx }) {
   )
 }
 
-// ══ Movement schedule (IAS 16.73(e), IAS 38.118(e), IAS 40.76) ═══════════════
+// ══ Movement (IAS 16.73(e), IAS 38.118(e), IAS 40.76) ════════════════════════
+// Laid out as the note in the accounts: the movements down the side, one column a class and the total. A line nothing
+// moved on is left out, and Other catches anything the named lines do not cover, so each block always adds up.
+
+function movementLines(dep, classes) {
+  const mv = (part, ...kinds) => (r) => kinds.reduce((s, k) => s + (r.moves[k]?.[part] ?? 0), 0)
+  const block = (part, open, close, named) => [
+    ['Opening balance', open, 'keep'], ...named,
+    ['Other', r => close(r) - open(r) - named.reduce((s, [, get]) => s + get(r), 0)], ['Closing balance', close, 'total'],
+  ]
+  const all = [
+    ['Cost', null, 'group'],
+    ...block('gross', r => r.grossOpen, r => r.grossClose, [
+      ['Brought in on Opening Register', mv('gross', 'opening')], ['Additions', mv('gross', 'addition', 'reduction'), 'keep'], ['Disposals', mv('gross', 'disposal')],
+      ['Revaluation and fair value', mv('gross', 'revaluation', 'fair_value')], ['Transfers', mv('gross', 'transfer')]]),
+    [`Accumulated ${dep.toLowerCase()}`, null, 'group'],
+    ...block('acc', r => r.accOpen, r => r.accClose, [
+      ['Brought in on Opening Register', mv('acc', 'opening')], [`${dep} for the period`, mv('acc', 'depreciation'), 'keep'], ['Impairment', mv('acc', 'impairment', 'reversal')],
+      ['Disposals', mv('acc', 'disposal')], ['Revaluation', mv('acc', 'revaluation')], ['Transfers', mv('acc', 'transfer')]]),
+    ['Book value', null, 'group'],
+    ['At the start', r => r.grossOpen - r.accOpen, 'keep'], ['At the end', r => r.grossClose - r.accClose, 'total'],
+  ]
+  return all.map(([label, get, kind], i) => {
+    const vals = get ? classes.map(get) : []
+    return { key: i, label, kind, vals, total: vals.reduce((s, v) => s + v, 0) }
+  }).filter(l => l.kind || l.vals.some(v => Math.abs(v) >= 0.01))
+}
 
 function Schedule({ ctx }) {
   const [from, setFrom] = useState(`${today().slice(0, 4)}-01-01`), [to, setTo] = useState(today())
-  const [d, setD] = useState(null)
+  const [d, setD] = useState(null), [proof, setProof] = useState(false)
   useEffect(() => { setD(null); get('/accounting/fixed-assets/schedule', { register: ctx.reg, from, to }).then(setD).catch(() => setD({ rows: [], recon: [] })) }, [ctx.reg, from, to])
-  const m = (r, k, part) => r.moves[k]?.[part] ?? 0
-  const rows = (d?.rows ?? []).map(r => ({
-    family: r.family, gOpen: r.grossOpen, gIn: m(r, 'opening', 'gross'), gAdd: m(r, 'addition', 'gross') + m(r, 'reduction', 'gross'), gDisp: m(r, 'disposal', 'gross'),
-    gReval: m(r, 'revaluation', 'gross') + m(r, 'fair_value', 'gross'), gTr: m(r, 'transfer', 'gross'), gClose: r.grossClose,
-    aOpen: r.accOpen, aIn: m(r, 'opening', 'acc'), aDep: m(r, 'depreciation', 'acc'), aImp: m(r, 'impairment', 'acc') + m(r, 'reversal', 'acc'),
-    aDisp: m(r, 'disposal', 'acc'), aReval: m(r, 'revaluation', 'acc'), aTr: m(r, 'transfer', 'acc'), aClose: r.accClose, nbv: r.grossClose - r.accClose,
-  }))
-  const K = ['gOpen', 'gIn', 'gAdd', 'gDisp', 'gReval', 'gTr', 'gClose', 'aOpen', 'aIn', 'aDep', 'aImp', 'aDisp', 'aReval', 'aTr', 'aClose', 'nbv']
-  const L = ['Opening', 'Brought in', 'Additions', 'Disposals', 'Revaluation', 'Transfers', 'Closing', 'Opening', 'Brought in', 'Charge', 'Impairment', 'Disposals', 'Revaluation', 'Transfers', 'Closing', 'Book value']
-  const total = Object.fromEntries(K.map(k => [k, rows.reduce((s, r) => s + r[k], 0)]))
-  const dep = DEP_WORD[ctx.reg]
-  const pdf = () => makePDF({ title: `${TITLE[ctx.reg]} Movement`, subtitle: `${from} to ${to}`, orientation: 'landscape', fontSize: 6.5,
-    cols: [{ label: 'Class' }, ...L.map((l, i) => ({ label: `${i < 7 ? 'Cost' : i < 15 ? dep : ''} ${l}`.trim(), right: true }))],
-    body: rows.map(r => [r.family, ...K.map(k => fmt(r[k]))]), footerRow: ['Total', ...K.map(k => fmt(total[k]))] })
-  const xlsx = () => makeXLSX({ filename: `${TITLE[ctx.reg]} Movement.xlsx`, sheetName: 'Movement', title: `${TITLE[ctx.reg]} Movement`, subtitle: `${from} to ${to}`,
-    headers: ['Class', ...L.map((l, i) => `${i < 7 ? 'Cost' : i < 15 ? dep : ''} ${l}`.trim())], rows: rows.map(r => [r.family, ...K.map(k => r[k])]), footerRow: ['Total', ...K.map(k => total[k])], moneyCols: K.map((_, i) => i + 1) })
-  const bad = (d?.recon ?? []).filter(r => Math.abs(r.difference) >= 0.01)
+  const dep = DEP_WORD[ctx.reg], classes = d?.rows ?? [], recon = d?.recon ?? []
+  const lines = classes.length ? movementLines(dep, classes) : []
+  const sum = (f) => classes.reduce((s, r) => s + f(r), 0)
+  const moved = (part, ...kinds) => sum(r => kinds.reduce((s, k) => s + (r.moves[k]?.[part] ?? 0), 0))
+  const heads = ['Movement', ...classes.map(c => c.family), 'Total'], title = `${TITLE[ctx.reg]} Movement`, subtitle = `${from} to ${to}`
+  const kinds = lines.map(l => (l.kind === 'keep' ? null : l.kind ?? null))
+  const body = (f) => lines.map(l => (l.kind === 'group' ? [l.label, ...heads.slice(1).map(() => '')] : [l.label, ...[...l.vals, l.total].map(f)]))
+  const pdf = () => makePDF({ title, subtitle, orientation: classes.length > 3 ? 'landscape' : 'portrait', cols: heads.map((label, i) => ({ label, right: i > 0 })), body: body(fmt), rowKinds: kinds })
+  const xlsx = () => makeXLSX({ filename: `${title}.xlsx`, sheetName: 'Movement', title, subtitle, headers: heads, rows: body(v => v), rowKinds: kinds, moneyCols: heads.map((_, i) => i).slice(1) })
+  const bad = recon.filter(r => Math.abs(r.difference) >= 0.01), shown = proof || bad.length > 0
   return (
     <>
-      <AccHeader title={`${TITLE[ctx.reg]} Movement`} note="Cost and depreciation from the start of the period to its end, by class" onBack={ctx.toList} />
+      <AccHeader title={title} onBack={ctx.toList} />
+      <Cards>
+        <Kpi label="Book value at the start" value={fmt(sum(r => r.grossOpen - r.accOpen))} tone={TONE.navy} />
+        <Kpi label="Added" value={fmt(moved('gross', 'opening', 'addition', 'reduction'))} tone={TONE.green} />
+        <Kpi label={`${dep} for the period`} value={fmt(moved('acc', 'depreciation'))} tone={TONE.red} />
+        <Kpi label="Disposed, at book value" value={fmt(moved('acc', 'disposal') - moved('gross', 'disposal'))} tone={TONE.gold} />
+        <Kpi label="Book value at the end" value={fmt(sum(r => r.grossClose - r.accClose))} tone={TONE.teal} />
+      </Cards>
       <FilterBar>
+        <FilterPills value={ctx.reg} onChange={ctx.setReg} options={REG_PILLS} />
+        <FilterSep />
         <FilterDate value={from} onChange={setFrom} title="From" />
         <FilterDate value={to} onChange={setTo} title="To" />
-        <FilterCount>{rows.length} class{rows.length === 1 ? '' : 'es'}</FilterCount>
-        <ExportBtn disabled={!rows.length} onPDF={pdf} onXLSX={xlsx} />
+        <FilterCount>{classes.length} class{classes.length === 1 ? '' : 'es'}</FilterCount>
+        <ExportBtn disabled={!classes.length} onPDF={pdf} onXLSX={xlsx} />
       </FilterBar>
-      <DataTable id={`far-schedule-${ctx.reg}`} rows={rows} loading={!d} rowKey={r => r.family} minWidth={1800} emptyText="Nothing in this register for the period."
-        groups={[{ label: '', span: 1 }, { label: 'Cost', span: 7 }, { label: dep, span: 8 }, { label: '', span: 1 }]}
-        footer={rows.length > 0 && <tfoot><tr style={{ background: NAVY, color: '#fff', fontWeight: 700 }}><td style={{ padding: '4px 10px', fontSize: 12 }}>Total</td>{K.map(k => <td key={k} style={{ padding: '4px 10px', fontSize: 12, textAlign: 'right' }}>{fmt(total[k])}</td>)}</tr></tfoot>}
+      <DataTable rows={lines} loading={!d} rowKey={l => l.key} minWidth={260 + (classes.length + 1) * 130} emptyText="Nothing in this register for the period."
+        rowStyle={l => (l.kind === 'group' ? { background: '#E0F2F4', fontWeight: 800 } : l.kind === 'total' ? { fontWeight: 800 } : undefined)}
         columns={[
-          { key: 'family', label: 'Class', width: 190, render: r => r.family },
-          ...K.map((k, i) => ({ key: k, label: L[i], width: 104, align: 'right', render: r => (k === 'gClose' || k === 'aClose' || k === 'nbv' ? <b>{fmt(r[k])}</b> : fmt(r[k])) })),
+          { key: 'label', label: 'Movement', width: 260, resizable: false, render: l => <span style={{ color: l.kind === 'group' ? TEAL : NAVY, paddingLeft: l.kind === 'group' ? 0 : 12 }}>{l.label}</span> },
+          ...classes.map((c, i) => ({ key: `c${i}`, label: c.family, width: 130, align: 'right', resizable: false, render: l => (l.kind === 'group' ? '' : fmt(l.vals[i])) })),
+          { key: 'total', label: 'Total', width: 130, align: 'right', resizable: false, render: l => (l.kind === 'group' ? '' : <b style={{ color: NAVY }}>{fmt(l.total)}</b>) },
         ]} />
-      <div style={{ marginTop: 14 }}>
-        <SectionHeader title="Register against the ledger" action={<Chip tone={bad.length ? ['#B91C1C', '#FEE2E2'] : ['#166534', '#DCFCE7']}>{bad.length ? `${bad.length} account${bad.length === 1 ? '' : 's'} differ` : 'Every account agrees'}</Chip>} />
-        <DataTable id="far-recon" rows={d?.recon ?? []} loading={!d} rowKey={r => r.accountId} minWidth={760} emptyText="No register accounts with balances."
-          columns={[
-            { key: 'n', label: '#', width: 46, align: 'center', resizable: false, render: (_, i) => i + 1 },
-            { key: 'accountCode', label: 'Code', width: 110, render: r => r.accountCode },
-            { key: 'accountName', label: 'Account', width: 300, render: r => r.accountName },
-            { key: 'ledger', label: 'Ledger', width: 140, align: 'right', render: r => fmt(r.ledger) },
-            { key: 'register', label: 'Register', width: 140, align: 'right', render: r => fmt(r.register) },
-            { key: 'difference', label: 'Difference', width: 130, align: 'right', render: r => <b style={{ color: Math.abs(r.difference) >= 0.01 ? '#DC2626' : '#16A34A' }}>{fmt(r.difference)}</b> },
-          ]} />
-      </div>
+      {recon.length > 0 && (
+        <div style={{ marginTop: 12 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: shown ? 8 : 0, fontFamily: F }}>
+            <Chip tone={bad.length ? ['#B91C1C', '#FEE2E2'] : ['#166534', '#DCFCE7']}>{bad.length ? `${bad.length} account${bad.length === 1 ? '' : 's'} differ from the ledger` : 'Register agrees with the ledger on every account'}</Chip>
+            {!bad.length && <button type="button" onClick={() => setProof(!proof)} style={{ background: 'none', border: 'none', padding: 0, color: TEAL, fontWeight: 800, fontSize: 12, cursor: 'pointer' }}>{proof ? 'Hide accounts' : 'Show accounts'}</button>}
+          </div>
+          {shown && <DataTable id="far-recon" rows={recon} rowKey={r => r.accountId} minWidth={760}
+            columns={[
+              { key: 'n', label: '#', width: 46, align: 'center', resizable: false, render: (_, i) => i + 1 },
+              { key: 'accountCode', label: 'Code', width: 110, render: r => r.accountCode },
+              { key: 'accountName', label: 'Account', width: 300, render: r => r.accountName },
+              { key: 'ledger', label: 'Ledger', width: 140, align: 'right', render: r => fmt(r.ledger) },
+              { key: 'register', label: 'Register', width: 140, align: 'right', render: r => fmt(r.register) },
+              { key: 'difference', label: 'Difference', width: 130, align: 'right', render: r => <b style={{ color: Math.abs(r.difference) >= 0.01 ? '#DC2626' : '#16A34A' }}>{fmt(r.difference)}</b> },
+            ]} />}
+        </div>
+      )}
     </>
   )
 }

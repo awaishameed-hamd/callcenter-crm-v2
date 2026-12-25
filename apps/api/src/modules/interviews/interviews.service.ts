@@ -29,6 +29,9 @@ export type Question = { id: string; label: string; type: string; options?: stri
 
 const CANDIDATE_LIST = { id: true, fullName: true, phone: true, email: true, city: true, cvKey: true, cvName: true }
 const PERSON = { select: { id: true, displayName: true } }
+const EMPLOYEE = { select: { id: true, userCode: true, displayName: true } }
+/** Selected, and neither this interview nor another of the same candidate made an employee yet */
+export const NOT_IN_TEAM = { status: 'COMPLETED', result: 'SELECTED', employeeId: null, candidate: { interviews: { none: { employeeId: { not: null } } } } } satisfies Prisma.InterviewWhereInput
 
 /** "Monday, 27 October 2026 at 7:30 PM" in Pakistan time */
 export function fmtWhen(d: Date) {
@@ -153,11 +156,14 @@ export class InterviewsService {
     const where: Prisma.InterviewWhereInput = {}
     if (view === 'today') where.OR = [{ scheduledAt: today }, { kind: 'WALK_IN', createdAt: today }]
     else if (view === 'upcoming') Object.assign(where, { status: 'SCHEDULED', scheduledAt: { gte: new Date(now.getTime() - 60 * 60_000) } })
+    else if (view === 'scheduled') where.status = 'SCHEDULED'
     else if (view === 'awaiting') where.status = 'ARRIVED'
     else if (view === 'completed') where.status = 'COMPLETED'
     else if (view === 'no_show') where.status = 'NO_SHOW'
     else if (view === 'cancelled') where.status = 'CANCELLED'
     else if (view === 'walk_in') where.kind = 'WALK_IN'
+    else if (view === 'to_add') Object.assign(where, NOT_IN_TEAM)
+    else if (view === 'in_team') where.employeeId = { not: null }
     if (q.result && RESULTS.includes(q.result)) where.result = q.result
     if (q.kind && KINDS.includes(q.kind)) where.kind = q.kind
     if (q.interviewerId) where.interviewerId = String(q.interviewerId)
@@ -176,7 +182,7 @@ export class InterviewsService {
       this.prisma.interview.findMany({
         where, skip, take,
         orderBy: soonFirst ? [{ scheduledAt: 'asc' }, { createdAt: 'asc' }] : [{ updatedAt: 'desc' }],
-        include: { candidate: { select: CANDIDATE_LIST }, interviewer: PERSON, form: { select: { id: true, name: true } } },
+        include: { candidate: { select: CANDIDATE_LIST }, interviewer: PERSON, employee: EMPLOYEE, form: { select: { id: true, name: true } } },
       }),
       this.prisma.interview.count({ where }),
     ])
@@ -200,8 +206,9 @@ export class InterviewsService {
   }
 
   /**
-   * The HR dashboard (user, 2026-12-23): what is on today, and how HR did over the period: interviews booked and held,
-   * selection and no-show rates, days to a decision, by day, interviewer, source and position. Default: this month.
+   * The Interviews dashboard: what is on the desk now, and what became of the candidates of a period. A candidate belongs
+   * to the day they were booked for (a walk-in to the day they came), the same date the list filters by, so every figure
+   * adds up and opens exactly the interviews it counts. Default: this month.
    */
   async dashboard(actor: Actor, q: Record<string, any>) {
     assertHrDesk(actor)
@@ -209,51 +216,51 @@ export class InterviewsService {
     const from = isYmd(q.from) ? q.from : monthStart(t), to = isYmd(q.to) ? q.to : t
     const range = dayRangeUtc(from, addDays(to, 1), PKT_TZ)
     const today = dayRangeUtc(t, addDays(t, 1), PKT_TZ)
-    const [todayCount, waiting, upcoming, toDecide, onHoldNow, rows] = await Promise.all([
+    const [todayCount, waiting, upcoming, toDecide, rows] = await Promise.all([
       this.prisma.interview.count({ where: { OR: [{ scheduledAt: today }, { kind: 'WALK_IN', createdAt: today }], status: { not: 'CANCELLED' } } }),
       this.prisma.interview.count({ where: { status: 'ARRIVED' } }),
-      this.prisma.interview.count({ where: { status: 'SCHEDULED', scheduledAt: { gte: new Date() } } }),
+      this.prisma.interview.count({ where: { status: 'SCHEDULED', scheduledAt: { gte: new Date(Date.now() - 60 * 60_000) } } }),
       this.prisma.interview.count({ where: { status: 'COMPLETED', result: 'PENDING' } }),
-      this.prisma.interview.count({ where: { result: 'ON_HOLD' } }),
       // shortcut: reads the period's interviews into memory; fine for a few thousand a month, aggregate in SQL beyond that
       this.prisma.interview.findMany({
-        where: { OR: [{ createdAt: range }, { completedAt: range }, { scheduledAt: range }] },
-        select: { kind: true, status: true, result: true, position: true, createdAt: true, completedAt: true, scheduledAt: true, interviewer: PERSON, candidate: { select: { source: true } } },
+        where: { OR: [{ scheduledAt: range }, { scheduledAt: null, createdAt: range }] },
+        select: {
+          kind: true, status: true, result: true, position: true, createdAt: true, arrivedAt: true, completedAt: true, scheduledAt: true, employeeId: true, interviewer: PERSON,
+          candidate: { select: { source: true } }, events: { where: { type: 'AUTO_REJECTED' }, select: { id: true }, take: 1 },
+        },
       }),
     ])
-    const inR = (d: Date | null) => !!d && d >= range.gte && d < range.lt
-    const day = (d: Date) => todayIn(PKT_TZ, d)
-    const booked = rows.filter(r => inR(r.createdAt))
-    const held = rows.filter(r => r.status === 'COMPLETED' && inR(r.completedAt))
-    const decided = held.filter(r => r.result !== 'PENDING')
-    const due = rows.filter(r => r.kind === 'SCHEDULED' && inR(r.scheduledAt) && ['COMPLETED', 'ARRIVED', 'NO_SHOW'].includes(r.status))
-    const count = (list: typeof rows, k: string) => list.filter(r => r.result === k).length
-    const days: { date: string; booked: number; held: number; selected: number }[] = []
-    for (let d = from; d <= to && days.length < 400; d = addDays(d, 1)) days.push({ date: d, booked: 0, held: 0, selected: 0 })
+    const held = rows.filter(r => r.status === 'COMPLETED')
+    const auto = (r: (typeof rows)[number]) => r.result === 'REJECTED' && r.events.length > 0
+    // How long HR takes: from arrival to the result. Candidates the system rejected for waiting too long were never decided by HR
+    const byHr = held.filter(r => r.result !== 'PENDING' && !auto(r) && r.completedAt)
+    const waited = byHr.reduce((s, r) => s + Math.max(0, r.completedAt!.getTime() - (r.arrivedAt ?? r.createdAt).getTime()), 0)
+    const result = (k: string) => held.filter(r => r.result === k).length
+    const status = (k: string) => rows.filter(r => r.status === k).length
+    const days: { date: string; candidates: number; held: number }[] = []
+    for (let d = from; d <= to && days.length < 400; d = addDays(d, 1)) days.push({ date: d, candidates: 0, held: 0 })
     const at = new Map(days.map(x => [x.date, x]))
-    for (const r of booked) { const x = at.get(day(r.createdAt)); if (x) x.booked++ }
-    for (const r of held) { const x = at.get(day(r.completedAt!)); if (x) { x.held++; if (r.result === 'SELECTED') x.selected++ } }
-    const group = (list: typeof rows, key: (r: (typeof rows)[number]) => string) => {
-      const m = new Map<string, { name: string; total: number; selected: number }>()
-      for (const r of list) { const k = key(r) || 'Not set'; const g = m.get(k) ?? { name: k, total: 0, selected: 0 }; g.total++; if (r.result === 'SELECTED') g.selected++; m.set(k, g) }
-      return [...m.values()].sort((a, b) => b.total - a.total).slice(0, 8)
+    for (const r of rows) {
+      const x = at.get(todayIn(PKT_TZ, r.scheduledAt ?? r.createdAt))
+      if (x) { x.candidates++; if (r.status === 'COMPLETED') x.held++ }
     }
-    const interviewers = new Map<string, { id: string; name: string; total: number; selected: number }>()
-    for (const r of held) {
-      const id = r.interviewer?.id ?? '', g = interviewers.get(id) ?? { id, name: r.interviewer?.displayName ?? 'Not set', total: 0, selected: 0 }
-      g.total++; if (r.result === 'SELECTED') g.selected++; interviewers.set(id, g)
+    const group = (list: typeof rows, key: (r: (typeof rows)[number]) => { id?: string; name?: string | null } | null) => {
+      const m = new Map<string, { id: string; name: string; total: number; selected: number }>()
+      for (const r of list) {
+        const k = key(r), id = k?.id ?? k?.name ?? '', g = m.get(id) ?? { id, name: k?.name || 'Not set', total: 0, selected: 0 }
+        g.total++; if (r.result === 'SELECTED') g.selected++; m.set(id, g)
+      }
+      return [...m.values()].sort((a, b) => b.total - a.total)
     }
-    const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0)
     return {
       from, to, autoRejectDays: AUTO_REJECT_DAYS,
-      today: todayCount, waiting, upcoming, toDecide, onHoldNow,
-      booked: booked.length, walkIns: booked.filter(r => r.kind === 'WALK_IN').length, held: held.length,
-      selected: count(held, 'SELECTED'), rejected: count(held, 'REJECTED'), onHold: count(held, 'ON_HOLD'), undecided: count(held, 'PENDING'),
-      noShows: due.filter(r => r.status === 'NO_SHOW').length,
-      selectionRate: pct(count(held, 'SELECTED'), decided.length), noShowRate: pct(due.filter(r => r.status === 'NO_SHOW').length, due.length),
-      daysToDecision: decided.length ? Math.round((decided.reduce((s, r) => s + (r.completedAt!.getTime() - r.createdAt.getTime()), 0) / decided.length / 86_400_000) * 10) / 10 : 0,
-      days, byInterviewer: [...interviewers.values()].sort((a, b) => b.total - a.total),
-      bySource: group(booked, r => r.candidate.source ?? ''), byPosition: group(booked, r => r.position),
+      today: todayCount, waiting, upcoming, toDecide,
+      total: rows.length, walkIns: rows.filter(r => r.kind === 'WALK_IN').length, held: held.length,
+      selected: result('SELECTED'), inTeam: held.filter(r => r.employeeId).length, onHold: result('ON_HOLD'), rejected: result('REJECTED'), autoRejected: held.filter(auto).length, undecided: result('PENDING'),
+      arrived: status('ARRIVED'), scheduled: status('SCHEDULED'), noShows: status('NO_SHOW'), cancelled: status('CANCELLED'),
+      decidedByHr: byHr.length, daysToDecide: byHr.length ? Math.round((waited / byHr.length / 86_400_000) * 10) / 10 : null,
+      days, byInterviewer: group(held, r => r.interviewer && { id: r.interviewer.id, name: r.interviewer.displayName }),
+      bySource: group(rows, r => ({ name: r.candidate.source })).slice(0, 8), byPosition: group(rows, r => ({ name: r.position })).slice(0, 8),
     }
   }
 
@@ -279,16 +286,6 @@ export class InterviewsService {
     return ids.length
   }
 
-  /** The employee profile made from this interview (Users, filled from the candidate), kept in the trail as the link. */
-  async converted(actor: Actor, id: string, b: Record<string, any>) {
-    assertHrDesk(actor)
-    const iv = await this.load(id)
-    const user = await this.prisma.user.findUnique({ where: { id: V.str(b.userId, 'Employee', { required: true })! }, select: { id: true, userCode: true, displayName: true } })
-    if (!user) fail('Employee not found.')
-    await this.event(iv.id, 'CONVERTED', actor.id, `Employee profile ${user!.userCode} made from this interview.`, { userId: user!.id, userCode: user!.userCode, name: user!.displayName })
-    return this.get(actor, id)
-  }
-
   /** Forms and staff for the schedule screen. */
   async meta(actor: Actor) {
     assertHrDesk(actor)
@@ -304,7 +301,7 @@ export class InterviewsService {
     const iv = await this.prisma.interview.findUnique({
       where: { id },
       include: {
-        candidate: true, interviewer: PERSON, createdBy: PERSON,
+        candidate: true, interviewer: PERSON, createdBy: PERSON, employee: EMPLOYEE,
         form: { select: { id: true, name: true, kind: true, questions: true, isActive: true } },
         events: { orderBy: { createdAt: 'asc' }, include: { actor: PERSON } },
       },
@@ -438,6 +435,7 @@ export class InterviewsService {
   async remove(actor: Actor, id: string) {
     assertHrDesk(actor)
     const iv = await this.load(id)
+    if (iv.employeeId) fail('This candidate is in My Team now, so the interview stays as the record of how they were hired.')
     await this.prisma.interview.delete({ where: { id } })
     const others = await this.prisma.interview.count({ where: { candidateId: iv.candidateId } })
     if (!others) await this.prisma.candidate.delete({ where: { id: iv.candidateId } })
@@ -474,6 +472,7 @@ export class InterviewsService {
     const complete = V.bool(b.complete) === true
     const result = V.str(b.result, 'Result')
     if (result && !RESULTS.includes(result as any)) fail('Choose a result.')
+    if (iv.employeeId && result && result !== 'SELECTED') fail('This candidate is in My Team now, so the result stays Selected.')
     if (complete) {
       if (!result || result === 'PENDING') fail('Choose the result: Selected, Rejected or On hold.')
       const missing = questions.filter(q => q.required && answers[q.id] === undefined).map(q => q.label)

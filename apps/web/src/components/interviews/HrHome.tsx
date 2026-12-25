@@ -1,15 +1,15 @@
 'use client'
 
-// HR > Home (user, 2026-12-23): the front page of the HR module. Interviews is its first part; more HR sections
-// (reports and the like) are added to SECTIONS and SHORTCUTS below. Photo banner with the section pills, shortcut
-// tiles grouped by colour, this month's figures, and today's interviews and who is waiting, all clickable.
+// Interviews > Home: the front page. Photo banner with the section pills, shortcut tiles grouped by colour (the one place
+// that books an interview or takes a walk-in), and today's interviews and who is waiting, all clickable.
 
 import { useState } from 'react'
 import { P } from '@/lib/palette'
 import { BackButton } from '@/components/ui/PageChrome'
+import DataTable from '@/components/ui/DataTable'
 import { Hero } from '@/components/accounting/scenes'
 import { Svg } from '@/components/sales/saleUi'
-import { FONT, IC, LANES, lanesOf, StatusPill, fmtTime, type Lane, type InterviewRow } from './shared'
+import { FONT, IC, LANES, lanesOf, Box, Empty, StatusPill, fmtTime, type Lane, type InterviewRow } from './shared'
 import type { Dash } from './InterviewsDashboard'
 
 export type HrScreen = 'home' | 'list' | 'dashboard' | 'forms'
@@ -23,7 +23,7 @@ const SECTIONS: { label: string; tone: keyof typeof TONES; go: Go; items: { labe
   { label: "Today's Desk", tone: 'teal', go: { lane: 'today' }, items: lanesOf('desk').map(l => ({ label: LANES[l].label, go: { lane: l } })) },
   { label: 'Scheduled', tone: 'navy', go: { lane: 'upcoming' }, items: lanesOf('scheduled').map(l => ({ label: LANES[l].label, go: { lane: l } })) },
   { label: 'Decisions', tone: 'gold', go: { lane: 'decide' }, items: lanesOf('decisions').map(l => ({ label: LANES[l].label, go: { lane: l } })) },
-  { label: 'HR Dashboard', tone: 'purple', go: { screen: 'dashboard' }, items: [] },
+  { label: 'Dashboard', tone: 'purple', go: { screen: 'dashboard' }, items: [] },
   { label: 'Interview Form', tone: 'brick', go: { screen: 'forms' }, items: [] },
 ]
 
@@ -31,49 +31,28 @@ const SHORTCUTS: [string, string, keyof typeof TONES, Go][] = [
   ['Schedule interview', IC.calendar, 'teal', { create: 'schedule' }], ['Walk-in', IC.walk, 'teal', { create: 'walkin' }],
   ['Today', IC.clock, 'teal', { lane: 'today' }], ['Waiting now', IC.user, 'teal', { lane: 'waiting' }],
   ['Upcoming', IC.calendar, 'navy', { lane: 'upcoming' }], ['No-shows', IC.x, 'navy', { lane: 'no_show' }], ['Cancelled', IC.x, 'navy', { lane: 'cancelled' }],
-  ['To decide', IC.star, 'gold', { lane: 'decide' }], ['Selected', IC.check, 'gold', { lane: 'selected' }], ['On hold', IC.pause, 'gold', { lane: 'on_hold' }], ['Rejected', IC.x, 'gold', { lane: 'rejected' }],
-  ['HR dashboard', IC.chart, 'purple', { screen: 'dashboard' }], ['Interview form', IC.form, 'purple', { screen: 'forms' }], ['All interviews', IC.list, 'purple', { lane: 'all' }],
+  ['To decide', IC.star, 'gold', { lane: 'decide' }], ['Selected', IC.check, 'gold', { lane: 'selected' }], ['Add to My Team', IC.plus, 'gold', { lane: 'to_add' }], ['On hold', IC.pause, 'gold', { lane: 'on_hold' }], ['Rejected', IC.x, 'gold', { lane: 'rejected' }],
+  ['Dashboard', IC.chart, 'purple', { screen: 'dashboard' }], ['Interview form', IC.form, 'purple', { screen: 'forms' }], ['All interviews', IC.list, 'purple', { lane: 'all' }],
 ]
 
 const daysSince = (d: string) => Math.floor((Date.now() - new Date(d).getTime()) / 86_400_000)
 
-function Figure({ label, value, note, tone, onClick }: { label: string; value: React.ReactNode; note: string; tone: keyof typeof TONES; onClick: () => void }) {
-  return (
-    <button type="button" onClick={onClick}
-      style={{ textAlign: 'left', background: TONES[tone][1], border: `1px solid ${TONES[tone][0]}40`, borderRadius: 10, padding: '12px 14px', fontFamily: FONT, minWidth: 0, cursor: 'pointer' }}>
-      <div style={{ fontSize: 12.5, fontWeight: 700, color: TONES[tone][0] }}>{label}</div>
-      <div style={{ fontSize: 22, fontWeight: 800, color: P.navy, marginTop: 4, lineHeight: 1.1 }}>{value}</div>
-      <div style={{ fontSize: 11, fontWeight: 600, color: TONES[tone][0], marginTop: 3, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{note}</div>
-    </button>
-  )
-}
-
-/** A short list card (today, waiting): one 33px row per interview, the head opens the full list. */
-function ListCard({ title, tone, rows, empty, onAll, onOpen, right }: {
-  title: string; tone: keyof typeof TONES; rows: InterviewRow[] | null; empty: string; onAll: () => void; onOpen: (id: string) => void; right: (r: InterviewRow) => React.ReactNode
+/** A short list (today, waiting): one row per interview, See all opens the full list. */
+function ListCard({ title, rows, empty, onAll, onOpen, last }: {
+  title: string; rows: InterviewRow[] | null; empty: string; onAll: () => void; onOpen: (id: string) => void; last: { label: string; render: (r: InterviewRow) => React.ReactNode }
 }) {
   return (
-    <section style={{ background: '#fff', border: `1px solid ${P.border}`, borderRadius: 12, overflow: 'hidden', minWidth: 0 }}>
-      <button type="button" onClick={onAll} title="Open the full list"
-        style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 8, padding: '0 14px', height: 38, border: 0, background: TONES[tone][0], color: '#fff', cursor: 'pointer', fontFamily: FONT }}>
-        <span style={{ fontSize: 13, fontWeight: 800, letterSpacing: '0.06em', textTransform: 'uppercase' }}>{title}</span>
-        <span style={{ marginLeft: 'auto', fontSize: 12, fontWeight: 700 }}>See all</span>
-      </button>
-      <table style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed', fontFamily: FONT }}>
-        <tbody>
-          {rows === null && <tr><td style={{ height: 66, textAlign: 'center', fontSize: 12.5, color: P.teal }}>Loading...</td></tr>}
-          {rows?.length === 0 && <tr><td style={{ height: 66, textAlign: 'center', fontSize: 12.5, color: P.teal }}>{empty}</td></tr>}
-          {rows?.slice(0, 8).map((r, i) => (
-            <tr key={r.id} onClick={() => onOpen(r.id)} style={{ cursor: 'pointer', background: '#fff' }}>
-              <td style={{ width: 34, textAlign: 'center', fontSize: 12, color: P.teal, fontWeight: 700 }}>{i + 1}</td>
-              <td style={{ fontSize: 12.5, fontWeight: 700, color: P.navy, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{r.candidate.fullName}</td>
-              <td style={{ fontSize: 12.5, color: P.navy, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{r.position}</td>
-              <td style={{ width: 130, textAlign: 'right', paddingRight: 12, whiteSpace: 'nowrap' }}>{right(r)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </section>
+    <Box title={title} onAll={onAll}>
+      {!rows?.length ? <Empty>{rows ? empty : 'Loading...'}</Empty> : (
+        <DataTable<InterviewRow> rows={rows.slice(0, 8)} rowKey={r => r.id} onRowClick={r => onOpen(r.id)} containerStyle={{ borderRadius: 8 }}
+          columns={[
+            { key: 'n', label: '#', width: 40, resizable: false, render: (_, i) => i + 1 },
+            { key: 'name', label: 'Candidate', width: 170, resizable: false, render: r => <b title={r.candidate.fullName}>{r.candidate.fullName}</b> },
+            { key: 'position', label: 'Position', width: 150, resizable: false },
+            { key: 'last', width: 150, align: 'center', resizable: false, ...last },
+          ]} />
+      )}
+    </Box>
   )
 }
 
@@ -91,7 +70,7 @@ export default function HrHome({ dash, today, waiting, go, onOpen }: {
     ["Good evening! Let's give every candidate seen today a result before we close.", "Good evening! Wrap up today's interviews and line up tomorrow's."],
     ['Working late? Here is the whole desk at a glance, so you can call it a night soon.', "Still up? Tomorrow's interviews are lined up below."],
   ][slot][now.getDate() % 2]
-  const summary = dash ? `${dash.today} interview${dash.today === 1 ? '' : 's'} today, ${dash.waiting} waiting and ${dash.toDecide} to decide.` : ' '
+  const summary = dash ? `${dash.today} interview${dash.today === 1 ? '' : 's'} today, ${dash.upcoming} still to come, ${dash.waiting} waiting and ${dash.toDecide} to decide.` : ' '
 
   return (
     <div className="px-6 pt-4 pb-6" style={{ fontFamily: FONT, display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -138,20 +117,11 @@ export default function HrHome({ dash, today, waiting, go, onOpen }: {
         ))}
       </div>
 
-      {/* This month */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', gap: 12 }}>
-        <Figure label="Booked this month" value={dash?.booked ?? ''} note={dash ? `${dash.walkIns} walk-in` : ''} tone="teal" onClick={() => go({ screen: 'dashboard' })} />
-        <Figure label="Interviews held" value={dash?.held ?? ''} note="Completed this month" tone="navy" onClick={() => go({ lane: 'completed' })} />
-        <Figure label="Selection rate" value={dash ? `${dash.selectionRate}%` : ''} note={dash ? `${dash.selected} selected` : ''} tone="gold" onClick={() => go({ lane: 'selected' })} />
-        <Figure label="No-show rate" value={dash ? `${dash.noShowRate}%` : ''} note={dash ? `${dash.noShows} did not come` : ''} tone="brick" onClick={() => go({ lane: 'no_show' })} />
-        <Figure label="Days to decide" value={dash?.daysToDecision ?? ''} note={dash ? `${dash.toDecide} waiting for a result` : ''} tone="purple" onClick={() => go({ lane: 'decide' })} />
-      </div>
-
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 12, alignItems: 'start' }}>
-        <ListCard title="Today" tone="teal" rows={today} empty="No interviews today." onAll={() => go({ lane: 'today' })} onOpen={onOpen}
-          right={r => <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><span style={{ fontSize: 12, fontWeight: 700, color: P.navy }}>{fmtTime(r.scheduledAt ?? r.createdAt)}</span><StatusPill s={r.status} /></span>} />
-        <ListCard title="Waiting now" tone="gold" rows={waiting} empty={`Nobody waiting. Candidates waiting over ${dash?.autoRejectDays ?? 15} days are rejected automatically.`} onAll={() => go({ lane: 'waiting' })} onOpen={onOpen}
-          right={r => { const d = daysSince(r.arrivedAt ?? r.createdAt); return <span style={{ fontSize: 12, fontWeight: 700, color: d >= 10 ? '#DC2626' : '#B7791F' }}>Waiting {d} day{d === 1 ? '' : 's'}</span> }} />
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 420px), 1fr))', gap: 12, alignItems: 'start' }}>
+        <ListCard title="Today" rows={today} empty="No interviews today." onAll={() => go({ lane: 'today' })} onOpen={onOpen}
+          last={{ label: 'Time', render: r => <>{fmtTime(r.scheduledAt ?? r.createdAt)} <StatusPill s={r.status} /></> }} />
+        <ListCard title="Waiting now" rows={waiting} empty={`Nobody waiting. Candidates waiting over ${dash?.autoRejectDays ?? 15} days are rejected automatically.`} onAll={() => go({ lane: 'waiting' })} onOpen={onOpen}
+          last={{ label: 'Waiting', render: r => { const d = daysSince(r.arrivedAt ?? r.createdAt); return <b style={{ color: d >= 10 ? '#DC2626' : '#B7791F' }}>{d} day{d === 1 ? '' : 's'}</b> } }} />
       </div>
     </div>
   )

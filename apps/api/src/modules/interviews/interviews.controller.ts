@@ -33,7 +33,6 @@ export class InterviewsController {
   @Post(':id/email')       email(@CurrentUser() u: any, @Param('id') id: string) { return this.interviews.resendEmail(u, id) }
   @Post(':id/notes')       note(@CurrentUser() u: any, @Param('id') id: string, @Body() b: Record<string, any>) { return this.interviews.addNote(u, id, b) }
   @Put(':id/evaluation')   evaluate(@CurrentUser() u: any, @Param('id') id: string, @Body() b: Record<string, any>) { return this.interviews.evaluate(u, id, b) }
-  @Post(':id/converted')   converted(@CurrentUser() u: any, @Param('id') id: string, @Body() b: Record<string, any>) { return this.interviews.converted(u, id, b) }
   @Post(':id/reminder-ack') ack(@CurrentUser() u: any, @Param('id') id: string, @Body() b: Record<string, any>) { return this.interviews.ackReminder(u, id, b) }
 }
 

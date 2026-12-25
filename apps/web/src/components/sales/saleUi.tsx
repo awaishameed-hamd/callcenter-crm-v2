@@ -106,6 +106,24 @@ export function SummaryItem({ icon, color, label, grow, compact, children }: { i
     </div>
   )
 }
+/** Required-fields progress as a small ring with the count in the middle. */
+export function ProgressRing({ done, total }: { done: number; total: number }) {
+  const r = 17, c = 2 * Math.PI * r
+  const pct = total ? done / total : 1
+  const complete = done === total
+  return (
+    <div style={{ position: 'relative', width: 44, height: 44, flexShrink: 0 }}>
+      <svg width={44} height={44} viewBox="0 0 44 44" style={{ transform: 'rotate(-90deg)' }}>
+        <circle cx={22} cy={22} r={r} fill="none" stroke={P.gridLine} strokeWidth={5} />
+        <circle cx={22} cy={22} r={r} fill="none" stroke={complete ? P.teal : P.gold} strokeWidth={5} strokeLinecap="round"
+          strokeDasharray={c} strokeDashoffset={c * (1 - pct)} style={{ transition: 'stroke-dashoffset .3s, stroke .3s' }} />
+      </svg>
+      <span style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: BEBAS, ...CRISP, fontSize: 14, letterSpacing: '0.02em', color: complete ? P.teal : P.navy }}>
+        {done}/{total}
+      </span>
+    </div>
+  )
+}
 export const NotSet = () => <span style={{ color: '#9CA3AF', fontWeight: 400 }}>Not entered</span>
 
 // Read-only value in a card: Rajdhani label over the value, as the New Sale fields look

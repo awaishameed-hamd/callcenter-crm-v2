@@ -106,7 +106,7 @@ export function Card({ title = null, sub = null, right = null, children, style =
 }
 
 // The card's own fonts, no icon, a slightly bigger heading and smaller figures, on a flat fill of its light colour (user, 2026-12-21)
-export function Kpi({ label, value, note = null, tone, hint = null, onClick = null }) {
+export function Kpi({ label, value, note = null, tone, hint = null, onClick = null }: { label: string; value: React.ReactNode; note?: React.ReactNode; tone: readonly string[]; hint?: string | null; onClick?: (() => void) | null }) {
   const [fg, bg] = tone
   return (
     <div onClick={onClick ?? undefined} style={{ ...card, background: bg, border: `1px solid ${fg}55`, padding: '14px 16px', fontFamily: F, minWidth: 0, cursor: onClick ? 'pointer' : 'default' }}>

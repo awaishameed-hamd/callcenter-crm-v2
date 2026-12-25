@@ -27,7 +27,7 @@ const call = async (method, path, { token, body } = {}) => {
 }
 const made = { users: [], parties: [], rules: [] }
 const before = await db.appSetting.findUnique({ where: { key: 'accounting_settings' } })
-let bank = null
+let bank = null, usdBank = null
 try {
   const pw = 'Banking#2026'
   const mk = async (code, role, managerType = null) => {
@@ -154,12 +154,21 @@ try {
   const f2 = await call('POST', `/accounting/banking/${bank.id}/import`, { token: T, body: { rows: [{ date: '2026-12-11', amount: -150, description: 'SMS FEE DEC' }] } })
   check('Rule add: the fee is entered on import', f2.data?.added === 1, JSON.stringify(f2.data))
 
+  // Currency: a PKR account takes a dollar entry at its rate, a dollar account never takes rupees
+  const b1 = await bal(), fx = await post({ formType: "expense", date: "2026-12-12", currency: "USD", exchangeRate: 280, paymentAccountId: bank.id, lines: [{ accountId: exp.id, amount: 10 }] })
+  check("Currency: USD 10 at 280 leaves a PKR bank as 2,800", fx.status === 201 && (await bal()) === b1 - 2800, JSON.stringify(fx))
+  const { id: _i, createdAt: _c, updatedAt: _u, ...copy } = bank
+  usdBank = await db.account.create({ data: { ...copy, accountCode: "ZBK-002", accountName: "Banking Check USD", currency: "USD" } })
+  const pkr = await post({ formType: "expense", date: "2026-12-12", paymentAccountId: usdBank.id, lines: [{ accountId: exp.id, amount: 10 }] })
+  check("Currency: a rupee entry on a dollar bank is refused", pkr.status === 422 && /is a USD account/.test(pkr.message), JSON.stringify(pkr))
+
   const trail = await db.$queryRaw`SELECT count(*)::int AS c FROM audit_log WHERE entity = 'bank_reconciliations' AND user_id = ${accountant.id}`
   check('Audit: reconciliations are on the trail with the accountant', trail[0].c > 0)
 } catch (e) {
   bad++; console.log('FAIL crashed', e)
 } finally {
   if (before) await db.appSetting.update({ where: { key: 'accounting_settings' }, data: { value: before.value } })
+  if (usdBank) await db.account.delete({ where: { id: usdBank.id } }).catch(e => console.log('cleanup', e.message))
   if (bank) {
     const vs = await db.voucher.findMany({ where: { OR: [{ lines: { some: { accountId: bank.id } } }, { memo: 'Banking check' }, { partyId: { in: made.parties.filter(Boolean) } }] }, select: { id: true } })
     await db.voucherLine.updateMany({ where: { accountId: bank.id }, data: { cleared: 'uncleared', reconciliationId: null } })

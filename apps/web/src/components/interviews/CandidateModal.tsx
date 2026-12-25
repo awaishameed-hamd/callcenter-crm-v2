@@ -1,7 +1,7 @@
 'use client'
 
 // Schedule an interview, register a walk-in, or edit a candidate's details. Opens in the screen, not a dialog
-// (user, 2026-12-23): numbered sections top to bottom, the interview first, then the candidate, experience, CV and notes.
+// (user, 2026-12-23), in New Sale's look (user, 2026-12-25): the summary bar with the save button, then the section cards.
 
 import { useRef, useState } from 'react'
 import { P } from '@/lib/palette'
@@ -10,10 +10,9 @@ import { uploadFile, fileHref } from '@/lib/storage'
 import StyledSelect from '@/components/ui/StyledSelect'
 import DateInput from '@/components/ui/DateInput'
 import { MoneyInput } from '@/components/ui/MoneyInput'
-import { Field, Svg, withAlpha } from '@/components/sales/saleUi'
-import { ErrorBox, Btn, Segmented, SectionTag, ScreenHead, SCREEN_CARD, FONT, IC, todayPkt, pktParts, type Candidate, type InterviewFull, type Meta } from './shared'
-
-const cls = 'w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[13px] text-gray-800 placeholder-gray-400 outline-none transition focus:bg-white focus:border-teal-500 focus:ring-2 focus:ring-teal-500/20'
+import { useCompact } from '@/hooks/useMediaQuery'
+import { Field, SectionCard, SummaryItem, ProgressRing, NotSet, Svg, ICONS, BEBAS, CRISP, withAlpha } from '@/components/sales/saleUi'
+import { ErrorBox, Btn, Segmented, ScreenHead, CandidateBar, inputCls, FONT, IC, todayPkt, pktParts, fmtDob, type Candidate, type InterviewFull, type Meta } from './shared'
 
 const opts = (list: string[], current?: string) => [...list, ...(current && !list.includes(current) ? [current] : [])].map(v => ({ value: v, label: v }))
 const EDUCATION = ['Matric', 'Intermediate', 'Bachelors', 'Masters', 'Other']
@@ -42,21 +41,6 @@ const cnicFmt = (raw: string) => {
   return d.length <= 5 ? d : d.length <= 12 ? `${d.slice(0, 5)}-${d.slice(5)}` : `${d.slice(0, 5)}-${d.slice(5, 12)}-${d.slice(12)}`
 }
 
-// Navy tag with gold text, as the Attendance Report's month headings
-function Section({ n, title, children }: { n: number; title: string; children: React.ReactNode }) {
-  return (
-    <div style={{ marginBottom: 16 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-        <SectionTag>{n}. {title}</SectionTag>
-        <span style={{ flex: 1, height: 1, background: P.border }} />
-      </div>
-      {children}
-    </div>
-  )
-}
-const grid = (cols: number): React.CSSProperties => ({ display: 'grid', gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gap: '9px 12px' })
-const span = (n: number): React.CSSProperties => ({ gridColumn: `span ${n}`, minWidth: 0 })
-
 export default function CandidateModal({ mode, meta, interview, copyFrom, onClose, onSaved }: {
   mode: 'schedule' | 'walkin' | 'edit'
   meta: Meta | null
@@ -67,6 +51,7 @@ export default function CandidateModal({ mode, meta, interview, copyFrom, onClos
   onClose: () => void
   onSaved: (iv: InterviewFull) => void
 }) {
+  const compact = useCompact()
   const [c, setC] = useState<CandForm>(() => fromCandidate(interview?.candidate))
   const [cv, setCv] = useState<{ key: string; name: string } | null>(interview?.candidate.cvKey ? { key: interview.candidate.cvKey, name: interview.candidate.cvName ?? 'CV' } : null)
   const [uploading, setUploading] = useState(false)
@@ -125,105 +110,118 @@ export default function CandidateModal({ mode, meta, interview, copyFrom, onClos
   }
 
   const title = mode === 'edit' ? 'Edit Candidate' : mode === 'walkin' ? 'Walk-in Candidate' : 'Schedule Interview'
-  const sub = mode === 'edit' ? interview?.candidate.fullName : mode === 'walkin' ? 'Came in without an appointment; the interview starts now' : copyFrom ? `A copy of ${copyFrom.candidate.fullName}'s interview, for a new candidate` : 'The candidate is emailed the date, time and position'
-  const first = mode === 'edit' ? 1 : 2   // the interview section comes first when there is one
-  const saveBtn = (
-    <Btn tone="primary" onClick={submit} disabled={saving || uploading} icon={mode === 'edit' ? IC.check : mode === 'walkin' ? IC.walk : IC.calendar}>
-      {saving ? 'Saving...' : mode === 'edit' ? 'Save Changes' : mode === 'walkin' ? 'Start Interview' : 'Schedule Interview'}
-    </Btn>
-  )
+  const sub = mode === 'walkin' ? 'Came in without an appointment, the interview starts now' : copyFrom ? `A copy of ${copyFrom.candidate.fullName}'s interview, for a new candidate` : undefined
   const interviewers = (meta?.interviewers ?? []).map(u => ({ value: u.id, label: u.displayName }))
+  const filled = (list: string[]) => list.filter(v => v.trim()).length
+  const slot = mode === 'schedule' ? [position, date, time] : mode === 'walkin' ? [position] : []   // what the interview card needs
+  const who = [c.fullName, c.phone]
+  const hasEmail = !!c.email.trim()
+  const span = (n: number): React.CSSProperties => ({ gridColumn: compact ? '1 / -1' : `span ${n}`, minWidth: 0 })
+  const grid = (cols: number): React.CSSProperties => ({ display: 'grid', gridTemplateColumns: `repeat(${compact ? 1 : cols}, minmax(0, 1fr))`, gap: '10px 12px' })
+
+  const interviewCard = mode !== 'edit' && (
+    <SectionCard title="Interview" icon={ICONS.calendar} done={filled(slot)} total={slot.length} complete={filled(slot) === slot.length} style={span(2)}>
+      <div style={grid(mode === 'walkin' ? 1 : 2)}>
+        <Field label="Interview form"><StyledSelect value={formId} onChange={chooseForm} placeholder="Choose a form" options={forms.map(f => ({ value: f.id, label: f.name }))} /></Field>
+        <Field label="Position" required><input className={inputCls} value={position} onChange={e => setPosition(e.target.value)} placeholder="e.g. Medicare Agent" /></Field>
+        {mode === 'schedule' && <>
+          <Field label="Date" required><DateInput value={date} onChange={e => setDate(e.target.value)} className={inputCls} min={todayPkt()} /></Field>
+          <Field label="Time (Pakistan)" required><input className={inputCls} type="time" value={time} onChange={e => setTime(e.target.value)} /></Field>
+        </>}
+        <Field label="Interviewer"><StyledSelect value={interviewerId} onChange={setInterviewerId} placeholder="Who takes it" options={interviewers} /></Field>
+        {mode === 'schedule' && <Field label="Duration"><StyledSelect value={duration} onChange={setDuration} options={DURATIONS} /></Field>}
+        <Field label="Mode"><Segmented tall value={ivMode} onChange={setIvMode} options={(meta?.modes ?? ['In person', 'Phone', 'Video']).map(m => [m, m] as [string, string])} /></Field>
+        {mode === 'schedule' && (
+          <Field label={ivMode === 'Video' ? 'Meeting link' : ivMode === 'Phone' ? 'Note for the call' : 'Location'}>
+            <input className={inputCls} value={location} onChange={e => setLocation(e.target.value)} placeholder={ivMode === 'Video' ? 'Zoom, Meet or WhatsApp link' : ivMode === 'Phone' ? 'Optional' : 'e.g. Head office, 2nd floor'} />
+          </Field>
+        )}
+      </div>
+    </SectionCard>
+  )
+  const candidateCard = (
+    <SectionCard title="Candidate" icon={ICONS.person} done={filled(who)} total={2} complete={filled(who) === 2} style={span(4)}>
+      <div style={grid(3)}>
+        <Field label="Full name" required><input className={inputCls} value={c.fullName} onChange={set('fullName')} placeholder="As on CNIC" autoFocus={mode === 'edit'} /></Field>
+        <Field label="Father name"><input className={inputCls} value={c.fatherName} onChange={set('fatherName')} /></Field>
+        <Field label="CNIC"><input className={inputCls} value={c.cnic} onChange={e => setC(p => ({ ...p, cnic: cnicFmt(e.target.value) }))} placeholder="00000-0000000-0" maxLength={15} /></Field>
+        <Field label="Phone" required><input className={inputCls} value={c.phone} onChange={set('phone')} placeholder="03XX XXXXXXX" /></Field>
+        <Field label="Alternate phone"><input className={inputCls} value={c.altPhone} onChange={set('altPhone')} /></Field>
+        <Field label="Email"><input className={inputCls} type="email" value={c.email} onChange={set('email')} placeholder="name@example.com" /></Field>
+        <Field label="Gender"><StyledSelect value={c.gender} onChange={pick('gender')} options={opts(GENDERS, c.gender)} placeholder="Select" /></Field>
+        <Field label="Date of birth"><DateInput value={c.dateOfBirth} onChange={set('dateOfBirth')} className={inputCls} max={todayPkt()} /></Field>
+        <Field label="City"><input className={inputCls} value={c.city} onChange={set('city')} /></Field>
+        <div style={{ gridColumn: '1 / -1' }}><Field label="Home address"><input className={inputCls} value={c.address} onChange={set('address')} /></Field></div>
+      </div>
+    </SectionCard>
+  )
+  const experienceCard = (
+    <SectionCard title="Experience and Expectations" icon={IC.briefcase} done={0} total={0} complete={false} style={span(mode === 'edit' ? 6 : 4)}>
+      <div style={grid(mode === 'edit' ? 4 : 3)}>
+        <Field label="Education"><StyledSelect value={c.education} onChange={pick('education')} options={opts(EDUCATION, c.education)} placeholder="Select" /></Field>
+        <Field label="Total experience (years)"><input className={inputCls} type="number" min={0} step={0.5} value={c.experienceYears} onChange={set('experienceYears')} /></Field>
+        <Field label="Call center experience (years)"><input className={inputCls} type="number" min={0} step={0.5} value={c.callCenterYears} onChange={set('callCenterYears')} /></Field>
+        <Field label="Last company"><input className={inputCls} value={c.lastCompany} onChange={set('lastCompany')} /></Field>
+        <Field label="Last designation"><input className={inputCls} value={c.lastDesignation} onChange={set('lastDesignation')} /></Field>
+        <Field label="Preferred shift"><StyledSelect value={c.preferredShift} onChange={pick('preferredShift')} options={opts(SHIFTS, c.preferredShift)} placeholder="Select" /></Field>
+        <Field label="Current salary (Rs)"><MoneyInput className={inputCls} value={c.currentSalary} onChange={v => setC(p => ({ ...p, currentSalary: v }))} /></Field>
+        <Field label="Expected salary (Rs)"><MoneyInput className={inputCls} value={c.expectedSalary} onChange={v => setC(p => ({ ...p, expectedSalary: v }))} /></Field>
+        <Field label="Can join from"><DateInput value={c.availableFrom} onChange={set('availableFrom')} className={inputCls} /></Field>
+        <Field label="How they found us"><StyledSelect value={c.source} onChange={pick('source')} options={opts(SOURCES, c.source)} placeholder="Select" /></Field>
+        <div style={{ gridColumn: compact ? undefined : 'span 2' }}><Field label="Referred by"><input className={inputCls} value={c.referredBy} onChange={set('referredBy')} placeholder="Name of the employee, if referred" /></Field></div>
+      </div>
+    </SectionCard>
+  )
+  const notesCard = (
+    <SectionCard title="CV and Notes" icon={ICONS.notes} done={0} total={0} complete={false} style={span(2)}>
+      <input ref={fileRef} type="file" accept=".pdf,.doc,.docx,.png,.jpg,.jpeg" style={{ display: 'none' }} onChange={e => { onFile(e.target.files?.[0]); e.target.value = '' }} />
+      <Field label="CV">
+        {cv ? (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, height: 56, boxSizing: 'border-box', padding: '0 10px', borderRadius: 8, border: `1.5px solid ${withAlpha(P.teal, 0.35)}`, background: P.fillTeal }}>
+            <span style={{ color: P.teal, display: 'flex' }}><Svg d={IC.doc} size={18} /></span>
+            <a href={fileHref(cv.key, { name: cv.name })} target="_blank" rel="noreferrer" title={cv.name} style={{ flex: 1, minWidth: 0, fontSize: 13, fontWeight: 600, color: P.navy, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textDecoration: 'none' }}>{cv.name}</a>
+            <Btn small onClick={() => fileRef.current?.click()} disabled={uploading}>Replace</Btn>
+            <Btn small tone="danger" onClick={() => setCv(null)}>Remove</Btn>
+          </div>
+        ) : (
+          <button type="button" onClick={() => fileRef.current?.click()} disabled={uploading}
+            onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); onFile(e.dataTransfer.files?.[0]) }}
+            style={{ width: '100%', height: 56, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 8, border: `1.5px dashed ${withAlpha(P.teal, 0.5)}`, background: P.fillTeal, color: P.teal, fontSize: 12.5, fontWeight: 700, cursor: 'pointer', fontFamily: FONT }}>
+            <Svg d={IC.upload} size={16} />{uploading ? 'Uploading...' : 'Attach CV (PDF, Word or image), or drop it here'}
+          </button>
+        )}
+      </Field>
+      <div style={{ marginTop: 10, flex: 1, display: 'flex', flexDirection: 'column' }}>
+        <Field label="Notes" fill><textarea className={`${inputCls} resize-none`} style={{ flex: 1, minHeight: 90 }} value={c.notes} onChange={set('notes')} placeholder="Languages, accent, availability, who to call for reference" /></Field>
+      </div>
+    </SectionCard>
+  )
 
   return (
     <div style={{ fontFamily: FONT }}>
-      <ScreenHead title={title} sub={sub} onBack={onClose} actions={<><Btn onClick={onClose}>Cancel</Btn>{saveBtn}</>} />
-      <ErrorBox text={error} />
-      <div style={SCREEN_CARD}>
-        {mode !== 'edit' && (
-          <Section n={1} title={mode === 'walkin' ? 'The interview, starting now' : 'When and for what'}>
-            <div style={grid(4)}>
-              <Field label="Interview form"><StyledSelect value={formId} onChange={chooseForm} placeholder="Choose a form"
-                options={forms.map(f => ({ value: f.id, label: f.name }))} /></Field>
-              <Field label="Position" required><input className={cls} value={position} onChange={e => setPosition(e.target.value)} placeholder="e.g. Medicare Agent" /></Field>
-              <Field label="Interviewer"><StyledSelect value={interviewerId} onChange={setInterviewerId} placeholder="Who takes it" options={interviewers} /></Field>
-              <Field label="Mode"><Segmented value={ivMode} onChange={setIvMode} options={(meta?.modes ?? ['In person', 'Phone', 'Video']).map(m => [m, m] as [string, string])} /></Field>
-              {mode === 'schedule' && <>
-                <Field label="Date" required><DateInput value={date} onChange={e => setDate(e.target.value)} className={cls} min={todayPkt()} /></Field>
-                <Field label="Time (Pakistan)" required><input className={cls} type="time" value={time} onChange={e => setTime(e.target.value)} /></Field>
-                <Field label="Duration"><StyledSelect value={duration} onChange={setDuration} options={DURATIONS} /></Field>
-                <Field label={ivMode === 'Video' ? 'Meeting link' : ivMode === 'Phone' ? 'Note for the call' : 'Location'}>
-                  <input className={cls} value={location} onChange={e => setLocation(e.target.value)} placeholder={ivMode === 'Video' ? 'Zoom, Meet or WhatsApp link' : ivMode === 'Phone' ? 'Optional' : 'e.g. Head office, 2nd floor'} />
-                </Field>
-              </>}
-            </div>
-          </Section>
-        )}
-
-        <Section n={first} title="Who the candidate is">
-          <div style={grid(4)}>
-            <Field label="Full name" required><input className={cls} value={c.fullName} onChange={set('fullName')} placeholder="As on CNIC" autoFocus={mode === 'edit'} /></Field>
-            <Field label="Father name"><input className={cls} value={c.fatherName} onChange={set('fatherName')} /></Field>
-            <Field label="CNIC"><input className={cls} value={c.cnic} onChange={e => setC(p => ({ ...p, cnic: cnicFmt(e.target.value) }))} placeholder="00000-0000000-0" maxLength={15} /></Field>
-            <Field label="Gender"><StyledSelect value={c.gender} onChange={pick('gender')} options={opts(GENDERS, c.gender)} placeholder="Select" /></Field>
-            <Field label="Phone" required><input className={cls} value={c.phone} onChange={set('phone')} placeholder="03XX XXXXXXX" /></Field>
-            <Field label="Alternate phone"><input className={cls} value={c.altPhone} onChange={set('altPhone')} /></Field>
-            <Field label="Email"><input className={cls} type="email" value={c.email} onChange={set('email')} placeholder="name@example.com" /></Field>
-            <Field label="Date of birth"><DateInput value={c.dateOfBirth} onChange={set('dateOfBirth')} className={cls} max={todayPkt()} /></Field>
-            <Field label="City"><input className={cls} value={c.city} onChange={set('city')} /></Field>
-            <div style={span(3)}><Field label="Home address"><input className={cls} value={c.address} onChange={set('address')} /></Field></div>
-          </div>
-        </Section>
-
-        <Section n={first + 1} title="Experience and expectations">
-          <div style={grid(4)}>
-            <Field label="Education"><StyledSelect value={c.education} onChange={pick('education')} options={opts(EDUCATION, c.education)} placeholder="Select" /></Field>
-            <Field label="Total experience (years)"><input className={cls} type="number" min={0} step={0.5} value={c.experienceYears} onChange={set('experienceYears')} /></Field>
-            <Field label="Call center experience (years)"><input className={cls} type="number" min={0} step={0.5} value={c.callCenterYears} onChange={set('callCenterYears')} /></Field>
-            <Field label="Preferred shift"><StyledSelect value={c.preferredShift} onChange={pick('preferredShift')} options={opts(SHIFTS, c.preferredShift)} placeholder="Select" /></Field>
-            <Field label="Last company"><input className={cls} value={c.lastCompany} onChange={set('lastCompany')} /></Field>
-            <Field label="Last designation"><input className={cls} value={c.lastDesignation} onChange={set('lastDesignation')} /></Field>
-            <Field label="Current salary (Rs)"><MoneyInput className={cls} value={c.currentSalary} onChange={v => setC(p => ({ ...p, currentSalary: v }))} /></Field>
-            <Field label="Expected salary (Rs)"><MoneyInput className={cls} value={c.expectedSalary} onChange={v => setC(p => ({ ...p, expectedSalary: v }))} /></Field>
-            <Field label="Can join from"><DateInput value={c.availableFrom} onChange={set('availableFrom')} className={cls} /></Field>
-            <Field label="How they found us"><StyledSelect value={c.source} onChange={pick('source')} options={opts(SOURCES, c.source)} placeholder="Select" /></Field>
-            <div style={span(2)}><Field label="Referred by"><input className={cls} value={c.referredBy} onChange={set('referredBy')} placeholder="Name of the employee, if referred" /></Field></div>
-          </div>
-        </Section>
-
-        <Section n={first + 2} title="CV and notes">
-          <div style={grid(2)}>
-            <div>
-              <input ref={fileRef} type="file" accept=".pdf,.doc,.docx,.png,.jpg,.jpeg" style={{ display: 'none' }} onChange={e => { onFile(e.target.files?.[0]); e.target.value = '' }} />
-              {cv ? (
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '9px 12px', borderRadius: 10, border: `1px solid ${withAlpha(P.teal, 0.3)}`, background: withAlpha(P.teal, 0.05) }}>
-                  <span style={{ width: 30, height: 30, borderRadius: 8, background: '#fff', color: P.teal, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Svg d={IC.doc} size={15} /></span>
-                  <a href={fileHref(cv.key, { name: cv.name })} target="_blank" rel="noreferrer" style={{ flex: 1, minWidth: 0, fontSize: 13, fontWeight: 600, color: P.navy, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textDecoration: 'none' }}>{cv.name}</a>
-                  <Btn small onClick={() => fileRef.current?.click()} disabled={uploading}>Replace</Btn>
-                  <Btn small tone="danger" onClick={() => setCv(null)}>Remove</Btn>
-                </div>
-              ) : (
-                <button type="button" onClick={() => fileRef.current?.click()} disabled={uploading}
-                  onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); onFile(e.dataTransfer.files?.[0]) }}
-                  style={{ width: '100%', height: 74, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 10, border: `1.5px dashed ${withAlpha(P.teal, 0.45)}`, background: '#F8FBFC', color: P.teal, fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: FONT }}>
-                  <Svg d={IC.upload} size={16} />{uploading ? 'Uploading...' : 'Attach CV (PDF, Word or image), or drop it here'}
-                </button>
-              )}
-            </div>
-            <textarea className={`${cls} resize-none`} rows={3} value={c.notes} onChange={set('notes')} placeholder="Anything HR should know: languages, accent, availability, who to call for reference" />
-          </div>
-        </Section>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, borderTop: `1px solid ${P.border}`, paddingTop: 12 }}>
-          {mode === 'schedule' && (
-            <label style={{ marginRight: 'auto', display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, fontWeight: 600, color: c.email.trim() ? P.navy : '#7F9BB8', cursor: c.email.trim() ? 'pointer' : 'default' }}>
-              <input type="checkbox" checked={sendEmail && !!c.email.trim()} disabled={!c.email.trim()} onChange={e => setSendEmail(e.target.checked)} style={{ accentColor: P.teal, width: 15, height: 15 }} />
-              {c.email.trim() ? `Email the invitation to ${c.email.trim()}` : 'Add an email to send the invitation'}
-            </label>
-          )}
-          <span style={{ flex: mode === 'schedule' ? 0 : 1 }} />
+      <ScreenHead title={title} sub={sub} onBack={onClose} />
+      <CandidateBar eyebrow={mode === 'edit' ? 'Candidate' : mode === 'walkin' ? 'Walk-in' : 'New interview'} name={c.fullName.trim() || 'New Candidate'} sub={c.phone || 'No phone yet'}>
+        <SummaryItem icon={IC.briefcase} color={P.teal} label="Position" grow>{(mode === 'edit' ? interview?.position : position) || <NotSet />}</SummaryItem>
+        {mode === 'schedule' && <>
+          <SummaryItem icon={ICONS.calendar} color={P.teal} label="When">{date && time ? `${fmtDob(date)}, ${time}` : <NotSet />}</SummaryItem>
+          <SummaryItem icon={ICONS.mail} color={P.teal} label="Invitation">
+            {hasEmail
+              ? <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}><input type="checkbox" checked={sendEmail} onChange={e => setSendEmail(e.target.checked)} style={{ accentColor: P.teal, width: 14, height: 14 }} />Send by email</label>
+              : 'Needs an email'}
+          </SummaryItem>
+        </>}
+        <div style={{ display: 'flex', alignItems: 'center', padding: '8px 6px', flexShrink: 0 }} title="Required fields"><ProgressRing done={filled(slot) + filled(who)} total={slot.length + 2} /></div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 14px', marginLeft: 'auto', flexShrink: 0 }}>
           <Btn onClick={onClose}>Cancel</Btn>
-          {saveBtn}
+          <button type="button" onClick={submit} disabled={saving || uploading}
+            style={{ padding: '9px 22px', borderRadius: 10, border: 0, background: `linear-gradient(135deg, ${P.teal} 0%, #0E5F6E 100%)`, color: '#fff', fontFamily: BEBAS, ...CRISP, fontSize: 19, letterSpacing: '0.1em', whiteSpace: 'nowrap', cursor: saving || uploading ? 'not-allowed' : 'pointer', opacity: saving || uploading ? 0.65 : 1, boxShadow: '0 10px 22px -12px rgba(30,132,150,0.9)' }}>
+            {saving ? 'Saving...' : mode === 'edit' ? 'Save Changes' : mode === 'walkin' ? 'Start Interview' : 'Schedule Interview'}
+          </button>
         </div>
+      </CandidateBar>
+      <ErrorBox text={error} />
+      <div style={{ display: 'grid', gridTemplateColumns: compact ? 'minmax(0, 1fr)' : 'repeat(6, minmax(0, 1fr))', gap: 12 }}>
+        {mode === 'edit' ? <>{candidateCard}{notesCard}{experienceCard}</> : <>{interviewCard}{candidateCard}{experienceCard}{notesCard}</>}
       </div>
     </div>
   )

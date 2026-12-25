@@ -541,7 +541,7 @@ export function AccHeader({ title, note = null, actions = null, onBack = null, b
         <PageTitle>{title}</PageTitle>
         {note && <span style={{ fontSize: 12.5, color: '#64748B' }}>{note}</span>}
       </div>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap', marginLeft: 'auto' }}>
         {actions}
         {onBack && (
           <button type="button" onClick={onBack}

@@ -8,9 +8,7 @@ import { apiDelete, apiPost, apiPut, errMsg } from '@/lib/api'
 import StyledSelect from '@/components/ui/StyledSelect'
 import DateInput from '@/components/ui/DateInput'
 import { Field } from '@/components/sales/saleUi'
-import { Modal, ModalHead, ModalFoot, ErrorBox, Btn, Segmented, todayPkt, pktParts, fmtStamp, type InterviewFull, type Meta } from './shared'
-
-const cls = 'w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[13px] text-gray-800 placeholder-gray-400 outline-none transition focus:bg-white focus:border-teal-500 focus:ring-2 focus:ring-teal-500/20'
+import { Modal, ModalHead, ModalFoot, ErrorBox, Btn, Segmented, inputCls, todayPkt, pktParts, fmtStamp, type InterviewFull, type Meta } from './shared'
 
 export type Action = 'reschedule' | 'cancel' | 'noshow' | 'delete' | 'details'
 
@@ -64,29 +62,29 @@ export default function ActionModal({ action, iv, meta, onClose, onDone, onDelet
         <ErrorBox text={error} />
         {action === 'reschedule' && <>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-            <Field label="New date" required><DateInput value={date} onChange={e => setDate(e.target.value)} className={cls} min={todayPkt()} /></Field>
-            <Field label="New time (Pakistan)" required><input type="time" className={cls} value={time} onChange={e => setTime(e.target.value)} /></Field>
+            <Field label="New date" required><DateInput value={date} onChange={e => setDate(e.target.value)} className={inputCls} min={todayPkt()} /></Field>
+            <Field label="New time (Pakistan)" required><input type="time" className={inputCls} value={time} onChange={e => setTime(e.target.value)} /></Field>
           </div>
-          <div style={{ marginTop: 12 }}><Field label="Reason"><textarea className={`${cls} resize-none`} rows={2} value={reason} onChange={e => setReason(e.target.value)} placeholder="e.g. Candidate asked for another day" /></Field></div>
+          <div style={{ marginTop: 12 }}><Field label="Reason"><textarea className={`${inputCls} resize-none`} rows={2} value={reason} onChange={e => setReason(e.target.value)} placeholder="e.g. Candidate asked for another day" /></Field></div>
           {emailBox('Email the new time to')}
           {iv.rescheduleCount > 0 && <p style={{ margin: '10px 0 0', fontSize: 12, color: '#B45309', fontWeight: 600 }}>Already rescheduled {iv.rescheduleCount} time{iv.rescheduleCount > 1 ? 's' : ''}.</p>}
         </>}
         {action === 'cancel' && <>
-          <Field label="Reason"><textarea className={`${cls} resize-none`} rows={3} value={reason} onChange={e => setReason(e.target.value)} placeholder="e.g. Position filled" /></Field>
+          <Field label="Reason"><textarea className={`${inputCls} resize-none`} rows={3} value={reason} onChange={e => setReason(e.target.value)} placeholder="e.g. Position filled" /></Field>
           {emailBox('Let the candidate know at')}
         </>}
-        {action === 'noshow' && <Field label="Note"><textarea className={`${cls} resize-none`} rows={3} value={reason} onChange={e => setReason(e.target.value)} placeholder="e.g. Phone switched off, no reply on WhatsApp" /></Field>}
+        {action === 'noshow' && <Field label="Note"><textarea className={`${inputCls} resize-none`} rows={3} value={reason} onChange={e => setReason(e.target.value)} placeholder="e.g. Phone switched off, no reply on WhatsApp" /></Field>}
         {action === 'delete' && <p style={{ margin: 0, fontSize: 13.5, color: P.navy, lineHeight: 1.6 }}>
           Delete the <strong>{iv.position}</strong> interview of <strong>{iv.candidate.fullName}</strong>? The answers and the trail go with it, and this cannot be undone. To keep the record, cancel it instead.
         </p>}
         {action === 'details' && (
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <Field label="Interview form"><StyledSelect value={d.formId} onChange={v => setD(p => ({ ...p, formId: v }))} placeholder="Choose a form" options={(meta?.forms ?? []).map(f => ({ value: f.id, label: f.kind === 'WALK_IN' ? `${f.name} (walk-in)` : f.name }))} /></Field>
-            <Field label="Position" required><input className={cls} value={d.position} onChange={e => setD(p => ({ ...p, position: e.target.value }))} /></Field>
+            <Field label="Position" required><input className={inputCls} value={d.position} onChange={e => setD(p => ({ ...p, position: e.target.value }))} /></Field>
             <Field label="Interviewer"><StyledSelect value={d.interviewerId} onChange={v => setD(p => ({ ...p, interviewerId: v }))} placeholder="Select" options={(meta?.interviewers ?? []).map(u => ({ value: u.id, label: u.managerType ? `${u.displayName} (${u.managerType})` : u.displayName }))} /></Field>
             <Field label="Duration"><StyledSelect value={d.durationMin} onChange={v => setD(p => ({ ...p, durationMin: v }))} options={[15, 20, 30, 45, 60, 90].map(n => ({ value: String(n), label: `${n} minutes` }))} /></Field>
-            <div style={{ gridColumn: 'span 2' }}><Field label="Mode"><Segmented value={d.mode} onChange={v => setD(p => ({ ...p, mode: v }))} options={(meta?.modes ?? ['In person', 'Phone', 'Video']).map(m => [m, m] as [string, string])} /></Field></div>
-            <div style={{ gridColumn: 'span 2' }}><Field label={d.mode === 'Video' ? 'Meeting link' : d.mode === 'Phone' ? 'Note for the call' : 'Location'}><input className={cls} value={d.location} onChange={e => setD(p => ({ ...p, location: e.target.value }))} /></Field></div>
+            <div style={{ gridColumn: 'span 2' }}><Field label="Mode"><Segmented tall value={d.mode} onChange={v => setD(p => ({ ...p, mode: v }))} options={(meta?.modes ?? ['In person', 'Phone', 'Video']).map(m => [m, m] as [string, string])} /></Field></div>
+            <div style={{ gridColumn: 'span 2' }}><Field label={d.mode === 'Video' ? 'Meeting link' : d.mode === 'Phone' ? 'Note for the call' : 'Location'}><input className={inputCls} value={d.location} onChange={e => setD(p => ({ ...p, location: e.target.value }))} /></Field></div>
           </div>
         )}
       </div>

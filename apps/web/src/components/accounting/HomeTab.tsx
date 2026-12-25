@@ -137,7 +137,6 @@ const HOME_MODULES = [
       { label: 'Fixed Assets',        tab: 'assets' },
       { label: 'Intangible Assets',   tab: 'assets', formType: 'intangible' },
       { label: 'Investment Property', tab: 'assets', formType: 'investment' },
-      { label: 'Opening Register',    tab: 'assets', formType: 'opening' },
       { label: 'Movement Schedule',   tab: 'assets', formType: 'schedule' },
       { label: 'Accounting Settings', tab: 'settings' },
     ],

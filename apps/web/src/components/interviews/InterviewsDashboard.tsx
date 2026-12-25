@@ -1,147 +1,152 @@
 'use client'
 
-// HR > Interviews > Dashboard (user, 2026-12-23): how the HR desk is doing over a period. Booked and held interviews,
-// selection and no-show rates, days to a decision, held by day, by interviewer, where candidates come from and positions.
-// Every figure opens the list behind it.
+// Interviews > Dashboard: what became of the candidates of a period. Four figures, the outcome of every candidate, then
+// by day, interviewer, source and position. Every figure opens exactly the interviews it counts.
 
 import { useEffect, useState } from 'react'
+import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { P } from '@/lib/palette'
 import { apiGet, errMsg } from '@/lib/api'
-import { FilterBar, FilterSep, FilterPills, FilterDate, CARD_LABEL, CARD_VALUE, CARD_NOTE } from '@/components/ui/PageChrome'
-import { FONT, RESULT, Panel, todayPkt } from './shared'
+import { useKept } from '@/lib/drill'
+import { useAutoRefresh } from '@/hooks/useAutoRefresh'
+import { useCompact } from '@/hooks/useMediaQuery'
+import { FilterBar, FilterButton, FilterCount } from '@/components/ui/PageChrome'
+import DataTable from '@/components/ui/DataTable'
+import { Kpi } from '@/components/payroll/payrollShared'
+import { FONT, RESULT, STATUS, Box, Empty, PeriodFilter, periodRange, type Period } from './shared'
 
+interface Group { id: string; name: string; total: number; selected: number }
 export interface Dash {
   from: string; to: string; autoRejectDays: number
-  today: number; waiting: number; upcoming: number; toDecide: number; onHoldNow: number
-  booked: number; walkIns: number; held: number; selected: number; rejected: number; onHold: number; undecided: number
-  noShows: number; selectionRate: number; noShowRate: number; daysToDecision: number
-  days: { date: string; booked: number; held: number; selected: number }[]
-  byInterviewer: { id: string; name: string; total: number; selected: number }[]
-  bySource: { name: string; total: number; selected: number }[]
-  byPosition: { name: string; total: number; selected: number }[]
+  today: number; waiting: number; upcoming: number; toDecide: number
+  total: number; walkIns: number; held: number
+  selected: number; inTeam: number; onHold: number; rejected: number; autoRejected: number; undecided: number
+  arrived: number; scheduled: number; noShows: number; cancelled: number
+  /** Arrival to HR's result, average; null when HR decided nobody in the period */
+  decidedByHr: number; daysToDecide: number | null
+  days: { date: string; candidates: number; held: number }[]
+  byInterviewer: Group[]; bySource: Group[]; byPosition: Group[]
 }
 /** What a click on a figure opens in the list */
 export interface Drill { view: string; result?: string; interviewerId?: string; search?: string; from?: string; to?: string }
 
-type Period = 'month' | 'last' | 'quarter' | 'custom'
-const ymd = (d: Date) => d.toISOString().slice(0, 10)
-function range(p: Period): [string, string] {
-  const t = todayPkt(), [y, m] = t.split('-').map(Number)
-  if (p === 'last') return [ymd(new Date(Date.UTC(y, m - 2, 1))), ymd(new Date(Date.UTC(y, m - 1, 0)))]
-  if (p === 'quarter') return [ymd(new Date(Date.UTC(y, m - 3, 1))), t]
-  return [`${t.slice(0, 7)}-01`, t]
-}
+const dm = (ymd: string) => new Date(`${ymd}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })
+const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0)
+const axis = { tick: { fill: P.textLabel, fontSize: 10 }, axisLine: false, tickLine: false }
 
-function Card({ label, value, note, color, onClick }: { label: string; value: React.ReactNode; note?: string; color: string; onClick?: () => void }) {
+function GroupTable({ rows, label, onRow }: { rows: Group[]; label: string; onRow?: (g: Group) => void }) {
+  if (!rows.length) return <Empty>Nothing in this period.</Empty>
   return (
-    <button type="button" onClick={onClick} disabled={!onClick}
-      style={{ textAlign: 'left', background: '#fff', border: `1px solid ${P.border}`, borderRadius: 10, padding: '12px 14px', fontFamily: FONT, minWidth: 0, cursor: onClick ? 'pointer' : 'default', boxShadow: '0 2px 10px rgba(19,46,87,0.05)' }}>
-      <div style={{ ...CARD_LABEL }}>{label}</div>
-      <div style={{ ...CARD_VALUE, color }}>{value}</div>
-      {note && <div style={{ ...CARD_NOTE, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{note}</div>}
-    </button>
-  )
-}
-
-const th: React.CSSProperties = { textAlign: 'center', fontSize: 11, fontWeight: 700, color: P.teal, textTransform: 'uppercase', letterSpacing: '0.05em', padding: '6px 8px', borderBottom: `1px solid ${P.border}` }
-const td: React.CSSProperties = { fontSize: 12.5, color: P.navy, padding: '0 8px', borderBottom: '1px solid #E5F3F5', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }
-
-function Table({ rows, nameLabel, onRow }: { rows: { name: string; total: number; selected: number }[]; nameLabel: string; onRow?: (i: number) => void }) {
-  if (!rows.length) return <div style={{ padding: '18px 4px', fontSize: 12.5, color: P.teal, textAlign: 'center' }}>Nothing in this period.</div>
-  return (
-    <table style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed', fontFamily: FONT }}>
-      <thead><tr><th style={{ ...th, width: 34 }}>#</th><th style={{ ...th, textAlign: 'left' }}>{nameLabel}</th><th style={{ ...th, width: 70 }}>Total</th><th style={{ ...th, width: 76 }}>Selected</th><th style={{ ...th, width: 64 }}>Rate</th></tr></thead>
-      <tbody>
-        {rows.map((r, i) => (
-          <tr key={r.name + i} onClick={onRow ? () => onRow(i) : undefined} style={{ cursor: onRow ? 'pointer' : 'default' }} title={onRow ? 'Open these interviews' : undefined}>
-            <td style={{ ...td, textAlign: 'center', color: P.teal }}>{i + 1}</td>
-            <td style={{ ...td, fontWeight: 700 }}>{r.name}</td>
-            <td style={{ ...td, textAlign: 'center' }}>{r.total}</td>
-            <td style={{ ...td, textAlign: 'center', color: '#16A34A', fontWeight: 700 }}>{r.selected}</td>
-            <td style={{ ...td, textAlign: 'center' }}>{r.total ? Math.round((r.selected / r.total) * 100) : 0}%</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <DataTable<Group> rows={rows} rowKey={r => r.id || 'none'} onRowClick={onRow && (r => r.id && onRow(r))} containerStyle={{ borderRadius: 8 }}
+      columns={[
+        { key: 'n', label: '#', width: 40, resizable: false, render: (_, i) => i + 1 },
+        { key: 'name', label, width: 200, resizable: false, render: r => <b title={r.name}>{r.name}</b> },
+        { key: 'total', label: 'Total', width: 70, align: 'center', resizable: false },
+        { key: 'selected', label: 'Selected', width: 84, align: 'center', resizable: false },
+        { key: 'rate', label: 'Rate', width: 64, align: 'center', resizable: false, render: r => `${pct(r.selected, r.total)}%` },
+      ]} />
   )
 }
 
 export default function InterviewsDashboard({ onDrill, notify }: { onDrill: (d: Drill) => void; notify: (m: string, t?: 'success' | 'error') => void }) {
-  const [period, setPeriod] = useState<Period>('month')
-  const [[from, to], setRange] = useState<[string, string]>(() => range('month'))
+  const compact = useCompact()
+  // Three months: a decision often comes weeks after the candidate did
+  const [period, setPeriod] = useKept<Period>('dp', 'quarter')
+  const [cf, setCf] = useKept('df', '')
+  const [ct, setCt] = useKept('dt', '')
   const [d, setD] = useState<Dash | null>(null)
+  const [base0, base1] = periodRange('quarter')
+  const [from, to] = period === 'custom' ? [cf || base0, ct || base1] : periodRange(period)
 
-  useEffect(() => {
-    apiGet<Dash>('/interviews/dashboard', { from, to }).then(setD).catch(e => notify(errMsg(e, 'Could not load the dashboard.'), 'error'))
-  }, [from, to, notify])
+  const load = () => apiGet<Dash>('/interviews/dashboard', { from, to }).then(setD).catch(e => notify(errMsg(e, 'Could not load the dashboard.'), 'error'))
+  useEffect(() => { load() }, [from, to]) // eslint-disable-line react-hooks/exhaustive-deps
+  useAutoRefresh(load)
 
-  const pick = (p: Period) => { setPeriod(p); if (p !== 'custom') setRange(range(p)) }
-  const inPeriod = { from, to }
-  const max = Math.max(1, ...(d?.days ?? []).map(x => x.held))
-  const decided = d ? d.selected + d.rejected + d.onHold + d.undecided : 0
+  const pick = (p: Period) => { if (p === 'custom') { setCf(from); setCt(to) } setPeriod(p) }
+  const open = (view: string, result = '') => onDrill({ view, result, from, to })
+
+  // What became of every candidate; together they make the total
+  const outcomes = d ? ([
+    ['Selected', d.selected, RESULT.SELECTED.color, () => open('completed', 'SELECTED')],
+    ['On hold', d.onHold, RESULT.ON_HOLD.color, () => open('completed', 'ON_HOLD')],
+    ['Rejected', d.rejected, RESULT.REJECTED.color, () => open('completed', 'REJECTED')],
+    ['No result yet', d.undecided, RESULT.PENDING.color, () => open('completed', 'PENDING')],
+    ['Waiting', d.arrived, P.gold, () => open('awaiting')],
+    ['Booked', d.scheduled, STATUS.SCHEDULED.color, () => open('scheduled')],
+    ['No-show', d.noShows, P.brick, () => open('no_show')],
+    ['Cancelled', d.cancelled, P.khaki, () => open('cancelled')],
+  ] as [string, number, string, () => void][]) : []
+
+  // One bar a day; a long period goes by week so the bars stay readable
+  const step = (d?.days.length ?? 0) > 45 ? 7 : 1
+  const bars = (d?.days ?? []).flatMap((x, i, all) => {
+    if (i % step) return []
+    const w = all.slice(i, i + step), last = w[w.length - 1].date
+    return [{ from: x.date, to: last, label: dm(x.date), full: step === 1 ? dm(x.date) : `${dm(x.date)} to ${dm(last)}`, candidates: w.reduce((s, v) => s + v.candidates, 0), held: w.reduce((s, v) => s + v.held, 0) }]
+  })
+  const openBar = (b: { payload?: { from: string; to: string } }) => b?.payload && onDrill({ view: 'all', from: b.payload.from, to: b.payload.to })
+  const cols = (c: string): React.CSSProperties => ({ display: 'grid', gridTemplateColumns: compact ? 'minmax(0, 1fr)' : c, gap: 12, marginBottom: 12, alignItems: 'start' })
 
   return (
     <div style={{ fontFamily: FONT }}>
       <FilterBar>
-        <FilterPills value={period} onChange={pick} options={[['month', 'This month'], ['last', 'Last month'], ['quarter', 'Last 3 months'], ['custom', 'Dates']]} />
-        <FilterSep />
-        <FilterDate value={from} onChange={v => { setPeriod('custom'); setRange([v || range('month')[0], to]) }} title="From" />
-        <FilterDate value={to} onChange={v => { setPeriod('custom'); setRange([from, v || todayPkt()]) }} title="To" />
+        <PeriodFilter periods={['month', 'last', 'quarter', 'custom']} dim="quarter" value={period} from={from} to={to} onPick={pick} onFrom={setCf} onTo={setCt} />
+        {period !== 'quarter' && <FilterButton onClick={() => setPeriod('quarter')}>Reset</FilterButton>}
+        {d && <FilterCount>{d.total} candidate{d.total === 1 ? '' : 's'}</FilterCount>}
       </FilterBar>
 
-      {/* Now, then the period */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(8, minmax(0, 1fr))', gap: 10, marginBottom: 12 }}>
-        <Card label="Today" value={d?.today ?? ''} color={P.navy} note="Booked or walked in today" onClick={() => onDrill({ view: 'today' })} />
-        <Card label="Waiting now" value={d?.waiting ?? ''} color="#D97706" note={d ? `Rejected after ${d.autoRejectDays} days` : ''} onClick={() => onDrill({ view: 'awaiting' })} />
-        <Card label="Upcoming" value={d?.upcoming ?? ''} color={P.teal} note="Scheduled, still to come" onClick={() => onDrill({ view: 'upcoming' })} />
-        <Card label="Booked" value={d?.booked ?? ''} color={P.navy} note={d ? `${d.walkIns} walk-in` : ''} onClick={() => onDrill({ view: 'all', ...inPeriod })} />
-        <Card label="Interviews held" value={d?.held ?? ''} color={P.navy} note="Completed in the period" onClick={() => onDrill({ view: 'completed', ...inPeriod })} />
-        <Card label="Selected" value={d ? `${d.selectionRate}%` : ''} color="#16A34A" note={d ? `${d.selected} of ${d.selected + d.rejected + d.onHold} decided` : ''} onClick={() => onDrill({ view: 'completed', result: 'SELECTED', ...inPeriod })} />
-        <Card label="No-shows" value={d ? `${d.noShowRate}%` : ''} color="#DC2626" note={d ? `${d.noShows} did not come` : ''} onClick={() => onDrill({ view: 'no_show', ...inPeriod })} />
-        <Card label="Days to decide" value={d?.daysToDecision ?? ''} color={P.purple} note="Booked to result, average" />
-      </div>
-
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.6fr) minmax(0, 1fr)', gap: 12, marginBottom: 12, alignItems: 'start' }}>
-        <Panel title="Interviews held by day">
-          {!d ? <div style={{ height: 150 }} /> : (
-            <div style={{ display: 'flex', alignItems: 'flex-end', gap: 2, height: 150, paddingTop: 8 }}>
-              {d.days.map(x => (
-                <div key={x.date} title={`${x.date}: ${x.held} held, ${x.selected} selected, ${x.booked} booked`}
-                  onClick={x.held ? () => onDrill({ view: 'completed', from: x.date, to: x.date }) : undefined}
-                  style={{ flex: 1, minWidth: 0, height: '100%', display: 'flex', alignItems: 'flex-end', cursor: x.held ? 'pointer' : 'default' }}>
-                  <div style={{ width: '100%', height: `${(x.held / max) * 100}%`, minHeight: x.held ? 3 : 0, background: P.teal, borderRadius: '4px 4px 0 0' }} />
-                </div>
-              ))}
-            </div>
-          )}
-          {d && d.days.length > 0 && <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: P.teal, marginTop: 4 }}><span>{d.days[0].date}</span><span>{d.days[d.days.length - 1].date}</span></div>}
-        </Panel>
-        <Panel title="Results of interviews held">
-          {d && (['SELECTED', 'ON_HOLD', 'REJECTED', 'PENDING'] as const).map(k => {
-            const n = k === 'SELECTED' ? d.selected : k === 'ON_HOLD' ? d.onHold : k === 'REJECTED' ? d.rejected : d.undecided
-            return (
-              <div key={k} onClick={() => onDrill({ view: 'completed', result: k, ...inPeriod })} title="Open these interviews"
-                style={{ display: 'grid', gridTemplateColumns: '96px minmax(0, 1fr) 40px', alignItems: 'center', gap: 8, height: 33, cursor: 'pointer' }}>
-                <span style={{ fontSize: 12.5, fontWeight: 700, color: P.navy }}>{RESULT[k].label}</span>
-                <span style={{ height: 8, background: '#E5F3F5', borderRadius: 4, overflow: 'hidden' }}><span style={{ display: 'block', height: 8, width: `${decided ? (n / decided) * 100 : 0}%`, background: RESULT[k].color, borderRadius: 4 }} /></span>
-                <span style={{ fontSize: 12.5, fontWeight: 700, color: P.navy, textAlign: 'right' }}>{n}</span>
+      {d && <>
+        <div style={{ ...cols('minmax(400px, 460px) minmax(0, 1fr)'), alignItems: 'stretch' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 12 }}>
+            <Kpi label="Candidates" value={d.total} tone={[P.navy, '#E8EEF7']} note={`${d.walkIns} walk-in, ${d.total - d.walkIns} booked`} onClick={() => open('all')} />
+            <Kpi label="Interviews held" value={d.held} tone={[P.teal, '#E0F2F4']} note={`${pct(d.held, d.total)}% of candidates`} onClick={() => open('completed')} />
+            <Kpi label="Selected" value={d.selected} tone={['#15803D', '#DCF5E5']} note={`${pct(d.selected, d.held)}% of interviews held, ${d.inTeam} in My Team`} onClick={() => open('completed', 'SELECTED')} />
+            <Kpi label="Days to decide" value={d.daysToDecide ?? 'None yet'} tone={['#B7791F', '#FBF0D6']} onClick={() => open('completed')}
+              note={d.decidedByHr ? `${d.decidedByHr} decided by HR` : 'No result given by HR'} hint="Average days from the candidate's arrival to the result HR gave. Automatic rejections are not counted." />
+          </div>
+          <Box title="What became of them">
+            {!d.total ? <Empty>No candidates in this period.</Empty> : <>
+              <div style={{ display: 'flex', gap: 2, height: 16, borderRadius: 4, overflow: 'hidden', marginBottom: 8 }}>
+                {outcomes.filter(o => o[1]).map(([name, n, color, go]) => <button key={name} type="button" onClick={go} title={`${name}: ${n}`} aria-label={`${name}: ${n}`} style={{ flex: n, minWidth: 4, border: 0, padding: 0, background: color, cursor: 'pointer' }} />)}
               </div>
-            )
-          })}
-        </Panel>
-      </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '0 28px' }}>
+                {outcomes.map(([name, n, color, go]) => (
+                  <button key={name} type="button" onClick={go} className="mv-pick" title="Open these interviews"
+                    style={{ display: 'flex', alignItems: 'center', gap: 8, height: 26, padding: '0 4px', border: 0, background: 'none', fontFamily: FONT, fontSize: 12.5, color: P.navy, textAlign: 'left' }}>
+                    <span style={{ width: 9, height: 9, borderRadius: 2, background: color, flexShrink: 0 }} />
+                    <span style={{ flex: 1, minWidth: 0, whiteSpace: 'nowrap' }}>{name}</span>
+                    <b>{n}</b><span style={{ width: 38, textAlign: 'right', color: P.teal }}>{pct(n, d.total)}%</span>
+                  </button>
+                ))}
+              </div>
+              {d.autoRejected > 0 && <p style={{ margin: '6px 4px 0', fontSize: 11.5, fontWeight: 600, color: '#B91C1C' }}>{d.autoRejected} of the {d.rejected} rejected got no result from HR in {d.autoRejectDays} days, so the system rejected them.</p>}
+            </>}
+          </Box>
+        </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 12, alignItems: 'start' }}>
-        <Panel title="By interviewer">
-          <Table rows={d?.byInterviewer ?? []} nameLabel="Interviewer" onRow={i => d!.byInterviewer[i].id && onDrill({ view: 'completed', interviewerId: d!.byInterviewer[i].id, ...inPeriod })} />
-        </Panel>
-        <Panel title="Where candidates come from">
-          <Table rows={d?.bySource ?? []} nameLabel="Source" />
-        </Panel>
-        <Panel title="Positions">
-          <Table rows={d?.byPosition ?? []} nameLabel="Position" onRow={i => onDrill({ view: 'all', search: d!.byPosition[i].name, ...inPeriod })} />
-        </Panel>
-      </div>
+        <div style={cols('minmax(0, 1.5fr) minmax(0, 1fr)')}>
+          <Box title={`Candidates by ${step === 7 ? 'week' : 'day'}`}>
+            <ResponsiveContainer width="100%" height={210}>
+              <BarChart data={bars} margin={{ top: 6, right: 8, left: -22, bottom: 0 }} barGap={2}>
+                <CartesianGrid strokeDasharray="3 3" stroke={P.gridLine} vertical={false} />
+                <XAxis dataKey="label" {...axis} minTickGap={14} />
+                <YAxis {...axis} allowDecimals={false} />
+                <Tooltip cursor={{ fill: '#F4F7FA' }} contentStyle={{ background: '#fff', border: `1px solid ${P.border}`, borderRadius: 6, fontSize: 11, color: P.navy }} labelStyle={{ fontWeight: 700 }}
+                  labelFormatter={(l, p) => (p?.[0]?.payload as { full?: string })?.full ?? String(l)} />
+                <Legend wrapperStyle={{ fontSize: 11, paddingTop: 2 }} iconSize={8} />
+                <Bar dataKey="candidates" name="Candidates" fill={P.navy} maxBarSize={18} radius={[3, 3, 0, 0]} cursor="pointer" onClick={openBar} />
+                <Bar dataKey="held" name="Interviews held" fill={P.teal} maxBarSize={18} radius={[3, 3, 0, 0]} cursor="pointer" onClick={openBar} />
+              </BarChart>
+            </ResponsiveContainer>
+          </Box>
+          <Box title="By interviewer"><GroupTable rows={d.byInterviewer} label="Interviewer" onRow={g => onDrill({ view: 'completed', interviewerId: g.id, from, to })} /></Box>
+        </div>
+
+        <div style={cols('repeat(2, minmax(0, 1fr))')}>
+          <Box title="Where candidates come from"><GroupTable rows={d.bySource} label="Source" /></Box>
+          <Box title="Positions"><GroupTable rows={d.byPosition} label="Position" onRow={g => onDrill({ view: 'all', search: g.name, from, to })} /></Box>
+        </div>
+      </>}
     </div>
   )
 }

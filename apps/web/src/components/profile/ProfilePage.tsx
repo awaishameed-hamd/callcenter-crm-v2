@@ -19,7 +19,7 @@ import { apiGet, apiPut, errMsg, errFields } from '@/lib/api'
 import { useAvatar, avatarUrl } from '@/lib/avatar'
 import { createPortal } from 'react-dom'
 import { cplTarget, fmtDay } from '@/lib/format'
-import { roleLabel } from '@/lib/roles'
+import { hasHrDesk, roleBase, roleLabel } from '@/lib/roles'
 import { P } from '@/lib/palette'
 import { inputCls, ICONS, Svg, Field } from '@/components/sales/saleUi'
 import type { FormField, User } from '@/types'
@@ -201,7 +201,7 @@ export function PersonLink({ id, children }: { id?: string | null; children: Rea
 
 export default function ProfilePage({ userId }: { userId?: string } = {}) {
   const other = !!userId   // someone else's, read only
-  const { updateUser } = useAuth()
+  const { user: me, updateUser } = useAuth()
   const router = useRouter()
   const compact = useCompact()
   const { avatar, save: saveAvatar, remove: removeAvatar } = useAvatar()
@@ -391,6 +391,9 @@ export default function ProfilePage({ userId }: { userId?: string } = {}) {
       <Kpi icon={BRIEFCASE} label={labelOf('department', 'Department')} value={val('department') || 'Not set'} note={roleType ?? roleLabel(profile)} tone={[P.navy, '#E3E9F3']} />
       {profile.role === 'AGENT' && <Kpi icon={CHECK} label="Monthly target" value={cplTarget(profile) ? `${cplTarget(profile)} CPL` : 'Not set'} note={other ? 'Set by HR' : 'Open Performance'} tone={['#15803D', '#DCF5E5']} onClick={other ? undefined : () => router.push('/agent/performance')} />}
       <Kpi icon={CLOCK} label="With us" value={tenure(profile.dateOfJoining) ?? 'Not set'} note={joined ? `Joined ${joined}` : undefined} tone={['#B7791F', '#FBF0D6']} />
+      {/* Not clickable on the Interviews screens: the popup is open over that very interview */}
+      {profile.hiredFrom && <Kpi icon={ICONS.calendar} label="Hired from" value="Interview" note={`${profile.hiredFrom.position}, ${fmtDay(profile.hiredFrom.completedAt?.slice(0, 10) ?? '')}`} tone={['#7B2D8E', '#F1E4F5']}
+        onClick={hasHrDesk(me) && !window.location.pathname.endsWith('/hr') ? () => router.push(`${roleBase(me)}/hr?id=${profile.hiredFrom!.id}&team=1`) : undefined} />}
       {hasLeavePage && (
         <Kpi icon={ICONS.calendar} label={`Leave taken in ${year}`} value={leaves === null ? '...' : `${taken} day${taken === 1 ? '' : 's'}`}
           note={waiting ? `${waiting} waiting for approval` : 'Open My Leaves'} tone={['#7B2D8E', '#F1E4F5']}

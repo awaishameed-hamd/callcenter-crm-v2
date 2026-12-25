@@ -37,6 +37,7 @@ export interface User {
   profileLocked: boolean
   attendanceApplicable?: boolean
   avatar?:       string | null
+  hiredFrom?:    { id: string; position: string; completedAt: string | null } | null   // My Team only: the interview they were selected in
   createdAt:     string
   extraFields?:  Record<string, unknown> | null
 }

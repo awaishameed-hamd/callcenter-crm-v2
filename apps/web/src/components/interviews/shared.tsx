@@ -1,18 +1,19 @@
 'use client'
-import { pillBtn, PageTitle, HEAD_BTN } from '@/components/ui/PageChrome'
 
-// Types, labels and small pieces shared by the HR > Interviews screens. The look is the rest of
-// the CRM's: Attendance Report cards (slate header band, uppercase labels, solid status pills),
-// Dashboard number cards, and the Approvals dialogs and buttons.
+// Types, labels and small pieces shared by the Interviews screens. The look is the rest of the CRM's: New Sale's
+// summary bar, section cards and fields, the reports' filters and tables, Payroll's number cards.
 
 import { useEffect, useState } from 'react'
 import { P } from '@/lib/palette'
-import { Svg, RAJDHANI, popFill, POP_EYEBROW, POP_TITLE } from '@/components/sales/saleUi'
+import { pillBtn, PageTitle, HEAD_BTN, FilterDate } from '@/components/ui/PageChrome'
+import PillSelect from '@/components/ui/PillSelect'
+import { Svg, Info, withAlpha, popFill, POP_EYEBROW, POP_TITLE, HEAD, HEAD_INK, BEBAS, CRISP } from '@/components/sales/saleUi'
+import { addDaysStr, monthStartStr, periodDates, weekStartStr } from '@/lib/format'
+import { useCompact } from '@/hooks/useMediaQuery'
 
 export const FONT   = "'Aptos', sans-serif"
-/** Header band of the Attendance Report detail card */
-// Card and panel bands: navy, not grey (user, 2026-12-23: "no grey, follow my design language"); the name is kept for its callers
-export const SLATE  = '#132E57'
+/** One look for every box in the module's forms, the same height, border and fill as StyledSelect beside it */
+export const inputCls = 'w-full rounded-lg border-[1.5px] border-[#E0DDD5] bg-white px-3 py-[9px] text-[13px] text-[#132E57] placeholder-gray-400 outline-none transition focus:border-teal-500 focus:ring-2 focus:ring-teal-500/20'
 export const TZ     = 'Asia/Karachi'
 /** The reminder popup asks an already open Interviews page to show one interview. */
 export const OPEN_INTERVIEW_EVENT = 'interviews:open'
@@ -42,6 +43,8 @@ export interface InterviewRow {
   arrivedAt?: string | null; completedAt?: string | null; createdAt: string
   candidate: Pick<Candidate, 'id' | 'fullName' | 'phone' | 'email' | 'city' | 'cvKey' | 'cvName'>
   interviewer?: Person | null; form?: { id: string; name: string } | null
+  /** The My Team profile made from this interview */
+  employee?: { id: string; userCode: string; displayName: string } | null
 }
 
 export interface InterviewEvent { id: string; type: string; note?: string | null; data?: any; createdAt: string; actor?: Person | null }
@@ -165,7 +168,7 @@ export function Modal({ children, width = 520, onClose }: { children: React.Reac
 const TONE = { teal: P.teal, red: '#DC2626', amber: '#D97706', green: '#16A34A' }
 
 /** Slim dialog header whose colour fades out to the right, like the Approvals approve/reject dialog. */
-export function ModalHead({ title, sub, onClose, tone = 'teal', caption = 'HR INTERVIEWS' }: { title: string; sub?: string; onClose: () => void; tone?: keyof typeof TONE; caption?: string }) {
+export function ModalHead({ title, sub, onClose, tone = 'teal', caption = 'INTERVIEWS' }: { title: string; sub?: string; onClose: () => void; tone?: keyof typeof TONE; caption?: string }) {
   const hc = TONE[tone]
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '11px 20px', color: '#fff', flexShrink: 0,
@@ -191,9 +194,9 @@ export function ErrorBox({ text }: { text: string }) {
   return <div style={{ margin: '0 0 12px', padding: '9px 12px', borderRadius: 9, background: '#FEF2F2', border: '1px solid #FECACA', color: '#B91C1C', fontSize: 12.5, fontWeight: 600 }}>{text}</div>
 }
 
-/** Uppercase Rajdhani button, the Approvals page's action buttons. */
+/** Action button in the page headings' size and font. */
 export function Btn({ children, onClick, tone = 'ghost', disabled, small, icon, title, type = 'button' }: {
-  children?: React.ReactNode; onClick?: () => void; tone?: 'primary' | 'ghost' | 'danger' | 'red' | 'success' | 'navy' | 'light'; disabled?: boolean; small?: boolean; icon?: string; title?: string; type?: 'button' | 'submit'
+  children?: React.ReactNode; onClick?: () => void; tone?: 'primary' | 'ghost' | 'danger' | 'red' | 'success' | 'navy'; disabled?: boolean; small?: boolean; icon?: string; title?: string; type?: 'button' | 'submit'
 }) {
   const look: Record<string, React.CSSProperties> = {
     primary: { background: `linear-gradient(135deg, ${P.teal} 0%, ${P.deepTeal} 100%)`, color: '#fff', border: 0, boxShadow: '0 2px 8px rgba(30,132,150,0.3)' },
@@ -202,27 +205,25 @@ export function Btn({ children, onClick, tone = 'ghost', disabled, small, icon, 
     red:     { background: 'linear-gradient(135deg, #DC2626 0%, #B91C1C 100%)', color: '#fff', border: 0 },
     danger:  { background: '#fff', color: '#DC2626', border: '1px solid #FCA5A5' },
     ghost:   { background: '#fff', color: P.navy, border: `1px solid ${P.border}` },
-    // on the slate header band
-    light:   { background: 'rgba(255,255,255,0.15)', color: '#fff', border: '1px solid rgba(255,255,255,0.3)' },
   }
   return (
     <button type={type} onClick={onClick} disabled={disabled} title={title}
-      style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: small ? '4px 10px' : '6px 13px', borderRadius: 8, fontFamily: RAJDHANI, fontSize: small ? 11.5 : 12.5, fontWeight: 700,
-        letterSpacing: '0.06em', textTransform: 'uppercase', cursor: disabled ? 'not-allowed' : 'pointer', opacity: disabled ? 0.55 : 1, whiteSpace: 'nowrap', ...look[tone] }}>
+      style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: small ? '5px 11px' : '8px 14px', borderRadius: 8, fontFamily: FONT, fontSize: small ? 11.5 : 12, fontWeight: 700,
+        cursor: disabled ? 'not-allowed' : 'pointer', opacity: disabled ? 0.55 : 1, whiteSpace: 'nowrap', ...look[tone] }}>
       {icon && <Svg d={icon} size={small ? 12 : 13} />}{children}
     </button>
   )
 }
 
-/** Option switch in the Dashboard's period style: white box, navy when chosen. */
-export function Segmented<T extends string>({ value, onChange, options, colors }: { value: T; onChange: (v: T) => void; options: [T, string][]; colors?: Partial<Record<T, string>> }) {
+/** Option switch in the Dashboard's period style: white box, navy when chosen. `tall`: as wide and high as a field beside it. */
+export function Segmented<T extends string>({ value, onChange, options, colors, tall }: { value: T; onChange: (v: T) => void; options: [T, string][]; colors?: Partial<Record<T, string>>; tall?: boolean }) {
   return (
-    <div style={{ display: 'inline-flex', gap: 2, padding: 3, borderRadius: 8, background: '#fff', border: `1px solid ${P.border}`, flexWrap: 'wrap' }}>
+    <div style={{ display: tall ? 'flex' : 'inline-flex', gap: 2, padding: 3, borderRadius: 8, background: '#fff', border: `${tall ? 1.5 : 1}px solid ${P.border}`, flexWrap: tall ? 'nowrap' : 'wrap', ...(tall ? { height: 40.5, boxSizing: 'border-box' } : {}) }}>
       {options.map(([v, label]) => {
         const on = v === value, c = colors?.[v] ?? P.navy
         return (
           <button key={v} type="button" onClick={() => onChange(v)}
-            style={{ ...pillBtn(on), background: on ? c : 'transparent' }}>
+            style={{ ...pillBtn(on), background: on ? c : 'transparent', ...(tall ? { flex: 1, padding: '0 4px', fontSize: 12 } : {}) }}>
             {label}
           </button>
         )
@@ -231,26 +232,78 @@ export function Segmented<T extends string>({ value, onChange, options, colors }
   )
 }
 
-/** Attendance Report card: white, slate header band with a light uppercase title. */
-export function Panel({ title, badge, action, children, style, bodyStyle }: { title: string; badge?: React.ReactNode; action?: React.ReactNode; children: React.ReactNode; style?: React.CSSProperties; bodyStyle?: React.CSSProperties }) {
+/** Section with New Sale's coloured heading (the company's colour, picked in Sale Form). */
+export function Panel({ title, icon, badge, action, children, bodyStyle }: { title: string; icon: string; badge?: React.ReactNode; action?: React.ReactNode; children: React.ReactNode; bodyStyle?: React.CSSProperties }) {
   return (
-    <section style={{ background: '#fff', borderRadius: 12, border: `1px solid ${P.border}`, boxShadow: '0 2px 12px rgba(0,0,0,0.06)', overflow: 'hidden', display: 'flex', flexDirection: 'column', minWidth: 0, flexShrink: 0, ...style }}>
-      <header style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 14px', background: SLATE, flexShrink: 0, minHeight: 36, boxSizing: 'border-box' }}>
-        <h3 style={{ margin: 0, fontFamily: FONT, fontSize: 13, fontWeight: 800, color: '#fff', letterSpacing: '0.06em', textTransform: 'uppercase' }}>{title}</h3>
-        {badge !== undefined && badge !== null && <span style={{ fontSize: 11, padding: '2px 8px', borderRadius: 9999, background: 'rgba(255,255,255,0.18)', color: '#fff', fontWeight: 700, fontFamily: FONT }}>{badge}</span>}
-        {action && <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6 }}>{action}</div>}
+    <section style={{ background: '#fff', borderRadius: 12, border: `1px solid ${P.border}`, minWidth: 0 }}>
+      <header style={{ display: 'flex', alignItems: 'center', gap: 8, padding: action ? '4px 6px 4px 14px' : '8px 14px', background: HEAD, color: HEAD_INK, borderRadius: '11px 11px 0 0' }}>
+        <Svg d={icon} size={14} />
+        <h3 style={{ margin: 0, fontFamily: FONT, fontSize: 11, fontWeight: 700, letterSpacing: '0.07em', textTransform: 'uppercase' }}>{title}</h3>
+        {badge != null && <span style={{ fontFamily: FONT, fontSize: 11, fontWeight: 700, padding: '0 8px', borderRadius: 99, border: `1px solid ${HEAD_INK}` }}>{badge}</span>}
+        {action && <div style={{ marginLeft: 'auto' }}>{action}</div>}
       </header>
-      <div style={{ padding: '12px 14px 14px', minHeight: 0, ...bodyStyle }}>{children}</div>
+      <div style={{ padding: '12px 14px 14px', ...bodyStyle }}>{children}</div>
     </section>
   )
 }
 
-/** Uppercase label as in the Attendance Report dialogs. */
-export const labelStyle: React.CSSProperties = { fontSize: 11, fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: P.teal, fontFamily: FONT }
+/** White box with a plain navy heading, as on the Sales Dashboard; the heading opens `onAll` when given. */
+export function Box({ title, onAll, children }: { title: string; onAll?: () => void; children: React.ReactNode }) {
+  return (
+    <section style={{ background: '#fff', borderRadius: 8, padding: '12px 14px', boxShadow: P.shadow, minWidth: 0 }}>
+      <div style={{ display: 'flex', alignItems: 'baseline', marginBottom: 8 }}>
+        <h3 style={{ margin: 0, color: P.navy, fontSize: 12, fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', fontFamily: FONT }}>{title}</h3>
+        {onAll && <button type="button" onClick={onAll} style={{ marginLeft: 'auto', border: 0, background: 'none', padding: 0, cursor: 'pointer', fontFamily: FONT, fontSize: 11.5, fontWeight: 700, color: P.teal }}>See all</button>}
+      </div>
+      {children}
+    </section>
+  )
+}
+export const Empty = ({ children }: { children: React.ReactNode }) => <div style={{ padding: '16px 4px', textAlign: 'center', fontSize: 12.5, color: P.teal, fontFamily: FONT }}>{children}</div>
 
-/** Navy tag with gold text, the Attendance Report's month headings. */
-export function SectionTag({ children }: { children: React.ReactNode }) {
-  return <span style={{ display: 'inline-block', padding: '5px 12px', background: P.navy, borderRadius: 8, fontFamily: FONT, fontSize: 12, fontWeight: 700, color: P.gold, letterSpacing: '0.07em', textTransform: 'uppercase' }}>{children}</span>
+/** New Sale's summary bar for a candidate: the name on a teal fade, a few facts, the buttons; `below` is a second strip. */
+export function CandidateBar({ eyebrow, name, sub, below, children }: { eyebrow: string; name: string; sub: string; below?: React.ReactNode; children: React.ReactNode }) {
+  const compact = useCompact(), fade = (a: number, at: number) => `${withAlpha(P.teal, a)} ${at}%`
+  return (
+    <div style={{ background: '#fff', borderRadius: 14, overflow: 'hidden', marginBottom: 12, border: `1px solid ${P.border}`, boxShadow: '0 8px 22px -18px rgba(19,46,87,0.6)', fontFamily: FONT }}>
+      <div style={{ display: 'flex', alignItems: 'stretch', flexWrap: compact ? 'wrap' : 'nowrap' }}>
+        <div style={{ padding: '10px 80px 10px 20px', minWidth: 230, flexShrink: 0, color: '#fff', background: `linear-gradient(90deg, ${fade(1, 0)}, ${fade(1, 48)}, ${fade(0.88, 58)}, ${fade(0.62, 69)}, ${fade(0.36, 79)}, ${fade(0.16, 88)}, ${fade(0.05, 95)}, ${fade(0, 100)})` }}>
+          <p style={{ margin: 0, fontSize: 10.5, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', opacity: 0.9 }}>{eyebrow}</p>
+          <p title={name} style={{ margin: '3px 0 0', fontFamily: BEBAS, ...CRISP, fontSize: 22, letterSpacing: '0.05em', lineHeight: 1.05, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: 230 }}>{name}</p>
+          <p style={{ margin: '1px 0 0', fontSize: 12, opacity: 0.9 }}>{sub}</p>
+        </div>
+        {children}
+      </div>
+      {below && <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap', padding: '8px 14px', borderTop: `1px solid ${P.border}` }}>{below}</div>}
+    </div>
+  )
+}
+
+/** Label over a value, as New Sale and Approvals show one */
+export const Detail = Info
+
+// ── Dates, as the General Report filters them: a period, and two dates only for Custom ──
+export type Period = 'all' | 'today' | 'week' | 'month' | 'last' | 'quarter' | 'custom'
+const PERIOD_LABEL: Record<Period, string> = { all: 'All Dates', today: 'Today', week: 'This Week', month: 'This Month', last: 'Last Month', quarter: 'Last 3 Months', custom: 'Custom' }
+/** From and to of a period in Pakistan dates. `ahead`: a week or month runs to its last day, for interviews still to come. */
+export function periodRange(p: Period, ahead = false): [string, string] {
+  const t = todayPkt(), first = monthStartStr(t), lastEnd = addDaysStr(first, -1)
+  if (p === 'last') return [monthStartStr(lastEnd), lastEnd]
+  if (p === 'quarter') return [monthStartStr(addDaysStr(monthStartStr(lastEnd), -1)), t]
+  if (p === 'week' && ahead) return [weekStartStr(t), addDaysStr(weekStartStr(t), 6)]
+  if (p === 'month' && ahead) return [first, addDaysStr(monthStartStr(addDaysStr(first, 32)), -1)]
+  const d = periodDates(p, t)
+  return d ? [d.dateFrom, d.dateTo] : ['', '']
+}
+export function PeriodFilter({ periods, value, dim, from, to, onPick, onFrom, onTo }: {
+  periods: Period[]; value: Period; dim: Period; from: string; to: string; onPick: (p: Period) => void; onFrom: (v: string) => void; onTo: (v: string) => void
+}) {
+  return (
+    <>
+      <PillSelect value={value} onChange={v => onPick(v as Period)} dimValue={dim} minWidth={150} searchable={false} options={periods.map(p => ({ value: p, label: PERIOD_LABEL[p] }))} />
+      {value === 'custom' && <><FilterDate value={from} onChange={onFrom} title="From" /><FilterDate value={to} onChange={onTo} title="To" /></>}
+    </>
+  )
 }
 
 /** Head of a screen opened inside Interviews (a form, an interview): title, pills, actions and a Back that closes it. */
@@ -274,13 +327,6 @@ export function ScreenHead({ title, sub, pills, actions, onBack }: { title: Reac
   )
 }
 
-/** A light pill for a screen head: position, time, status. */
-export function HeadPill({ bg = P.fillTeal, text = P.navy, children }: { bg?: string; text?: string; children: React.ReactNode }) {
-  return <span style={{ fontSize: 11.5, padding: '3px 10px', borderRadius: 9999, background: bg, color: text, fontWeight: 700, fontFamily: FONT, whiteSpace: 'nowrap', flexShrink: 0 }}>{children}</span>
-}
-
-export const SCREEN_CARD: React.CSSProperties = { background: '#fff', border: `1px solid ${P.border}`, borderRadius: 12, padding: '14px 18px', boxShadow: '0 2px 12px rgba(0,0,0,0.04)' }
-
 // ── Where an interview stands (user, 2026-12-23): the list is grouped into stages, each with its own lanes ──
 export type Stage = 'desk' | 'scheduled' | 'decisions' | 'all'
 export const STAGES: [Stage, string][] = [['desk', "Today's Desk"], ['scheduled', 'Scheduled'], ['decisions', 'Decisions'], ['all', 'All Interviews']]
@@ -288,10 +334,13 @@ export const LANES = {
   today:     { label: 'Today',          stage: 'desk',      view: 'today',     result: '' },
   waiting:   { label: 'Waiting now',    stage: 'desk',      view: 'awaiting',  result: '' },
   upcoming:  { label: 'Upcoming',       stage: 'scheduled', view: 'upcoming',  result: '' },
+  booked:    { label: 'All booked',     stage: 'scheduled', view: 'scheduled', result: '' },
   no_show:   { label: 'No-show',        stage: 'scheduled', view: 'no_show',   result: '' },
   cancelled: { label: 'Cancelled',      stage: 'scheduled', view: 'cancelled', result: '' },
   decide:    { label: 'To decide',      stage: 'decisions', view: 'completed', result: 'PENDING' },
   selected:  { label: 'Selected',       stage: 'decisions', view: 'completed', result: 'SELECTED' },
+  to_add:    { label: 'Not in My Team yet', stage: 'decisions', view: 'to_add', result: '' },
+  in_team:   { label: 'In My Team',     stage: 'decisions', view: 'in_team',   result: '' },
   on_hold:   { label: 'On hold',        stage: 'decisions', view: 'completed', result: 'ON_HOLD' },
   rejected:  { label: 'Rejected',       stage: 'decisions', view: 'completed', result: 'REJECTED' },
   completed: { label: 'All completed',  stage: 'decisions', view: 'completed', result: '' },
@@ -302,16 +351,9 @@ export const lanesOf = (s: Stage) => (Object.keys(LANES) as Lane[]).filter(k => 
 /** The lane for a view and result (a Dashboard figure), else All */
 export const laneFor = (view: string, result = '') => (Object.keys(LANES) as Lane[]).find(k => LANES[k].view === view && LANES[k].result === result) ?? 'all'
 
-/** Small label over a value, for read-only details. */
-export function Detail({ label, children, span = 1 }: { label: string; children?: React.ReactNode; span?: number }) {
-  const empty = children === null || children === undefined || children === ''
-  return (
-    <div style={{ gridColumn: `span ${span}`, minWidth: 0 }}>
-      <div style={labelStyle}>{label}</div>
-      <div style={{ fontSize: 13, fontWeight: 600, color: empty ? '#7F9BB8' : P.navy, wordBreak: 'break-word', marginTop: 2, fontFamily: FONT }}>{empty ? 'Not entered' : children}</div>
-    </div>
-  )
-}
+/** Opens My Team's new profile form, filled from the candidate of this interview */
+export const addToTeamHref = (u: { role?: string } | null | undefined, interviewId: string) =>
+  `${u?.role === 'ADMIN' ? '/admin/users' : u?.role === 'DIRECTOR' ? '/director/users' : '/manager/team'}?fromInterview=${interviewId}`
 
 /** Copies text and shows a tick for a moment. */
 export function CopyBtn({ text }: { text: string }) {

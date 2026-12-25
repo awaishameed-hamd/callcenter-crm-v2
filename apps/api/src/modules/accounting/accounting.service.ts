@@ -587,8 +587,9 @@ export class AccountingService {
     if (found.length !== accountIds.length) fail('One or more selected accounts are invalid.')
     const heading = found.find(a => !a.isPosting)
     if (heading) fail(`${heading.accountName} is a heading with sub-accounts. Pick one of its sub-accounts.`)
-    // A bank or cash account holds one currency: a PKR entry must not land on a USD account, or Banking shows the wrong figure.
-    const wrongCur = found.find(a => isMoneyAccount(a) && a.currency !== currency)
+    // A foreign bank or cash account is counted in its own currency, so a PKR entry on it would show the wrong figure in
+    // Banking. A PKR account is counted in rupees, so a USD entry at its rate is right there.
+    const wrongCur = found.find(a => isMoneyAccount(a) && a.currency !== 'PKR' && a.currency !== currency)
     if (wrongCur) fail(`${wrongCur.accountName} is a ${wrongCur.currency} account. Use ${wrongCur.currency} for an entry on it.`)
     const partyIds = [...new Set([partyId, ...lines.map(l => l.partyId)].filter((x): x is string => !!x))]
     if (partyIds.length && (await this.prisma.accountingParty.count({ where: { id: { in: partyIds } } })) !== partyIds.length) {

@@ -8,6 +8,8 @@ import { V, fail, defined, pageArgs, toPage, csvRow } from '../../common/utils/v
 import { BUSINESS_TZ, dateOnly, fmtDateOnly, todayIn } from '../../common/utils/time'
 import { readPersonFields, assertEmailReceivesMail } from '../../common/utils/profile-rules'
 import { cleanCode, staffCode } from '../../common/utils/staff-code'
+import { assertHrDesk } from '../../common/utils/staff-policy'
+import { NOT_IN_TEAM } from '../interviews/interviews.service'
 
 // Support staff are last: whoever can add agents can add them (the controller keeps agents out)
 const HIERARCHY: Role[] = [Role.ADMIN, Role.DIRECTOR, Role.MANAGER, Role.IT, Role.AGENT, Role.SUPPORT]
@@ -24,6 +26,8 @@ export const USER_SELECT = {
   isActive: true, inactiveSince: true, profileLocked: true, attendanceApplicable: true,
   avatar: true, createdAt: true, extraFields: true,
 } satisfies Prisma.UserSelect
+/** My Team also shows the interview a person was hired from */
+const TEAM_SELECT = { ...USER_SELECT, hiredFrom: { select: { id: true, position: true, completedAt: true } } } satisfies Prisma.UserSelect
 
 type Actor = { id: string; role: Role }
 
@@ -89,7 +93,7 @@ export class UsersService {
 
   /** One person, only from the roles this viewer's My Team lists. */
   async findOne(actor: Actor, id: string) {
-    const u = await this.prisma.user.findFirst({ where: { id, role: { in: this.scopeRoles(actor) } }, select: USER_SELECT })
+    const u = await this.prisma.user.findFirst({ where: { id, role: { in: this.scopeRoles(actor) } }, select: TEAM_SELECT })
     if (!u) throw new NotFoundException('This profile is not open to you.')
     return u
   }
@@ -97,7 +101,7 @@ export class UsersService {
   async findAll(actor: Actor, q: Record<string, string | undefined>) {
     const where = this.listWhere(actor, q)
     const term = q.search?.trim().toLowerCase()
-    const all = await this.prisma.user.findMany({ where, select: USER_SELECT })
+    const all = await this.prisma.user.findMany({ where, select: TEAM_SELECT })
     const rows = this.sortByHierarchy(term ? all.filter(u => [u.userCode, u.displayName, u.firstName, u.lastName, u.email, u.phone].some(v => v?.toLowerCase().includes(term))) : all)
     if (q.format === 'csv') return this.exportCsv(rows)
     if (q.perPage === 'all') return rows
@@ -198,18 +202,29 @@ export class UsersService {
     await this.assertDepartment(data.department as string | null | undefined)
     await assertEmailReceivesMail(data.email as string | null | undefined)
     await this.assertUnique(userCode, data.email as string | null | undefined)
+    const interviewId = V.str(b.fromInterviewId, 'Interview')   // a selected candidate added to My Team
+    if (interviewId) assertHrDesk(actor)
+    const hashed = await hashSecret(password)
 
-    return this.prisma.user.create({
-      data: {
-        ...(data as Prisma.UserCreateInput),
-        ...(role === Role.AGENT ? this.readTarget(b) : {}),
-        userCode,
-        role,
-        password: await hashSecret(password),
-        createdBy: { connect: { id: actor.id } },
-        attendanceApplicable: attendanceApplies(role, data.managerType as string | undefined),
-      },
-      select: USER_SELECT,
+    return this.prisma.$transaction(async tx => {
+      const made = await tx.user.create({
+        data: {
+          ...(data as Prisma.UserCreateInput),
+          ...(role === Role.AGENT ? this.readTarget(b) : {}),
+          userCode,
+          role,
+          password: hashed,
+          createdBy: { connect: { id: actor.id } },
+          attendanceApplicable: attendanceApplies(role, data.managerType as string | undefined),
+        },
+        select: USER_SELECT,
+      })
+      if (interviewId) {
+        const { count } = await tx.interview.updateMany({ where: { id: interviewId, ...NOT_IN_TEAM }, data: { employeeId: made.id } })
+        if (!count) fail('This candidate is not selected, or is in My Team already.')
+        await tx.interviewEvent.create({ data: { interviewId, type: 'CONVERTED', actorId: actor.id, note: `Added to My Team as ${userCode}.` } })
+      }
+      return made
     })
   }
 

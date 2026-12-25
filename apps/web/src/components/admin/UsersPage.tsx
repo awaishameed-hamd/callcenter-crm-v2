@@ -21,6 +21,9 @@ import { ProfilePopup } from '@/components/profile/ProfilePage'
 import { UserAccessTab } from '@/components/crm/UserAccessTab'
 import { COL_SPAN, inputCls, iStyle, readOnlyStyle, labelStyle, roleName, formatCNIC, Field, SectionCard, Modal, DynamicField, DisplayNameInput } from './userFormUi'
 import { useKept } from '@/lib/drill'
+import { hasHrDesk, roleBase } from '@/lib/roles'
+import { useRouter } from 'next/navigation'
+import SelectedPicker from '@/components/interviews/SelectedPicker'
 
 // Support staff (office boys, guards, cooks) are payroll only: no sign in, present by default
 const HIERARCHY: Role[] = [Role.ADMIN, Role.DIRECTOR, Role.MANAGER, Role.IT, Role.AGENT, Role.SUPPORT]
@@ -37,11 +40,11 @@ const ROLE_BADGE: Record<string, { bg: string; color: string }> = {
 const ALL_COLUMNS = [
   { key: 'userId', label: 'User ID' }, { key: 'name', label: 'Name' }, { key: 'role', label: 'Role' },
   { key: 'roleType', label: 'Role Type' }, { key: 'department', label: 'Department' }, { key: 'contact', label: 'Contact' },
-  { key: 'joined', label: 'Joined' }, { key: 'salary', label: 'Basic Salary' }, { key: 'status', label: 'Status' },
+  { key: 'joined', label: 'Joined' }, { key: 'salary', label: 'Basic Salary' }, { key: 'hiredFrom', label: 'Hired From' }, { key: 'status', label: 'Status' },
 ]
 const ALL_COL_KEYS = ALL_COLUMNS.map(c => c.key)
-const COL_WIDTH: Record<string, number> = { userId: 85, name: 160, role: 95, roleType: 165, department: 110, contact: 140, joined: 95, salary: 110, status: 100 }
-const LS_COLS = 'mv_users_cols_v3'
+const COL_WIDTH: Record<string, number> = { userId: 85, name: 160, role: 95, roleType: 165, department: 110, contact: 140, joined: 95, salary: 110, hiredFrom: 150, status: 100 }
+const LS_COLS = 'mv_users_cols_v4'
 const DEFAULT_PASSWORD = '12345678'
 const CORE_KEYS = new Set(STANDARD_FIELD_KEYS.user)
 const SALARY_KEYS = ['basic_salary', 'punctuality_allowance', 'travelling_allowance', 'other_allowance']
@@ -317,6 +320,8 @@ function Confirm({ children, onCancel, onConfirm, confirmLabel, confirmCls }: { 
 
 export default function UsersPage() {
   const { user: me } = useAuth()
+  const router = useRouter()
+  const hrDesk = hasHrDesk(me)
   const pos = HIERARCHY.indexOf(me?.role as Role)
   const allowedRoles = pos >= 0 ? HIERARCHY.slice(pos + 1) : []
   const canManage = (u: User) => allowedRoles.includes(u.role)
@@ -328,8 +333,9 @@ export default function UsersPage() {
   const [search, setSearch]   = useKept('q', '')
   const [loading, setLoading] = useState(true)
   const [showCreate, setShowCreate] = useState(false)
-  // Opened from an interview's Make Employee: the candidate's details, and the interview to link the profile to
-  const [fromIv, setFromIv] = useState<{ id: string; prefill: Form } | null>(null)
+  // A selected candidate being added: their details, and the interview to link the profile to
+  const [fromIv, setFromIv] = useState<{ id: string; position: string; prefill: Form } | null>(null)
+  const [picking, setPicking] = useState(false)
   const [editUser, setEditUser]     = useState<User | null>(null)
   const [disableUser, setDisableUser] = useState<User | null>(null)
   const [disableDate, setDisableDate] = useState('')
@@ -350,22 +356,27 @@ export default function UsersPage() {
   }, [])
   useEffect(() => { lsSet(LS_COLS, visibleCols) }, [visibleCols])
 
-  useEffect(() => {
-    const id = new URLSearchParams(window.location.search).get('fromInterview')
-    if (!id) return
-    window.history.replaceState(null, '', window.location.pathname)
-    apiGet<{ candidate: Record<string, any> }>(`/interviews/${id}`).then(({ candidate: c }) => {
+  const addFromInterview = (id: string) => {
+    setPicking(false)
+    apiGet<{ position: string; candidate: Record<string, any> }>(`/interviews/${id}`).then(({ position, candidate: c }) => {
       const words = String(c.fullName ?? '').trim().split(/\s+/)
       const day = (v?: string | null) => (v ? String(v).slice(0, 10) : '')
       const prefill: Form = {
-        displayName: c.fullName ?? '', first_name: words[0] ?? '', last_name: words.length > 1 ? words[words.length - 1] : '', mid_name: words.slice(1, -1).join(' '),
+        displayName: (words[0] ?? '').split('-')[0], first_name: words[0] ?? '', last_name: words.length > 1 ? words[words.length - 1] : '', mid_name: words.slice(1, -1).join(' '),
         father_name: c.fatherName ?? '', email: c.email ?? '', phone: c.phone ?? '', cnic: c.cnic ?? '', date_of_birth: day(c.dateOfBirth),
         date_of_joining: day(c.availableFrom) || businessToday(), current_address: c.address ?? '', permanent_address: c.address ?? '',
         experience: c.experienceYears !== null && c.experienceYears !== undefined ? String(Number(c.experienceYears)) : '',
         ...(allowedRoles.includes(Role.AGENT) ? { role: Role.AGENT } : {}),
       }
-      setFromIv({ id, prefill }); setShowCreate(true)
+      setFromIv({ id, position, prefill }); setShowCreate(true)
     }).catch(e => setToast({ message: errMsg(e, 'Could not read the interview.'), type: 'error' }))
+  }
+  // Opened with Add to My Team on an interview
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get('fromInterview')
+    if (!id) return
+    window.history.replaceState(null, '', window.location.pathname)
+    addFromInterview(id)
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const fetchUsers = useCallback(async (silent = false) => {
@@ -398,11 +409,8 @@ export default function UsersPage() {
     setBusy(true); setFormErrors({})
     try {
       if (editUser) await apiPut(`/users/${editUser.id}`, payload)
-      else {
-        const made = await apiPost<{ id: string }>('/users', payload)
-        if (fromIv) await apiPost(`/interviews/${fromIv.id}/converted`, { userId: made.id }).catch(() => {})
-      }
-      setToast({ message: editUser ? 'User updated successfully.' : fromIv ? 'Employee profile made and linked to the interview.' : 'User created successfully.', type: 'success' })
+      else await apiPost('/users', fromIv ? { ...payload, fromInterviewId: fromIv.id } : payload)
+      setToast({ message: editUser ? 'User updated successfully.' : fromIv ? 'Added to My Team and linked to the interview.' : 'User created successfully.', type: 'success' })
       setEditUser(null); setShowCreate(false); setFromIv(null)
       fetchUsers()
     } catch (e) {
@@ -472,6 +480,10 @@ export default function UsersPage() {
       case 'contact': return <span style={{ fontSize: 12, color: P.slate }}>{u.email ?? u.phone ?? 'N/A'}</span>
       case 'joined': return <span style={{ fontSize: 12, color: P.slate }}>{fmtDay(u.dateOfJoining?.slice(0, 10) ?? u.createdAt)}</span>
       case 'salary': return <span style={{ fontSize: 12, fontWeight: 600, color: '#000' }}>{fmtPKR(u.basicSalary)}</span>
+      case 'hiredFrom': return !u.hiredFrom ? <span style={{ fontSize: 12, color: P.slate }}>Direct</span>
+        : hrDesk ? <button type="button" title={`Open the interview for ${u.hiredFrom.position}`} onClick={e => { e.stopPropagation(); router.push(`${roleBase(me)}/hr?id=${u.hiredFrom!.id}&team=1`) }}
+            style={{ border: 0, background: 'none', padding: 0, cursor: 'pointer', fontSize: 12, fontWeight: 700, color: P.teal }}>Interview, {fmtDay(u.hiredFrom.completedAt?.slice(0, 10) ?? '')}</button>
+        : <span style={{ fontSize: 12, color: P.slate }}>Interview</span>
       case 'status': return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
           {inactive ? (
@@ -511,8 +523,9 @@ export default function UsersPage() {
           <div style={{ padding: '20px 28px' }}><UserAccessTab setToast={setToast} /></div>
         </Modal>
       )}
+      {picking && <SelectedPicker onPick={addFromInterview} onClose={() => setPicking(false)} />}
       {showCreate && (
-        <Modal title={fromIv ? `New Employee: ${fromIv.prefill.displayName}` : 'Create New User'} onClose={() => { setShowCreate(false); setFromIv(null); setFormErrors({}) }}>
+        <Modal title={fromIv ? `New Employee: ${[fromIv.prefill.first_name, fromIv.prefill.mid_name, fromIv.prefill.last_name].filter(Boolean).join(' ')}, selected for ${fromIv.position}` : 'Create New User'} onClose={() => { setShowCreate(false); setFromIv(null); setFormErrors({}) }}>
           <UserForm prefill={fromIv?.prefill} allowedRoles={allowedRoles} onSubmit={save} onCancel={() => { setShowCreate(false); setFromIv(null); setFormErrors({}) }} loading={busy} errors={formErrors} />
         </Modal>
       )}
@@ -564,6 +577,7 @@ export default function UsersPage() {
         <PageHeader title="My Team" actions={<>
           {me?.role === Role.ADMIN && <SecondaryButton onClick={() => setShowAccess(true)}>User Access</SecondaryButton>}
           <SecondaryButton onClick={handleExport} disabled={exporting}><DownloadIcon /> {exporting ? 'Exporting' : 'Export Excel'}</SecondaryButton>
+          {hrDesk && <SecondaryButton onClick={() => setPicking(true)}>Add from Interviews</SecondaryButton>}
           {allowedRoles.length > 0 && <PrimaryButton onClick={() => { setShowCreate(true); setFormErrors({}) }}><PlusIcon /> New User</PrimaryButton>}
         </>} />
 

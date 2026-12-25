@@ -83,7 +83,7 @@ function navFor(user: NonNullable<ReturnType<typeof useAuth>['user']>): NavItem[
       it('attReport', 'Attendance Report', `${b}/attendance/report`),
       it('attApproval', 'Attendance Approval', `${b}/attendance/approval`),
       it('dailyAtt', 'Daily Attendance', `${b}/attendance/daily`),
-      it('interviews', 'HR', `${b}/hr`),
+      it('interviews', 'Interviews', `${b}/hr`),
       it('accounting', 'Accounting', `${b}/accounting`),   // WhatsApp Inbox lives under Accounting now (user, 2026-12-05)
       it('payroll', 'Payroll', `${b}/payroll`),
       it('invoicesDue', 'Invoices Due', `${b}/invoices-due`),
@@ -104,7 +104,7 @@ function navFor(user: NonNullable<ReturnType<typeof useAuth>['user']>): NavItem[
       it('attReport', 'Attendance Report', `${b}/attendance/report`),
       it('attApproval', 'Attendance Approval', `${b}/attendance/approval`),
       it('dailyAtt', 'Daily Attendance', `${b}/attendance/daily`),
-      it('interviews', 'HR', `${b}/hr`),
+      it('interviews', 'Interviews', `${b}/hr`),
       it('accounting', 'Accounting', `${b}/accounting`),   // Directors have Accounting too, WhatsApp Inbox inside it (user, 2026-12-11)
       it('payroll', 'Payroll', `${b}/payroll`),
       it('invoicesDue', 'Invoices Due', `${b}/invoices-due`),
@@ -119,7 +119,7 @@ function navFor(user: NonNullable<ReturnType<typeof useAuth>['user']>): NavItem[
         it('team', 'My Team', `${b}/team`),
         it('fines', 'Fines & Bonuses', `${b}/fines`, 'payroll'),   // bonuses and docks (user, 2026-12-22)
         it('empPerf', 'Performance', `${b}/performance`, 'performance'),
-        it('interviews', 'HR', `${b}/hr`),
+        it('interviews', 'Interviews', `${b}/hr`),
         it('workingDays', 'Manage Working Days', `${b}/attendance/working-days`),
         it('myAtt', 'My Attendance', `${b}/attendance`),
         it('myLeaves', 'Leave', `${b}/leaves`),
