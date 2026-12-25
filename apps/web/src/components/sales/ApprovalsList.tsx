@@ -77,10 +77,10 @@ export default function ApprovalsList({ viewSwitch, actions, onOpen, othersOn }:
   // A small figure on a card lists its own sales
   const line = (label: string, s: string) => ({ label, value: <span className="mv-drill" title="List these sales" onClick={e => { e.stopPropagation(); set({ stage: s }) }}>{n(s)}</span> })
   const cards = [
-    { label: 'TOTAL SALES', color: P.navy, s: '', hint: 'In the filters below', lines: [line('Waiting', WAITING), line('Decided', `${FINAL_APPROVED},${ALL_REJECTED}`)] },
-    { label: 'MANAGER APPROVAL', color: P.gold, s: PENDING, hint: 'Waiting for a manager' },
-    { label: 'FINAL APPROVAL', color: P.teal, s: APPROVED, hint: 'Waiting for the director' },
-    { label: 'FINAL APPROVED', color: P.forest, s: FINAL_APPROVED, hint: 'Approved by the director' },
+    { label: 'TOTAL SALES', color: P.navy, s: '', lines: [line('Waiting', WAITING), line('Decided', `${FINAL_APPROVED},${ALL_REJECTED}`)] },
+    { label: 'MANAGER APPROVAL', color: P.gold, s: PENDING },
+    { label: 'FINAL APPROVAL', color: P.teal, s: APPROVED },
+    { label: 'FINAL APPROVED', color: P.forest, s: FINAL_APPROVED },
     { label: 'REJECTED', color: P.brick, s: ALL_REJECTED, lines: [line('By Agent', AGENT_REJECTED), line('By Manager', DISAPPROVED), line('By Director', FINAL_DISAPPROVED)] },
   ]
 
@@ -105,15 +105,15 @@ export default function ApprovalsList({ viewSwitch, actions, onOpen, othersOn }:
   return (
     <PageShell>
       <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '8px 14px', minHeight: 52, marginBottom: 8, paddingLeft: sidebarCollapsed ? 34 : 0 }}>
-        {viewSwitch}
         <PageTitle>Sales Approval</PageTitle>
+        {viewSwitch}
         <div style={{ marginLeft: 'auto' }}>{actions}</div>
       </div>
 
       {error && <div style={{ background: '#FEE2E2', border: '1px solid #FCA5A5', borderRadius: 6, padding: '8px 12px', fontSize: 12, color: '#991B1B', marginBottom: 10 }}>{error}</div>}
 
       <div className="grid grid-cols-2 xl:grid-cols-5" style={{ gap: 10, marginBottom: 10 }}>
-        {cards.map(c => <StatCard key={c.label} label={c.label} color={c.color} value={n(c.s)} hint={c.hint} lines={c.lines} loading={!counts}
+        {cards.map(c => <StatCard key={c.label} label={c.label} color={c.color} value={n(c.s)} lines={c.lines} slim loading={!counts}
           on={stage === c.s} title="List these sales" onClick={() => set({ stage: c.s })} />)}
       </div>
 
