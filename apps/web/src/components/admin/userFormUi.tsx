@@ -173,7 +173,7 @@ export function DynamicField({ field, value, onChange, error, plain, locked }: {
       <div className="relative">
         {/* No Rs sign on rupee amounts (user, 2026-12-18) */}
         {field.fieldType === 'amount_usd' && <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm font-semibold select-none">$</span>}
-        <MoneyInput whole={field.fieldType === 'amount_pkr'} value={value} onChange={v => onChange(key, v)} placeholder={field.placeholder ?? (field.fieldType === 'amount_pkr' ? '0' : '0.00')} className={`${inputCls} ${field.fieldType === 'amount_usd' ? 'pl-7' : ''} ${err}`} />
+        <MoneyInput whole={field.fieldType === 'amount_pkr'} value={value} onChange={v => onChange(key, v)} placeholder={field.fieldType === 'amount_pkr' ? '0' : field.placeholder ?? '0.00'} className={`${inputCls} ${field.fieldType === 'amount_usd' ? 'pl-7' : ''} ${err}`} />
       </div>
     )
   } else if (field.fieldType === 'number') {
