@@ -3,6 +3,8 @@
 // Look shared by the agent's New Sale page and the Approvals detail panel: cards with a coloured heading,
 // Rajdhani field labels, the summary bar blocks and the CPA/CPL badge.
 
+import { CustomerStatus } from '@crm/shared'
+import { pillBtn, PILL_BOX } from '@/components/ui/PageChrome'
 import { P } from '@/lib/palette'
 import { SALE_HEAD_DEFAULT } from '@/lib/saleHead'
 
@@ -16,6 +18,37 @@ export const popFill = (c?: string) => (c && /^#(DC2626|B91C1C)$/i.test(c) ? '#D
 export const POP_EYEBROW = { fontFamily: FONT, fontWeight: 600, fontSize: 10.5, letterSpacing: '0.08em', textTransform: 'uppercase', opacity: 0.9 } as const
 export const POP_TITLE = { fontFamily: FONT, fontSize: 18, fontWeight: 700, lineHeight: 1.15 } as const
 export const inputCls  = 'w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-gray-800 placeholder-gray-400 outline-none transition focus:bg-white focus:border-teal-500 focus:ring-2 focus:ring-teal-500/20'
+
+/** Pending plus manager-approved: everything still waiting on someone */
+export const AWAITING = 'AWAITING'
+/** One colour per queue, used by the stage pills, their underline bars and the list rows (argroup Tasks style). */
+export const STATUS_COLOR: Record<string, string> = {
+  [CustomerStatus.PENDING]:  '#1565C0',
+  [CustomerStatus.APPROVED]: '#1E8496',
+  [AWAITING]:                '#C25A1F',
+}
+
+/** The approval stages as pills with their counts, on top of both views of Sales Approval. */
+export function StagePills({ value, onChange, items }: { value: string; onChange: (key: string) => void; items: { key: string; label: string; count: number; color: string }[] }) {
+  return (
+    <div style={PILL_BOX}>
+      {items.map(({ key, label, count, color }) => {
+        const active = value === key
+        return (
+          <button key={key} type="button" aria-pressed={active} onClick={() => onChange(key)}
+            style={{ ...pillBtn(active), display: 'flex', alignItems: 'stretch', gap: 5, paddingRight: count > 0 ? 4 : 13 }}>
+            <span style={{ display: 'flex', alignItems: 'center' }}>{label}</span>
+            {count > 0 && (
+              <span style={{ background: active ? 'rgba(255,255,255,0.25)' : color, color: '#fff', fontSize: 10, fontWeight: 700, padding: '0 6px', borderRadius: 3, lineHeight: 1, display: 'flex', alignItems: 'center' }}>
+                {count > 999 ? '999+' : count}
+              </span>
+            )}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
 
 /** A one-line field's size where boxes sit in cards that must not grow when editing starts. */
 export const SLIM: React.CSSProperties = { height: 28, padding: '0 10px' }

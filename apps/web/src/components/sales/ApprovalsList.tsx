@@ -22,7 +22,7 @@ import { P } from '@/lib/palette'
 import { isFinalApprover } from '@/lib/roles'
 import { useVerticals } from '@/lib/verticals'
 import type { Customer, Page } from '@/types'
-import { EyeIcon, VIEWED } from './saleUi'
+import { AWAITING, EyeIcon, StagePills, STATUS_COLOR, VIEWED } from './saleUi'
 
 const { PENDING, APPROVED, DISAPPROVED, FINAL_APPROVED, FINAL_DISAPPROVED, AGENT_REJECTED } = CustomerStatus
 const WAITING = `${PENDING},${APPROVED}`
@@ -110,6 +110,14 @@ export default function ApprovalsList({ viewSwitch, actions, onOpen, othersOn }:
       <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '8px 14px', minHeight: 52, marginBottom: 8, paddingLeft: sidebarCollapsed ? 34 : 0 }}>
         <PageTitle>Sales Approval</PageTitle>
         {viewSwitch}
+        {/* The Default view's pills (user, 2026-12-26), counting the sales inside the filters as the cards do */}
+        <div style={{ marginLeft: 'auto' }}>
+          <StagePills value={stage} onChange={s => set({ stage: s })} items={[
+            { key: PENDING, label: 'Manager Approval', count: n(PENDING), color: STATUS_COLOR[PENDING] },
+            { key: APPROVED, label: 'Final Approval', count: n(APPROVED), color: STATUS_COLOR[APPROVED] },
+            { key: WAITING, label: 'All', count: n(WAITING), color: STATUS_COLOR[AWAITING] },
+          ]} />
+        </div>
         <div style={{ marginLeft: 'auto' }}>{actions}</div>
       </div>
 

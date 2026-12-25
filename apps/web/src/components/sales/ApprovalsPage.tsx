@@ -6,12 +6,12 @@ import { useCancelReasons } from '@/lib/crmOptions'
 import Toast from '@/components/ui/Toast'
 import DateInput from '@/components/ui/DateInput'
 import StyledSelect from '@/components/ui/StyledSelect'
-import { PageTitle, pillBtn, BackButton, HeadPills, PILL_BOX } from '@/components/ui/PageChrome'
+import { PageTitle, BackButton, HeadPills, PILL_BOX } from '@/components/ui/PageChrome'
 import { useAuth } from '@/contexts/AuthContext'
 import { useLayout } from '@/components/layout/AppLayout'
 import { useAutoRefresh } from '@/hooks/useAutoRefresh'
 import { useVerticals, colorOf, verticalInk } from '@/lib/verticals'
-import { FONT, BEBAS, CRISP, inputCls, withAlpha, ICONS, Field, SectionCard, SaleTypeBadge, SummaryItem, NotSet, Info, INFO_GRID, SLIM, RecordingLinkInput, RecordingLink, VIEWED, VIEWED_BG, VIEWED_BORDER, EyeIcon, ViewingNote, GREEN, RED, barBtn, actionBtn, popFill, POP_EYEBROW, POP_TITLE } from './saleUi'
+import { FONT, BEBAS, CRISP, inputCls, withAlpha, ICONS, Field, SectionCard, SaleTypeBadge, StagePills, STATUS_COLOR, AWAITING, SummaryItem, NotSet, Info, INFO_GRID, SLIM, RecordingLinkInput, RecordingLink, VIEWED, VIEWED_BG, VIEWED_BORDER, EyeIcon, ViewingNote, GREEN, RED, barBtn, actionBtn, popFill, POP_EYEBROW, POP_TITLE } from './saleUi'
 import { apiGet, apiPost, apiPut, apiDelete, errMsg } from '@/lib/api'
 import { fmtWithPKT, fullName, transferredFrom } from '@/lib/format'
 import { isFinalApprover as finalRole, isSaleReviewer, canChangeSale } from '@/lib/roles'
@@ -23,16 +23,6 @@ import BatchReject from './batch/BatchReject'
 import ApprovalsList from './ApprovalsList'
 import { useKept } from '@/lib/drill'
 
-
-// Pending plus manager-approved: everything still waiting on someone
-const AWAITING = 'AWAITING'
-
-// One colour per queue, used by the top pills, their underline bars and the list rows (argroup Tasks style).
-const STATUS_COLOR: Record<string, string> = {
-  [CustomerStatus.PENDING]:  '#1565C0',
-  [CustomerStatus.APPROVED]: '#1E8496',
-  [AWAITING]:                '#C25A1F',
-}
 
 type EditForm = Record<string, string>
 // Two rows of edit boxes fit a card of this height, so pressing Edit does not move or stretch anything (user, 2026-12-19)
@@ -299,26 +289,9 @@ export default function ApprovalsPage() {
       {/* Wraps only when the window is too narrow for all three */}
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '8px 12px', padding: `14px 20px 8px ${sidebarCollapsed && (list || listCollapsed) ? 54 : 20}px`, background: '#f7f8fa', transition: 'padding .2s' }}>
         <div style={{ flex: '1 0 0', minWidth: 'max-content', display: 'flex' }}>{viewSwitch}</div>
-        {!list && <div style={{ display: 'flex', gap: 2, background: '#fff', border: `1px solid ${P.border}`, borderRadius: 8, padding: 3 }}>
-          {TABS.map(tab => {
-            const active = statusFilter === tab.key
-            const cnt = tab.key === AWAITING
-              ? (counts[CustomerStatus.PENDING] ?? 0) + (counts[CustomerStatus.APPROVED] ?? 0)
-              : counts[tab.key || 'ALL'] ?? 0
-            const color = tabColor(tab.key)
-            return (
-              <button key={tab.key || 'all'} onClick={() => handleTab(tab.key)}
-                style={{ ...pillBtn(active), display: 'flex', alignItems: 'stretch', gap: 5, paddingRight: cnt > 0 ? 4 : 13 }}>
-                <span style={{ display: 'flex', alignItems: 'center' }}>{tab.label}</span>
-                {cnt > 0 && (
-                  <span style={{ background: active ? 'rgba(255,255,255,0.25)' : color, color: '#fff', fontSize: 10, fontWeight: 700, padding: '0 6px', borderRadius: 3, lineHeight: 1, display: 'flex', alignItems: 'center' }}>
-                    {cnt > 999 ? '999+' : cnt}
-                  </span>
-                )}
-              </button>
-            )
-          })}
-        </div>}
+        {!list && <StagePills value={statusFilter} onChange={handleTab} items={TABS.map(({ key, label }) => ({
+          key, label, color: tabColor(key), count: key === AWAITING ? (counts[CustomerStatus.PENDING] ?? 0) + (counts[CustomerStatus.APPROVED] ?? 0) : counts[key] ?? 0,
+        }))} />}
         <div style={{ flex: '1 0 0', minWidth: 'max-content', display: 'flex', justifyContent: 'flex-end' }}>{topRight}</div>
       </div>
       {!list && <div style={{ display: 'flex', gap: 3, padding: '0 20px', height: 3 }}>
