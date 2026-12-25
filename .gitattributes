@@ -1,0 +1,2 @@
+# Read by bash on the server: a Windows line ending breaks it
+*.sh text eol=lf
