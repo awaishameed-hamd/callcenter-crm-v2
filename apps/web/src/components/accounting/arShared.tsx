@@ -137,12 +137,13 @@ export const cell: any = { padding: '8px 10px', fontSize: 12.5, fontFamily: F, b
 export const headCell: any = { ...cell, fontWeight: 900, fontSize: 9.5, letterSpacing: '0.06em', color: '#132E57', textTransform: 'uppercase', textAlign: 'center', background: '#F8FAFC' }
 export const numIn: any = { ...inputStyle, padding: '5px 7px', textAlign: 'right', fontSize: 12, fontWeight: 700 }
 
+/** The sums under a form, in line with the Amount boxes of its table: 11px in, or as far as a line grid says (LineItemsTable). */
 export function Totals({ rows }) {
   return (
-    <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 14 }}>
+    <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 14, paddingRight: 'var(--amount-edge, 11px)' }}>
       <div style={{ width: 320 }}>
         {rows.filter(Boolean).map(([label, value, color, strong], i) => (
-          <div key={i} style={{ display: 'flex', justifyContent: 'space-between', padding: '5px 0', fontSize: 13, borderTop: strong ? `1px solid ${P.border}` : 'none' }}>
+          <div key={i} style={{ display: 'flex', justifyContent: 'space-between', padding: '5px 8px 5px 0', fontSize: 13, borderTop: strong ? `1px solid ${P.border}` : 'none' }}>
             <span style={{ color: strong ? NAVY : '#132E57', fontWeight: strong ? 700 : 400 }}>{label}</span>
             <span style={{ fontWeight: 700, color: color ?? NAVY }}>{value}</span>
           </div>

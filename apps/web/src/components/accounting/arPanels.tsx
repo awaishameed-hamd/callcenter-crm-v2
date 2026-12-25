@@ -241,7 +241,10 @@ export function DocumentPanel({ side, parties, partyId: initialParty, accounts, 
   const title = paper ? (paper.id ? `${noun} ${loaded?.number ?? ''}`.trim() : `New ${noun}`) : from ? `${noun} from ${from.number}` : `New ${noun}`
   return (
     <Panel title={title} chip={party ? `${party.name} · ${currency}${paper && loaded ? ` · ${loaded.status}` : ''}` : null} onClose={onClose}
-      right={<span style={{ fontWeight: 900, color: '#F1F5F9', fontSize: 15 }}>{money(total, currency)}</span>}>
+      right={<>
+        {!paper && !from && !inbox && <RepeatBox value={repeat} onChange={setRepeat} />}
+        <span style={{ fontWeight: 900, color: '#F1F5F9', fontSize: 15 }}>{money(total, currency)}</span>
+      </>}>
       {/* Laid out as Pay Bills and Deposit (user, 2026-12-11): fields two to a row, attachments beside, memo at the bottom */}
       <HeadFields inbox={inbox} pills={pills} attach={paper ? null : <AttachBox files={files} setFiles={setFiles} />}>
         <Field label={isBill ? 'Vendor' : 'Customer'} required>
@@ -271,7 +274,6 @@ export function DocumentPanel({ side, parties, partyId: initialParty, accounts, 
         <div style={{ marginTop: 10, fontSize: 12.5, color: NAVY }}>{money(loaded.remaining, currency)} of {money(loaded.total, currency)} is left to bill on {loaded.number}. Change the amounts to bill part of it.</div>
       )}
       {locked && <div style={{ marginTop: 10, fontSize: 12.5, color: '#B91C1C', fontWeight: 600 }}>{loaded.number} has {paper.kind === 'quote' ? 'an invoice' : 'bills'} made from it or is closed, so it cannot change.</div>}
-      {!paper && !from && !inbox && <RepeatBox value={repeat} onChange={setRepeat} />}
 
       <Footer memo={memo} setMemo={setMemo}>
         <Totals rows={[

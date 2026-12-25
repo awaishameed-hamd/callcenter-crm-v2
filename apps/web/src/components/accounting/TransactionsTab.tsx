@@ -367,6 +367,7 @@ function useLineHead(list) {
     window.addEventListener('mousemove', move); window.addEventListener('mouseup', up)
   }
   return {
+    afterAmount: keys.slice(keys.indexOf('amount') + 1).reduce((s, k) => s + w(k), 0),
     minWidth: keys.reduce((s, k) => s + (w(k) ?? 120), 0),   // 120: the least Description gets
     head: <>
       <colgroup>{keys.map(k => <col key={k} style={{ width: w(k) }} />)}</colgroup>
@@ -466,10 +467,13 @@ export function LineItemsTable({ lines, setLines, accounts, parties = [], costCe
 
   const pickById = (i, id) => setLine(i, 'account_id', id)
   const addNew = useAddNew(setLine, payeeSide)
-  const { head, minWidth } = useLineHead([['n', '#'], ['code', 'Acc Code'], ['account', 'Account Name'], showService && ['service', 'Service'], ['description', 'Description'], showCostCentre && ['costCentre', 'Cost Centre'], showProject && ['project', 'Project'], showLocation && ['location', 'Location'], showPayee && ['payee', 'Payee'], ['amount', amountLabel], taxCodes && ['tax', 'Tax'], showBillable && ['billable', 'Billable'], ['x', '']])
+  const { head, minWidth, afterAmount } = useLineHead([['n', '#'], ['code', 'Acc Code'], ['account', 'Account Name'], showService && ['service', 'Service'], ['description', 'Description'], showCostCentre && ['costCentre', 'Cost Centre'], showProject && ['project', 'Project'], showLocation && ['location', 'Location'], showPayee && ['payee', 'Payee'], ['amount', amountLabel], taxCodes && ['tax', 'Tax'], showBillable && ['billable', 'Billable'], ['x', '']])
+  // The totals under the grid stand below its Amount boxes, also when a column is dragged: they read this off the form around both (9: the cell's padding and the grid's border)
+  const grid = useRef(null)
+  useEffect(() => { grid.current.parentElement.style.setProperty('--amount-edge', `${afterAmount + 9}px`) }, [afterAmount])
 
   return (
-    <div>
+    <div ref={grid}>
       {addNew.popup}
       <div className="overflow-x-auto rounded-lg border" style={{ borderColor: P.border }}>
         <table className="w-full text-xs" style={{ tableLayout: 'fixed', minWidth }}>
@@ -1046,6 +1050,7 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
         {payroll && !payroll.month && <span style={{ color: '#E2E8F0', fontSize: 12, fontWeight: 600 }}>{payroll.label}: PKR {Math.round(payroll.amount).toLocaleString('en-US')}</span>}
         {payroll?.month && <span style={{ color: '#E2E8F0', fontSize: 12, fontWeight: 600 }}>Salaries {payroll.label}: {payroll.count} {payroll.count === 1 ? 'person' : 'people'}{payroll.amount ? `, PKR ${Math.round(payroll.amount).toLocaleString('en-US')}` : ', part payment'}</span>}
         {inbox && <span style={{ color: '#E2E8F0', fontSize: 12, fontWeight: 600 }}>From WhatsApp: {inbox.senderName ?? inbox.chatName}</span>}
+        {canRepeat && <RepeatBox value={repeat} onChange={setRepeat} />}
         {voucher?.id && <HistoryButton voucherId={voucher.id} />}
         {locked && (
           <button type="button" onClick={() => setLocked(false)}
@@ -1209,7 +1214,6 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
             }
             {taxCodes && <TaxSums fig={{ ...fig, wht: fig.wht + wht.total, total: fig.total - wht.total }} currency={currency} />}
             <WithholdBox w={wht} payments={paying} vendors={false} />
-            {canRepeat && <RepeatBox value={repeat} onChange={setRepeat} />}
           </div>
 
           {/* Memo, and the buttons on its bottom line */}

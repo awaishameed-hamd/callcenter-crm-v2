@@ -87,13 +87,13 @@ export function AmountsAre({ value, onChange }) {
 /** Subtotal, tax, withholding and total under an entry's lines, while it has a tax column. */
 export function TaxSums({ fig, currency = 'PKR' }) {
   const cell = (label, v, strong = false) => (
-    <div style={{ background: '#fff', border: `1px solid ${P.border}`, borderRadius: 8, padding: '4px 10px', minWidth: 120, textAlign: 'right', fontFamily: F }}>
+    <div style={{ background: '#fff', border: `1px solid ${P.border}`, borderRadius: 8, padding: '4px 7px', minWidth: 120, textAlign: 'right', fontFamily: F }}>
       <div style={{ fontSize: 10.5, fontWeight: 700, color: TEAL }}>{label}</div>
       <div style={{ fontSize: 13, fontWeight: strong ? 900 : 700, color: NAVY }}>{fmt(v)}</div>
     </div>
   )
   return (
-    <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6, marginTop: 6 }}>
+    <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6, marginTop: 6, paddingRight: 'var(--amount-edge, 0px)' }}>
       {cell('Subtotal', fig.net)}
       {cell('Tax', fig.tax)}
       {fig.wht > 0 && cell('Tax withheld', -fig.wht)}

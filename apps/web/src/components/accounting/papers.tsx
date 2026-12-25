@@ -16,7 +16,7 @@ import { fileHref } from '@/lib/storage'
 import { loadImage } from '@/components/invoices/invoiceShared'
 import { P } from '@/lib/palette'
 import { AccHeader } from './shared'
-import { NAVY, TEAL, F, fmtDate, get, post, put, del, errText, money, inputStyle, labelStyle, loadAccSettings, Chip, Panel, TYPE_LABEL } from './arShared'
+import { NAVY, TEAL, F, fmtDate, get, post, put, del, errText, money, inputStyle, labelStyle, loadAccSettings, Chip, Panel, panelBtn, TYPE_LABEL } from './arShared'
 
 // ══ PDF ══════════════════════════════════════════════════════════════════════
 
@@ -424,19 +424,20 @@ const FREQ_LABEL = Object.fromEntries(FREQ_OPTIONS.map(o => [o.value, o.label]))
 export const NO_REPEAT = { on: false, frequency: 'monthly', endDate: '', name: '' }
 export const repeatBody = (r) => (r?.on ? { frequency: r.frequency, endDate: r.endDate || undefined, name: r.name || undefined } : undefined)
 
-/** "Repeat this entry" under a form: saved with the entry, the next copies follow on their own (Recurring). */
+/** "Repeat this entry" in a form's teal heading (user, 2026-12-25): saved with the entry, the next copies follow on their own (Recurring). */
 export function RepeatBox({ value, onChange }) {
+  const slim = { ...box, height: 30, padding: '0 10px' }
   const set = (p) => onChange({ ...value, ...p })
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'nowrap', marginTop: 12, padding: '7px 12px', border: `1px solid ${P.border}`, borderRadius: 8, background: '#fff', width: 'fit-content', alignSelf: 'flex-start', maxWidth: '100%', fontFamily: F }}>
-      <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, fontWeight: 700, color: NAVY, cursor: 'pointer', whiteSpace: 'nowrap' }}>
-        <input type="checkbox" checked={value.on} onChange={e => set({ on: e.target.checked })} style={{ accentColor: TEAL, width: 15, height: 15 }} /> Repeat this entry
+    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontFamily: F }}>
+      <label style={{ ...panelBtn, display: 'flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' }}>
+        <input type="checkbox" checked={value.on} onChange={e => set({ on: e.target.checked })} style={{ accentColor: NAVY, width: 14, height: 14 }} /> Repeat this entry
       </label>
       {value.on && <>
-        <div style={{ width: 160 }}><StyledSelect compact value={value.frequency} onChange={f => set({ frequency: f })} options={FREQ_OPTIONS} /></div>
-        <span style={{ fontSize: 12, color: TEAL, fontWeight: 700, whiteSpace: 'nowrap' }}>Ends</span>
-        <input type="date" value={value.endDate} onChange={e => set({ endDate: e.target.value })} title="Leave empty to keep repeating" style={{ ...box, width: 150 }} />
-        <input value={value.name} onChange={e => set({ name: e.target.value })} placeholder="Name, e.g. Office rent" maxLength={120} style={{ ...box, width: 210 }} />
+        <div style={{ width: 130 }}><StyledSelect slim value={value.frequency} onChange={f => set({ frequency: f })} options={FREQ_OPTIONS} /></div>
+        <span style={{ fontSize: 12, color: '#fff', fontWeight: 700 }}>Ends</span>
+        <input type="date" value={value.endDate} onChange={e => set({ endDate: e.target.value })} aria-label="Ends on" title="Leave empty to keep repeating" style={{ ...slim, width: 130 }} />
+        <input value={value.name} onChange={e => set({ name: e.target.value })} aria-label="Name" placeholder="Name, e.g. Office rent" maxLength={120} style={{ ...slim, width: 165 }} />
       </>}
     </div>
   )
