@@ -17,6 +17,8 @@ export class InterviewsController {
   @Get('stats')   stats(@CurrentUser() u: any) { return this.interviews.stats(u) }
   @Get('dashboard') dashboard(@CurrentUser() u: any, @Query() q: Record<string, any>) { return this.interviews.dashboard(u, q) }
   @Get('meta')    meta(@CurrentUser() u: any) { return this.interviews.meta(u) }
+  @Roles(Role.ADMIN)
+  @Put('settings') settings(@Body() b: Record<string, any>) { return this.interviews.saveSettings(b) }
   @Get('reminders') reminders(@CurrentUser() u: any) { return this.interviews.pendingReminders(u) }
 
   @Post()         schedule(@CurrentUser() u: any, @Body() b: Record<string, any>) { return this.interviews.schedule(u, b) }

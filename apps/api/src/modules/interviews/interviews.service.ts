@@ -14,13 +14,12 @@ const cap = (v: string | null | undefined) => (v ? properCase(v) : v)
 import { PKT_TZ, todayIn, isYmd, parseYmd, zonedToUtc, dayRangeUtc, monthStart, addDays, dateOnly } from '../../common/utils/time'
 import { byDisplayName } from '../../common/crypto/prisma-encryption'
 import { searchFilter } from '../../common/crypto/crypto'
+import { interviewSettings, saveInterviewSettings } from './interview-settings'
 
 export const KINDS    = ['SCHEDULED', 'WALK_IN'] as const
 export const STATUSES = ['SCHEDULED', 'ARRIVED', 'COMPLETED', 'NO_SHOW', 'CANCELLED'] as const
 export const RESULTS  = ['PENDING', 'SELECTED', 'REJECTED', 'ON_HOLD'] as const
 export const MODES    = ['In person', 'Phone', 'Video'] as const
-/** A candidate left waiting (arrived, or interviewed with no result) this many days is rejected automatically (user, 2026-12-23) */
-export const AUTO_REJECT_DAYS = 15
 export const QUESTION_TYPES = ['text', 'textarea', 'rating', 'yesno', 'choice', 'number'] as const
 const GENDERS  = ['Male', 'Female', 'Other']
 const CV_KEY_RE = /^cv\/[0-9a-f-]{36}(\.[a-z0-9]{1,8})?$/
@@ -131,14 +130,14 @@ export class InterviewsService {
 
   /** Sends the invite / reschedule / cancellation email and records how it went in the trail. */
   private async mail(interviewId: string, kind: 'invite' | 'reschedule' | 'cancel', actorId: string | null, reason?: string | null) {
-    const iv = await this.load(interviewId)
+    const [iv, s] = await Promise.all([this.load(interviewId), interviewSettings(this.prisma)])
     const to = iv.candidate.email
     if (!to) return
     if (!this.email.enabled) { await this.event(interviewId, 'EMAIL_FAILED', actorId, 'Email is not set up on the server.'); return }
     try {
       await this.email.sendInterviewEmail(kind, to, {
         name: iv.candidate.fullName, position: iv.position, when: iv.scheduledAt ? fmtWhen(iv.scheduledAt) : '',
-        mode: iv.mode, location: iv.location, reason: reason ?? null,
+        mode: iv.mode, location: iv.location || (iv.mode === 'In person' ? s.office : null), reason: reason ?? null, note: s.emailNote,
       })
       await this.event(interviewId, 'EMAIL_SENT', actorId, `${kind === 'invite' ? 'Invitation' : kind === 'reschedule' ? 'New time' : 'Cancellation'} emailed to ${to}`)
     } catch {
@@ -258,7 +257,7 @@ export class InterviewsService {
       return [...m.values()].sort((a, b) => b.total - a.total)
     }
     return {
-      from, to, autoRejectDays: AUTO_REJECT_DAYS,
+      from, to, autoRejectDays: (await interviewSettings(this.prisma)).autoRejectDays,
       today: todayCount, waiting, upcoming, toDecide, recent,
       total: rows.length, walkIns: rows.filter(r => r.kind === 'WALK_IN').length, held: held.length,
       selected: result('SELECTED'), inTeam: held.filter(r => r.employeeId).length, onHold: result('ON_HOLD'), rejected: result('REJECTED'), autoRejected: held.filter(auto).length, undecided: result('PENDING'),
@@ -271,11 +270,13 @@ export class InterviewsService {
 
   /**
    * Waiting too long (user, 2026-12-23): a candidate who arrived, or was interviewed without a result, and heard nothing
-   * for AUTO_REJECT_DAYS days is moved to Rejected, with a step in the trail saying so. Hourly, so a restart never skips it.
+   * for the days set in Settings (0: never) is moved to Rejected, with a step in the trail saying so. Hourly, so a restart never skips it.
    */
   @Cron('0 7 * * * *')
   async autoRejectStale() {
-    const cut = new Date(Date.now() - AUTO_REJECT_DAYS * 86_400_000)
+    const { autoRejectDays } = await interviewSettings(this.prisma)
+    if (!autoRejectDays) return 0
+    const cut = new Date(Date.now() - autoRejectDays * 86_400_000)
     const stale = await this.prisma.interview.findMany({
       where: { result: 'PENDING', OR: [{ status: 'ARRIVED', OR: [{ arrivedAt: { lt: cut } }, { arrivedAt: null, createdAt: { lt: cut } }] }, { status: 'COMPLETED', completedAt: { lt: cut } }] },
       select: { id: true }, take: 500,
@@ -285,20 +286,24 @@ export class InterviewsService {
     await this.prisma.$transaction([
       this.prisma.interview.updateMany({ where: { id: { in: ids }, status: 'COMPLETED' }, data: { result: 'REJECTED' } }),
       this.prisma.interview.updateMany({ where: { id: { in: ids }, status: 'ARRIVED' }, data: { status: 'COMPLETED', result: 'REJECTED', completedAt: now } }),
-      this.prisma.interviewEvent.createMany({ data: ids.map(interviewId => ({ interviewId, type: 'AUTO_REJECTED', note: `No decision for ${AUTO_REJECT_DAYS} days, so moved to Rejected automatically.` })) }),
+      this.prisma.interviewEvent.createMany({ data: ids.map(interviewId => ({ interviewId, type: 'AUTO_REJECTED', note: `No decision for ${autoRejectDays} days, so moved to Rejected automatically.` })) }),
     ])
-    this.logger.log(`Auto-rejected ${ids.length} interviews waiting over ${AUTO_REJECT_DAYS} days`)
+    this.logger.log(`Auto-rejected ${ids.length} interviews waiting over ${autoRejectDays} days`)
     return ids.length
   }
 
-  /** Forms and staff for the schedule screen. */
+  /** Admin only: the controller's role check. */
+  saveSettings(b: Record<string, any>) { return saveInterviewSettings(this.prisma, b) }
+
+  /** Forms, staff and settings for the Interviews screens. */
   async meta(actor: Actor) {
     assertHrDesk(actor)
-    const [forms, interviewers] = await Promise.all([
+    const [settings, forms, interviewers] = await Promise.all([
+      interviewSettings(this.prisma),
       this.prisma.interviewForm.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }], select: { id: true, name: true, kind: true, description: true } }),
       this.prisma.user.findMany({ where: { isActive: true, role: { in: ['ADMIN', 'DIRECTOR', 'MANAGER'] } }, select: { id: true, displayName: true, role: true, managerType: true } }),
     ])
-    return { forms, interviewers: interviewers.sort(byDisplayName), modes: MODES }
+    return { forms, interviewers: interviewers.sort(byDisplayName), modes: MODES, settings }
   }
 
   async get(actor: Actor, id: string) {
@@ -498,12 +503,12 @@ export class InterviewsService {
     return this.get(actor, id)
   }
 
-  // ── Reminders (30 minutes before) ───────────────────────────────────────────
+  // ── Reminders (30 minutes before, or as set in Settings) ───────────────────────────────────────────
 
   /** Reminders this HR manager still has to see: sent, interview not started yet, not acknowledged by them. */
   async pendingReminders(actor: Actor) {
     assertHrDesk(actor)
-    if (!isHrManager(actor)) return []   // the 30 minute reminder is for HR managers only
+    if (!isHrManager(actor)) return []   // the reminder is for HR managers only
     const rows = await this.prisma.interview.findMany({
       where: {
         status: 'SCHEDULED', reminderSentAt: { not: null },
@@ -519,7 +524,7 @@ export class InterviewsService {
   async ackReminder(actor: Actor, id: string, b: Record<string, any>) {
     assertHrDesk(actor)
     await this.load(id)
-    await this.event(id, V.bool(b.called) ? 'CALLED' : 'REMINDER_SEEN', actor.id, V.bool(b.called) ? 'Called the candidate before the interview' : 'Saw the 30 minute reminder')
+    await this.event(id, V.bool(b.called) ? 'CALLED' : 'REMINDER_SEEN', actor.id, V.bool(b.called) ? 'Called the candidate before the interview' : 'Saw the reminder')
     return { ok: true }
   }
 

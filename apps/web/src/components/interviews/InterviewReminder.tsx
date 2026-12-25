@@ -1,6 +1,6 @@
 'use client'
 
-// The 30 minute heads-up for HR managers: "X's interview for Y is in 25 minutes, please call
+// The heads-up (30 minutes before, or as set in Settings) for HR managers: "X's interview for Y is in 25 minutes, please call
 // them". Pushed over the socket the minute it is due, and fetched on load so a reminder that
 // arrived while the tab was closed still shows. It stays until HR marks it called or dismisses it.
 

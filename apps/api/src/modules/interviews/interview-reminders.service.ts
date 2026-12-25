@@ -5,11 +5,10 @@ import { PrismaService } from '../prisma/prisma.service'
 import { NotificationsService } from '../notifications/notifications.service'
 import { pushToUser } from '../live/user-events'
 import { fmtWhen } from './interviews.service'
-
-const LEAD_MINUTES = 30
+import { interviewSettings } from './interview-settings'
 
 /**
- * 30 minutes before a scheduled interview, the HR managers (only them, not Admin or Director)
+ * 30 minutes (or as set in Settings) before a scheduled interview, the HR managers (only them, not Admin or Director)
  * get a popup and a bell notification asking them to call the candidate. Runs every minute; each
  * interview is reminded once (a reschedule clears it so the new time is reminded again).
  */
@@ -21,9 +20,9 @@ export class InterviewRemindersService {
 
   @Cron('* * * * *')
   async remind() {
-    const now = new Date()
+    const now = new Date(), { reminderMinutes } = await interviewSettings(this.prisma)
     const due = await this.prisma.interview.findMany({
-      where: { status: 'SCHEDULED', reminderSentAt: null, scheduledAt: { gt: now, lte: new Date(now.getTime() + LEAD_MINUTES * 60_000) } },
+      where: { status: 'SCHEDULED', reminderSentAt: null, scheduledAt: { gt: now, lte: new Date(now.getTime() + reminderMinutes * 60_000) } },
       include: { candidate: { select: { fullName: true, phone: true, altPhone: true } } },
     })
     if (!due.length) return
@@ -42,7 +41,7 @@ export class InterviewRemindersService {
         pushToUser(userId, 'interview_reminder', { id: iv.id, position: iv.position, scheduledAt: iv.scheduledAt, mode: iv.mode, candidate: iv.candidate })
         pushToUser(userId, 'notification', { title, body })
       }
-      await this.prisma.interviewEvent.create({ data: { interviewId: iv.id, type: 'REMINDER', note: `30 minute reminder sent to ${recipients.length} ${recipients.length === 1 ? 'person' : 'people'}` } })
+      await this.prisma.interviewEvent.create({ data: { interviewId: iv.id, type: 'REMINDER', note: `${reminderMinutes} minute reminder sent to ${recipients.length} ${recipients.length === 1 ? 'person' : 'people'}` } })
       this.logger.log(`Interview reminder sent for ${iv.id}`)
     }
   }

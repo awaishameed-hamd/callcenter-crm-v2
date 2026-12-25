@@ -26,7 +26,7 @@ export const EVENT: Record<string, { label: string; icon: string; color: string 
   WALK_IN:           { label: 'Walked in',           icon: IC.walk,     color: '#D97706' },
   EMAIL_SENT:        { label: 'Email sent',          icon: IC.mail,     color: P.teal },
   EMAIL_FAILED:      { label: 'Email not sent',      icon: IC.mail,     color: '#DC2626' },
-  REMINDER:          { label: '30 minute reminder sent to HR', icon: IC.bell, color: '#7C3AED' },
+  REMINDER:          { label: 'Reminder sent to HR', icon: IC.bell, color: '#7C3AED' },
   REMINDER_SEEN:     { label: 'Reminder seen',       icon: IC.bell,     color: P.navy },
   CALLED:            { label: 'Called the candidate', icon: IC.phone,   color: P.teal },
   RESCHEDULED:       { label: 'Rescheduled',         icon: IC.refresh,  color: P.brick },

@@ -61,10 +61,10 @@ export function Outcomes({ d, onDrill }: Piece) {
     ['On hold', d.onHold, RESULT.ON_HOLD.color, () => open('completed', 'ON_HOLD')],
     ['Rejected', d.rejected, RESULT.REJECTED.color, () => open('completed', 'REJECTED')],
     ['No result yet', d.undecided, RESULT.PENDING.color, () => open('completed', 'PENDING')],
-    ['Waiting', d.arrived, P.gold, () => open('awaiting')],
+    ['Waiting', d.arrived, `var(--iv-ARRIVED, ${P.gold})`, () => open('awaiting')],
     ['Booked', d.scheduled, STATUS.SCHEDULED.color, () => open('scheduled')],
-    ['No-show', d.noShows, P.brick, () => open('no_show')],
-    ['Cancelled', d.cancelled, P.khaki, () => open('cancelled')],
+    ['No-show', d.noShows, `var(--iv-NO_SHOW, ${P.brick})`, () => open('no_show')],
+    ['Cancelled', d.cancelled, `var(--iv-CANCELLED, ${P.khaki})`, () => open('cancelled')],
   ] as [string, number, string, () => void][]
   if (!d.total) return <Empty>No candidates in this period.</Empty>
   return (
@@ -82,7 +82,7 @@ export function Outcomes({ d, onDrill }: Piece) {
           </button>
         ))}
       </div>
-      {d.autoRejected > 0 && <p style={{ margin: '6px 4px 0', fontSize: 11.5, fontWeight: 600, color: '#B91C1C' }}>{d.autoRejected} of the {d.rejected} rejected got no result from HR in {d.autoRejectDays} days, so the system rejected them.</p>}
+      {d.autoRejected > 0 && <p style={{ margin: '6px 4px 0', fontSize: 11.5, fontWeight: 600, color: '#B91C1C' }}>{d.autoRejected} of the {d.rejected} rejected got no result from HR in time, so the system rejected them.</p>}
     </>
   )
 }

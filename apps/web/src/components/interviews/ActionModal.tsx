@@ -8,7 +8,7 @@ import { apiDelete, apiPost, apiPut, errMsg } from '@/lib/api'
 import StyledSelect from '@/components/ui/StyledSelect'
 import DateInput from '@/components/ui/DateInput'
 import { Field } from '@/components/sales/saleUi'
-import { Modal, ModalHead, ModalFoot, ErrorBox, Btn, Segmented, inputCls, todayPkt, pktParts, fmtStamp, type InterviewFull, type Meta } from './shared'
+import { Modal, ModalHead, ModalFoot, ErrorBox, Btn, Segmented, DURATIONS, inputCls, todayPkt, pktParts, fmtStamp, type InterviewFull, type Meta } from './shared'
 
 export type Action = 'reschedule' | 'cancel' | 'noshow' | 'delete' | 'details'
 
@@ -82,7 +82,7 @@ export default function ActionModal({ action, iv, meta, onClose, onDone, onDelet
             <Field label="Interview form"><StyledSelect value={d.formId} onChange={v => setD(p => ({ ...p, formId: v }))} placeholder="Choose a form" options={(meta?.forms ?? []).map(f => ({ value: f.id, label: f.kind === 'WALK_IN' ? `${f.name} (walk-in)` : f.name }))} /></Field>
             <Field label="Position" required><input className={inputCls} value={d.position} onChange={e => setD(p => ({ ...p, position: e.target.value }))} /></Field>
             <Field label="Interviewer"><StyledSelect value={d.interviewerId} onChange={v => setD(p => ({ ...p, interviewerId: v }))} placeholder="Select" options={(meta?.interviewers ?? []).map(u => ({ value: u.id, label: u.managerType ? `${u.displayName} (${u.managerType})` : u.displayName }))} /></Field>
-            <Field label="Duration"><StyledSelect value={d.durationMin} onChange={v => setD(p => ({ ...p, durationMin: v }))} options={[15, 20, 30, 45, 60, 90].map(n => ({ value: String(n), label: `${n} minutes` }))} /></Field>
+            <Field label="Duration"><StyledSelect value={d.durationMin} onChange={v => setD(p => ({ ...p, durationMin: v }))} options={DURATIONS} /></Field>
             <div style={{ gridColumn: 'span 2' }}><Field label="Mode"><Segmented tall value={d.mode} onChange={v => setD(p => ({ ...p, mode: v }))} options={(meta?.modes ?? ['In person', 'Phone', 'Video']).map(m => [m, m] as [string, string])} /></Field></div>
             <div style={{ gridColumn: 'span 2' }}><Field label={d.mode === 'Video' ? 'Meeting link' : d.mode === 'Phone' ? 'Note for the call' : 'Location'}><input className={inputCls} value={d.location} onChange={e => setD(p => ({ ...p, location: e.target.value }))} /></Field></div>
           </div>

@@ -19,7 +19,8 @@ import { P, fmt, today, AccHeader, SectionHeader, ExportBtn, makePDF, makeXLSX, 
 import { get, post, put, del, errText, F, inputStyle, labelStyle, Chip, useAccSettings } from './arShared'
 import { METHOD_OPTS } from './AssetPanel'
 import { TagPicker, printTags } from './AssetTags'
-import { Kpi, Icon, ICON } from '@/components/payroll/payrollShared'
+import { Icon, ICON } from '@/components/payroll/payrollShared'
+import { useCompact } from '@/hooks/useMediaQuery'
 
 const NAVY = P.navyGr, TEAL = P.tealGr
 const TITLE = { ppe: 'Fixed Assets', intangible: 'Intangible Assets', investment: 'Investment Property' }
@@ -59,7 +60,7 @@ export function FixedAssetsTab({ initial = null }) {
   useEffect(() => { loadClasses() }, [])
   const mine = classes.filter(c => c.register === reg)
   const toList = () => setView({ kind: 'list' })
-  const ctx = { reg, setReg, classes: mine, allClasses: classes, places, toList, open: (id) => setView({ kind: 'asset', id }) }
+  const ctx = { reg, setReg, classes: mine, allClasses: classes, places, toList, go: (kind) => setView({ kind }), open: (id) => setView({ kind: 'asset', id }) }
   if (view.kind === 'asset') return <AssetScreen key={view.id} id={view.id} ctx={ctx} />
   if (view.kind === 'new') return <NewAsset ctx={ctx} />
   if (view.kind === 'opening') return <OpeningRegister ctx={ctx} />
@@ -70,9 +71,23 @@ export function FixedAssetsTab({ initial = null }) {
 
 // ══ The register ═════════════════════════════════════════════════════════════
 
-// Small Payroll cards, only as wide as an amount needs (user, 2026-12-25: the full-width ones looked empty)
-const Cards = ({ children }) => <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(196px, 1fr))', maxWidth: 1040, gap: 10, marginBottom: 12 }}>{children}</div>
-const TONE = { navy: [NAVY, '#E8EEF7'], teal: [TEAL, '#E0F2F4'], red: ['#B91C1C', '#FDECEC'], green: ['#15803D', '#DCF5E5'], gold: ['#B7791F', '#FBF0D6'] }
+// Six small cards fill the row (user, 2026-12-25): a soft tint, a solid icon, the amount, and one line on what it means
+const Cards = ({ children }) => <div style={{ display: 'grid', gridTemplateColumns: `repeat(${useCompact() ? 2 : 6}, minmax(0, 1fr))`, gap: 10, marginBottom: 12 }}>{children}</div>
+const CARD_ICON = { asset: 'M21 7.5l-9-5.25L3 7.5m18 0l-9 5.25m9-5.25v9l-9 5.25M3 7.5l9 5.25M3 7.5v9l9 5.25m0-9v9', down: 'M2.25 6L9 12.75l4.286-4.286a11.948 11.948 0 014.306 6.43l.776 2.898m0 0l3.182-5.511m-3.182 5.51l-5.511-3.181', swap: 'M4 8h13m0 0l-4-4m4 4l-4 4M20 16H7m0 0l4-4m-4 4l4 4' }
+function Card({ label, value, note = '', icon, tone: [fg, bg], onClick = null }) {
+  return (
+    <div onClick={onClick ?? undefined} style={{ background: `linear-gradient(120deg, ${bg}, #fff 85%)`, border: `1px solid ${fg}40`, borderRadius: 12, padding: '9px 12px', fontFamily: F, minWidth: 0, whiteSpace: 'nowrap', cursor: onClick ? 'pointer' : 'default' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <span title={label} style={{ flex: 1, minWidth: 0, fontSize: 12, fontWeight: 700, color: fg, overflow: 'hidden', textOverflow: 'ellipsis' }}>{label}</span>
+        <span style={{ width: 24, height: 24, borderRadius: 7, background: fg, color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}><Icon d={icon} size={14} /></span>
+      </div>
+      <div title={String(value)} style={{ fontSize: 17, fontWeight: 900, color: NAVY, lineHeight: 1.3, overflow: 'hidden', textOverflow: 'ellipsis' }}>{value}</div>
+      <div title={note} style={{ fontSize: 11, fontWeight: 600, color: NAVY, minHeight: 15, overflow: 'hidden', textOverflow: 'ellipsis' }}>{note}</div>
+    </div>
+  )
+}
+const share = (part, whole) => (n(whole) ? `${Math.round((n(part) / n(whole)) * 100)}% of cost` : '')
+const TONE = { navy: [NAVY, '#E8EEF7'], teal: [TEAL, '#E0F2F4'], red: ['#B91C1C', '#FDECEC'], green: ['#15803D', '#DCF5E5'], gold: ['#B7791F', '#FBF0D6'], purple: ['#7B2D8E', '#F1E4F5'] }
 
 function RegisterList({ ctx, setView }) {
   const { reg, classes, places } = ctx
@@ -80,33 +95,29 @@ function RegisterList({ ctx, setView }) {
   const [q, setQ] = useState(''), [cls, setCls] = useState(''), [office, setOffice] = useState(''), [room, setRoom] = useState(''), [status, setStatus] = useState('')
   const [removing, setRemoving] = useState(null), [tagging, setTagging] = useState(false), [tagErr, setTagErr] = useState('')
   const menu = useRowMenu()
-  const [setup, setSetup] = useState(null)
   const load = () => get('/accounting/fixed-assets', { register: reg, q: q || undefined, accountId: cls || undefined, locationId: office || undefined, subLocationId: room || undefined, status: status || undefined }).then(setData).catch(() => setData({ rows: [], totals: {} }))
   useEffect(() => { setData(null); load() }, [reg, cls, office, room, status]) // eslint-disable-line
   useEffect(() => { const t = setTimeout(load, 300); return () => clearTimeout(t) }, [q]) // eslint-disable-line
   const rows = data?.rows ?? [], t = data?.totals ?? {}
   const dep = DEP_WORD[reg]
+  const toMove = () => setView({ kind: 'schedule' }), kinds = new Set(rows.map(r => r.accountId)).size
   const where = (r) => [places.multi ? r.location : null, r.subLocation].filter(Boolean).join(', ')
   const exportRows = rows.map((r, i) => [i + 1, r.code, r.name, r.className, where(r), r.availableDate ?? '', fmt(r.cost), fmt(r.acc), fmt(r.nbv), STATUS[r.status]?.[0] ?? r.status])
   const heads = ['#', 'Code', 'Asset', 'Class', 'Location', 'Available for use', 'Cost', `Accumulated ${dep.toLowerCase()}`, 'Book value', 'Status']
   return (
     <>
       <AccHeader title={TITLE[reg]} actions={<>
-        <SecondaryButton onClick={() => setView({ kind: 'schedule' })}>Movement</SecondaryButton>
+        <SecondaryButton onClick={toMove}>Movement</SecondaryButton>
         {reg === 'ppe' && <SecondaryButton onClick={() => setTagging(true)} disabled={!rows.length}>Print Tags</SecondaryButton>}
-        {/* Rarely used, so kept out of sight (user, 2026-12-25) */}
-        <SecondaryButton onClick={e => { const r = e.currentTarget.getBoundingClientRect(); setSetup({ x: r.left, y: r.bottom + 4 }) }}><Icon d={ICON.cog} size={14} /> Settings</SecondaryButton>
         <PrimaryButton onClick={() => setView({ kind: 'new' })}><PlusIcon /> New Asset</PrimaryButton>
       </>} />
-      {setup && <RowMenu at={setup} onClose={() => setSetup(null)} actions={[
-        { label: reg === 'investment' ? 'Fair Value' : 'Revalue Assets', onClick: () => setView({ kind: 'revalue' }) },
-        { label: 'Opening Register', onClick: () => setView({ kind: 'opening' }) },
-      ]} />}
       <Cards>
-        <Kpi label="Assets" value={t.count ?? 0} tone={TONE.navy} onClick={() => { setQ(''); setCls(''); setOffice(''); setRoom(''); setStatus('') }} />
-        <Kpi label="Cost" value={fmt(t.cost)} tone={TONE.gold} onClick={() => setView({ kind: 'schedule' })} />
-        <Kpi label={`Accumulated ${dep.toLowerCase()}`} value={fmt(t.acc)} tone={TONE.red} onClick={() => setView({ kind: 'schedule' })} />
-        <Kpi label="Book value" value={fmt(t.nbv)} tone={TONE.teal} onClick={() => setView({ kind: 'schedule' })} />
+        <Card label="Assets" value={t.count ?? 0} note={`${rows.filter(r => r.status === 'active').length} in use`} icon={CARD_ICON.asset} tone={TONE.navy} onClick={() => { setQ(''); setCls(''); setOffice(''); setRoom(''); setStatus('') }} />
+        <Card label="Cost" value={fmt(t.cost)} note={`${kinds} class${kinds === 1 ? '' : 'es'}`} icon={ICON.cash} tone={TONE.gold} onClick={toMove} />
+        <Card label="Added this year" value={fmt(t.added)} note="At cost, since 1 January" icon={ICON.plus} tone={TONE.green} onClick={toMove} />
+        <Card label={`${dep} this year`} value={fmt(t.depreciation)} note="Since 1 January" icon={CARD_ICON.down} tone={TONE.purple} onClick={toMove} />
+        <Card label={`Accumulated ${dep.toLowerCase()}`} value={fmt(t.acc)} note={share(t.acc, t.cost)} icon={ICON.minus} tone={TONE.red} onClick={toMove} />
+        <Card label="Book value" value={fmt(t.nbv)} note={share(t.nbv, t.cost)} icon={ICON.wallet} tone={TONE.teal} onClick={toMove} />
       </Cards>
       <FilterBar>
         <FilterPills value={reg} onChange={ctx.setReg} options={REG_PILLS} />
@@ -123,7 +134,7 @@ function RegisterList({ ctx, setView }) {
           onXLSX={() => makeXLSX({ filename: `${TITLE[reg]} Register.xlsx`, sheetName: TITLE[reg], title: `${TITLE[reg]} Register`, subtitle: `As at ${today()}`, headers: heads, rows: rows.map((r, i) => [i + 1, r.code, r.name, r.className, where(r), r.availableDate ?? '', r.cost, r.acc, r.nbv, STATUS[r.status]?.[0] ?? r.status]), footerRow: ['', '', 'Total', '', '', '', t.cost, t.acc, t.nbv, ''], moneyCols: [6, 7, 8] })} />
       </FilterBar>
       <DataTable id={`far-${reg}`} rows={rows} loading={!data} rowKey={r => r.id} minWidth={1100}
-        emptyText={classes.length ? 'No assets yet. Record a purchase on Record Transaction or a bill, or bring existing assets in with Settings, Opening Register.' : `The chart of accounts has no cost account under ${reg === 'ppe' ? 'Property, Plant & Equipment' : reg === 'intangible' ? 'Intangible Assets' : 'Investment Properties'} yet.`}
+        emptyText={classes.length ? 'No assets yet. Record a purchase on Record Transaction or a bill, or bring existing assets in with Opening Register, on Accounting Settings under Asset classes.' : `The chart of accounts has no cost account under ${reg === 'ppe' ? 'Property, Plant & Equipment' : reg === 'intangible' ? 'Intangible Assets' : 'Investment Properties'} yet.`}
         onRowClick={r => ctx.open(r.id)} onRowContextMenu={(e, r) => menu.open(e, r)} rowStyle={() => ({ cursor: 'pointer' })}
         columns={[
           { key: 'n', label: '#', width: 46, align: 'center', resizable: false, render: (_, i) => i + 1 },
@@ -280,11 +291,11 @@ function AssetScreen({ id, ctx }) {
         {!d.history.length && <SecondaryButton onClick={() => setRemoving(true)}>Delete</SecondaryButton>}
       </>} />
       <Cards>
-        <Kpi label={fair ? 'Fair value' : 'Cost'} value={fmt(f.cost)} tone={TONE.gold} />
-        <Kpi label={`Accumulated ${dep.toLowerCase()}`} value={fmt(f.acc)} tone={TONE.red} />
-        <Kpi label="Book value" value={fmt(f.ca)} tone={TONE.teal} />
-        {a.model === 'revaluation' && <Kpi label="Revaluation surplus" value={fmt(f.surplus)} tone={TONE.green} />}
-        <Kpi label="Status" value={STATUS[f.status]?.[0]} tone={TONE.navy} />
+        <Card label={fair ? 'Fair value' : 'Cost'} value={fmt(f.cost)} icon={ICON.cash} tone={TONE.gold} />
+        <Card label={`Accumulated ${dep.toLowerCase()}`} value={fmt(f.acc)} note={share(f.acc, f.cost)} icon={ICON.minus} tone={TONE.red} />
+        <Card label="Book value" value={fmt(f.ca)} note={share(f.ca, f.cost)} icon={ICON.wallet} tone={TONE.teal} />
+        {a.model === 'revaluation' && <Card label="Revaluation surplus" value={fmt(f.surplus)} icon={ICON.plus} tone={TONE.green} />}
+        <Card label="Status" value={STATUS[f.status]?.[0]} icon={ICON.check} tone={TONE.navy} />
       </Cards>
       <Section n={1} title="Asset details" action={dirty && <PrimaryButton onClick={save} disabled={saving}>{saving ? 'Saving…' : 'Save Changes'}</PrimaryButton>}>
         <DetailFields v={v} set={set} places={ctx.places} />
@@ -505,7 +516,7 @@ function OpeningRegister({ ctx }) {
   const cin = { ...box, padding: '4px 7px', fontSize: 12, height: 28 }
   return (
     <>
-      <AccHeader title="Opening Register" note="Assets the business already holds, at cost and depreciation as at the date the books start" onBack={ctx.toList} />
+      <AccHeader title="Opening Register" note="Assets the business already holds, at cost and depreciation as at the date the books start" />
       <Section n={1} title="Date the books start">
         <div style={{ width: 200 }}><DateInput value={date} onChange={e => setDate(e.target.value)} style={box} /></div>
         <p style={{ fontSize: 12, color: NAVY, margin: '8px 0 0' }}>Each asset goes in at its cost and the depreciation charged until this date, against Opening Balances Brought Forward. From then on the register depreciates what is left over the life that is left.</p>
@@ -579,7 +590,7 @@ function Revalue({ ctx }) {
   }
   return (
     <>
-      <AccHeader title={fv ? 'Fair Value' : 'Revaluation'} note={fv ? 'Investment property remeasured to fair value (IAS 40.33)' : 'The whole class at once, at fair value (IAS 16.31-38)'} onBack={ctx.toList} />
+      <AccHeader title={fv ? 'Fair Value' : 'Revaluation'} note={fv ? 'Investment property remeasured to fair value (IAS 40.33)' : 'The whole class at once, at fair value (IAS 16.31-38)'} onBack={() => ctx.go('schedule')} />
       {!usable.length ? <p style={{ color: NAVY, fontSize: 13 }}>No class uses the revaluation model. Switch a class to it in Accounting Settings, Asset Classes.</p> : (
         <>
           <Section n={1} title="Class and date">
@@ -649,6 +660,9 @@ function Schedule({ ctx }) {
   const lines = classes.length ? movementLines(dep, classes) : []
   const sum = (f) => classes.reduce((s, r) => s + f(r), 0)
   const moved = (part, ...kinds) => sum(r => kinds.reduce((s, k) => s + (r.moves[k]?.[part] ?? 0), 0))
+  const start = sum(r => r.grossOpen - r.accOpen), end = sum(r => r.grossClose - r.accClose), charge = moved('acc', 'depreciation')
+  // Brought in on Opening Register comes with its depreciation, so it counts at book value
+  const added = moved('gross', 'opening', 'addition', 'reduction') - moved('acc', 'opening'), gone = moved('acc', 'disposal') - moved('gross', 'disposal')
   const heads = ['Movement', ...classes.map(c => c.family), 'Total'], title = `${TITLE[ctx.reg]} Movement`, subtitle = `${from} to ${to}`
   const kinds = lines.map(l => (l.kind === 'keep' ? null : l.kind ?? null))
   const body = (f) => lines.map(l => (l.kind === 'group' ? [l.label, ...heads.slice(1).map(() => '')] : [l.label, ...[...l.vals, l.total].map(f)]))
@@ -657,13 +671,14 @@ function Schedule({ ctx }) {
   const bad = recon.filter(r => Math.abs(r.difference) >= 0.01), shown = proof || bad.length > 0
   return (
     <>
-      <AccHeader title={title} onBack={ctx.toList} />
+      <AccHeader title={title} onBack={ctx.toList} actions={<SecondaryButton onClick={() => ctx.go('revalue')}>{ctx.reg === 'investment' ? 'Fair Value' : 'Revalue Assets'}</SecondaryButton>} />
       <Cards>
-        <Kpi label="Book value at the start" value={fmt(sum(r => r.grossOpen - r.accOpen))} tone={TONE.navy} />
-        <Kpi label="Added" value={fmt(moved('gross', 'opening', 'addition', 'reduction'))} tone={TONE.green} />
-        <Kpi label={`${dep} for the period`} value={fmt(moved('acc', 'depreciation'))} tone={TONE.red} />
-        <Kpi label="Disposed, at book value" value={fmt(moved('acc', 'disposal') - moved('gross', 'disposal'))} tone={TONE.gold} />
-        <Kpi label="Book value at the end" value={fmt(sum(r => r.grossClose - r.accClose))} tone={TONE.teal} />
+        <Card label="At the start" value={fmt(start)} note="Book value" icon={ICON.wallet} tone={TONE.navy} />
+        <Card label="Added" value={fmt(added)} note={moved('acc', 'opening') ? 'Net of depreciation brought in' : 'At cost'} icon={ICON.plus} tone={TONE.green} />
+        <Card label={dep} value={fmt(charge)} note="Charged in the period" icon={CARD_ICON.down} tone={TONE.purple} />
+        <Card label="Disposed" value={fmt(gone)} note="At book value" icon={ICON.minus} tone={TONE.red} />
+        <Card label="Other changes" value={fmt(Math.round((end - start - added + charge + gone) * 100) / 100)} note="Revaluation, impairment, transfers" icon={CARD_ICON.swap} tone={TONE.gold} />
+        <Card label="At the end" value={fmt(end)} note="Book value" icon={ICON.wallet} tone={TONE.teal} />
       </Cards>
       <FilterBar>
         <FilterPills value={ctx.reg} onChange={ctx.setReg} options={REG_PILLS} />

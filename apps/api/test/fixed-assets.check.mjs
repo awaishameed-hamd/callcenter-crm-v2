@@ -101,6 +101,11 @@ try {
   check('C: 11 months at 1,000', near((await st(C.id)).acc, 11000))
   check('E: 17 months at 1,000', near((await st(E2.id)).acc, 17000))
 
+  // The register's cards against the Movement: the same year, the same figures
+  const all = (await fa.list({ register: 'ppe', status: 'all' })).totals, mv = (await fa.schedule({ register: 'ppe' })).rows
+  const sumOf = (part, ...k) => mv.reduce((s, r) => s + k.reduce((x, e) => x + r.moves[e][part], 0), 0)
+  check('Cards: added and depreciation this year tie to the Movement', all.added > 0 && all.depreciation > 0 && near(all.added, sumOf('gross', 'opening', 'addition', 'reduction')) && near(all.depreciation, sumOf('acc', 'depreciation')), JSON.stringify(all))
+
   // C impairment to 30,000 on 1 Dec, then reversal on 15 Dec capped at what depreciation alone would leave
   await fa.impairment(user.id, C.id, { date: '2026-12-01', recoverable: 30000 })
   check('C impaired to 30,000', near((await st(C.id)).ca, 30000))

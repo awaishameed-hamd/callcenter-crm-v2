@@ -414,10 +414,12 @@ export class FixedAssetsService {
       ...(q.subLocationId ? { subLocationId: q.subLocationId } : {}),
       ...(q.q ? { OR: [{ name: { contains: q.q, mode: 'insensitive' } }, { code: { contains: q.q, mode: 'insensitive' } }, { serialNo: { contains: q.q, mode: 'insensitive' } }] } : {}),
     }
-    const [assets, bal, locations] = await Promise.all([
+    const today = todayIn(PKT_TZ)
+    const [assets, bal, locations, year] = await Promise.all([
       this.prisma.fixedAsset.findMany({ where, include: { subLocation: { select: { name: true } } }, orderBy: { code: 'asc' } }),
       this.balances(),
       this.prisma.location.findMany({ select: { id: true, name: true } }),
+      this.prisma.voucherLine.groupBy({ by: ['assetId', 'accountId', 'assetEvent'], where: { assetId: { not: null }, accountId: { in: [...accMap.keys()] }, voucher: { ...VOUCHER_LIVE, date: { gte: dateOnly(ymd(parseYmd(today).y, 1, 1)), lte: dateOnly(today) } } }, _sum: { debitPkr: true, creditPkr: true } }),
     ])
     const rows = assets.map(a => {
       const b = bal.get(a.id), acc = accMap.get(a.accountId)
@@ -430,7 +432,16 @@ export class FixedAssetsService {
       }
     }).filter(r => !q.status || q.status === 'all' ? q.status === 'all' || r.status !== 'disposed' : r.status === q.status)
     const sum = (k: 'cost' | 'acc' | 'nbv') => r2(rows.reduce((s, r) => s + r[k], 0))
-    return { rows, totals: { count: rows.length, cost: sum('cost'), acc: sum('acc'), nbv: sum('nbv') } }
+    // Since 1 January, for the assets listed; the same events as Added and Depreciation on the Movement
+    const shown = new Set(rows.map(r => r.id))
+    let added = 0, depreciation = 0
+    for (const g of year) {
+      if (!shown.has(g.assetId!)) continue
+      const d = n(g._sum.debitPkr) - n(g._sum.creditPkr), ev = g.assetEvent ?? 'addition'
+      if (isCostAccount(accMap.get(g.accountId)!)) { if (['opening', 'addition', 'reduction'].includes(ev)) added += d }
+      else if (ev === 'depreciation') depreciation -= d
+    }
+    return { rows, totals: { count: rows.length, cost: sum('cost'), acc: sum('acc'), nbv: sum('nbv'), added: r2(added), depreciation: r2(depreciation) } }
   }
 
   /** Assets of one class for the voucher panel, with what is left of each */

@@ -17,6 +17,7 @@ import { get, post, put, errText, F, inputStyle, labelStyle, Chip, loadAccSettin
 import { METHOD_OPTS } from './AssetPanel'
 import { uploadFile, fileHref } from '@/lib/storage'
 import { useAuth } from '@/contexts/AuthContext'
+import { goAccounting } from '@/lib/accountingNav'
 import { todayPk } from './arShared'
 import { PROVINCES, SALE_TYPES } from './fbrShared'
 
@@ -272,7 +273,7 @@ function Classes() {
   const load = () => get('/accounting/fixed-assets/classes').then(setRows).catch(() => setRows([]))
   useEffect(() => { load() }, [])
   return (
-    <Section n={11} title="Asset classes" note="Every cost account under Property, Plant & Equipment, Intangible Assets and Investment Properties is a class. Click one to set its accounts, model and the method new assets start with.">
+    <Section n={11} title="Asset classes" action={<SecondaryButton onClick={() => goAccounting('assets', 'opening')}>Opening Register</SecondaryButton>} note="Every cost account under Property, Plant & Equipment, Intangible Assets and Investment Properties is a class. Click one to set its accounts, model and the method new assets start with. Opening Register brings in the assets the business already held when the books started.">
       <DataTable id="far-classes" rows={rows ?? []} loading={!rows} rowKey={r => r.accountId} minWidth={1150} onRowClick={r => setEdit(r)} rowStyle={() => ({ cursor: 'pointer' })}
         emptyText="No asset classes in the chart of accounts yet."
         columns={[

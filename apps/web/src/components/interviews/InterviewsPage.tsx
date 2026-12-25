@@ -3,7 +3,7 @@
 // Interviews module (sidebar: Interviews, /hr): schedule candidates (emailed the date, time and position),
 // take walk-ins, run the interview on the form, reschedule no-shows, keep the full trail, make the selected employees.
 // Screens, kept in the address so Back returns to them: Home (HrHome), the list grouped by stage (Today's Desk,
-// Scheduled, Decisions, All), the Dashboard and the Interview Form. A form or an opened interview fills the screen.
+// Scheduled, Decisions, All), the Dashboard, the Interview Form and, for Admin, Settings. A form or an opened interview fills the screen.
 // A walk-in or a new booking starts from Home only (user, 2026-12-25). More sections go in as more screens here, with their pill and shortcut on HrHome.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -19,9 +19,10 @@ import { Svg } from '@/components/sales/saleUi'
 import CandidateModal from './CandidateModal'
 import InterviewDrawer from './InterviewDrawer'
 import FormsManager from './FormsManager'
+import InterviewSettings from './InterviewSettings'
 import InterviewsDashboard, { type Drill } from './InterviewsDashboard'
 import HrHome, { type HrScreen } from './HrHome'
-import { FONT, IC, OPEN_INTERVIEW_EVENT, INTERVIEWS_CHANGED_EVENT, StatusPill, ResultPill, ScreenHead, addToTeamHref, PeriodFilter, periodRange, STAGES, LANES, lanesOf, laneFor, fmtDay, fmtTime, relTime, useNow, type InterviewRow, type Meta, type FormFull, type InterviewFull, type Lane, type Period, type Stage } from './shared'
+import { FONT, IC, OPEN_INTERVIEW_EVENT, INTERVIEWS_CHANGED_EVENT, StatusPill, ResultPill, ScreenHead, addToTeamHref, PeriodFilter, periodRange, STAGES, LANES, lanesOf, laneFor, fmtDay, fmtTime, relTime, useNow, paint, type InterviewRow, type Meta, type FormFull, type InterviewFull, type Lane, type Period, type Stage } from './shared'
 import { useKept } from '@/lib/drill'
 import { useRouter } from 'next/navigation'
 import { useAuth } from '@/contexts/AuthContext'
@@ -73,7 +74,7 @@ export default function InterviewsPage() {
   useEffect(() => { loadForms().catch(() => {}) }, [loadForms])
   useAutoRefresh(load)
 
-  // Opened from the 30 minute reminder (?id=... on arrival, or an event while already here)
+  // Opened from the reminder (?id=... on arrival, or an event while already here)
   useEffect(() => {
     const q = new URLSearchParams(window.location.search), id = q.get('id')
     fromTeam.current = !!q.get('team')
@@ -151,11 +152,16 @@ export default function InterviewsPage() {
       <InterviewDrawer id={openId} meta={meta} forms={forms} onClose={() => (fromTeam.current ? router.back() : setOpenId(null))} onOpen={setOpenId} notify={notify} onChanged={changed} />
     </PageShell>
   )
-  else if (screen === 'home') body = <HrHome go={go} onOpen={setOpenId} onDrill={drill} notify={notify} />
+  else if (screen === 'home' || (screen === 'settings' && me?.role !== 'ADMIN')) body = <HrHome go={go} onOpen={setOpenId} onDrill={drill} notify={notify} />
   else if (screen === 'dashboard') body = (
     <PageShell>
       <ScreenHead title="Interviews Dashboard" onBack={() => setScreen('home')} />
       <InterviewsDashboard onDrill={drill} notify={notify} />
+    </PageShell>
+  )
+  else if (screen === 'settings') body = (
+    <PageShell>
+      {meta && <InterviewSettings saved={meta.settings} onSaved={loadForms} notify={notify} onBack={() => setScreen('home')} />}
     </PageShell>
   )
   else if (screen === 'forms') body = (
@@ -199,8 +205,9 @@ export default function InterviewsPage() {
     </PageShell>
   )
 
+  // The Settings screen paints itself with what is being picked
   return (
-    <>
+    <div style={{ display: 'contents', ...paint(screen === 'settings' ? undefined : meta?.settings) }}>
       {body}
       {/* Right-click on a row: open it, or copy its details into a new interview */}
       {ctx && <>
@@ -214,6 +221,6 @@ export default function InterviewsPage() {
         </div>
       </>}
       {toast && <div style={{ position: 'relative', zIndex: 1300 }}><Toast message={toast.message} type={toast.type} onClose={closeToast} /></div>}
-    </>
+    </div>
   )
 }

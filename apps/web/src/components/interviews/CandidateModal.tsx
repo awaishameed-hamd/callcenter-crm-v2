@@ -12,14 +12,10 @@ import DateInput from '@/components/ui/DateInput'
 import { MoneyInput } from '@/components/ui/MoneyInput'
 import { useCompact } from '@/hooks/useMediaQuery'
 import { Field, SectionCard, SummaryItem, ProgressRing, NotSet, Svg, ICONS, BEBAS, CRISP, withAlpha } from '@/components/sales/saleUi'
-import { ErrorBox, Btn, Segmented, ScreenHead, CandidateBar, inputCls, FONT, IC, todayPkt, pktParts, fmtDob, type Candidate, type InterviewFull, type Meta } from './shared'
+import { ErrorBox, Btn, Segmented, ScreenHead, CandidateBar, inputCls, FONT, IC, todayPkt, pktParts, fmtDob, DURATIONS, type Candidate, type InterviewFull, type Meta } from './shared'
 
-const opts = (list: string[], current?: string) => [...list, ...(current && !list.includes(current) ? [current] : [])].map(v => ({ value: v, label: v }))
-const EDUCATION = ['Matric', 'Intermediate', 'Bachelors', 'Masters', 'Other']
-const SHIFTS    = ['Day', 'Evening', 'Night', 'Any']
-const SOURCES   = ['Walk-in', 'Referral', 'Facebook', 'LinkedIn', 'Indeed', 'Rozee.pk', 'Website', 'Other']
-const GENDERS   = ['Male', 'Female', 'Other']
-const DURATIONS = [15, 20, 30, 45, 60, 90].map(n => ({ value: String(n), label: `${n} minutes` }))
+const opts = (list: string[] = [], current?: string) => [...list, ...(current && !list.includes(current) ? [current] : [])].map(v => ({ value: v, label: v }))
+const GENDERS = ['Male', 'Female', 'Other']
 
 const CAND_KEYS = ['fullName', 'fatherName', 'phone', 'altPhone', 'email', 'cnic', 'gender', 'dateOfBirth', 'city', 'address',
   'education', 'experienceYears', 'callCenterYears', 'lastCompany', 'lastDesignation', 'currentSalary', 'expectedSalary',
@@ -57,7 +53,7 @@ export default function CandidateModal({ mode, meta, interview, copyFrom, onClos
   const [uploading, setUploading] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
 
-  const forms = meta?.forms ?? []
+  const forms = meta?.forms ?? [], settings = meta?.settings
   const firstWalkIn = forms[0]   // one form for walk-in and scheduled (user, 2026-12-23)
   const [formId, setFormId] = useState(copyFrom?.formId ?? firstWalkIn?.id ?? '')
   const posFromForm = (id: string) => (forms.find(f => f.id === id)?.name ?? '').replace(/^Walk-in\s+/i, '')
@@ -67,7 +63,7 @@ export default function CandidateModal({ mode, meta, interview, copyFrom, onClos
     if (copyFrom?.scheduledAt) return pktParts(copyFrom.scheduledAt).time.slice(0, 5)
     const t = pktParts(new Date(Date.now() + 60 * 60_000)); return `${t.time.slice(0, 2)}:00`
   })
-  const [duration, setDuration] = useState(String(copyFrom?.durationMin ?? 30))
+  const [duration, setDuration] = useState(String(copyFrom?.durationMin ?? settings?.durationMin ?? 30))
   const [ivMode, setIvMode] = useState(copyFrom?.mode ?? 'In person')
   const [location, setLocation] = useState(copyFrom?.location ?? '')
   const [interviewerId, setInterviewerId] = useState(copyFrom?.interviewerId ?? '')
@@ -133,7 +129,7 @@ export default function CandidateModal({ mode, meta, interview, copyFrom, onClos
         <Field label="Mode"><Segmented tall value={ivMode} onChange={setIvMode} options={(meta?.modes ?? ['In person', 'Phone', 'Video']).map(m => [m, m] as [string, string])} /></Field>
         {mode === 'schedule' && (
           <Field label={ivMode === 'Video' ? 'Meeting link' : ivMode === 'Phone' ? 'Note for the call' : 'Location'}>
-            <input className={inputCls} value={location} onChange={e => setLocation(e.target.value)} placeholder={ivMode === 'Video' ? 'Zoom, Meet or WhatsApp link' : ivMode === 'Phone' ? 'Optional' : 'e.g. Head office, 2nd floor'} />
+            <input className={inputCls} value={location} onChange={e => setLocation(e.target.value)} placeholder={ivMode === 'Video' ? 'Zoom, Meet or WhatsApp link' : ivMode === 'Phone' ? 'Optional' : settings?.office || 'e.g. Head office, 2nd floor'} />
           </Field>
         )}
       </div>
@@ -158,16 +154,16 @@ export default function CandidateModal({ mode, meta, interview, copyFrom, onClos
   const experienceCard = (
     <SectionCard title="Experience and Expectations" icon={IC.briefcase} done={0} total={0} complete={false} style={span(mode === 'edit' ? 6 : 4)}>
       <div style={grid(mode === 'edit' ? 4 : 3)}>
-        <Field label="Education"><StyledSelect value={c.education} onChange={pick('education')} options={opts(EDUCATION, c.education)} placeholder="Select" /></Field>
+        <Field label="Education"><StyledSelect value={c.education} onChange={pick('education')} options={opts(settings?.education, c.education)} placeholder="Select" /></Field>
         <Field label="Total experience (years)"><input className={inputCls} type="number" min={0} step={0.5} value={c.experienceYears} onChange={set('experienceYears')} /></Field>
         <Field label="Call center experience (years)"><input className={inputCls} type="number" min={0} step={0.5} value={c.callCenterYears} onChange={set('callCenterYears')} /></Field>
         <Field label="Last company"><input className={inputCls} value={c.lastCompany} onChange={set('lastCompany')} /></Field>
         <Field label="Last designation"><input className={inputCls} value={c.lastDesignation} onChange={set('lastDesignation')} /></Field>
-        <Field label="Preferred shift"><StyledSelect value={c.preferredShift} onChange={pick('preferredShift')} options={opts(SHIFTS, c.preferredShift)} placeholder="Select" /></Field>
+        <Field label="Preferred shift"><StyledSelect value={c.preferredShift} onChange={pick('preferredShift')} options={opts(settings?.shifts, c.preferredShift)} placeholder="Select" /></Field>
         <Field label="Current salary (Rs)"><MoneyInput className={inputCls} value={c.currentSalary} onChange={v => setC(p => ({ ...p, currentSalary: v }))} /></Field>
         <Field label="Expected salary (Rs)"><MoneyInput className={inputCls} value={c.expectedSalary} onChange={v => setC(p => ({ ...p, expectedSalary: v }))} /></Field>
         <Field label="Can join from"><DateInput value={c.availableFrom} onChange={set('availableFrom')} className={inputCls} /></Field>
-        <Field label="How they found us"><StyledSelect value={c.source} onChange={pick('source')} options={opts(SOURCES, c.source)} placeholder="Select" /></Field>
+        <Field label="How they found us"><StyledSelect value={c.source} onChange={pick('source')} options={opts(settings?.sources, c.source)} placeholder="Select" /></Field>
         <div style={{ gridColumn: compact ? undefined : 'span 2' }}><Field label="Referred by"><input className={inputCls} value={c.referredBy} onChange={set('referredBy')} placeholder="Name of the employee, if referred" /></Field></div>
       </div>
     </SectionCard>

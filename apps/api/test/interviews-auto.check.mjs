@@ -7,7 +7,9 @@ require('reflect-metadata')
 process.env.DATABASE_URL ??= 'postgresql://crm:crmtest@localhost:5433/callcenter_v2?schema=public'
 if (!/localhost|127\.0\.0\.1/.test(process.env.DATABASE_URL)) throw new Error('Local test database only.')
 const { PrismaClient } = require('@prisma/client')
-const { InterviewsService, AUTO_REJECT_DAYS } = require('../dist/modules/interviews/interviews.service.js')
+const { InterviewsService } = require('../dist/modules/interviews/interviews.service.js')
+const { INTERVIEW_DEFAULTS, interviewSettings } = require('../dist/modules/interviews/interview-settings.js')
+const AUTO_REJECT_DAYS = INTERVIEW_DEFAULTS.autoRejectDays
 const { UsersService } = require('../dist/modules/users/users.service.js')
 
 const db = new PrismaClient()
@@ -17,6 +19,8 @@ const check = (name, ok, extra = '') => { ok ? pass++ : fail++; console.log(`${o
 const refused = async (f) => { try { await f(); return '' } catch (e) { return e.message || 'refused' } }
 const admin = await db.user.findFirst({ where: { role: 'ADMIN', isActive: true }, select: { id: true, role: true, managerType: true } })
 const agent = await db.user.findFirst({ where: { role: 'AGENT', isActive: true }, select: { id: true, role: true, managerType: true, userCode: true } })
+const KEY = { key: 'interview_settings' }, hadSettings = await db.appSetting.findUnique({ where: KEY })
+if (hadSettings) await db.appSetting.delete({ where: KEY })   // put back at the end
 const tag = `Check ${Date.now().toString(36)}`
 const ago = d => new Date(Date.now() - d * 86_400_000)
 const cand = await db.candidate.create({ data: { fullName: tag, phone: '03000000000' } })
@@ -64,12 +68,36 @@ try {
   const full = await svc.get(admin, decided.id), person = await users.findOne(admin, hired.id)
   check('the interview names the employee', full.employee?.id === hired.id && full.events.filter(e => e.type === 'CONVERTED').length === 1, full.employee)
   check('the profile names the interview', person.hiredFrom?.id === decided.id && person.hiredFrom.position === tag, person.hiredFrom)
+  // Settings (user, 2026-12-25)
+  const base = await interviewSettings(db), set = p => svc.saveSettings({ ...base, ...p })
+  check('nothing saved: the values the module was built with', JSON.stringify(base) === JSON.stringify(INTERVIEW_DEFAULTS))
+  const six = await mk({ status: 'ARRIVED', arrivedAt: ago(6), createdAt: ago(6) }), four = await mk({ status: 'ARRIVED', arrivedAt: ago(4), createdAt: ago(4) })
+  const resultOf = async iv => (await db.interview.findUnique({ where: { id: iv.id }, select: { result: true } })).result
+  await set({ autoRejectDays: 0 }); await svc.autoRejectStale()
+  check('0 days: nobody is rejected automatically', await resultOf(six) === 'PENDING')
+  await set({ autoRejectDays: 5 }); await svc.autoRejectStale()
+  check('5 days: the one waiting 6 is rejected, the one waiting 4 is not', await resultOf(six) === 'REJECTED' && await resultOf(four) === 'PENDING')
+  const mails = [], mailer = new InterviewsService(db, { enabled: true, sendInterviewEmail: async (kind, to, d) => { mails.push(d) } })
+  await db.candidate.update({ where: { id: cand.id }, data: { email: 'check@example.com' } })
+  await set({ office: '5 Test Road', emailNote: 'Bring a pen.' })
+  await mailer.mail(four.id, 'invite', admin.id)
+  await db.interview.update({ where: { id: four.id }, data: { mode: 'Phone' } }); await mailer.mail(four.id, 'invite', admin.id)
+  check('the invitation carries the office and the closing lines, a phone interview no office', mails[0]?.location === '5 Test Road' && mails[0].note === 'Bring a pen.' && !mails[1]?.location, mails)
+  const bad = [{ headColor: 'red' }, { colors: { SELECTED: 'url(x)' } }, { sources: [] }, { sources: 'x' }, { shifts: ['x'.repeat(41)] }, { autoRejectDays: -1 }, { reminderMinutes: 1 }]
+  const let_in = []
+  for (const p of bad) if (!await refused(() => set(p))) let_in.push(p)
+  check('settings that make no sense are refused', !let_in.length, let_in)
+  const ok = await set({ headColor: '#112233', colors: { SELECTED: '#00FF00', OTHER: '#000000' }, sources: [' Friend ', 'Friend', 'Other'] })
+  check('colours and choices are kept, cleaned', ok.headColor === '#112233' && JSON.stringify(ok.colors) === '{"SELECTED":"#00FF00"}' && ok.sources.join() === 'Friend,Other' && (await svc.meta(admin)).settings.headColor === '#112233', ok)
+
   const { recent } = await svc.dashboard(admin, {})
   check('recent activity: the hire is there with the name, automatic steps are not', recent.some(e => e.type === 'CONVERTED' && e.interview.candidate.fullName === tag) && recent.length <= 8 && !recent.some(e => e.type === 'AUTO_REJECTED'), recent)
   check('the interview of an employee cannot be deleted', /My Team/.test(await refused(() => svc.remove(admin, decided.id))))
   await users.deletePermanently(admin, hired.id)
   check('a profile deleted as a mistake frees the candidate', (await svc.get(admin, decided.id)).employee === null)
 } finally {
+  await db.appSetting.deleteMany({ where: KEY })
+  if (hadSettings) await db.appSetting.create({ data: hadSettings })
   await db.user.deleteMany({ where: { id: { in: made } } })
   await db.interviewEvent.deleteMany({ where: { interview: { candidateId: cand.id } } })   // test rows only
   await db.interview.deleteMany({ where: { candidateId: cand.id } })

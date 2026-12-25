@@ -8,6 +8,7 @@ import { useEffect, useState } from 'react'
 import { P } from '@/lib/palette'
 import { apiGet, errMsg } from '@/lib/api'
 import { useKept } from '@/lib/drill'
+import { useAuth } from '@/contexts/AuthContext'
 import { useAutoRefresh } from '@/hooks/useAutoRefresh'
 import { BackButton } from '@/components/ui/PageChrome'
 import DataTable, { type Column } from '@/components/ui/DataTable'
@@ -17,7 +18,7 @@ import { FONT, IC, LANES, lanesOf, Box, Empty, StatusPill, PeriodFilter, periodR
 import { DaysChart, Outcomes, barStep, type Dash, type Drill, type Group } from './InterviewsDashboard'
 import { EVENT } from './InterviewDrawer'
 
-export type HrScreen = 'home' | 'list' | 'dashboard' | 'forms'
+export type HrScreen = 'home' | 'list' | 'dashboard' | 'forms' | 'settings'
 type Go = { lane?: Lane; screen?: HrScreen; create?: 'schedule' | 'walkin' }
 
 // Palette tones: [ink, fill]
@@ -30,6 +31,7 @@ const SECTIONS: { label: string; tone: keyof typeof TONES; go: Go; items: { labe
   { label: 'Decisions', tone: 'gold', go: { lane: 'decide' }, items: lanesOf('decisions').map(l => ({ label: LANES[l].label, go: { lane: l } })) },
   { label: 'Dashboard', tone: 'purple', go: { screen: 'dashboard' }, items: [] },
   { label: 'Interview Form', tone: 'brick', go: { screen: 'forms' }, items: [] },
+  { label: 'Settings', tone: 'navy', go: { screen: 'settings' }, items: [] },   // Admin only, last as on Payroll
 ]
 
 const SHORTCUTS: [string, string, keyof typeof TONES, Go][] = [
@@ -83,6 +85,7 @@ function Bars({ rows, color, onRow }: { rows: Group[]; color: string; onRow?: (g
 export default function HrHome({ go, onOpen, onDrill, notify }: {
   go: (g: Go) => void; onOpen: (id: string) => void; onDrill: (d: Drill) => void; notify: (m: string, t?: 'success' | 'error') => void
 }) {
+  const { user } = useAuth()
   const [hover, setHover] = useState<string | null>(null)
   const [dash, setDash] = useState<Dash | null>(null)
   const [waiting, setWaiting] = useState<InterviewRow[] | null>(null)
@@ -126,8 +129,8 @@ export default function HrHome({ go, onOpen, onDrill, notify }: {
         <p style={{ margin: '0', fontSize: 12, fontWeight: 600, color: P.teal }}>{now.toLocaleDateString('en-PK', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</p>
         <p style={{ margin: '6px 0 2px', fontSize: 13.5, fontWeight: 600, color: P.navy }}>{greeting}</p>
         <p style={{ margin: '0 0 16px', fontSize: 12.5, fontWeight: 700, color: P.teal }}>{summary}</p>
-        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', maxWidth: 680 }}>
-          {SECTIONS.map(s => (
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', maxWidth: 780 }}>
+          {SECTIONS.filter(s => s.go.screen !== 'settings' || user?.role === 'ADMIN').map(s => (
             <div key={s.label} style={{ position: 'relative', paddingBottom: 8 }} onMouseEnter={() => setHover(s.label)} onMouseLeave={() => setHover(null)}>
               <button type="button" onClick={() => go(s.go)}
                 style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '8px 16px', borderRadius: 9999, border: 0, background: TONES[s.tone][0], color: '#fff', fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: FONT, boxShadow: '0 1px 4px rgba(0,0,0,0.18)' }}>
@@ -169,7 +172,7 @@ export default function HrHome({ go, onOpen, onDrill, notify }: {
             { key: 'when', label: 'Date and Time', width: 150, resizable: false, render: r => `${fmtDay(r.scheduledAt ?? r.createdAt)}, ${fmtTime(r.scheduledAt ?? r.createdAt)}` },
             { key: 'status', label: 'Status', width: 95, align: 'center', resizable: false, render: r => <StatusPill s={r.status} /> },
           ]} />
-        <ListCard title="Waiting now" rows={waiting} empty={`Nobody waiting. Candidates waiting over ${dash?.autoRejectDays ?? 15} days are rejected automatically.`} onAll={() => go({ lane: 'waiting' })} onOpen={onOpen}
+        <ListCard title="Waiting now" rows={waiting} empty={`Nobody waiting.${dash?.autoRejectDays ? ` Candidates waiting over ${dash.autoRejectDays} days are rejected automatically.` : ''}`} onAll={() => go({ lane: 'waiting' })} onOpen={onOpen}
           last={[{ key: 'wait', label: 'Waiting', width: 100, align: 'center', resizable: false, render: r => { const d = daysSince(r.arrivedAt ?? r.createdAt); return <b style={{ color: d >= 10 ? '#DC2626' : '#B7791F' }}>{d} day{d === 1 ? '' : 's'}</b> } }]} />
       </div>
 

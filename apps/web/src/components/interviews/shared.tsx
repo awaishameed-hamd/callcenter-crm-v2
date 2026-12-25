@@ -9,6 +9,7 @@ import { pillBtn, PageTitle, HEAD_BTN, FilterDate } from '@/components/ui/PageCh
 import PillSelect from '@/components/ui/PillSelect'
 import { Svg, Info, withAlpha, popFill, POP_EYEBROW, POP_TITLE, HEAD, HEAD_INK, BEBAS, CRISP } from '@/components/sales/saleUi'
 import { addDaysStr, monthStartStr, periodDates, weekStartStr } from '@/lib/format'
+import { inkOn } from '@/lib/saleHead'
 import { useCompact } from '@/hooks/useMediaQuery'
 
 export const FONT   = "'Aptos', sans-serif"
@@ -59,22 +60,34 @@ export interface InterviewFull extends Omit<InterviewRow, 'candidate' | 'form'> 
 
 export interface FormSummary { id: string; name: string; kind: Kind; description?: string | null }
 export interface FormFull extends FormSummary { questions: Question[]; isActive: boolean; sortOrder: number; used: number }
-export interface Meta { forms: FormSummary[]; interviewers: (Person & { role: string; managerType?: string | null })[]; modes: string[] }
+export interface Meta { forms: FormSummary[]; interviewers: (Person & { role: string; managerType?: string | null })[]; modes: string[]; settings: IvSettings }
+/** Interviews, Settings: what Admin can change. An empty heading colour is the Sale Form's; `colors` holds only what was picked. */
+export interface IvSettings {
+  headColor: string; colors: Partial<Record<Status | Result, string>>; autoRejectDays: number; reminderMinutes: number; durationMin: number
+  sources: string[]; shifts: string[]; education: string[]; office: string; emailNote: string
+}
+export const DURATIONS = [15, 20, 30, 45, 60, 90].map(n => ({ value: String(n), label: `${n} minutes` }))
 
-// Pill colours follow the Attendance Report statuses; `color` is the strong shade for buttons
-export const STATUS: Record<Status, { label: string; bg: string; text: string; color: string }> = {
-  SCHEDULED: { label: 'Scheduled', bg: '#DBEAFE', text: '#1E40AF', color: '#2563EB' },
-  ARRIVED:   { label: 'Waiting',   bg: '#FEF3C7', text: '#92400E', color: '#D97706' },
-  COMPLETED: { label: 'Completed', bg: '#D1FAE5', text: '#065F46', color: '#16A34A' },
-  NO_SHOW:   { label: 'No-show',   bg: '#FEE2E2', text: '#991B1B', color: '#DC2626' },
-  CANCELLED: { label: 'Cancelled', bg: '#FBE7DA', text: '#8A3A10', color: '#C25A1F' },
+// Label, pill fill, pill text and the strong shade for buttons, until Admin picks a colour; as the Attendance Report statuses
+export const HUES: Record<Status | Result, [string, string, string, string]> = {
+  SCHEDULED: ['Scheduled', '#DBEAFE', '#1E40AF', '#2563EB'],
+  ARRIVED:   ['Waiting',   '#FEF3C7', '#92400E', '#D97706'],
+  COMPLETED: ['Completed', '#D1FAE5', '#065F46', '#16A34A'],
+  NO_SHOW:   ['No-show',   '#FEE2E2', '#991B1B', '#DC2626'],
+  CANCELLED: ['Cancelled', '#FBE7DA', '#8A3A10', '#C25A1F'],
+  PENDING:   ['Pending',   '#FAEFD0', '#8A5A00', '#B7791F'],
+  SELECTED:  ['Selected',  '#D1FAE5', '#065F46', '#16A34A'],
+  REJECTED:  ['Rejected',  '#FEE2E2', '#991B1B', '#DC2626'],
+  ON_HOLD:   ['On hold',   '#EDE9FE', '#5B21B6', '#7C3AED'],
 }
-export const RESULT: Record<Result, { label: string; bg: string; text: string; color: string }> = {
-  PENDING:  { label: 'Pending',  bg: '#FAEFD0', text: '#8A5A00', color: '#B7791F' },
-  SELECTED: { label: 'Selected', bg: '#D1FAE5', text: '#065F46', color: '#16A34A' },
-  REJECTED: { label: 'Rejected', bg: '#FEE2E2', text: '#991B1B', color: '#DC2626' },
-  ON_HOLD:  { label: 'On hold',  bg: '#EDE9FE', text: '#5B21B6', color: '#7C3AED' },
-}
+const tone = (k: Status | Result) => { const [label, bg, text, color] = HUES[k]; return { label, bg: `var(--iv-${k}-bg, ${bg})`, text: `var(--iv-${k}-ink, ${text})`, color: `var(--iv-${k}, ${color})` } }
+export const STATUS = { SCHEDULED: tone('SCHEDULED'), ARRIVED: tone('ARRIVED'), COMPLETED: tone('COMPLETED'), NO_SHOW: tone('NO_SHOW'), CANCELLED: tone('CANCELLED') }
+export const RESULT = { PENDING: tone('PENDING'), SELECTED: tone('SELECTED'), REJECTED: tone('REJECTED'), ON_HOLD: tone('ON_HOLD') }
+/** The colours picked in Settings, as the variables the pills and headings above read: put on the box around a screen. */
+export const paint = (s?: IvSettings): React.CSSProperties => Object.fromEntries([
+  ...(s?.headColor ? [['--sale-head', s.headColor], ['--sale-head-ink', inkOn(s.headColor)]] : []),
+  ...Object.entries(s?.colors ?? {}).flatMap(([k, c]) => [[`--iv-${k}`, c], [`--iv-${k}-bg`, `color-mix(in srgb, ${c} 16%, #fff)`], [`--iv-${k}-ink`, `color-mix(in srgb, ${c} 45%, #000)`]]),
+])
 export const QTYPE_LABEL: Record<QType, string> = {
   text: 'Short answer', textarea: 'Long answer', rating: 'Rating 1 to 5', yesno: 'Yes / No', choice: 'Pick one', number: 'Number',
 }
@@ -232,7 +245,7 @@ export function Segmented<T extends string>({ value, onChange, options, colors, 
   )
 }
 
-/** Section with New Sale's coloured heading (the company's colour, picked in Sale Form). */
+/** Section with New Sale's coloured heading (the company's colour, picked in Sale Form, or Interviews' own from Settings). */
 export function Panel({ title, icon, badge, action, children, bodyStyle }: { title: string; icon: string; badge?: React.ReactNode; action?: React.ReactNode; children: React.ReactNode; bodyStyle?: React.CSSProperties }) {
   return (
     <section style={{ background: '#fff', borderRadius: 12, border: `1px solid ${P.border}`, minWidth: 0 }}>

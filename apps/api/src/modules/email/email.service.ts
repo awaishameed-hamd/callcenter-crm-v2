@@ -37,7 +37,7 @@ export class EmailService {
   }
 
   /** Interview invitation, new time, or cancellation for a candidate. */
-  async sendInterviewEmail(kind: 'invite' | 'reschedule' | 'cancel', to: string, d: { name: string; position: string; when: string; mode: string; location?: string | null; reason?: string | null }) {
+  async sendInterviewEmail(kind: 'invite' | 'reschedule' | 'cancel', to: string, d: { name: string; position: string; when: string; mode: string; location?: string | null; reason?: string | null; note: string }) {
     if (!this.apiKey) throw new Error('Email is not configured')
     const where = d.mode === 'In person' ? (d.location || 'the Meta Voice office') : d.mode === 'Phone' ? 'over the phone (we will call you)' : `by video call${d.location ? ` (${d.location})` : ''}`
     const subject = kind === 'invite' ? `Your interview at Meta Voice: ${d.when}`
@@ -48,7 +48,7 @@ export class EmailService {
       : `Your interview for the <strong>${this.esc(d.position)}</strong> position at Meta Voice, set for ${this.esc(d.when)}, has been cancelled.`
     const rows = kind === 'cancel' ? [] : [['Position', d.position], ['Date and time', `${d.when} (Pakistan time)`], ['Where', where]]
     const tail = kind === 'cancel' ? 'We will contact you if a new time is arranged.'
-      : 'Please bring your CNIC and an updated CV, and arrive 10 minutes early. If you cannot make it, reply to this email or call us so we can arrange another time.'
+      : d.note
     const text = [`Dear ${d.name},`, '', lead.replace(/<[^>]+>/g, ''), ...rows.map(([k, v]) => `${k}: ${v}`), ...(d.reason ? [`Note: ${d.reason}`] : []), '', tail, '', 'Meta Voice HR'].join('\n')
     await this.send(to, subject, this.interviewHtml(d.name, lead, rows, d.reason ?? null, tail), text)
   }
