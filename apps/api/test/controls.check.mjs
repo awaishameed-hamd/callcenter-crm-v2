@@ -119,6 +119,11 @@ try {
   check('Unlock: the draft posts now', !(await refused(acc.vouchersPost(draft.id))))
 
   // ── Currencies ────────────────────────────────────────────────────────
+  const m1 = await call('PUT', '/accounting/settings', { token: tAcc, body: { menu: ['whatsapp', 'home'], menuHidden: ['tax'] } })
+  check('Menu: order and removed sections are saved', m1.data?.menu?.join() === 'whatsapp,home' && m1.data?.menuHidden?.join() === 'tax')
+  const m2 = await call('PUT', '/accounting/settings', { token: tAcc, body: { phone: '042 111' } })
+  check('Menu: saving another setting keeps it', m2.data?.menu?.join() === 'whatsapp,home' && m2.data?.phone === '042 111')
+  for (const menu of ['home', ['home', 'home'], ['<b>'], [1]]) check(`Menu: ${JSON.stringify(menu)} is refused`, /not a valid list/.test((await call('PUT', '/accounting/settings', { token: tAcc, body: { menu } })).message ?? ''))
   const c1 = await call('PUT', '/accounting/settings', { token: tAcc, body: { currencies: ['usd', 'AED', 'PKR', 'GBP', 'EUR'] } })
   check('Currencies: saved in capitals with PKR first', JSON.stringify(c1.data?.currencies) === JSON.stringify(['PKR', 'USD', 'AED', 'GBP', 'EUR']), JSON.stringify(c1))
   check('Currencies: a bad code is refused', /not a currency code/.test((await call('PUT', '/accounting/settings', { token: tAcc, body: { currencies: ['US'] } })).message ?? ''))

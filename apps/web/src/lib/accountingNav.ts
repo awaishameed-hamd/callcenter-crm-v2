@@ -26,12 +26,24 @@ export const ACCOUNTING_SECTIONS = [
   { key: 'settings',        label: 'Settings' },
 ]
 
+/** The sections the submenu lists, in the order saved in Accounting Settings, and those taken off it. One added to the CRM later shows at the end. */
+type SavedMenu = { menu?: string[]; menuHidden?: string[] }
+export function accountingMenu(s: SavedMenu | null) {
+  const order = s?.menu ?? [], off = s?.menuHidden ?? []
+  const at = (key: string) => (order.includes(key) ? order.indexOf(key) : order.length)
+  return { shown: ACCOUNTING_SECTIONS.filter(x => !off.includes(x.key)).sort((a, b) => at(a.key) - at(b.key)), hidden: ACCOUNTING_SECTIONS.filter(x => off.includes(x.key)) }
+}
+let savedMenu: SavedMenu | null = null   // set by the sidebar when it loads and by Accounting Settings on a save
+export const setAccountingMenu = (s: SavedMenu) => { savedMenu = s; listeners.forEach(l => l()) }
+export const useAccountingMenu = () => accountingMenu(useSyncExternalStore(subscribe, () => savedMenu, () => null)).shown
+
 type Spot = { tab: string; intent: string | null }
 type Nav = Spot & { n: number; from: Spot | null; depth: number }   // depth: Accounting steps behind this one, for Back
 const START: Nav = { tab: 'home', intent: null, n: 0, from: null, depth: 0 }
 const KEY = 'accounting.section'   // per browser tab, like the login, so a refresh stays on the same section
 let state: Nav | null = null
 const listeners = new Set<() => void>()
+function subscribe(l: () => void) { listeners.add(l); return () => { listeners.delete(l) } }
 
 function current(): Nav {
   if (state) return state
@@ -70,7 +82,7 @@ export function goAccounting(tab: string, intent: string | null = null) {
 
 export function useAccountingNav() {
   return useSyncExternalStore(
-    l => { listeners.add(l); return () => { listeners.delete(l) } },
+    subscribe,
     current,
     () => START,   // the server has no sessionStorage; the browser switches to the saved section right after
   )

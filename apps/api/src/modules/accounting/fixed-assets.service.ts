@@ -58,9 +58,11 @@ export type Settings = {
   frequency: (typeof FREQS)[number]; ipModel: 'cost' | 'fair_value'; useLocations: boolean; useProjects: boolean; useCostCentres: boolean
   currencies: string[]; lockDate: string | null; lockedBy: string | null; lockedAt: string | null; require2fa: boolean
   taxEnabled: boolean; reminderDays: number | null; fbr: FbrSettings
+  menu: string[]; menuHidden: string[]
 }
 export const DEFAULT_CURRENCIES = ['PKR', 'USD', 'GBP', 'EUR']
 const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v : null)
+const keyList = (v: unknown): v is string[] => Array.isArray(v) && v.length <= 50 && new Set(v).size === v.length && v.every(k => typeof k === 'string' && /^[a-z]{1,30}$/.test(k))
 const SETTINGS_KEY = 'accounting_settings'
 const ACC_SELECT = { id: true, accountName: true, accountCode: true, level3: true, level4: true, level5: true, parentId: true, isPosting: true } as const
 // As POSTED in accounting.service (not imported: the two files load each other)
@@ -99,6 +101,8 @@ export class FixedAssetsService {
       reminderDays: Number.isInteger(s.reminderDays) && s.reminderDays > 0 ? s.reminderDays : null,
       // FBR digital invoicing: off until switched on; its tokens are kept apart and never read out
       fbr: fbrSettings(s.fbr),
+      // The sidebar's Accounting submenu (user, 2026-12-25): its sections in order, and those taken off it. The web knows the sections
+      menu: keyList(s.menu) ? s.menu : [], menuHidden: keyList(s.menuHidden) ? s.menuHidden : [],
       frequency: FREQS.includes(s.frequency) ? s.frequency : 'monthly', ipModel: s.ipModel === 'fair_value' ? 'fair_value' : 'cost',
       // Dimensions stay on until switched off, as entries showed them before this setting existed
       useLocations: s.useLocations !== false, useProjects: s.useProjects !== false, useCostCentres: s.useCostCentres !== false,
@@ -143,12 +147,14 @@ export class FixedAssetsService {
     if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) fail('The company email is not valid.')
     const logoKey = b.logoKey === undefined ? cur.logoKey : (V.str(b.logoKey, 'Logo') ?? null)
     if (logoKey && !/^accounting\/[0-9a-f-]{36}\.(png|jpg|jpeg|webp)$/i.test(logoKey)) fail('The logo must be a PNG, JPG or WebP picture uploaded here.')
+    const menu = b.menu ?? cur.menu, menuHidden = b.menuHidden ?? cur.menuHidden
+    if (!keyList(menu) || !keyList(menuHidden)) fail('The accounting menu is not a valid list.')
     const text = (k: string, label: string, max: number) => (b[k] === undefined ? (cur as any)[k] : V.str(b[k], label, { max }) ?? null)
     const next: Settings = {
       companyName: V.str(b.companyName, 'Company name', { max: 120 }) ?? cur.companyName,
       address: text('address', 'Address', 300), phone: text('phone', 'Phone', 40), email, ntn: text('ntn', 'NTN', 30), strn: text('strn', 'STRN', 30), logoKey,
       currencies, lockDate, lockedBy, lockedAt, require2fa, taxEnabled: V.bool(b.taxEnabled) ?? cur.taxEnabled,
-      reminderDays: b.reminderDays === undefined ? cur.reminderDays : V.int(b.reminderDays, 'Reminder days', { min: 1, max: 90 }) ?? null, fbr,
+      reminderDays: b.reminderDays === undefined ? cur.reminderDays : V.int(b.reminderDays, 'Reminder days', { min: 1, max: 90 }) ?? null, fbr, menu, menuHidden,
       frequency, ipModel,
       useLocations: V.bool(b.useLocations) ?? cur.useLocations, useProjects: V.bool(b.useProjects) ?? cur.useProjects, useCostCentres: V.bool(b.useCostCentres) ?? cur.useCostCentres,
     }

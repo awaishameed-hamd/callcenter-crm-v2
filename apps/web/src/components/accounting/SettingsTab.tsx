@@ -17,7 +17,7 @@ import { get, post, put, errText, F, inputStyle, labelStyle, Chip, loadAccSettin
 import { METHOD_OPTS } from './AssetPanel'
 import { uploadFile, fileHref } from '@/lib/storage'
 import { useAuth } from '@/contexts/AuthContext'
-import { goAccounting } from '@/lib/accountingNav'
+import { goAccounting, accountingMenu, setAccountingMenu } from '@/lib/accountingNav'
 import { todayPk } from './arShared'
 import { PROVINCES, SALE_TYPES } from './fbrShared'
 
@@ -59,12 +59,13 @@ export function SettingsTab() {
   const dirty = s && saved && JSON.stringify(s) !== JSON.stringify(saved)
   async function save() {
     setBusy(true); setErr('')
-    try { const x = await put('/accounting/settings', s); setS(x); setSaved(x); setMsg('Saved.'); loadAccSettings(true) }
+    try { const x = await put('/accounting/settings', s); setS(x); setSaved(x); setMsg('Saved.'); setAccountingMenu(x); loadAccSettings(true) }
     catch (e) { setErr(errText(e)) } finally { setBusy(false) }
   }
+  const saveBtn = dirty && <PrimaryButton onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save Settings'}</PrimaryButton>
   return (
     <>
-      <AccHeader title="Accounting Settings" actions={dirty && <PrimaryButton onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save Settings'}</PrimaryButton>} />
+      <AccHeader title="Accounting Settings" actions={saveBtn} />
       {err && <p style={{ color: '#DC2626', fontSize: 12.5 }}>{err}</p>}
       {msg && <p style={{ color: '#16A34A', fontSize: 12.5, fontWeight: 700 }}>{msg}</p>}
       {s && (
@@ -72,23 +73,26 @@ export function SettingsTab() {
           <Section n={1} title="Company" note="Printed on invoices, statements and asset tags.">
             <Company s={s} set={set} />
           </Section>
-          <Section n={2} title="Reporting period" note="Depreciation and amortisation post by themselves at the end of each period, dated its last day.">
+          <Section n={2} title="Accounting menu" action={saveBtn} note="What the sidebar lists under Accounting, for everyone who has Accounting. Drag a row, or use its arrows, to move it. A screen taken off the menu still opens from Accounting Home.">
+            <MenuPicker s={s} set={set} />
+          </Section>
+          <Section n={3} title="Reporting period" note="Depreciation and amortisation post by themselves at the end of each period, dated its last day.">
             <Choice value={s.frequency} onChange={v => set({ frequency: v })} options={[['monthly', 'Monthly'], ['quarterly', 'Quarterly'], ['yearly', 'Yearly']]} />
           </Section>
-          <Section n={3} title="Dimensions on entries" note="Switched off, a dimension shows on no entry, bill or invoice. What is already tagged stays tagged.">
+          <Section n={4} title="Dimensions on entries" note="Switched off, a dimension shows on no entry, bill or invoice. What is already tagged stays tagged.">
             <div style={{ display: 'flex', gap: 28, flexWrap: 'wrap' }}>
               {[['useLocations', 'Locations (offices)'], ['useProjects', 'Projects'], ['useCostCentres', 'Cost centres']].map(([k, l]) => (
                 <div key={k}><label style={lab}>{l}</label><Choice value={s[k]} onChange={v => set({ [k]: v })} options={[[true, 'On'], [false, 'Off']]} /></div>
               ))}
             </div>
           </Section>
-          <Section n={4} title="Investment property" note="One model for all investment property (IAS 40.30). Fair value: changes go to profit or loss and nothing is depreciated. Cost: depreciated as fixed assets, fair value noted.">
+          <Section n={5} title="Investment property" note="One model for all investment property (IAS 40.30). Fair value: changes go to profit or loss and nothing is depreciated. Cost: depreciated as fixed assets, fair value noted.">
             <Choice value={s.ipModel} onChange={v => set({ ipModel: v })} options={[['cost', 'Cost model'], ['fair_value', 'Fair value model']]} />
           </Section>
-          <Section n={5} title="Currencies" note="Currencies entries, customers and vendors may use. PKR is the books' own currency. A currency in use cannot be removed.">
+          <Section n={6} title="Currencies" note="Currencies entries, customers and vendors may use. PKR is the books' own currency. A currency in use cannot be removed.">
             <Currencies list={s.currencies ?? ['PKR']} onChange={currencies => set({ currencies })} />
           </Section>
-          <Section n={6} title="Books lock" action={boss && <PrimaryButton onClick={() => setLocking(true)}>{saved.lockDate ? 'Change Lock Date' : 'Lock Books'}</PrimaryButton>}
+          <Section n={7} title="Books lock" action={boss && <PrimaryButton onClick={() => setLocking(true)}>{saved.lockDate ? 'Change Lock Date' : 'Lock Books'}</PrimaryButton>}
             note="Nothing dated on or before the lock date can be added, changed or deleted, by anyone or anything. Lock each month once it is closed.">
             <p style={{ margin: 0, fontSize: 13, color: NAVY }}>
               {saved.lockDate
@@ -97,16 +101,16 @@ export function SettingsTab() {
               {!boss && ' Only an admin or director can move the lock date.'}
             </p>
           </Section>
-          <Section n={7} title="Sign-in security" note="With two-step sign-in, a code from an authenticator app on the phone is needed after the password. Each person turns it on from their profile.">
+          <Section n={8} title="Sign-in security" note="With two-step sign-in, a code from an authenticator app on the phone is needed after the password. Each person turns it on from their profile.">
             <label style={lab}>Require two-step sign-in for admins, directors and accountants</label>
             {boss
               ? <Choice value={s.require2fa} onChange={v => set({ require2fa: v })} options={[[true, 'Required'], [false, 'Optional']]} />
               : <p style={{ margin: 0, fontSize: 13, color: NAVY }}>{s.require2fa ? 'Required.' : 'Optional.'} Only an admin or director can change this.</p>}
           </Section>
-          <Section n={8} title="Sales tax and withholding" note="When on, entries get a Tax column and Amounts are (exclusive or inclusive of tax), and Receive Payment and Pay Bills take tax withheld. Codes and reports are under Tax.">
+          <Section n={9} title="Sales tax and withholding" note="When on, entries get a Tax column and Amounts are (exclusive or inclusive of tax), and Receive Payment and Pay Bills take tax withheld. Codes and reports are under Tax.">
             <Choice value={!!s.taxEnabled} onChange={v => set({ taxEnabled: v })} options={[[true, 'On'], [false, 'Off']]} />
           </Section>
-          <Section n={9} title="Payment reminders" note="An email reminder goes once to the customer for each invoice this many days after it falls due, at 10 in the morning. Invoices already late when this is switched on are left to you. Empty: no automatic reminders. A reminder can always be sent by right-clicking an invoice.">
+          <Section n={10} title="Payment reminders" note="An email reminder goes once to the customer for each invoice this many days after it falls due, at 10 in the morning. Invoices already late when this is switched on are left to you. Empty: no automatic reminders. A reminder can always be sent by right-clicking an invoice.">
             <label style={lab}>Days after the due date</label>
             <input type="number" min={1} max={90} step={1} value={s.reminderDays ?? ''} placeholder="Off"
               onChange={e => set({ reminderDays: e.target.value === '' ? null : Math.round(Number(e.target.value)) })} style={{ ...inputStyle, width: 120 }} />
@@ -128,7 +132,7 @@ const longDate = (d) => (d ? new Date(`${d}T00:00:00Z`).toLocaleDateString('en-G
 function Fbr({ v, set, boss }) {
   const live = v.mode === 'production'
   return (
-    <Section n={10} title="FBR digital invoicing" note="Sends invoices to FBR and prints its number, QR code and logo on them. FBR gives the tokens in IRIS once this system and its internet address are registered there. Start with the sandbox: its numbers are tests only.">
+    <Section n={11} title="FBR digital invoicing" note="Sends invoices to FBR and prints its number, QR code and logo on them. FBR gives the tokens in IRIS once this system and its internet address are registered there. Start with the sandbox: its numbers are tests only.">
       {!boss
         ? <p style={{ margin: 0, fontSize: 13, color: NAVY }}>{v.on ? `On, ${live ? 'live' : 'sandbox'}.` : 'Off.'} Only an admin or director can change this.</p>
         : (
@@ -215,6 +219,50 @@ function Company({ s, set }) {
   )
 }
 
+// ── Accounting menu: the sections in the sidebar's submenu, in order, and those taken off it ──
+const menuRow = { display: 'flex', alignItems: 'center', gap: 8, height: 33, padding: '0 10px', borderBottom: `1px solid ${P.border}`, fontSize: 12.5, fontWeight: 700, color: NAVY }
+const menuBtn = (color, off = false) => ({ border: 'none', background: 'none', padding: '2px 4px', fontSize: 11.5, fontWeight: 700, fontFamily: F, color, cursor: off ? 'default' : 'pointer', opacity: off ? 0.3 : 1 })
+function MenuPicker({ s, set }) {
+  const { shown, hidden } = accountingMenu(s), [drag, setDrag] = useState(null)
+  const keep = (on, off = hidden) => set({ menu: on.map(x => x.key), menuHidden: off.map(x => x.key) })
+  const move = (from, to) => { if (from === to || from < 0 || to < 0 || to >= shown.length) return; const l = [...shown]; l.splice(to, 0, ...l.splice(from, 1)); keep(l) }
+  const list = { border: `1px solid ${P.border}`, borderRadius: 10, overflow: 'hidden' }
+  return (
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 18, maxWidth: 760, alignItems: 'start' }}>
+      <div>
+        <label style={lab}>In the menu ({shown.length})</label>
+        <div style={list}>
+          {shown.map((x, i) => (
+            <div key={x.key} draggable onDragStart={e => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', x.key); setDrag(x.key) }} onDragEnd={() => setDrag(null)}
+              onDragOver={e => { if (drag) e.preventDefault() }} onDrop={e => e.preventDefault()} onDragEnter={() => { if (drag) move(shown.findIndex(y => y.key === drag), i) }}
+              style={{ ...menuRow, cursor: 'grab', background: drag === x.key ? '#E0F2F4' : '#fff' }}>
+              <span style={{ width: 20, textAlign: 'center', color: TEAL }}>{i + 1}</span>
+              <span style={{ flex: 1 }}>{x.label}</span>
+              <button type="button" aria-label={`Move ${x.label} up`} disabled={i === 0} onClick={() => move(i, i - 1)} style={menuBtn(NAVY, i === 0)}>▲</button>
+              <button type="button" aria-label={`Move ${x.label} down`} disabled={i === shown.length - 1} onClick={() => move(i, i + 1)} style={menuBtn(NAVY, i === shown.length - 1)}>▼</button>
+              <button type="button" aria-label={`Remove ${x.label}`} onClick={() => keep(shown.filter(y => y !== x), [...hidden, x])} style={menuBtn('#B91C1C')}>Remove</button>
+            </div>
+          ))}
+        </div>
+      </div>
+      <div>
+        <label style={lab}>Not in the menu ({hidden.length})</label>
+        {!hidden.length && <p style={{ margin: 0, fontSize: 12.5, color: NAVY }}>Every section is in the menu.</p>}
+        {hidden.length > 0 && (
+          <div style={list}>
+            {hidden.map(x => (
+              <div key={x.key} style={menuRow}>
+                <span style={{ flex: 1 }}>{x.label}</span>
+                <button type="button" aria-label={`Add ${x.label}`} onClick={() => keep([...shown, x], hidden.filter(y => y !== x))} style={menuBtn(TEAL)}>Add</button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
 // ── Currencies: PKR first and fixed; others added by code, removed with × ─────
 function Currencies({ list, onChange }) {
   const [code, setCode] = useState(''), [err, setErr] = useState('')
@@ -273,7 +321,7 @@ function Classes() {
   const load = () => get('/accounting/fixed-assets/classes').then(setRows).catch(() => setRows([]))
   useEffect(() => { load() }, [])
   return (
-    <Section n={11} title="Asset classes" action={<SecondaryButton onClick={() => goAccounting('assets', 'opening')}>Opening Register</SecondaryButton>} note="Every cost account under Property, Plant & Equipment, Intangible Assets and Investment Properties is a class. Click one to set its accounts, model and the method new assets start with. Opening Register brings in the assets the business already held when the books started.">
+    <Section n={12} title="Asset classes" action={<SecondaryButton onClick={() => goAccounting('assets', 'opening')}>Opening Register</SecondaryButton>} note="Every cost account under Property, Plant & Equipment, Intangible Assets and Investment Properties is a class. Click one to set its accounts, model and the method new assets start with. Opening Register brings in the assets the business already held when the books started.">
       <DataTable id="far-classes" rows={rows ?? []} loading={!rows} rowKey={r => r.accountId} minWidth={1150} onRowClick={r => setEdit(r)} rowStyle={() => ({ cursor: 'pointer' })}
         emptyText="No asset classes in the chart of accounts yet."
         columns={[
@@ -351,7 +399,7 @@ function Rooms({ useLocations }) {
   const list = (rows ?? []).slice().sort((a, b) => (multi ? office(a.locationId).localeCompare(office(b.locationId)) : 0) || a.name.localeCompare(b.name))
   const toggle = async (r) => { await put(`/accounting/fixed-assets/sub-locations/${r.id}`, { name: r.name, locationId: r.locationId, isActive: !r.isActive }); load() }
   return (
-    <Section n={12} title="Asset locations" action={<PrimaryButton onClick={() => setEdit({ name: '', locationId: '' })}><PlusIcon /> Add Location</PrimaryButton>}
+    <Section n={13} title="Asset locations" action={<PrimaryButton onClick={() => setEdit({ name: '', locationId: '' })}><PlusIcon /> Add Location</PrimaryButton>}
       note={multi ? 'Rooms and areas inside each office (HR office, Admin office, Hall), kept apart from the offices themselves.' : 'Rooms and areas where assets sit (HR office, Admin office, CEO office, Hall).'}>
       <DataTable id="far-rooms" rows={list} loading={!rows} rowKey={r => r.id} minWidth={560} emptyText="No asset locations yet."
         onRowContextMenu={(e, r) => menu.open(e, r)} rowStyle={r => ({ cursor: 'context-menu', ...(r.isActive ? {} : { opacity: 0.55 }) })}
@@ -407,7 +455,7 @@ function Runs() {
   }
   const due = d?.due ?? []
   return (
-    <Section n={13} title="Depreciation runs" action={due.length > 0 && <PrimaryButton onClick={postDue} disabled={busy}>{busy ? 'Posting…' : `Post ${due.length} Due Period${due.length === 1 ? '' : 's'}`}</PrimaryButton>}
+    <Section n={14} title="Depreciation runs" action={due.length > 0 && <PrimaryButton onClick={postDue} disabled={busy}>{busy ? 'Posting…' : `Post ${due.length} Due Period${due.length === 1 ? '' : 's'}`}</PrimaryButton>}
       note={due.length ? `Due now: ${due.join(', ')}. They also post by themselves overnight.` : 'Every finished period is posted. The next posts by itself the night after the period ends.'}>
       {err && <p style={{ color: '#DC2626', fontSize: 12.5 }}>{err}</p>}
       {msg && <p style={{ color: '#16A34A', fontSize: 12.5, fontWeight: 700 }}>{msg}</p>}

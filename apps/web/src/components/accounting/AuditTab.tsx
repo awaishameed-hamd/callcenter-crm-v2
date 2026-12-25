@@ -30,7 +30,7 @@ const FIELD = {
   exchangeRate: 'Exchange rate', dueDate: 'Due date', costCentreId: 'Cost centre', projectId: 'Project', locationId: 'Location',
   accountCode: 'Code', accountName: 'Name', isActive: 'Active', isPosting: 'Posting', termsDays: 'Terms (days)', taxNumber: 'Tax number',
   lastDay: 'Last day', instalment: 'Taken each month', startMonth: 'First month taken', skipMonths: 'Skipped months', net: 'Net',
-  lockDate: 'Books locked up to', require2fa: 'Two-step sign-in required', companyName: 'Company name', ntn: 'NTN', strn: 'STRN',
+  menu: 'Accounting menu', menuHidden: 'Taken off the menu', lockDate: 'Books locked up to', require2fa: 'Two-step sign-in required', companyName: 'Company name', ntn: 'NTN', strn: 'STRN',
   entityType: 'Kind of payee', onAtl: 'On the Active Taxpayers List', atlCheckedAt: 'Filer status checked', salesTaxActive: 'Active for sales tax', salesTaxNo: 'Sales tax number', cnic: 'CNIC',
   exemptNo: 'Exemption certificate', exemptFrom: 'Certificate from', exemptUntil: 'Certificate until', whtCodeId: 'Section used last', stwCodeId: 'Sales tax section used last',
   from: 'Applies from', company: 'Company rate', companyNon: 'Company rate, not active', other: 'Others rate', otherNon: 'Others rate, not active', levy: 'Tax', authority: 'Paid to', basis: 'Worked out on',

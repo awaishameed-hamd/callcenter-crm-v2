@@ -11,7 +11,7 @@ import { getSocket } from '@/lib/socket'
 import { useAutoRefresh } from '@/hooks/useAutoRefresh'
 import { useAvatar } from '@/lib/avatar'
 import { isHrManager, isAccountant, isFinalApprover, isSaleReviewer, roleLabel } from '@/lib/roles'
-import { ACCOUNTING_SECTIONS, goAccounting, useAccountingNav } from '@/lib/accountingNav'
+import { goAccounting, setAccountingMenu, useAccountingMenu, useAccountingNav } from '@/lib/accountingNav'
 
 const C = {
   bg:        '#E8EAED',
@@ -234,7 +234,7 @@ export default function Sidebar({ collapsed, onToggle, compact = false }: Sideba
   const fileRef = useRef<HTMLInputElement>(null)
 
   const { avatar, save: saveAvatar } = useAvatar()   // stored on the server (lib/avatar.ts)
-  const accNav = useAccountingNav()
+  const accNav = useAccountingNav(), accMenu = useAccountingMenu()
 
   // ── Group flyouts (Attendance, Invoicing & Payments) ──
   const triggerRefs = useRef<Record<string, HTMLDivElement | null>>({})
@@ -377,6 +377,7 @@ export default function Sidebar({ collapsed, onToggle, compact = false }: Sideba
     entries.push(item)
   }
   const accHref = navItems.find(i => i.key === 'accounting')?.href
+  useEffect(() => { if (accHref) api.get('/accounting/settings').then(r => setAccountingMenu(r.data?.data ?? r.data)).catch(() => {}) }, [accHref])
   const flyoutItems = openGroup ? groupItems(openGroup) : []
   const flyoutGroup = GROUPS.find(g => g.id === openGroup)
 
@@ -541,11 +542,11 @@ export default function Sidebar({ collapsed, onToggle, compact = false }: Sideba
       )}
 
       {/* Accounting flyout: its sections */}
-      {openGroup === 'accounting' && accHref && (
+      {openGroup === 'accounting' && accHref && accMenu.length > 0 && (
         <div ref={panelRef} onMouseEnter={cancelClose} onMouseLeave={scheduleClose}
           style={{ position: 'fixed', top: menuPos.top, left: menuPos.left, zIndex: 400, width: 220, background: '#fff', border: `1px solid ${C.border}`, borderRadius: 10, boxShadow: '0 8px 24px rgba(0,0,0,0.14)', maxHeight: 'calc(100vh - 16px)', overflowY: 'auto', overflowX: 'hidden' }}>
           <div style={{ padding: '8px 14px 6px', fontSize: 12.5, fontWeight: 600, color: C.slate, fontFamily: FONT }}>Accounting</div>
-          {ACCOUNTING_SECTIONS.map(s => {
+          {accMenu.map(s => {
             const on = isActive(accHref) && accNav.tab === s.key
             return (
               <button key={s.key} onClick={() => { goAccounting(s.key); setOpenGroup(null); if (!isActive(accHref)) router.push(accHref); if (compact && !collapsed) onToggle() }}
