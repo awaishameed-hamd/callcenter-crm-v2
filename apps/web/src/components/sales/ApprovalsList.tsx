@@ -16,7 +16,7 @@ import { buildCols, cell } from '@/components/reports/saleColumns'
 import { useAutoRefresh } from '@/hooks/useAutoRefresh'
 import type { SaleViewer } from '@/hooks/useSaleViewers'
 import { apiGet } from '@/lib/api'
-import { ALL_REJECTED, BY_AGENT, useUrlState } from '@/lib/drill'
+import { ALL_REJECTED, useUrlState } from '@/lib/drill'
 import { periodDates, type PeriodKey } from '@/lib/format'
 import { P } from '@/lib/palette'
 import { isFinalApprover } from '@/lib/roles'
@@ -26,11 +26,6 @@ import { AWAITING, EyeIcon, StagePills, STATUS_COLOR, VIEWED } from './saleUi'
 
 const { PENDING, APPROVED, DISAPPROVED, FINAL_APPROVED, FINAL_DISAPPROVED, AGENT_REJECTED } = CustomerStatus
 const WAITING = `${PENDING},${APPROVED}`
-const STAGES = [
-  { value: '', label: 'All Stages' }, { value: WAITING, label: 'All Waiting' },
-  { value: PENDING, label: 'Manager Approval' }, { value: APPROVED, label: 'Final Approval' }, { value: FINAL_APPROVED, label: 'Final Approved' },
-  { value: ALL_REJECTED, label: 'All Rejected' }, { value: BY_AGENT, label: 'Rejected by Agent' }, { value: DISAPPROVED, label: 'Rejected by Manager' }, { value: FINAL_DISAPPROVED, label: 'Final Rejected' },
-]
 
 export default function ApprovalsList({ viewSwitch, actions, onOpen, othersOn }: {
   viewSwitch: React.ReactNode; actions: React.ReactNode; onOpen: (c: Customer) => void; othersOn: (id: string) => SaleViewer[]
@@ -134,7 +129,6 @@ export default function ApprovalsList({ viewSwitch, actions, onOpen, othersOn }:
         <PeriodSelect value={period} dimValue="all" minWidth={130} options={[{ value: 'all', label: 'All Dates' }, ...PERIODS.map(p => ({ value: p.key, label: p.label }))]}
           onChange={v => set({ period: v, dateFrom: '', dateTo: '' })} from={shown.dateFrom} to={shown.dateTo} onDates={(dateFrom, dateTo) => set({ period: 'custom', dateFrom, dateTo })} />
         <FilterSep />
-        <PillSelect value={stage} onChange={v => set({ stage: v })} dimValue="" minWidth={160} searchable={false} options={STAGES} />
         <PillSelect value={f.verticalType} onChange={v => set({ verticalType: v })} dimValue="" minWidth={130} searchable options={[all('All Verticals'), ...verticals.map(v => ({ value: v.name, label: v.name }))]} />
         <PillSelect value={f.agentId} onChange={v => set({ agentId: v })} dimValue="" minWidth={140} searchable options={[all('All Agents'), ...agents.map(a => ({ value: a.id, label: fullName(a) }))]} />
         <PillSelect value={f.clientId} onChange={v => set({ clientId: v })} dimValue="" minWidth={110} searchable options={[all('All DIDs'), ...dids.map(d => ({ value: d.id, label: d.didCode }))]} />
