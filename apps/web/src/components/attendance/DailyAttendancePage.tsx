@@ -19,11 +19,11 @@ function todayStr() {
 }
 
 // ── Stat card ──────────────────────────────────────────────────────────────────
-function StatCard({ label, value, border, fill, textColor, on, onClick }: { label: string; value: number; border: string; fill: string; textColor: string; on?: boolean; onClick?: () => void }) {
+function StatCard({ label, value, border, fill, on, onClick }: { label: string; value: number; border: string; fill: string; on?: boolean; onClick?: () => void }) {
   return (
     <div onClick={onClick} title={`Show ${label.toLowerCase()}`} style={{ flex: 1, minWidth: 100, background: fill, border: on ? `2px solid ${border}` : `1px solid ${border}30`, padding: on ? 13 : 14, borderRadius: 10, cursor: 'pointer' }}>
       <p style={{ margin: 0, ...CARD_LABEL }}>{label}</p>
-      <p style={{ margin: 0, ...CARD_VALUE, color: textColor }}>{value ?? 0}</p>
+      <p style={{ margin: 0, ...CARD_VALUE }}>{value ?? 0}</p>
     </div>
   )
 }
@@ -179,12 +179,12 @@ export default function DailyAttendancePage() {
 
       {/* Stat cards */}
       <div style={{ display: 'flex', gap: 12, flexShrink: 0, marginBottom: 16 }}>
-        <StatCard label="Total"   value={summary.total}   border="#0891B2" fill="#A5D8DD" textColor="#111827" on={!show} onClick={() => setShow('')} />
-        <StatCard label="Present" value={summary.present} border="#16A34A" fill="#BBF0D6" textColor="#111827" on={show === 'present'} onClick={() => pick('present')} />
-        <StatCard label="Pending" value={summary.pending} border="#4F46E5" fill="#C7D2FE" textColor="#111827" on={show === 'pending'} onClick={() => pick('pending')} />
-        <StatCard label="Absent"  value={summary.absent}  border="#DC2626" fill="#FECACA" textColor="#111827" on={show === 'absent'} onClick={() => pick('absent')} />
-        <StatCard label="Leave"   value={summary.leave}   border="#1565C0" fill="#BDDAF8" textColor="#111827" on={show === 'leave'} onClick={() => pick('leave')} />
-        <StatCard label="Late"    value={summary.late}    border="#64748B" fill="#D4DAE3" textColor="#111827" on={show === 'late'} onClick={() => pick('late')} />
+        <StatCard label="Total"   value={summary.total}   border="#0891B2" fill="#A5D8DD" on={!show} onClick={() => setShow('')} />
+        <StatCard label="Present" value={summary.present} border="#16A34A" fill="#BBF0D6" on={show === 'present'} onClick={() => pick('present')} />
+        <StatCard label="Pending" value={summary.pending} border="#4F46E5" fill="#C7D2FE" on={show === 'pending'} onClick={() => pick('pending')} />
+        <StatCard label="Absent"  value={summary.absent}  border="#DC2626" fill="#FECACA" on={show === 'absent'} onClick={() => pick('absent')} />
+        <StatCard label="Leave"   value={summary.leave}   border="#1565C0" fill="#BDDAF8" on={show === 'leave'} onClick={() => pick('leave')} />
+        <StatCard label="Late"    value={summary.late}    border="#64748B" fill="#D4DAE3" on={show === 'late'} onClick={() => pick('late')} />
       </div>
 
       {/* Filter bar */}

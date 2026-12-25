@@ -83,7 +83,7 @@ function ListCard({ title, action, rows, empty, onAll, onOpen, last }: {
 function Bars({ rows, color, onRow }: { rows: Group[]; color: string; onRow?: (g: Group) => void }) {
   if (!rows.length) return <Empty>No candidates in this period.</Empty>
   return rows.slice(0, 6).map(r => (
-    <div key={r.id || 'none'} onClick={onRow && r.id ? () => onRow(r) : undefined} title={r.name} style={{ marginBottom: 7, fontSize: 12, color: P.navy, cursor: onRow && r.id ? 'pointer' : 'default' }}>
+    <div key={r.id || 'none'} onClick={onRow && r.id ? () => onRow(r) : undefined} title={r.name} style={{ marginBottom: 7, fontSize: 12, cursor: onRow && r.id ? 'pointer' : 'default' }}>
       <div style={{ display: 'flex', gap: 8, marginBottom: 2, whiteSpace: 'nowrap' }}>
         <span style={{ flex: 1, minWidth: 0, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis' }}>{r.name}</span>
         {r.selected > 0 && <span style={{ color: '#15803D', fontWeight: 600 }}>{r.selected} selected</span>}
@@ -201,10 +201,10 @@ export default function HrHome({ go, onOpen, onDrill, notify }: {
             const ev = EVENT[e.type] ?? EVENT.NOTE, what = e.type === 'COMPLETED' && e.note ? e.note : ev.label
             return (
               <div key={e.id} onClick={() => onOpen(e.interview.id)} title={[e.interview.candidate.fullName, e.interview.position, ev.label, e.note].filter(Boolean).join(', ')}
-                style={{ display: 'flex', alignItems: 'center', gap: 8, height: 26, borderTop: i ? `1px solid ${P.border}60` : 0, fontSize: 12, color: P.navy, whiteSpace: 'nowrap', cursor: 'pointer' }}>
+                style={{ display: 'flex', alignItems: 'center', gap: 8, height: 26, borderTop: i ? `1px solid ${P.border}60` : 0, fontSize: 12, whiteSpace: 'nowrap', cursor: 'pointer' }}>
                 <span style={{ display: 'flex', color: ev.color, flexShrink: 0 }}><Svg d={ev.icon} size={14} /></span>
                 <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}><b>{e.interview.candidate.fullName}</b>, {what}</span>
-                <span style={{ color: P.teal, fontSize: 11.5 }}>{relTime(e.createdAt)}</span>
+                <span style={{ fontSize: 11.5 }}>{relTime(e.createdAt)}</span>
               </div>
             )
           })}

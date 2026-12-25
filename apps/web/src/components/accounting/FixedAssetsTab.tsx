@@ -11,7 +11,7 @@ import DataTable from '@/components/ui/DataTable'
 import PillSelect from '@/components/ui/PillSelect'
 import StyledSelect from '@/components/ui/StyledSelect'
 import DateInput from '@/components/ui/DateInput'
-import { FilterBar, FilterSearch, FilterSep, FilterCount, FilterDate, FilterPills, PrimaryButton, SecondaryButton, PlusIcon } from '@/components/ui/PageChrome'
+import { FilterBar, FilterSearch, FilterSep, FilterCount, FilterDate, FilterPills, PrimaryButton, SecondaryButton, PlusIcon, CARD_LABEL, CARD_NOTE, CARD_VALUE } from '@/components/ui/PageChrome'
 import { DeleteConfirm, DialogShell, DialogHead, dialogBtn } from '@/components/ui/DeleteConfirm'
 import { RowMenu, useRowMenu } from '@/components/ui/RowMenu'
 import { uploadFile, fileHref } from '@/lib/storage'
@@ -78,11 +78,11 @@ function Card({ label, value, note = '', icon, tone: [fg, bg], onClick = null })
   return (
     <div onClick={onClick ?? undefined} style={{ background: `linear-gradient(120deg, ${bg}, #fff 85%)`, border: `1px solid ${fg}40`, borderRadius: 12, padding: '9px 12px', fontFamily: F, minWidth: 0, whiteSpace: 'nowrap', cursor: onClick ? 'pointer' : 'default' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-        <span title={label} style={{ flex: 1, minWidth: 0, fontSize: 12, fontWeight: 700, color: fg, overflow: 'hidden', textOverflow: 'ellipsis' }}>{label}</span>
+        <span title={label} style={{ flex: 1, minWidth: 0, ...CARD_LABEL, fontSize: 10, textTransform: 'none', letterSpacing: 0 }}>{label}</span>
         <span style={{ width: 24, height: 24, borderRadius: 7, background: fg, color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}><Icon d={icon} size={14} /></span>
       </div>
-      <div title={String(value)} style={{ fontSize: 17, fontWeight: 900, color: NAVY, lineHeight: 1.3, overflow: 'hidden', textOverflow: 'ellipsis' }}>{value}</div>
-      <div title={note} style={{ fontSize: 11, fontWeight: 600, color: NAVY, minHeight: 15, overflow: 'hidden', textOverflow: 'ellipsis' }}>{note}</div>
+      <div title={String(value)} style={{ ...CARD_VALUE, fontSize: 17, marginTop: 0, lineHeight: 1.3, overflow: 'hidden', textOverflow: 'ellipsis' }}>{value}</div>
+      <div title={note} style={{ ...CARD_NOTE, marginTop: 0, minHeight: 15, overflow: 'hidden', textOverflow: 'ellipsis' }}>{note}</div>
     </div>
   )
 }

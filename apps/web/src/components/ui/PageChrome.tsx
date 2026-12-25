@@ -61,29 +61,33 @@ export function BackButton({ clear = false, force = false, onBack }: { clear?: b
 
 /** What a report is grouped by: white pills in the page's header, sized as the Sales Dashboard's. */
 /** A number card's text, as on the Sales Dashboard: heading on top, then the number, then a note (user, 2026-12-21). */
-export const CARD_LABEL: React.CSSProperties = { font: 'var(--card-label)', color: P.navy, letterSpacing: '0.03em', textTransform: 'uppercase', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }
-export const CARD_VALUE: React.CSSProperties = { fontSize: 24, fontWeight: 700, marginTop: 9, lineHeight: 1 }
-export const CARD_NOTE: React.CSSProperties = { fontSize: 11, color: P.slate, marginTop: 4 }
+/** Heading in Amasis, everything else in the sidebar's DM Sans, all of it black (user, 2026-12-25). */
+export const CARD_FONT = "'DM Sans', 'Aptos', sans-serif"
+export const CARD_LABEL: React.CSSProperties = { font: 'var(--card-label)', color: '#000', letterSpacing: '0.03em', textTransform: 'uppercase', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }
+export const CARD_VALUE: React.CSSProperties = { fontFamily: CARD_FONT, color: '#000', fontSize: 21, letterSpacing: '-0.02em', fontWeight: 700, marginTop: 9, lineHeight: 1 }
+export const CARD_NOTE: React.CSSProperties = { fontFamily: CARD_FONT, color: '#000', fontSize: 11, marginTop: 4 }
+
+// Note and small figures share one line of the card
+const TIGHT_NOTE: React.CSSProperties = { fontSize: 10.5, letterSpacing: '-0.03em' }
 
 /** The Sales Dashboard's number card: heading, number and note on the left, small figures on the right. `on`: its sales are the ones listed below. `slim`: a little lower, for a card with no note (84px: 59 looked squeezed, 92 too tall; user, 2026-12-25). */
 export function StatCard({ label, value, color, hint, lines, loading, onClick, title, on, slim }: {
   label: string; value: React.ReactNode; color: string; hint?: string | null; lines?: { label: string; value: React.ReactNode }[] | null
   loading?: boolean; onClick?: () => void; title?: string; on?: boolean; slim?: boolean
 }) {
-  const ink = `color-mix(in srgb, ${color} 75%, #000)`   // a little deeper than the fill, so yellow reads on yellow
   return (
     <div onClick={onClick} title={title} style={{ cursor: onClick ? 'pointer' : undefined, background: `linear-gradient(135deg, color-mix(in srgb, ${color} 30%, #fff) 0%, color-mix(in srgb, ${color} 14%, #fff) 100%)`, border: `1px solid ${on ? color : `${color}55`}`, boxShadow: on ? `0 0 0 1px ${color}` : undefined, borderRadius: 8, padding: slim ? '10px 14px' : 14, minHeight: slim ? 84 : 80, boxSizing: 'border-box', display: 'flex', justifyContent: 'space-between', alignItems: slim ? 'center' : 'flex-start', overflow: 'hidden' }}>
       <div style={{ minWidth: 0 }}>
         <div style={CARD_LABEL}>{label}</div>
         {loading
           ? <div style={{ width: 55, height: 24, background: P.border, borderRadius: 4, marginTop: 9 }} />
-          : <div style={{ ...CARD_VALUE, color: ink }}>{value}</div>}
-        {hint && <div style={CARD_NOTE}>{hint}</div>}
+          : <div style={CARD_VALUE}>{value}</div>}
+        {hint && <div style={{ ...CARD_NOTE, ...TIGHT_NOTE }}>{hint}</div>}
       </div>
       {lines && !loading && (
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', ...(slim ? { gap: 3, lineHeight: 1.3 } : { gap: 3, paddingTop: 6 }), flexShrink: 0 }}>
           {lines.map(l => (
-            <div key={l.label} style={{ fontSize: 11, color: P.slate, whiteSpace: 'nowrap' }}>{l.label}&nbsp;&nbsp;<span style={{ fontWeight: 700, color: ink }}>{l.value}</span></div>
+            <div key={l.label} style={{ ...CARD_NOTE, ...TIGHT_NOTE, marginTop: 0, whiteSpace: 'nowrap' }}>{l.label}&nbsp;&nbsp;<span style={{ fontWeight: 700 }}>{l.value}</span></div>
           ))}
         </div>
       )}

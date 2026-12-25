@@ -10,7 +10,7 @@ import { apiGet, errMsg } from '@/lib/api'
 import { useKept } from '@/lib/drill'
 import { useAutoRefresh } from '@/hooks/useAutoRefresh'
 import { useCompact } from '@/hooks/useMediaQuery'
-import { FilterBar, FilterButton, FilterCount } from '@/components/ui/PageChrome'
+import { FilterBar, FilterButton, FilterCount, CARD_FONT } from '@/components/ui/PageChrome'
 import DataTable from '@/components/ui/DataTable'
 import { Kpi } from '@/components/payroll/payrollShared'
 import { FONT, RESULT, STATUS, Box, Empty, PeriodFilter, periodRange, type Period } from './shared'
@@ -75,10 +75,10 @@ export function Outcomes({ d, onDrill }: Piece) {
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '0 28px' }}>
         {outcomes.map(([name, n, color, go]) => (
           <button key={name} type="button" onClick={go} className="mv-pick" title="Open these interviews"
-            style={{ display: 'flex', alignItems: 'center', gap: 8, height: 26, padding: '0 4px', border: 0, background: 'none', fontFamily: FONT, fontSize: 12.5, color: P.navy, textAlign: 'left' }}>
+            style={{ display: 'flex', alignItems: 'center', gap: 8, height: 26, padding: '0 4px', border: 0, background: 'none', fontFamily: CARD_FONT, fontSize: 12.5, color: '#000', textAlign: 'left' }}>
             <span style={{ width: 9, height: 9, borderRadius: 2, background: color, flexShrink: 0 }} />
             <span style={{ flex: 1, minWidth: 0, whiteSpace: 'nowrap' }}>{name}</span>
-            <b>{n}</b><span style={{ width: 38, textAlign: 'right', color: P.teal }}>{pct(n, d.total)}%</span>
+            <b>{n}</b><span style={{ width: 38, textAlign: 'right' }}>{pct(n, d.total)}%</span>
           </button>
         ))}
       </div>
@@ -106,7 +106,7 @@ export function DaysChart({ d, onDrill, fill }: Piece & { fill?: boolean }) {
         <YAxis {...axis} allowDecimals={false} />
         <Tooltip cursor={{ fill: '#F4F7FA' }} contentStyle={{ background: '#fff', border: `1px solid ${P.border}`, borderRadius: 6, fontSize: 11, color: P.navy }} labelStyle={{ fontWeight: 700 }}
           labelFormatter={(l, p) => (p?.[0]?.payload as { full?: string })?.full ?? String(l)} />
-        <Legend wrapperStyle={{ fontSize: 11, paddingTop: 2 }} iconSize={8} />
+        <Legend wrapperStyle={{ fontSize: 11, paddingTop: 2 }} iconSize={8} formatter={v => <span style={{ color: '#000' }}>{v}</span>} />
         <Bar dataKey="candidates" name="Candidates" fill={P.navy} maxBarSize={18} radius={[3, 3, 0, 0]} cursor="pointer" onClick={openBar} />
         <Bar dataKey="held" name="Interviews held" fill={P.teal} maxBarSize={18} radius={[3, 3, 0, 0]} cursor="pointer" onClick={openBar} />
       </BarChart>

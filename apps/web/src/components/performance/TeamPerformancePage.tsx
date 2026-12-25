@@ -126,7 +126,7 @@ export default function TeamPerformancePage() {
       <div className="grid grid-cols-2 lg:grid-cols-5" style={{ gap: 10, marginBottom: 10 }}>
         <Link prefetch={false} href={sales({ status: ALL_APPROVED })} title="Open the approved sales" style={{ display: 'block', background: P.fillNavy, border: `1px solid ${P.navy}26`, borderRadius: 8, padding: 14, color: 'inherit', textDecoration: 'none' }}>
           <div style={CARD_LABEL}>Team Against Target</div>
-          <div style={{ ...CARD_VALUE, color: P.navy }}>{num(sum('achieved', aimed(team)))}<span style={{ fontSize: 13, fontWeight: 500, color: P.textMuted }}> / {num(sum('due', team))} due by now</span></div>
+          <div style={{ ...CARD_VALUE }}>{num(sum('achieved', aimed(team)))}<span style={{ fontSize: 13, fontWeight: 500 }}> / {num(sum('due', team))} due by now</span></div>
         </Link>
         {JUDGED.map(s => {
           const on = status === s
@@ -134,7 +134,7 @@ export default function TeamPerformancePage() {
             <button key={s} type="button" aria-pressed={on} title={on ? 'Show everyone' : `Show only ${STATUS[s].label}`} onClick={() => setStatus(on ? '' : s)}
               style={{ background: STATUS[s].fill, border: `1px solid ${on ? STATUS[s].ink : `${STATUS[s].ink}26`}`, borderRadius: 8, padding: 14, textAlign: 'left', cursor: 'pointer', fontFamily: F }}>
               <div style={CARD_LABEL}>{STATUS[s].label}</div>
-              <div style={{ ...CARD_VALUE, color: STATUS[s].ink }}>{team.filter(r => r.p.status === s).length}</div>
+              <div style={{ ...CARD_VALUE }}>{team.filter(r => r.p.status === s).length}</div>
             </button>
           )
         })}

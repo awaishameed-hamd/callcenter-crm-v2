@@ -306,7 +306,7 @@ export default function MyAttendancePage() {
           <div key={label} onClick={() => { setOnly(only === key ? '' : key); setView('list') }} title={`Show ${label.toLowerCase()}`}
             style={{ flex: 1, minWidth: 'max-content', background: fill, border: only === key ? `2px solid ${border}` : `1px solid ${border}30`, borderRadius: 10, padding: only === key ? 13 : 14, cursor: 'pointer' }}>
             <p style={{ margin: 0, ...CARD_LABEL }}>{label}</p>
-            <p style={{ margin: 0, ...CARD_VALUE, color: '#111827' }}>{val ?? 0}</p>
+            <p style={{ margin: 0, ...CARD_VALUE }}>{val ?? 0}</p>
           </div>
         ))}
       </div>

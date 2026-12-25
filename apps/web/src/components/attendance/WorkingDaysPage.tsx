@@ -202,15 +202,15 @@ export default function WorkingDaysPage() {
       {/* Stat cards */}
       <div style={{ display: 'flex', gap: 12, flexShrink: 0, marginBottom: 16 }}>
         {[
-          { label: 'Working',  val: summary.working,  border: '#16A34A', fill: '#BBF0D6', textColor: '#111827', key: 'WORKING_DAY' },
-          { label: 'Weekends', val: summary.weekends, border: '#64748B', fill: '#D4DAE3', textColor: '#111827', key: 'WEEKEND' },
-          { label: 'Holidays', val: summary.holidays, border: '#1565C0', fill: '#BDDAF8', textColor: '#111827', key: 'HOLIDAY' },
-          { label: 'Total',    val: summary.total,    border: P.teal,    fill: '#C8E9EE', textColor: '#111827', key: '' },
-        ].map(({ label, val, border, fill, textColor, key }) => (
+          { label: 'Working',  val: summary.working,  border: '#16A34A', fill: '#BBF0D6', key: 'WORKING_DAY' },
+          { label: 'Weekends', val: summary.weekends, border: '#64748B', fill: '#D4DAE3', key: 'WEEKEND' },
+          { label: 'Holidays', val: summary.holidays, border: '#1565C0', fill: '#BDDAF8', key: 'HOLIDAY' },
+          { label: 'Total',    val: summary.total,    border: P.teal,    fill: '#C8E9EE', key: '' },
+        ].map(({ label, val, border, fill, key }) => (
           <div key={label} onClick={() => setOnly(only === key ? '' : key)} title={`Show ${label.toLowerCase()}`}
             style={{ flex: 1, minWidth: 100, background: fill, border: only === key ? `2px solid ${border}` : `1px solid ${border}30`, borderRadius: 10, padding: only === key ? 13 : 14, cursor: 'pointer' }}>
             <p style={{ margin: 0, ...CARD_LABEL }}>{label}</p>
-            <p style={{ margin: 0, ...CARD_VALUE, color: textColor }}>{val ?? 0}</p>
+            <p style={{ margin: 0, ...CARD_VALUE }}>{val ?? 0}</p>
           </div>
         ))}
       </div>

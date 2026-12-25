@@ -11,7 +11,7 @@ import DataTable from '@/components/ui/DataTable'
 import { MoneyInput } from '@/components/ui/MoneyInput'
 import { DeleteConfirm, DialogShell, DialogHead } from '@/components/ui/DeleteConfirm'
 import { RowMenu, useRowMenu, ROW_HINT } from '@/components/ui/RowMenu'
-import { FilterBar, FilterSearch, FilterPills, FilterSep, FilterCount, HEAD_BTN } from '@/components/ui/PageChrome'
+import { FilterBar, FilterSearch, FilterPills, FilterSep, FilterCount, HEAD_BTN, CARD_LABEL, CARD_NOTE, CARD_VALUE } from '@/components/ui/PageChrome'
 import { Panel, get, post, put, del, errText, useAccounts, todayPk, METHODS } from '@/components/accounting/arShared'
 import { buildPdf, usePaperActions } from '@/components/accounting/papers'
 import { F, NAVY, TEAL, monthLabel, thisMonth, shortDate, amount, whole, ICON, Btn, Chip, Field, FormGroup, inputCss, MiniTable, td, card, Toggle } from './payrollShared'
@@ -307,9 +307,9 @@ function LoanDetail({ loan: l, flash, onBack, onChanged, onVoucher }) {
       right={l.balance > 0 && <Btn icon={ICON.cash} style={HEAD_BTN} onClick={() => setBack({ ...NO_PAY, date: todayPk(), amount: l.balance })}>Money Paid Back</Btn>}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 12 }}>
-          {[['Loan', l.amount, `Given ${shortDate(l.date)}`, NAVY], ['Taken from pay', l.recovered, `${l.months.length} ${l.months.length === 1 ? 'month' : 'months'}`, NAVY], ['Paid back', l.repaid, 'Outside payroll', NAVY], ['Left', l.balance, l.balance > 0 ? `${Math.ceil(l.balance / l.instalment)} more ${Math.ceil(l.balance / l.instalment) === 1 ? 'month' : 'months'}` : 'Closed', l.balance > 0 ? '#92400E' : '#166534']].map(([k, v, sub, color]) => (
+          {[['Loan', l.amount, `Given ${shortDate(l.date)}`], ['Taken from pay', l.recovered, `${l.months.length} ${l.months.length === 1 ? 'month' : 'months'}`], ['Paid back', l.repaid, 'Outside payroll'], ['Left', l.balance, l.balance > 0 ? `${Math.ceil(l.balance / l.instalment)} more ${Math.ceil(l.balance / l.instalment) === 1 ? 'month' : 'months'}` : 'Closed']].map(([k, v, sub]) => (
             <div key={k} style={{ ...card, boxShadow: 'none', padding: '12px 14px' }}>
-              <div style={{ fontSize: 12, fontWeight: 700, color: TEAL }}>{k}</div><div style={{ fontSize: 18, fontWeight: 800, color }}>{whole(v)}</div><div style={{ fontSize: 11.5, color: NAVY }}>{sub}</div>
+              <div style={CARD_LABEL}>{k}</div><div style={{ ...CARD_VALUE, fontSize: 18, marginTop: 5 }}>{whole(v)}</div><div style={CARD_NOTE}>{sub}</div>
             </div>
           ))}
         </div>

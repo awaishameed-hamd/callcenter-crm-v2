@@ -1,6 +1,6 @@
 // @ts-nocheck
 'use client'
-import { CARD_LABEL, CARD_VALUE } from '@/components/ui/PageChrome'
+import { CARD_FONT, CARD_LABEL, CARD_NOTE, CARD_VALUE } from '@/components/ui/PageChrome'
 
 // Home: the welcome banner with shortcuts into every module, then the business at a glance
 // (GET /accounting/dashboard): this month against last, a year of income and expenses, what
@@ -184,12 +184,12 @@ const Icon = ({ d, size = 20, color = 'currentColor' }) => (
 
 function Card({ title, sub, action, children, style = {} }) {
   return (
-    <div style={{ background: '#fff', borderRadius: 14, border: `1px solid ${P.border}`, boxShadow: '0 1px 6px rgba(19,46,87,0.05)', padding: 16, fontFamily: F, minWidth: 0, ...style }}>
+    <div style={{ background: '#fff', borderRadius: 14, border: `1px solid ${P.border}`, boxShadow: '0 1px 6px rgba(19,46,87,0.05)', padding: 16, fontFamily: CARD_FONT, color: '#000', minWidth: 0, ...style }}>
       {(title || action) && (
         <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8, marginBottom: 12 }}>
           <div>
-            <h3 style={{ margin: 0, fontSize: 14.5, fontWeight: 800, color: NAVY }}>{title}</h3>
-            {sub && <div style={{ fontSize: 11, color: '#64748B', marginTop: 1 }}>{sub}</div>}
+            <h3 style={{ margin: 0, ...CARD_LABEL }}>{title}</h3>
+            {sub && <div style={{ fontSize: 11, marginTop: 1 }}>{sub}</div>}
           </div>
           {action}
         </div>
@@ -211,9 +211,9 @@ function Kpi({ label, value, current, previous, goodUp = true, icon, tone, note,
       <div style={{ width: 46, height: 46, borderRadius: 13, background: tone[1], color: tone[0], display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}><Icon d={icon} size={22} /></div>
       <div style={{ minWidth: 0 }}>
         <div style={CARD_LABEL}>{label}</div>
-        <div style={{ ...CARD_VALUE, color: NAVY, whiteSpace: 'nowrap' }}>{value}</div>
-        <div style={{ fontSize: 11, marginTop: 4, fontWeight: 700, color: good === null ? '#94A3B8' : good ? '#16A34A' : '#DC2626' }}>
-          {change === null ? note ?? 'Nothing to compare with last month' : `${up ? '▲' : '▼'} ${Math.abs(change).toFixed(1)}% vs same days last month`}
+        <div style={{ ...CARD_VALUE, whiteSpace: 'nowrap' }}>{value}</div>
+        <div style={{ ...CARD_NOTE, letterSpacing: '-0.03em', whiteSpace: 'nowrap' }}>
+          {change === null ? note ?? 'Nothing to compare with last month' : <><span style={{ color: good ? '#16A34A' : '#DC2626' }}>{up ? '▲' : '▼'}</span> {Math.abs(change).toFixed(1)}% vs same days last month</>}
         </div>
       </div>
     </div>
@@ -244,13 +244,13 @@ function TrendChart({ data }) {
         {ticks.map((t, i) => (
           <g key={i}>
             <line x1={L} x2={W - R} y1={y(t)} y2={y(t)} stroke="#EEF1F4" />
-            <text x={L - 8} y={y(t) + 3.5} textAnchor="end" fontSize="10" fill="#94A3B8">{compact(t)}</text>
+            <text x={L - 8} y={y(t) + 3.5} textAnchor="end" fontSize="10" fill="#000">{compact(t)}</text>
           </g>
         ))}
         <path d={`${path('income')} L${x(data.length - 1)},${y(Math.max(0, min))} L${x(0)},${y(Math.max(0, min))} Z`} fill="url(#trend-fill)" />
         <path d={path('expenses')} fill="none" stroke={P.gold} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
         <path d={path('income')} fill="none" stroke={TEAL} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
-        {data.map((d, i) => <text key={d.month} x={x(i)} y={H - 8} textAnchor="middle" fontSize="10" fill={hover === i ? NAVY : '#94A3B8'} fontWeight={hover === i ? 700 : 400}>{month(d.month)}</text>)}
+        {data.map((d, i) => <text key={d.month} x={x(i)} y={H - 8} textAnchor="middle" fontSize="10" fill={'#000'} fontWeight={hover === i ? 700 : 400}>{month(d.month)}</text>)}
         {h && (
           <g>
             <line x1={x(hover)} x2={x(hover)} y1={T} y2={H - B} stroke="#CBD5E1" strokeDasharray="3 3" />
@@ -262,7 +262,7 @@ function TrendChart({ data }) {
       </svg>
       {h && (
         <div style={{ position: 'absolute', top: 6, left: `${(x(hover) / W) * 100}%`, transform: `translateX(${hover > 7 ? '-105%' : '5%'})`, background: '#fff', border: `1px solid ${P.border}`, borderRadius: 10, boxShadow: '0 6px 18px rgba(19,46,87,0.12)', padding: '8px 11px', fontSize: 11.5, pointerEvents: 'none', whiteSpace: 'nowrap', fontFamily: F }}>
-          <div style={{ fontWeight: 800, color: NAVY, marginBottom: 3 }}>{new Date(`${h.month}-01T00:00:00Z`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' })}</div>
+          <div style={{ fontWeight: 800, marginBottom: 3 }}>{new Date(`${h.month}-01T00:00:00Z`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' })}</div>
           <div style={{ color: '#475569' }}><span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: 4, background: TEAL, marginRight: 6 }} />Income {whole(h.income)}</div>
           <div style={{ color: '#475569' }}><span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: 4, background: P.gold, marginRight: 6 }} />Expenses {whole(h.expenses)}</div>
           <div style={{ color: h.income - h.expenses >= 0 ? '#16A34A' : '#DC2626', fontWeight: 700, marginTop: 2 }}>Net {whole(h.income - h.expenses)}</div>
@@ -278,8 +278,8 @@ function MoneyBar({ title, total, parts }) {
   return (
     <div style={{ marginBottom: 14 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
-        <span style={{ fontSize: 11.5, color: '#64748B', fontWeight: 600 }}>{title}</span>
-        <span style={{ fontSize: 17, fontWeight: 900, color: NAVY }}>{whole(total)}</span>
+        <span style={{ fontSize: 11.5, fontWeight: 600 }}>{title}</span>
+        <span style={{ fontSize: 17, fontWeight: 900 }}>{whole(total)}</span>
       </div>
       <div style={{ display: 'flex', gap: 2, height: 10, borderRadius: 5, overflow: 'hidden', background: '#EEF1F4', margin: '7px 0 6px' }}>
         {sum > 0 && parts.map(p => p.amount > 0 && <div key={p.label} title={`${p.label}: ${whole(p.amount)}`} style={{ width: `${(p.amount / sum) * 100}%`, background: p.color }} />)}
@@ -287,8 +287,8 @@ function MoneyBar({ title, total, parts }) {
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
         {parts.map((p, i) => (
           <div key={p.label} style={{ textAlign: i ? 'right' : 'left' }}>
-            <div style={{ fontSize: 12.5, fontWeight: 800, color: NAVY }}>{whole(p.amount)}</div>
-            <div style={{ fontSize: 10.5, color: '#64748B' }}><span style={{ display: 'inline-block', width: 7, height: 7, borderRadius: 2, background: p.color, marginRight: 4 }} />{p.count} {p.label}</div>
+            <div style={{ fontSize: 12.5, fontWeight: 800 }}>{whole(p.amount)}</div>
+            <div style={{ fontSize: 10.5 }}><span style={{ display: 'inline-block', width: 7, height: 7, borderRadius: 2, background: p.color, marginRight: 4 }} />{p.count} {p.label}</div>
           </div>
         ))}
       </div>
@@ -298,12 +298,12 @@ function MoneyBar({ title, total, parts }) {
 
 function Bars({ rows, color, empty }) {
   const max = Math.max(1, ...rows.map(r => r.amount))
-  if (!rows.length) return <div style={{ fontSize: 12, color: '#94A3B8', padding: '14px 0' }}>{empty}</div>
+  if (!rows.length) return <div style={{ fontSize: 12, padding: '14px 0' }}>{empty}</div>
   return rows.map(r => (
     <div key={r.name} style={{ marginBottom: 7 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, marginBottom: 2 }}>
-        <span style={{ color: NAVY, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.name}</span>
-        <span style={{ color: NAVY, fontWeight: 800, flexShrink: 0, marginLeft: 8 }}>{whole(r.amount)}</span>
+        <span style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.name}</span>
+        <span style={{ fontWeight: 800, flexShrink: 0, marginLeft: 8 }}>{whole(r.amount)}</span>
       </div>
       <div style={{ height: 6, borderRadius: 3, background: '#EEF1F4' }}><div style={{ width: `${(r.amount / max) * 100}%`, height: '100%', borderRadius: 3, background: color }} /></div>
     </div>
@@ -446,14 +446,14 @@ export function HomeTab({ onNavigate }) {
               <TrendChart data={d.trend} />
             </Card>
             <Card title="Bank and cash accounts" sub="Balances in the books" style={{ flex: '1 1 300px' }} action={<LinkBtn onClick={() => go('customers', 'deposit')}>Make a deposit</LinkBtn>}>
-              {!d.banks.length && <div style={{ fontSize: 12, color: '#94A3B8' }}>No bank or cash accounts yet. Add them in the chart of accounts.</div>}
+              {!d.banks.length && <div style={{ fontSize: 12 }}>No bank or cash accounts yet. Add them in the chart of accounts.</div>}
               {d.banks.map(b => (
                 <div key={b.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '3px 0', borderBottom: `1px solid ${P.border}60` }}>
                   <span style={{ width: 22, height: 22, borderRadius: 7, background: b.undeposited ? '#EDE9FE' : '#E8EEF7', color: b.undeposited ? '#5B21B6' : NAVY, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}><Icon d={b.undeposited ? ICON.receive : ICON.bank} size={13} /></span>
-                  <div title={b.name} style={{ ...oneLine, fontSize: 12.5, fontWeight: 700, color: NAVY }}>
-                    {b.name}{b.undeposited && <span style={{ fontSize: 10.5, fontWeight: 400, color: '#94A3B8' }}> waiting for a deposit</span>}
+                  <div title={b.name} style={{ ...oneLine, fontSize: 12.5, fontWeight: 700 }}>
+                    {b.name}{b.undeposited && <span style={{ fontSize: 10.5, fontWeight: 400 }}> waiting for a deposit</span>}
                   </div>
-                  <span style={{ fontSize: 12.5, whiteSpace: 'nowrap', fontWeight: 800, color: b.balance < 0 ? '#DC2626' : NAVY }}>{whole(b.balance)}</span>
+                  <span style={{ fontSize: 12.5, whiteSpace: 'nowrap', fontWeight: 800 }}>{whole(b.balance)}</span>
                 </div>
               ))}
             </Card>
@@ -471,10 +471,10 @@ export function HomeTab({ onNavigate }) {
               <MoneyBar title="Unpaid" total={d.bills.overdue.amount + d.bills.notDue.amount}
                 parts={[{ label: 'overdue', ...d.bills.overdue, color: '#E5484D' }, { label: 'not due yet', ...d.bills.notDue, color: '#CBD5E1' }]} />
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', borderTop: `1px solid ${P.border}`, paddingTop: 10 }}>
-                <span style={{ fontSize: 11.5, color: '#64748B', fontWeight: 600 }}>Paid, last 30 days</span>
-                <span style={{ fontSize: 17, fontWeight: 900, color: '#16A34A' }}>{whole(d.bills.paid.amount)}</span>
+                <span style={{ fontSize: 11.5, fontWeight: 600 }}>Paid, last 30 days</span>
+                <span style={{ fontSize: 17, fontWeight: 900 }}>{whole(d.bills.paid.amount)}</span>
               </div>
-              <div style={{ fontSize: 10.5, color: '#94A3B8', textAlign: 'right' }}>{d.bills.paid.count} payments</div>
+              <div style={{ fontSize: 10.5, textAlign: 'right' }}>{d.bills.paid.count} payments</div>
             </Card>
           </div>
 
@@ -487,16 +487,16 @@ export function HomeTab({ onNavigate }) {
               <Bars rows={d.topExpenses} color={P.gold} empty="No expenses this month yet." />
             </Card>
             <Card title="Recent activity" sub="The latest entries in the books" action={<LinkBtn onClick={() => go('gl')}>General ledger</LinkBtn>}>
-              {!d.recent.length && <div style={{ fontSize: 12, color: '#94A3B8' }}>Nothing recorded yet. Start with an invoice or a bill.</div>}
+              {!d.recent.length && <div style={{ fontSize: 12 }}>Nothing recorded yet. Start with an invoice or a bill.</div>}
               <div>
                 {d.recent.map(v => (
                   <div key={v.id} title={[v.number, v.party, fmtDate(v.date), v.memo].filter(Boolean).join(', ')} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '3px 0', borderBottom: `1px solid ${P.border}60`, opacity: v.status === 'reversed' ? 0.55 : 1 }}>
                     <span style={{ width: 88, flexShrink: 0, display: 'flex' }}><TypeChip type={v.type} /></span>
-                    <div style={{ ...oneLine, fontSize: 12, fontWeight: 700, color: NAVY }}>
-                      {v.number}<span style={{ fontSize: 11, fontWeight: 400, color: '#64748B' }}>{v.party ? `  ${v.party},` : ' '} {fmtDate(v.date).replace(/ \d{4}$/, '')}{v.memo ? `, ${v.memo}` : ''}</span>
+                    <div style={{ ...oneLine, fontSize: 12, fontWeight: 700 }}>
+                      {v.number}<span style={{ fontSize: 11, fontWeight: 400 }}>{v.party ? `  ${v.party},` : ' '} {fmtDate(v.date).replace(/ \d{4}$/, '')}{v.memo ? `, ${v.memo}` : ''}</span>
                     </div>
                     {v.status === 'reversed' && <Chip>Voided</Chip>}
-                    <span style={{ fontSize: 12.5, fontWeight: 800, color: NAVY, whiteSpace: 'nowrap' }}>{money(v.total || 0, v.currency)}</span>
+                    <span style={{ fontSize: 12.5, fontWeight: 800, whiteSpace: 'nowrap' }}>{money(v.total || 0, v.currency)}</span>
                   </div>
                 ))}
               </div>

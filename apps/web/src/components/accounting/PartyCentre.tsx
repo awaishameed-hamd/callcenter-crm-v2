@@ -10,7 +10,7 @@ import DataTable from '@/components/ui/DataTable'
 import StyledSelect from '@/components/ui/StyledSelect'
 import { usePhone } from '@/hooks/useMediaQuery'
 import { pencilBtn, pencilIcon } from '@/components/invoices/invoiceShared'
-import { FilterBar, FilterSearch, FilterPills, FilterSep, FilterDate, FilterButton, PILL_BOX, pillBtn, CARD_LABEL, CARD_VALUE } from '@/components/ui/PageChrome'
+import { FilterBar, FilterSearch, FilterPills, FilterSep, FilterDate, FilterButton, PILL_BOX, pillBtn, CARD_FONT, CARD_LABEL, CARD_NOTE, CARD_VALUE } from '@/components/ui/PageChrome'
 import { RowMenu, useRowMenu } from '@/components/ui/RowMenu'
 import { Hero } from './scenes'
 import { AccHeader } from './shared'
@@ -69,12 +69,12 @@ function Avatar({ name, size = 38, ring }) {
 
 function Card({ title, sub, right, children, style = {} }) {
   return (
-    <section style={{ ...card, padding: 18, minWidth: 0, ...style }}>
+    <section style={{ ...card, padding: 18, minWidth: 0, fontFamily: CARD_FONT, color: '#000', ...style }}>
       {(title || right) && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14, flexWrap: 'wrap' }}>
           <div style={{ flex: 1, minWidth: 140 }}>
-            <h3 style={{ margin: 0, fontSize: 15.5, fontWeight: 800, color: NAVY, fontFamily: F }}>{title}</h3>
-            {sub && <p style={{ margin: '2px 0 0', fontSize: 11.5, color: '#132E57' }}>{sub}</p>}
+            <h3 style={{ margin: 0, ...CARD_LABEL }}>{title}</h3>
+            {sub && <p style={{ margin: '2px 0 0', fontSize: 11.5 }}>{sub}</p>}
           </div>
           {right}
         </div>
@@ -96,8 +96,8 @@ function Kpi({ icon, label, value, note, tone, active, onClick }) {
       <span style={{ width: 42, height: 42, borderRadius: 12, background: bg, color: fg, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}><Ico d={icon} size={21} /></span>
       <span style={{ minWidth: 0 }}>
         <span style={{ display: 'block', ...CARD_LABEL }}>{label}</span>
-        <span style={{ display: 'block', ...CARD_VALUE, color: NAVY, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{value}</span>
-        {note && <span style={{ display: 'block', fontSize: 11, marginTop: 4, color: fg, fontWeight: 600 }}>{note}</span>}
+        <span style={{ display: 'block', ...CARD_VALUE, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{value}</span>
+        {note && <span style={{ display: 'block', ...CARD_NOTE }}>{note}</span>}
       </span>
     </button>
   )
@@ -259,28 +259,28 @@ function Overview({ S, isVendor, phone, parties, summary, docs, filter, setFilte
           }>
           {parties.length === 0 ? (
             <div style={{ padding: '28px 12px', textAlign: 'center' }}>
-              <p style={{ margin: '0 0 12px', fontSize: 13, color: '#132E57' }}>No {S.path} yet.</p>
+              <p style={{ margin: '0 0 12px', fontSize: 13 }}>No {S.path} yet.</p>
               <button style={lightBtn(true)} onClick={onNewParty}><Ico d={I.userPlus} size={15} />Add your first {S.who}</button>
             </div>
           ) : shown.length === 0 ? (
-            <p style={{ margin: 0, padding: 20, textAlign: 'center', fontSize: 12.5, color: '#132E57' }}>No {S.who} matches “{search}”.</p>
+            <p style={{ margin: 0, padding: 20, textAlign: 'center', fontSize: 12.5 }}>No {S.who} matches “{search}”.</p>
           ) : (
             <div style={{ maxHeight: 392, overflowY: 'auto', margin: '0 -8px' }}>
               {shown.map(p => (
                 <button key={p.id} onClick={() => onOpenParty(p.id)}
-                  style={{ display: 'flex', alignItems: 'center', gap: 12, width: '100%', textAlign: 'left', padding: '9px 8px', border: 'none', borderRadius: 12, background: 'transparent', cursor: 'pointer', fontFamily: F }}
+                  style={{ display: 'flex', alignItems: 'center', gap: 12, width: '100%', textAlign: 'left', padding: '9px 8px', border: 'none', borderRadius: 12, background: 'transparent', cursor: 'pointer', fontFamily: CARD_FONT, color: '#000' }}
                   onMouseEnter={e => (e.currentTarget.style.background = '#F3F7FA')} onMouseLeave={e => (e.currentTarget.style.background = 'transparent')}>
                   <Avatar name={p.name} />
                   <span style={{ flex: 1, minWidth: 0 }}>
-                    <span style={{ display: 'block', fontSize: 13.5, fontWeight: 700, color: NAVY, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{p.name}</span>
-                    <span style={{ display: 'block', fontSize: 11.5, color: '#0E5F6E', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{p.email || p.phone || `${p.currency}, ${termsLabel(p.termsDays)}`}</span>
+                    <span style={{ display: 'block', fontSize: 13.5, fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{p.name}</span>
+                    <span style={{ display: 'block', fontSize: 11.5, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{p.email || p.phone || `${p.currency}, ${termsLabel(p.termsDays)}`}</span>
                   </span>
                   {p.overdueCount > 0 && <span style={{ fontSize: 10.5, fontWeight: 800, padding: '2px 8px', borderRadius: 20, color: '#B91C1C', background: '#FDECEC', whiteSpace: 'nowrap' }}>{p.overdueCount} overdue</span>}
                   <span style={{ textAlign: 'right', minWidth: 104 }}>
-                    <span style={{ display: 'block', fontSize: 13, fontWeight: 800, whiteSpace: 'nowrap', color: p.balance > 0 ? NAVY : p.balance < 0 ? '#5B21B6' : '#16A34A' }}>
+                    <span style={{ display: 'block', fontSize: 13, fontWeight: 800, whiteSpace: 'nowrap' }}>
                       {p.balance < 0 ? `${money(-p.balance, p.currency)} cr` : p.balance > 0 ? money(p.balance, p.currency) : 'Settled'}
                     </span>
-                    <span style={{ display: 'block', fontSize: 10.5, color: '#0E5F6E' }}>{p.balance > 0 ? 'open balance' : p.balance < 0 ? 'credit' : 'nothing open'}</span>
+                    <span style={{ display: 'block', fontSize: 10.5 }}>{p.balance > 0 ? 'open balance' : p.balance < 0 ? 'credit' : 'nothing open'}</span>
                   </span>
                   <span style={{ color: '#1E8496' }}><Ico d={I.chevron} size={15} width={2.2} /></span>
                 </button>
@@ -291,7 +291,7 @@ function Overview({ S, isVendor, phone, parties, summary, docs, filter, setFilte
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0 }}>
           <Card title="Needs attention" sub={overdue.length ? `${overdue.length} overdue, oldest first` : `Every ${S.doc} is on time`}>
-            {docs === null ? <p style={{ margin: 0, fontSize: 12, color: '#0E5F6E' }}>Loading…</p>
+            {docs === null ? <p style={{ margin: 0, fontSize: 12 }}>Loading…</p>
               : overdue.length === 0 ? (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '6px 2px', color: '#15803D' }}>
                   <span style={{ width: 36, height: 36, borderRadius: 12, background: '#DCF5E5', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Ico d={I.check} size={20} /></span>
@@ -301,10 +301,10 @@ function Overview({ S, isVendor, phone, parties, summary, docs, filter, setFilte
                 <div key={d.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 0', borderTop: '1px solid #F1F4F8' }}>
                   <span style={{ width: 4, alignSelf: 'stretch', borderRadius: 2, background: '#E57373' }} />
                   <button type="button" style={{ flex: 1, minWidth: 0, cursor: 'pointer', background: 'none', border: 'none', padding: 0, textAlign: 'left', font: 'inherit' }} onClick={() => onOpenParty(d.party.id)}>
-                    <span style={{ display: 'block', fontSize: 12.5, fontWeight: 700, color: NAVY, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{d.party?.name}</span>
-                    <span style={{ display: 'block', fontSize: 11, color: '#0E5F6E' }}>{d.number}, {d.daysOverdue} days late</span>
+                    <span style={{ display: 'block', fontSize: 12.5, fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{d.party?.name}</span>
+                    <span style={{ display: 'block', fontSize: 11 }}>{d.number}, {d.daysOverdue} days late</span>
                   </button>
-                  <span style={{ fontSize: 12.5, fontWeight: 800, color: '#B91C1C', whiteSpace: 'nowrap' }}>{money(d.open, d.currency)}</span>
+                  <span style={{ fontSize: 12.5, fontWeight: 800, whiteSpace: 'nowrap' }}>{money(d.open, d.currency)}</span>
                   <button style={small('#16a34a')} onClick={() => onSettle(d)}>{isVendor ? 'Pay' : 'Receive'}</button>
                 </div>
               ))}
@@ -316,12 +316,12 @@ function Overview({ S, isVendor, phone, parties, summary, docs, filter, setFilte
             <span aria-hidden style={{ position: 'absolute', right: 40, bottom: -50, width: 100, height: 100, borderRadius: '50%', background: 'rgba(255,255,255,0.06)' }} />
             {isVendor ? <>
               <p style={{ margin: 0, ...CARD_LABEL, color: 'inherit', opacity: 0.85 }}>Ready to pay</p>
-              <p style={{ margin: '0 0 4px', ...CARD_VALUE }}>{whole(allOpen.amount)}</p>
+              <p style={{ margin: '0 0 4px', ...CARD_VALUE, color: 'inherit' }}>{whole(allOpen.amount)}</p>
               <p style={{ margin: '0 0 14px', fontSize: 12, opacity: 0.85 }}>{allOpen.count} open bills, {v('overdue').count} of them overdue</p>
               <button style={heroBtn} onClick={() => onPanel({ kind: 'pay', vendor: null })}><Ico d={I.cash} size={16} />Pay bills</button>
             </> : <>
               <p style={{ margin: 0, ...CARD_LABEL, color: 'inherit', opacity: 0.85 }}>Waiting to be banked</p>
-              <p style={{ margin: '0 0 4px', ...CARD_VALUE }}>{whole(v('undeposited').amount)}</p>
+              <p style={{ margin: '0 0 4px', ...CARD_VALUE, color: 'inherit' }}>{whole(v('undeposited').amount)}</p>
               <p style={{ margin: '0 0 14px', fontSize: 12, opacity: 0.85 }}>{v('undeposited').count} payments in Undeposited Funds</p>
               <button style={heroBtn} onClick={() => onPanel({ kind: 'deposit' })}><Ico d={I.bank} size={16} />Make a deposit</button>
             </>}

@@ -10,7 +10,7 @@ import { useState, useEffect, useMemo, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { STANDARD_FIELD_KEYS, snakeToCamel } from '@crm/shared'
 import Toast from '@/components/ui/Toast'
-import { PageTitle, CARD_LABEL, CARD_VALUE, BackButton } from '@/components/ui/PageChrome'
+import { PageTitle, CARD_FONT, CARD_LABEL, CARD_VALUE, BackButton } from '@/components/ui/PageChrome'
 import { Modal, SectionCard, DynamicField, LockedValue, DisplayNameInput, iStyle, labelStyle, readOnlyStyle, roleName, pkr } from '@/components/admin/userFormUi'
 import { Hero } from '@/components/accounting/scenes'
 import { useAuth } from '@/contexts/AuthContext'
@@ -102,14 +102,14 @@ const chip = (fg: string, bg: string): React.CSSProperties => ({ padding: '3px 1
 /** White card; the heading has a teal icon tile and a fine rule under it. */
 function Card({ title, sub, icon, right, children, style }: { title: string; sub?: string; icon: string; right?: React.ReactNode; children: React.ReactNode; style?: React.CSSProperties }) {
   return (
-    <section style={{ ...CARD, padding: 18, minWidth: 0, ...style }}>
+    <section style={{ ...CARD, padding: 18, minWidth: 0, fontFamily: CARD_FONT, color: '#000', ...style }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14, paddingBottom: 12, borderBottom: '1px solid #EEF2F6', flexWrap: 'wrap' }}>
         <span style={{ width: 36, height: 36, borderRadius: 11, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', background: `linear-gradient(135deg, ${P.teal}, #0E5F6E)`, boxShadow: '0 5px 12px rgba(30,132,150,0.30)' }}>
           <Svg d={icon} size={18} />
         </span>
         <div style={{ flex: 1, minWidth: 140 }}>
-          <h3 style={{ margin: 0, fontFamily: OUTFIT, fontSize: 16.5, fontWeight: 700, color: P.navy, letterSpacing: '-0.01em', lineHeight: 1.2 }}>{title}</h3>
-          {sub && <p style={{ margin: '3px 0 0', fontSize: 11.5, color: '#64748B' }}>{sub}</p>}
+          <h3 style={{ margin: 0, ...CARD_LABEL }}>{title}</h3>
+          {sub && <p style={{ margin: '3px 0 0', fontSize: 11.5 }}>{sub}</p>}
         </div>
         {right}
       </div>
@@ -123,15 +123,15 @@ function Kpi({ icon, label, value, note, tone, onClick }: { icon: string; label:
   const [fg, bg] = tone
   return (
     <button type="button" onClick={onClick} disabled={!onClick}
-      style={{ ...CARD, position: 'relative', overflow: 'hidden', textAlign: 'left', padding: '16px 18px 16px 20px', cursor: onClick ? 'pointer' : 'default', fontFamily: FONT, display: 'flex', gap: 14, alignItems: 'center', minWidth: 0 }}>
+      style={{ ...CARD, position: 'relative', overflow: 'hidden', textAlign: 'left', padding: '16px 18px 16px 20px', cursor: onClick ? 'pointer' : 'default', fontFamily: CARD_FONT, color: '#000', display: 'flex', gap: 14, alignItems: 'center', minWidth: 0 }}>
       <span aria-hidden style={{ position: 'absolute', right: -28, top: -28, width: 100, height: 100, borderRadius: '50%', background: bg, opacity: 0.8 }} />
       <span aria-hidden style={{ position: 'absolute', right: 26, bottom: -34, width: 60, height: 60, borderRadius: '50%', background: bg, opacity: 0.5 }} />
       <span aria-hidden style={{ position: 'absolute', left: 0, top: 16, bottom: 16, width: 4, borderRadius: '0 4px 4px 0', background: fg }} />
       <span style={{ position: 'relative', width: 46, height: 46, borderRadius: 14, background: `linear-gradient(135deg, ${fg}, ${fg}C0)`, color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, boxShadow: `0 6px 14px ${fg}45` }}><Svg d={icon} size={22} /></span>
       <span style={{ position: 'relative', minWidth: 0 }}>
         <span style={{ display: 'block', ...CARD_LABEL }}>{label}</span>
-        <span style={{ display: 'block', ...CARD_VALUE, color: P.navy, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{value}</span>
-        {note && <span style={{ display: 'inline-block', marginTop: 4, padding: '2px 9px', borderRadius: 99, background: bg, color: fg, fontSize: 11, fontWeight: 700, maxWidth: '100%', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{note}</span>}
+        <span style={{ display: 'block', ...CARD_VALUE, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{value}</span>
+        {note && <span style={{ display: 'inline-block', marginTop: 4, padding: '2px 9px', borderRadius: 99, background: bg, fontSize: 11, fontWeight: 700, maxWidth: '100%', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{note}</span>}
       </span>
     </button>
   )
@@ -148,8 +148,8 @@ function Tile({ icon, label, span, title, children }: { icon: string; label: str
         <Svg d={icon} size={15} />
       </span>
       <div style={{ minWidth: 0, flex: 1 }}>
-        <div style={{ ...line, fontSize: 10.5, fontWeight: 700, color: '#8A97AB', letterSpacing: '0.06em', textTransform: 'uppercase' }}>{label}</div>
-        <div style={{ ...line, marginTop: 2, fontSize: 13.5, fontWeight: 600, color: P.navy, lineHeight: 1.4 }}>{children}</div>
+        <div style={CARD_LABEL}>{label}</div>
+        <div style={{ ...line, marginTop: 2, fontSize: 13.5, fontWeight: 600, lineHeight: 1.4 }}>{children}</div>
       </div>
     </div>
   )
@@ -444,7 +444,7 @@ export default function ProfilePage({ userId }: { userId?: string } = {}) {
             {attention.map(a => (
               <div key={a.key} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '7px 0', borderTop: '1px solid #F1F4F8' }}>
                 <span style={{ width: 4, alignSelf: 'stretch', borderRadius: 2, background: a.red ? '#E57373' : '#F2AC18' }} />
-                <span style={{ fontSize: 12.5, fontWeight: 600, color: a.red ? '#B91C1C' : P.navy }}>{a.text}</span>
+                <span style={{ fontSize: 12.5, fontWeight: 600, color: a.red ? '#B91C1C' : '#000' }}>{a.text}</span>
               </div>
             ))}
           </div>
@@ -489,8 +489,8 @@ export default function ProfilePage({ userId }: { userId?: string } = {}) {
       {(
         <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '14px 28px' }}>
           <div style={{ flexShrink: 0 }}>
-            <div style={{ fontSize: 11, fontWeight: 600, color: '#8A97AB', letterSpacing: '0.04em', textTransform: 'uppercase' }}>Total per month</div>
-            <div style={{ marginTop: 4, fontFamily: OUTFIT, fontSize: 30, fontWeight: 700, color: P.navy, letterSpacing: '-0.02em', lineHeight: 1 }}>
+            <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.04em', textTransform: 'uppercase' }}>Total per month</div>
+            <div style={{ marginTop: 4, fontSize: 30, fontWeight: 700, letterSpacing: '-0.02em', lineHeight: 1 }}>
               <span style={{ fontSize: 15, fontWeight: 600, color: GOLD, marginRight: 6 }}>PKR</span>{Math.round(salaryTotal).toLocaleString('en-PK')}
             </div>
           </div>
@@ -503,7 +503,7 @@ export default function ProfilePage({ userId }: { userId?: string } = {}) {
                 <div key={s.key} style={{ display: 'flex', alignItems: 'flex-start', gap: 8, minWidth: 0 }}>
                   <span style={{ width: 9, height: 9, borderRadius: 3, background: s.color, marginTop: 4, flexShrink: 0 }} />
                   <div style={{ minWidth: 0 }}>
-                    <div style={{ fontSize: 11.5, color: '#8A97AB', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{s.label}</div>
+                    <div style={{ fontSize: 11.5, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{s.label}</div>
                     <div style={{ fontSize: 13.5, fontWeight: 600, color: s.value ? P.navy : '#A3ADBB' }}>{s.value ? pkr(s.value) : 'None'}</div>
                   </div>
                 </div>

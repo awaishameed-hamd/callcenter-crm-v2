@@ -135,9 +135,9 @@ export function PackReport({ k }) {
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(250px, 1fr))', gap: 10 }}>
             {rows.map(r => (
               <div key={r.ratio} style={{ background: '#fff', borderRadius: 14, border: `1px solid ${P.border}`, boxShadow: '0 1px 6px rgba(19,46,87,0.06)', padding: '14px 16px', minWidth: 0 }}>
-                <div style={{ ...CARD_LABEL, color: P.navyGr }}>{r.ratio}</div>
-                <div style={{ ...CARD_VALUE, color: P.tealDk, ...(r.value === 'Not available' ? { fontSize: 15 } : {}) }}>{r.value}</div>
-                <div style={{ ...CARD_NOTE, color: P.navyGr, lineHeight: 1.45 }}>{r.basis}</div>
+                <div style={{ ...CARD_LABEL }}>{r.ratio}</div>
+                <div style={{ ...CARD_VALUE, ...(r.value === 'Not available' ? { fontSize: 15 } : {}) }}>{r.value}</div>
+                <div style={{ ...CARD_NOTE, lineHeight: 1.45 }}>{r.basis}</div>
               </div>
             ))}
           </div>

@@ -5,6 +5,7 @@
 // teal and white buttons, chips and money formats.
 
 import { P } from '@/lib/palette'
+import { CARD_LABEL, CARD_NOTE, CARD_VALUE } from '@/components/ui/PageChrome'
 import { F, NAVY, TEAL, Chip } from '@/components/accounting/arShared'
 
 export { F, NAVY, TEAL, Chip, P }
@@ -99,9 +100,9 @@ export function Kpi({ label, value, note = null, tone, hint = null, onClick = nu
   const [fg, bg] = tone
   return (
     <div onClick={onClick ?? undefined} style={{ ...card, background: bg, border: `1px solid ${fg}55`, padding: '14px 16px', fontFamily: F, minWidth: 0, cursor: onClick ? 'pointer' : 'default' }}>
-      <div style={{ fontSize: 13, fontWeight: 700, color: '#64748B' }}>{label}</div>
-      <div style={{ fontSize: 16, fontWeight: 900, color: NAVY, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{value}</div>
-      {note && <div title={hint ?? (typeof note === 'string' ? note : undefined)} style={{ fontSize: 10.5, color: fg, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{note}</div>}
+      <div style={CARD_LABEL}>{label}</div>
+      <div style={{ ...CARD_VALUE, fontSize: 17, marginTop: 4, lineHeight: 1.3, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{value}</div>
+      {note && <div title={hint ?? (typeof note === 'string' ? note : undefined)} style={{ ...CARD_NOTE, marginTop: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{note}</div>}
     </div>
   )
 }

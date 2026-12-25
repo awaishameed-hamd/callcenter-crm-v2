@@ -6,7 +6,7 @@
 import { useEffect, useState } from 'react'
 import { P } from '@/lib/palette'
 import PeriodSelect from '@/components/ui/PeriodSelect'
-import { pillBtn, PageTitle, HEAD_BTN } from '@/components/ui/PageChrome'
+import { pillBtn, PageTitle, HEAD_BTN, CARD_FONT, CARD_LABEL } from '@/components/ui/PageChrome'
 import { Svg, Info, popFill, POP_EYEBROW, POP_TITLE, HEAD, HEAD_INK, BEBAS, CRISP } from '@/components/sales/saleUi'
 import { addDaysStr, monthStartStr, periodDates, weekStartStr } from '@/lib/format'
 import { inkOn } from '@/lib/saleHead'
@@ -271,9 +271,9 @@ export function Panel({ title, icon, badge, action, children, bodyStyle }: { tit
 /** White box with a plain navy heading, as on the Sales Dashboard; the heading opens `onAll` when given. `grow`: takes the height left in its column. */
 export function Box({ title, action, onAll, grow, children }: { title: string; action?: React.ReactNode; onAll?: () => void; grow?: boolean; children: React.ReactNode }) {
   return (
-    <section style={{ background: '#fff', borderRadius: 8, padding: '12px 14px', boxShadow: P.shadow, minWidth: 0, ...(grow ? { flex: 1, display: 'flex', flexDirection: 'column' } : {}) }}>
+    <section style={{ background: '#fff', borderRadius: 8, padding: '12px 14px', boxShadow: P.shadow, minWidth: 0, fontFamily: CARD_FONT, color: '#000', ...(grow ? { flex: 1, display: 'flex', flexDirection: 'column' } : {}) }}>
       <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '6px 10px', minHeight: 24, marginBottom: 8 }}>
-        <h3 style={{ margin: '0 auto 0 0', color: P.navy, fontSize: 12, fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', fontFamily: FONT }}>{title}</h3>
+        <h3 style={{ margin: '0 auto 0 0', ...CARD_LABEL }}>{title}</h3>
         {action}
         {onAll && <button type="button" onClick={onAll} style={{ border: 0, background: 'none', padding: 0, cursor: 'pointer', fontFamily: FONT, fontSize: 11.5, fontWeight: 700, color: P.teal }}>See all</button>}
       </div>
@@ -281,7 +281,7 @@ export function Box({ title, action, onAll, grow, children }: { title: string; a
     </section>
   )
 }
-export const Empty = ({ children }: { children: React.ReactNode }) => <div style={{ padding: '16px 4px', textAlign: 'center', fontSize: 12.5, color: P.teal, fontFamily: FONT }}>{children}</div>
+export const Empty = ({ children }: { children: React.ReactNode }) => <div style={{ padding: '16px 4px', textAlign: 'center', fontSize: 12.5 }}>{children}</div>
 
 /** New Sale's summary bar for a candidate: the name on a teal fade, a few facts, the buttons; `below` is a second strip. */
 export function CandidateBar({ eyebrow, name, sub, below, children }: { eyebrow: string; name: string; sub: string; below?: React.ReactNode; children: React.ReactNode }) {

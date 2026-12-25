@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
 import { ALL_APPROVED, ALL_PENDING, ALL_REJECTED, BY_AGENT, SalesLink, salesUrl, useUrlState } from '@/lib/drill'
-import { BackButton, StatCard } from '@/components/ui/PageChrome'
+import { BackButton, StatCard, CARD_FONT, CARD_LABEL } from '@/components/ui/PageChrome'
 import { DateRangeDialog, spanLabel } from '@/components/ui/PeriodSelect'
 import { PersonLink } from '@/components/profile/ProfilePage'
 import { DialogShell, DialogHead } from '@/components/ui/DeleteConfirm'
@@ -49,18 +49,18 @@ const SALE_TREE_COLORS = ['#132E57', '#1E8496', '#D7A520', '#CBB26A', '#3A6B3A',
 const CANCEL_COLORS    = ['#1E8496', '#D7A520', '#C25A1F', '#132E57', '#3A6B3A', '#7B2D8E']
 
 const F = "'Aptos', sans-serif"
-const cardStyle: React.CSSProperties = { background: P.bgCard, borderRadius: 8, padding: '12px 14px', boxShadow: P.shadow }
-const titleStyle: React.CSSProperties = { color: P.navy, fontSize: 12, fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', marginBottom: 8, fontFamily: F }
+const cardStyle: React.CSSProperties = { background: P.bgCard, borderRadius: 8, padding: '12px 14px', boxShadow: P.shadow, fontFamily: CARD_FONT, color: '#000' }
+const titleStyle: React.CSSProperties = { ...CARD_LABEL, marginBottom: 8 }
 const tooltipProps = {
   contentStyle: { background: '#fff', border: `1px solid ${P.border}`, borderRadius: 6, fontSize: 11, color: P.navy },
   labelStyle:   { color: P.textLabel, fontWeight: 600 },
   itemStyle:    { color: P.slate },
 }
-const axisProps = { tick: { fill: P.textLabel, fontSize: 9 }, axisLine: false, tickLine: false }
+const axisProps = { tick: { fill: '#000', fontSize: 9 }, axisLine: false, tickLine: false }
 const EMPTY_STATS: Stats = { total: 0, approved: 0, pending: 0, rejected: 0, approvedByManager: 0, approvedByDirector: 0, pendingAtManager: 0, pendingAtDirector: 0, rejectedByAgent: 0, rejectedByManager: 0, rejectedByDirector: 0 }
 
 const Empty = ({ text = 'No data' }: { text?: string }) => (
-  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: 148, color: P.textMuted, fontSize: 11 }}>{text}</div>
+  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: 148, fontSize: 11 }}>{text}</div>
 )
 const pct = (v: number, total: number) => (total > 0 ? Math.round((v / total) * 100) : 0)
 const sum = (data: Slice[]) => data.reduce((s, x) => s + x.value, 0)
@@ -70,10 +70,10 @@ function Legendary({ data, colors, max = 85, of, onPick }: { data: Slice[]; colo
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
       {data.map((d, i) => (
-        <div key={i} onClick={onPick && (() => onPick(d))} title={onPick && 'Open these sales'} className={onPick ? 'mv-pick' : undefined} style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 10, color: P.textLabel }}>
+        <div key={i} onClick={onPick && (() => onPick(d))} title={onPick && 'Open these sales'} className={onPick ? 'mv-pick' : undefined} style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 10 }}>
           <span style={{ width: 8, height: 8, background: colors[i % colors.length], borderRadius: 2, flexShrink: 0 }} />
           <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: max }}>{d.name}</span>
-          <span style={{ color: P.navy, fontWeight: 700, marginLeft: 3 }}>{pct(d.value, total)}%</span>
+          <span style={{ fontWeight: 700, marginLeft: 3 }}>{pct(d.value, total)}%</span>
         </div>
       ))}
     </div>
@@ -142,11 +142,11 @@ function AcceptanceGauge({ accepted, rejected, href }: { accepted: number; rejec
   const summary = `${accepted} accepted, ${rejected} rejected by the client (${rate}%)`
   const tick = (f: number, text: string) => {
     const [x, y] = gaugeAt(f, G.r + G.stroke / 2 + 7)
-    return <text key={text} x={x} y={y} textAnchor={f < 0.5 ? 'end' : f > 0.5 ? 'start' : 'middle'} dominantBaseline="middle" fontSize={7.5} fontWeight={600} fill="#94A3B8">{text}</text>
+    return <text key={text} x={x} y={y} textAnchor={f < 0.5 ? 'end' : f > 0.5 ? 'start' : 'middle'} dominantBaseline="middle" fontSize={7.5} fontWeight={600} fill="#000">{text}</text>
   }
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', height: 148, justifyContent: 'center', fontFamily: F }}>
-      <div style={{ fontSize: 10, color: P.textMuted, marginBottom: 1 }}>Accepted out of all client decisions</div>
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', height: 148, justifyContent: 'center' }}>
+      <div style={{ fontSize: 10, marginBottom: 1 }}>Accepted out of all client decisions</div>
       <svg viewBox="0 0 240 114" style={{ width: '100%', maxWidth: 210, height: 'auto', display: 'block', overflow: 'visible' }} role="img" aria-label={`Client acceptance: ${summary}`}>
         <title>{summary}</title>
         <defs>
@@ -163,22 +163,22 @@ function AcceptanceGauge({ accepted, rejected, href }: { accepted: number; rejec
         ))}
         {tick(0.6, '60%')}
         {tick(0.8, '80%')}
-        <text x={G.cx - G.r} y={G.cy + 11} textAnchor="middle" fontSize={7.5} fontWeight={600} fill="#94A3B8">0%</text>
-        <text x={G.cx + G.r} y={G.cy + 11} textAnchor="middle" fontSize={7.5} fontWeight={600} fill="#94A3B8">100%</text>
+        <text x={G.cx - G.r} y={G.cy + 11} textAnchor="middle" fontSize={7.5} fontWeight={600} fill="#000">0%</text>
+        <text x={G.cx + G.r} y={G.cy + 11} textAnchor="middle" fontSize={7.5} fontWeight={600} fill="#000">100%</text>
         <g style={{ transform: `rotate(${shown * 180}deg)`, transformOrigin: `${G.cx}px ${G.cy}px`, transition: 'transform 1.1s cubic-bezier(0.22, 1, 0.36, 1)' }} shapeRendering="geometricPrecision">
           <polygon points={NEEDLE.top} fill="#2B5A96" stroke="#2B5A96" strokeWidth={0.3} strokeLinejoin="miter" strokeMiterlimit={20} />
           <polygon points={NEEDLE.bottom} fill="#132E57" stroke="#132E57" strokeWidth={0.3} strokeLinejoin="miter" strokeMiterlimit={20} />
         </g>
       </svg>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 1 }}>
-        <span style={{ fontSize: 26, fontWeight: 700, color: P.teal, lineHeight: 1, letterSpacing: '-0.01em' }}>{rate}%</span>
+        <span style={{ fontSize: 26, fontWeight: 700, lineHeight: 1, letterSpacing: '-0.01em' }}>{rate}%</span>
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '2px 9px', borderRadius: 99, background: zone.pill, color: zone.ink, fontSize: 10.5, fontWeight: 800, letterSpacing: '0.02em' }}>
           <span style={{ width: 7, height: 7, borderRadius: '50%', background: zone.label === 'Good' ? '#1E8496' : zone.color, boxShadow: zone.label === 'Low' ? `inset 0 0 0 1px ${P.border}` : 'none' }} />
           {zone.label}
         </span>
       </div>
-      <div style={{ fontSize: 10.5, color: P.textMuted, marginTop: 4 }}>
-        <b style={{ color: P.navy }}><SalesLink n={accepted} href={href('FINAL_APPROVED')} /></b> accepted <span style={{ margin: '0 3px', color: '#CBD5E1' }}>|</span> <b style={{ color: P.navy }}><SalesLink n={rejected} href={href('FINAL_DISAPPROVED')} /></b> rejected by client
+      <div style={{ fontSize: 10.5, marginTop: 4 }}>
+        <b><SalesLink n={accepted} href={href('FINAL_APPROVED')} /></b> accepted <span style={{ margin: '0 3px', color: '#CBD5E1' }}>|</span> <b><SalesLink n={rejected} href={href('FINAL_DISAPPROVED')} /></b> rejected by client
       </div>
     </div>
   )
@@ -329,7 +329,7 @@ export default function DashboardPage() {
               <XAxis dataKey={perf.x} {...axisProps} />
               <YAxis {...axisProps} allowDecimals={false} />
               <Tooltip {...tooltipProps} labelFormatter={(l, payload) => (payload?.[0]?.payload as { full?: string })?.full ?? String(l)} />
-              <Legend wrapperStyle={{ fontSize: 10, color: P.textLabel, paddingTop: 2 }} iconSize={8} />
+              <Legend wrapperStyle={{ fontSize: 10, paddingTop: 2 }} iconSize={8} formatter={v => <span style={{ color: '#000' }}>{v}</span>} />
               <Bar dataKey="submissions" name="Submissions" fill={P.navy} maxBarSize={perf.bar} radius={[3, 3, 0, 0]}
                 cursor={perf.x === 'label' ? undefined : 'pointer'} onClick={(b: { payload?: { day?: string; ym?: string } }) => openBar(b?.payload)} />
               <Line dataKey={perf.approvals} name="Approvals" stroke={P.gold} strokeWidth={2.5} dot={{ r: 3, fill: P.gold, strokeWidth: 0 }} activeDot={{ r: 4 }} />
@@ -341,7 +341,7 @@ export default function DashboardPage() {
           <div style={cardStyle}>
             <div style={titleStyle}>Top Agents by Approval Count</div>
             {leaderboard.length === 0 ? (
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: 120, color: P.textMuted, fontSize: 11 }}>No data</div>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: 120, fontSize: 11 }}>No data</div>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 190, overflowY: 'auto', paddingRight: 4 }}>
                 {leaderboard.map((a, i) => {
@@ -351,12 +351,12 @@ export default function DashboardPage() {
                   const light = color === P.gold || color === P.khaki
                   return (
                     <div key={i} onClick={() => go({ agentId: a.id, status: ALL_APPROVED })} title={`Open ${a.name}'s approved sales`} className="mv-pick" style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-                      <div style={{ width: 80, fontSize: 10, color: P.navy, fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flexShrink: 0 }}>{a.name}</div>
+                      <div style={{ width: 80, fontSize: 10, fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flexShrink: 0 }}>{a.name}</div>
                       <div style={{ flex: 1, height: 17, background: P.bgMain, borderRadius: 3, position: 'relative', overflow: 'hidden' }}>
                         <div style={{ width: `${w}%`, height: '100%', background: color, borderRadius: 3, transition: 'width 0.4s' }} />
                         <div style={{ position: 'absolute', left: w > 14 ? `calc(${w}% - 26px)` : `${w + 2}%`, top: '50%', transform: 'translateY(-50%)', fontSize: 9, fontWeight: 700, color: w > 14 ? (light ? '#4A3A0A' : '#fff') : P.navy }}>{a.approvals}</div>
                       </div>
-                      <div style={{ fontSize: 9, color: P.textMuted, width: 28, textAlign: 'right', flexShrink: 0 }}>{a.approvalRate}%</div>
+                      <div style={{ fontSize: 9, width: 28, textAlign: 'right', flexShrink: 0 }}>{a.approvalRate}%</div>
                     </div>
                   )
                 })}
@@ -373,13 +373,13 @@ export default function DashboardPage() {
             <PieBox
               data={[{ name: 'Approved', value: rate.approved }, { name: 'Pending', value: rate.pending }, { name: 'Rejected', value: rate.rejected }]}
               colors={[P.teal, P.gold, P.brick]} inner={46} onPick={s => go({ status: s.name === 'Approved' ? ALL_APPROVED : s.name === 'Pending' ? ALL_PENDING : ALL_REJECTED })}
-              center={<><div style={{ fontSize: 22, fontWeight: 700, color: P.navy, lineHeight: 1 }}>{rate.rate}%</div><div style={{ fontSize: 7, color: P.textMuted, letterSpacing: '0.08em', marginTop: 2 }}>APPROVED</div></>} />
+              center={<><div style={{ fontSize: 22, fontWeight: 700, lineHeight: 1 }}>{rate.rate}%</div><div style={{ fontSize: 7, letterSpacing: '0.08em', marginTop: 2 }}>APPROVED</div></>} />
             <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
               {[{ label: 'Approved', color: P.teal, count: rate.approved, status: ALL_APPROVED }, { label: 'Pending', color: P.gold, count: rate.pending, status: ALL_PENDING }, { label: 'Rejected', color: P.brick, count: rate.rejected, status: ALL_REJECTED }].map((r, i) => (
-                <div key={i} onClick={() => go({ status: r.status })} title="Open these sales" className="mv-pick" style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11, color: P.textLabel, whiteSpace: 'nowrap' }}>
+                <div key={i} onClick={() => go({ status: r.status })} title="Open these sales" className="mv-pick" style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11, whiteSpace: 'nowrap' }}>
                   <span style={{ width: 9, height: 9, background: r.color, borderRadius: 2, flexShrink: 0 }} />
                   <span>{r.label}</span>
-                  <span style={{ color: P.navy, fontWeight: 700, marginLeft: 3 }}>{r.count}</span>
+                  <span style={{ fontWeight: 700, marginLeft: 3 }}>{r.count}</span>
                 </div>
               ))}
             </div>
@@ -391,7 +391,7 @@ export default function DashboardPage() {
           {verticalPie.length === 0 ? <Empty /> : (
             <div style={{ display: 'flex', gap: 12, alignItems: 'center', justifyContent: 'center' }}>
               <PieBox data={verticalPie} colors={verticalPie.map(s => colorOf(verticals, s.name))} inner={46} onPick={pickVertical}
-                center={<><div style={{ fontSize: 22, fontWeight: 700, color: P.navy, lineHeight: 1 }}>{sum(d!.verticalPie)}</div><div style={{ fontSize: 7.5, color: P.textMuted, letterSpacing: '0.08em', marginTop: 2 }}>TOTAL</div></>} />
+                center={<><div style={{ fontSize: 22, fontWeight: 700, lineHeight: 1 }}>{sum(d!.verticalPie)}</div><div style={{ fontSize: 7.5, letterSpacing: '0.08em', marginTop: 2 }}>TOTAL</div></>} />
               <Legendary data={verticalPie} colors={verticalPie.map(s => colorOf(verticals, s.name))} max={120} of={sum(d!.verticalPie)} onPick={pickVertical} />
             </div>
           )}

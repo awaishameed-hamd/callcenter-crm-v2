@@ -84,10 +84,10 @@ export default function MyLeavesPage() {
   }
 
   const STAT_CARDS = [
-    { label: 'Total',    value: summary.total,    border: '#0891B2', fill: '#A5D8DD', text: '#111827', key: '' },
-    { label: 'Pending',  value: summary.pending,  border: '#1565C0', fill: '#BDDAF8', text: '#111827', key: 'pending' },
-    { label: 'Approved', value: summary.approved, border: '#16A34A', fill: '#BBF0D6', text: '#111827', key: 'approved' },
-    { label: 'Rejected', value: summary.rejected, border: '#DC2626', fill: '#FECACA', text: '#111827', key: 'rejected' },
+    { label: 'Total',    value: summary.total,    border: '#0891B2', fill: '#A5D8DD', key: '' },
+    { label: 'Pending',  value: summary.pending,  border: '#1565C0', fill: '#BDDAF8', key: 'pending' },
+    { label: 'Approved', value: summary.approved, border: '#16A34A', fill: '#BBF0D6', key: 'approved' },
+    { label: 'Rejected', value: summary.rejected, border: '#DC2626', fill: '#FECACA', key: 'rejected' },
   ]
 
   return (
@@ -134,7 +134,7 @@ export default function MyLeavesPage() {
           <div key={c.label} onClick={() => setOnly(only === c.key ? '' : c.key)} title={`Show ${c.label.toLowerCase()}`}
             style={{ flex: 1, minWidth: 100, background: c.fill, border: only === c.key ? `2px solid ${c.border}` : `1px solid ${c.border}30`, borderRadius: 10, padding: only === c.key ? 13 : 14, cursor: 'pointer' }}>
             <p style={{ margin: 0, ...CARD_LABEL }}>{c.label}</p>
-            <p style={{ margin: 0, ...CARD_VALUE, color: c.text }}>{c.value}</p>
+            <p style={{ margin: 0, ...CARD_VALUE }}>{c.value}</p>
           </div>
         ))}
       </div>

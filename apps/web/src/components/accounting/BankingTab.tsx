@@ -10,7 +10,7 @@
 import { useEffect, useState } from 'react'
 import DataTable from '@/components/ui/DataTable'
 import StyledSelect from '@/components/ui/StyledSelect'
-import { FilterBar, FilterSep, FilterCount, FilterButton, PrimaryButton, SecondaryButton, PlusIcon, HeadPills, CARD_LABEL, CARD_VALUE } from '@/components/ui/PageChrome'
+import { FilterBar, FilterSep, FilterCount, FilterButton, PrimaryButton, SecondaryButton, PlusIcon, HeadPills, CARD_FONT, CARD_LABEL, CARD_VALUE } from '@/components/ui/PageChrome'
 import { DeleteConfirm, DialogShell, DialogHead, dialogBtn } from '@/components/ui/DeleteConfirm'
 import { RowMenu, useRowMenu } from '@/components/ui/RowMenu'
 import { useAuth } from '@/contexts/AuthContext'
@@ -27,11 +27,11 @@ const typeName = (t) => TYPE_LABEL[t] ?? t
 const out = (v) => (v < 0 ? fmt(-v) : '')
 const inn = (v) => (v > 0 ? fmt(v) : '')
 
-function Figure({ label, value, tone = NAVY }) {
+function Figure({ label, value }) {
   return (
     <div style={{ background: '#fff', borderRadius: 14, border: `1px solid ${P.border}`, boxShadow: '0 1px 6px rgba(19,46,87,0.05)', padding: '12px 16px', minWidth: 0 }}>
-      <div style={{ ...CARD_LABEL, color: TEAL }}>{label}</div>
-      <div style={{ ...CARD_VALUE, fontSize: 21, color: tone, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{value}</div>
+      <div style={{ ...CARD_LABEL }}>{label}</div>
+      <div style={{ ...CARD_VALUE, fontSize: 21, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{value}</div>
     </div>
   )
 }
@@ -79,15 +79,15 @@ export function BankingTab({ initial = null }) {
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 12 }}>
         {(list ?? []).map(a => (
           <button key={a.id} type="button" onClick={() => setView({ kind: 'account', id: a.id })}
-            style={{ textAlign: 'left', background: '#fff', borderRadius: 14, border: `1px solid ${P.border}`, boxShadow: '0 1px 6px rgba(19,46,87,0.06)', padding: '14px 16px', cursor: 'pointer', fontFamily: F, minWidth: 0 }}>
+            style={{ textAlign: 'left', background: '#fff', borderRadius: 14, border: `1px solid ${P.border}`, boxShadow: '0 1px 6px rgba(19,46,87,0.06)', padding: '14px 16px', cursor: 'pointer', fontFamily: CARD_FONT, color: '#000', minWidth: 0 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-              <span style={{ fontSize: 14.5, fontWeight: 800, color: NAVY, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{a.name}</span>
+              <span style={{ fontSize: 14.5, fontWeight: 800, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{a.name}</span>
               <Chip tone={[TEAL, '#E0F2F4']}>{a.currency}</Chip>
             </div>
-            <div style={{ ...CARD_LABEL, color: TEAL, marginTop: 10 }}>In the books</div>
-            <div style={{ ...CARD_VALUE, fontSize: 22, color: a.balance < 0 ? RED : NAVY }}>{fmt(a.balance)}</div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, marginTop: 10, fontSize: 12, color: NAVY }}>
-              <span>{a.review ? <b style={{ color: TEAL }}>{a.review} to review</b> : 'Nothing to review'}</span>
+            <div style={{ ...CARD_LABEL, marginTop: 10 }}>In the books</div>
+            <div style={{ ...CARD_VALUE, fontSize: 22 }}>{fmt(a.balance)}</div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, marginTop: 10, fontSize: 12 }}>
+              <span>{a.review ? <b>{a.review} to review</b> : 'Nothing to review'}</span>
               <span style={{ whiteSpace: 'nowrap' }}>{a.inProgress ? 'Reconciling' : a.lastReconciled ? `Reconciled to ${longDate(a.lastReconciled.date)}` : 'Never reconciled'}</span>
             </div>
           </button>
@@ -453,9 +453,9 @@ function Reconcile({ acc, onChange }) {
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', gap: 12, marginBottom: 12 }}>
         <Figure label="Statement" value={fmt(s.open.endingBalance)} />
         <Figure label="Beginning" value={fmt(s.beginningBalance)} />
-        <Figure label="Payments" value={fmt(-pays)} tone={RED} />
-        <Figure label="Deposits" value={fmt(deps)} tone={TEAL} />
-        <Figure label="Difference" value={fmt(diff)} tone={Math.abs(diff) < 0.005 ? TEAL : RED} />
+        <Figure label="Payments" value={fmt(-pays)} />
+        <Figure label="Deposits" value={fmt(deps)} />
+        <Figure label="Difference" value={fmt(diff)} />
       </div>
       <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', alignItems: 'center', marginBottom: 12 }}>
         <span style={{ fontSize: 12.5, color: NAVY, marginRight: 'auto' }}>
@@ -610,7 +610,7 @@ function ReportDialog({ id, acc, onClose }) {
       <div style={{ padding: 18, overflowY: 'auto' }}>
         {r && <>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 10, marginBottom: 12 }}>
-            {summary.map(([k, v]) => <Figure key={k} label={k} value={fmt(v)} tone={k.startsWith('Payments') ? RED : NAVY} />)}
+            {summary.map(([k, v]) => <Figure key={k} label={k} value={fmt(v)} />)}
           </div>
           {[['Reconciled', r.reconciled], ['Not cleared on the statement date', r.uncleared]].map(([t, ls]) => (
             <div key={t} style={{ marginBottom: 12 }}>
