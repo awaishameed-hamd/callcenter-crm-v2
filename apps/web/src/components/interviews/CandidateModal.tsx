@@ -176,8 +176,8 @@ export default function CandidateModal({ mode, meta, interview, copyFrom, onClos
         <Field label="Last company"><input className={inputCls} value={c.lastCompany} onChange={set('lastCompany')} /></Field>
         <Field label="Last designation"><input className={inputCls} value={c.lastDesignation} onChange={set('lastDesignation')} /></Field>
         <Field label="Preferred shift">{choices('preferredShift', 'shifts')}</Field>
-        <Field label="Current salary (Rs)"><MoneyInput className={inputCls} value={c.currentSalary} onChange={v => setC(p => ({ ...p, currentSalary: v }))} /></Field>
-        <Field label="Expected salary (Rs)"><MoneyInput className={inputCls} value={c.expectedSalary} onChange={v => setC(p => ({ ...p, expectedSalary: v }))} /></Field>
+        <Field label="Current salary (Rs)"><MoneyInput whole className={inputCls} value={c.currentSalary} onChange={v => setC(p => ({ ...p, currentSalary: v }))} /></Field>
+        <Field label="Expected salary (Rs)"><MoneyInput whole className={inputCls} value={c.expectedSalary} onChange={v => setC(p => ({ ...p, expectedSalary: v }))} /></Field>
         <Field label="Can join from"><DateInput value={c.availableFrom} onChange={set('availableFrom')} className={inputCls} /></Field>
         <Field label="How they found us">{choices('source', 'sources')}</Field>
         <div style={{ gridColumn: compact ? undefined : 'span 2' }}><Field label="Referred by"><input className={inputCls} value={c.referredBy} onChange={set('referredBy')} placeholder="Name of the employee, if referred" /></Field></div>

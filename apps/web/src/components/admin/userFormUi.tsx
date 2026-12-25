@@ -173,7 +173,7 @@ export function DynamicField({ field, value, onChange, error, plain, locked }: {
       <div className="relative">
         {/* No Rs sign on rupee amounts (user, 2026-12-18) */}
         {field.fieldType === 'amount_usd' && <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm font-semibold select-none">$</span>}
-        <MoneyInput value={value} onChange={v => onChange(key, v)} placeholder={field.placeholder ?? '0.00'} className={`${inputCls} ${field.fieldType === 'amount_usd' ? 'pl-7' : ''} ${err}`} />
+        <MoneyInput whole={field.fieldType === 'amount_pkr'} value={value} onChange={v => onChange(key, v)} placeholder={field.placeholder ?? (field.fieldType === 'amount_pkr' ? '0' : '0.00')} className={`${inputCls} ${field.fieldType === 'amount_usd' ? 'pl-7' : ''} ${err}`} />
       </div>
     )
   } else if (field.fieldType === 'number') {
@@ -190,11 +190,14 @@ export function DynamicField({ field, value, onChange, error, plain, locked }: {
   )
 }
 
+/** Salaries are whole rupees everywhere: PKR 45,000, never .00 (user, 2026-12-25). */
+export const pkr = (v?: string | number | null) => `PKR ${Math.round(Number(v || 0)).toLocaleString('en-PK')}`
+
 /** How a locked value reads: dates in words, salary in rupees. */
 function lockedText(field: FormField, value: string) {
   if (!value) return ''
   if (field.fieldType === 'date') return fmtDay(value.slice(0, 10))
-  if (field.fieldType === 'amount_pkr') return Number(value) ? `PKR ${Number(value).toLocaleString('en-PK', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : ''
+  if (field.fieldType === 'amount_pkr') return Number(value) ? pkr(value) : ''
   return value
 }
 

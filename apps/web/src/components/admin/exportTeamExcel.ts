@@ -77,7 +77,7 @@ const about = (users: User[], filters: Filters) => [
 ]
 
 const day = (v?: string | null) => (v ? fmtDay(v.slice(0, 10)) : '')
-const rupees = (v: unknown) => Number(v || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const rupees = (v: unknown) => Math.round(Number(v || 0)).toLocaleString('en-US')
 const ON_SCREEN: Record<string, (u: User) => string> = {
   userId: u => u.userCode, name: fullName, role: u => roleName(u.role), roleType: u => u.agentType ?? u.managerType ?? '', department: u => u.department ?? '',
   contact: u => u.email ?? u.phone ?? '', joined: u => day(u.dateOfJoining ?? u.createdAt), salary: u => rupees(u.basicSalary),

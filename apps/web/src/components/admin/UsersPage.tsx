@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useEffect, useCallback, useMemo } from 'react'
-import { Role, AGENT_TYPES, MANAGER_TYPES, DEPARTMENTS, STANDARD_FIELD_KEYS, snakeToCamel, fullName, SUPPORT_TYPES, IT_TYPES, DIRECTOR_TYPES, targetFor, withTarget, type Targets } from '@crm/shared'
+import { Role, AGENT_TYPES, MANAGER_TYPES, STANDARD_FIELD_KEYS, snakeToCamel, fullName, SUPPORT_TYPES, IT_TYPES, DIRECTOR_TYPES, targetFor, withTarget, type Targets } from '@crm/shared'
 import Toast from '@/components/ui/Toast'
 import DateInput from '@/components/ui/DateInput'
 import StyledSelect from '@/components/ui/StyledSelect'
@@ -20,7 +20,7 @@ import { exportTeamExcel, exportTeamPDF } from './exportTeamExcel'
 import { ExportBtn } from '@/components/accounting/shared'
 import { ProfilePopup } from '@/components/profile/ProfilePage'
 import { UserAccessTab } from '@/components/crm/UserAccessTab'
-import { COL_SPAN, inputCls, iStyle, readOnlyStyle, labelStyle, roleName, formatCNIC, Field, SectionCard, Modal, DynamicField, DisplayNameInput } from './userFormUi'
+import { inputCls, iStyle, readOnlyStyle, labelStyle, roleName, SectionCard, Modal, DynamicField, DisplayNameInput, pkr } from './userFormUi'
 import { useKept } from '@/lib/drill'
 import { hasHrDesk, roleBase } from '@/lib/roles'
 import { useRouter } from 'next/navigation'
@@ -54,8 +54,6 @@ function lsGet<T>(key: string, fallback: T): T {
   try { const v = localStorage.getItem(key); return v !== null ? JSON.parse(v) : fallback } catch { return fallback }
 }
 function lsSet(key: string, val: unknown) { try { localStorage.setItem(key, JSON.stringify(val)) } catch { /* ignore */ } }
-
-const fmtPKR = (v?: string | null) => `PKR ${Number(v || 0).toLocaleString('en-PK', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 
 type Form = Record<string, string>
 
@@ -282,7 +280,7 @@ function UserForm({ initial, prefill, allowedRoles, onSubmit, onCancel, loading,
               {salary && total > 0 && (
                 <div className="flex items-center justify-between pt-3 mt-3 border-t border-gray-200">
                   <span className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Total Package</span>
-                  <span className="text-sm font-bold" style={{ color: '#AA7F56' }}>PKR {total.toLocaleString('en-PK', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                  <span className="text-sm font-bold" style={{ color: '#AA7F56' }}>{pkr(total)}</span>
                 </div>
               )}
             </SectionCard>
@@ -479,7 +477,7 @@ export default function UsersPage() {
       case 'department': return <span style={{ fontSize: 12, color: P.slate }}>{u.department ?? 'N/A'}</span>
       case 'contact': return <span style={{ fontSize: 12, color: P.slate }}>{u.email ?? u.phone ?? 'N/A'}</span>
       case 'joined': return <span style={{ fontSize: 12, color: P.slate }}>{fmtDay(u.dateOfJoining?.slice(0, 10) ?? u.createdAt)}</span>
-      case 'salary': return <span style={{ fontSize: 12, fontWeight: 600, color: '#000' }}>{fmtPKR(u.basicSalary)}</span>
+      case 'salary': return <span style={{ fontSize: 12, fontWeight: 600, color: '#000' }}>{pkr(u.basicSalary)}</span>
       case 'hiredFrom': return !u.hiredFrom ? <span style={{ fontSize: 12, color: P.slate }}>Direct</span>
         : hrDesk ? <button type="button" title={`Open the interview for ${u.hiredFrom.position}`} onClick={e => { e.stopPropagation(); router.push(`${roleBase(me)}/hr?id=${u.hiredFrom!.id}&team=1`) }}
             style={{ border: 0, background: 'none', padding: 0, cursor: 'pointer', fontSize: 12, fontWeight: 700, color: P.teal }}>Interview, {fmtDay(u.hiredFrom.completedAt?.slice(0, 10) ?? '')}</button>

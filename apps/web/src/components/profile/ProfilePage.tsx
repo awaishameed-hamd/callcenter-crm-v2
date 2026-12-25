@@ -11,7 +11,7 @@ import { useRouter } from 'next/navigation'
 import { STANDARD_FIELD_KEYS, snakeToCamel } from '@crm/shared'
 import Toast from '@/components/ui/Toast'
 import { PageTitle, CARD_LABEL, CARD_VALUE, BackButton } from '@/components/ui/PageChrome'
-import { Modal, SectionCard, DynamicField, LockedValue, DisplayNameInput, iStyle, labelStyle, readOnlyStyle, roleName } from '@/components/admin/userFormUi'
+import { Modal, SectionCard, DynamicField, LockedValue, DisplayNameInput, iStyle, labelStyle, readOnlyStyle, roleName, pkr } from '@/components/admin/userFormUi'
 import { Hero } from '@/components/accounting/scenes'
 import { useAuth } from '@/contexts/AuthContext'
 import { useCompact } from '@/hooks/useMediaQuery'
@@ -65,7 +65,6 @@ function formatCNIC(raw: string) {
   if (d.length <= 12) return `${d.slice(0, 5)}-${d.slice(5)}`
   return `${d.slice(0, 5)}-${d.slice(5, 12)}-${d.slice(12)}`
 }
-const pkr = (v: number) => `PKR ${v.toLocaleString('en-PK', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 const valueOf = (u: User, key: string) => {
   const v = (u as unknown as Record<string, unknown>)[snakeToCamel(key)]
   return v === null || v === undefined ? '' : String(v).slice(0, key.startsWith('date_') ? 10 : undefined)
@@ -492,7 +491,7 @@ export default function ProfilePage({ userId }: { userId?: string } = {}) {
           <div style={{ flexShrink: 0 }}>
             <div style={{ fontSize: 11, fontWeight: 600, color: '#8A97AB', letterSpacing: '0.04em', textTransform: 'uppercase' }}>Total per month</div>
             <div style={{ marginTop: 4, fontFamily: OUTFIT, fontSize: 30, fontWeight: 700, color: P.navy, letterSpacing: '-0.02em', lineHeight: 1 }}>
-              <span style={{ fontSize: 15, fontWeight: 600, color: GOLD, marginRight: 6 }}>PKR</span>{salaryTotal.toLocaleString('en-PK', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              <span style={{ fontSize: 15, fontWeight: 600, color: GOLD, marginRight: 6 }}>PKR</span>{Math.round(salaryTotal).toLocaleString('en-PK')}
             </div>
           </div>
           <div style={{ flex: '1 1 320px', minWidth: 0 }}>
@@ -592,7 +591,7 @@ export default function ProfilePage({ userId }: { userId?: string } = {}) {
               {isSalary && editSalaryTotal > 0 && (
                 <div className="flex items-center justify-between pt-3 mt-3 border-t border-gray-200">
                   <span className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Total Package</span>
-                  <span className="text-sm font-bold" style={{ color: '#AA7F56' }}>PKR {editSalaryTotal.toLocaleString('en-PK')}</span>
+                  <span className="text-sm font-bold" style={{ color: '#AA7F56' }}>{pkr(editSalaryTotal)}</span>
                 </div>
               )}
             </SectionCard>
