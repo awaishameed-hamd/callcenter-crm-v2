@@ -105,8 +105,8 @@ export class UsersService {
     const rows = this.sortByHierarchy(term ? all.filter(u => [u.userCode, u.displayName, u.firstName, u.lastName, u.email, u.phone].some(v => v?.toLowerCase().includes(term))) : all)
     if (q.format === 'csv') return this.exportCsv(rows)
     if (q.perPage === 'all') return rows
-    const { skip, take, page } = pageArgs(q.page, 20)
-    return toPage(rows.slice(skip, skip + take), rows.length, page, 20)
+    const { skip, take, page } = pageArgs(q.page, 50)
+    return toPage(rows.slice(skip, skip + take), rows.length, page, take)
   }
 
   private exportCsv(users: Prisma.UserGetPayload<{ select: typeof USER_SELECT }>[]) {

@@ -68,12 +68,12 @@ export class CustomersService {
       where.searchIdx = searchFilter(q.search) ?? { has: 'none' }
     }
     if (q.did) where.client = { didCode: q.did }
-    const { skip, take, page } = pageArgs(q.page, 20)
+    const { skip, take, page } = pageArgs(q.page, 100)
     const [rows, total] = await Promise.all([
       this.prisma.customer.findMany({ where, include: this.include(actor.role), orderBy: { createdAt: 'desc' }, skip, take }),
       this.prisma.customer.count({ where }),
     ])
-    return toPage(rows.map(r => maskSnapshot(r, actor.role)), total, page, 20)
+    return toPage(rows.map(r => maskSnapshot(r, actor.role)), total, page, take)
   }
 
   async counts(actor: Actor) {

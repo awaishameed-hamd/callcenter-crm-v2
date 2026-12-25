@@ -72,12 +72,12 @@ export class ReportsService {
 
   async list(actor: Actor, q: Record<string, string | undefined>) {
     const where = this.where(actor, q)
-    const { skip, take, page } = pageArgs(q.page, 20)
+    const { skip, take, page } = pageArgs(q.page, 100)
     const [rows, total] = await Promise.all([
       this.prisma.customer.findMany({ where, include: this.include(actor.role), orderBy: { createdAt: 'desc' }, skip, take }),
       this.prisma.customer.count({ where }),
     ])
-    return toPage(rows.map(r => this.mask(r, actor.role)), total, page, 20)
+    return toPage(rows.map(r => this.mask(r, actor.role)), total, page, take)
   }
 
   /** Sales per status under the same filters, whatever status is picked: the cards of Sales Approval's List View. */

@@ -177,7 +177,7 @@ export class InterviewsService {
       where.AND = [...((where.AND as any[]) ?? []), { OR: [{ position: s }, { candidate: { email: s } }, ...(byToken ? [{ candidate: { searchIdx: byToken } }] : [])] }]
     }
     const soonFirst = view === 'upcoming' || view === 'today' || view === 'scheduled'
-    const { skip, take, page } = pageArgs(q.page, 25)
+    const { skip, take, page } = pageArgs(q.page, 100)
     const [rows, total] = await Promise.all([
       this.prisma.interview.findMany({
         where, skip, take,

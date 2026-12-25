@@ -45,7 +45,7 @@ export class InboxService {
       const s = { contains: q.search, mode: 'insensitive' as const }
       where.AND = [{ OR: [{ payee: s }, { memo: s }, { chatName: s }, { senderName: s }, { reference: s }] }]   // text is encrypted
     }
-    const { skip, take, page } = pageArgs(q.page, 50)
+    const { skip, take, page } = pageArgs(q.page, 100)
     const [rows, total, payAccs] = await Promise.all([
       this.prisma.inboxItem.findMany({ where, include: { lines: { orderBy: { sort: 'asc' } } }, orderBy: { receivedAt: 'desc' }, skip, take }),
       this.prisma.inboxItem.count({ where }),
@@ -54,7 +54,7 @@ export class InboxService {
     const level3 = new Map(payAccs.map(a => [a.id, a]))
     const vouchers = await this.prisma.voucher.findMany({ where: { id: { in: rows.map(r => r.voucherId).filter((x): x is string => !!x) } }, select: { id: true, voucherNumber: true, status: true, voucherType: true } })
     const byId = new Map(vouchers.map(v => [v.id, v]))
-    return toPage(rows.map(r => this.shape(r, level3, byId)), total, page, 50)
+    return toPage(rows.map(r => this.shape(r, level3, byId)), total, page, take)
   }
 
   private shape(r: Prisma.InboxItemGetPayload<{ include: { lines: true } }>, accs: Map<string, { level3: string }>, vouchers: Map<string, { voucherNumber: string; status: string; voucherType: string }>) {

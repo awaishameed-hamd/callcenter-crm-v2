@@ -3,7 +3,6 @@
 import { avatarUrl } from '@/lib/avatar'
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { useSearchParams } from 'next/navigation'
-import { BackButton } from '@/components/ui/PageChrome'
 import { useAuth } from '@/contexts/AuthContext'
 import api from '@/lib/api'
 import { uploadFile, fileHref } from '@/lib/storage'
@@ -1133,7 +1132,6 @@ export default function ChatPage() {
             Chats
           </h1>
           <div style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-            <span style={{ marginRight: 6 }}><BackButton /></span>
             <button onClick={() => setShowNewGroup(true)} title="New group"
               style={{
                 width: 36, height: 36, borderRadius: '50%', border: 0, cursor: 'pointer',

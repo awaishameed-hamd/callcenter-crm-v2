@@ -14,7 +14,7 @@ type Row = { id: bigint; at: Date; user_id: string | null; txid: bigint; entity:
 
 const ENTITIES = ['vouchers', 'voucher_lines', 'voucher_applications', 'accounts', 'accounting_parties', 'exchange_rates', 'fixed_assets', 'fixed_asset_classes', 'payroll_items', 'payroll_runs', 'payroll_lines', 'payroll_payments', 'payroll_loans', 'payroll_loan_repayments', 'payroll_settlements', 'app_settings', 'bank_reconciliations', 'bank_transactions', 'bank_rules', 'tax_codes', 'tax_code_rates', 'tax_deposits', 'fbr_invoices'] as const
 const HIDDEN = new Set(['updatedAt', 'createdAt', 'id', ...ENCRYPTED_FIELDS.AccountingParty ?? [], ...ENCRYPTED_FIELDS.FbrInvoice])   // noise, or stored encrypted: shown as "changed" only
-const PER = 25
+const PER = 100
 
 /** Field by field what changed; settings rows hold JSON text, so their keys are compared instead */
 function changes(r: Row) {
