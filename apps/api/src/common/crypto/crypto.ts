@@ -103,7 +103,7 @@ export const readDecryptedFile = (file: string) => decryptBuffer(fs.readFileSync
 
 const hmac = (s: string) => crypto.createHmac('sha256', loadKeys().idx).update(s).digest('base64url')
 
-/** A phone as its digits, a leading US "1" dropped (the same rule as phoneDigits). */
+/** A phone as its digits, a leading US "1" dropped. */
 const phoneKey = (p: string) => { const d = p.replace(/\D/g, ''); return d.length === 11 && d[0] === '1' ? d.slice(1) : d }
 
 /** Words of a name, lower case, letters and digits only. */

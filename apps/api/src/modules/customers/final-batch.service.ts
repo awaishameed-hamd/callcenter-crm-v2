@@ -14,7 +14,8 @@ export type RowState =
   | 'ready'            // will be final approved
   | 'no_rate'          // matched, but a variable client needs a rate above 0
   | 'multiple'         // several waiting sales share these digits; the director picks one
-  | 'not_found'        // no sale of this client has this number
+  | 'similar'          // no sale has this number, but waiting ones come close; the director accepts one
+  | 'not_found'        // no sale of the picked lines has this number
   | 'invalid_phone'    // fewer than the first 6 digits
   | 'already'          // the sale is already final approved
   | 'waiting_manager'  // the sale has not been manager approved yet
@@ -23,16 +24,19 @@ export type RowState =
 
 const MAX_ROWS = 5000
 const RECENT_DAYS = 60
+const CLOSE = 70   // percent of the number that must agree before a sale is offered as a close match
 const STATUS_TEXT: Record<string, string> = {
   [CustomerStatus.DISAPPROVED]: 'Rejected by Manager',
   [CustomerStatus.FINAL_DISAPPROVED]: 'Final Rejected',
   [CustomerStatus.AGENT_REJECTED]: 'Rejected by Agent',
 }
 
-/** A stored phone as its digits, a leading US "1" dropped: "(478) 836-1234" → "4788361234". */
+/** Drops the country code or leading 0 in front of a 10 digit number: "+1 478...", "0092 340...", "0340...". */
+const local = (s: string) => s.replace(/^(?:0{0,2}(?:1|92)|0)(?=[\d?]{10}$)/, '')
+
+/** A stored phone as its digits, however it was typed: "+1 (478) 836-1234" → "4788361234". */
 export function phoneDigits(p?: string | null): string {
-  const d = (p ?? '').replace(/\D/g, '')
-  return d.length === 11 && d[0] === '1' ? d.slice(1) : d
+  return local((p ?? '').replace(/\D/g, ''))
 }
 
 /**
@@ -40,9 +44,8 @@ export function phoneDigits(p?: string | null): string {
  * "478836????". Null unless the first 6 digits are all there; the rest may be digits or masks.
  */
 export function phonePattern(raw: string): string | null {
-  let s = String(raw ?? '').replace(/[xX*#•]/g, '?').replace(/[^\d?]/g, '')
-  if (s.length === 11 && s[0] === '1') s = s.slice(1)
-  if (s.length < 6 || s.length > 10 || !/^\d{6}/.test(s)) return null
+  const s = local(String(raw ?? '').replace(/[xX*#•]/g, '?').replace(/[^\d?]/g, ''))
+  if (s.length < 6 || s.length > 12 || !/^\d{6}/.test(s)) return null
   return s
 }
 
@@ -50,6 +53,24 @@ export function phoneMatches(pattern: string, digits: string): boolean {
   if (digits.length < pattern.length) return false
   for (let i = 0; i < pattern.length; i++) if (pattern[i] !== '?' && pattern[i] !== digits[i]) return false
   return true
+}
+
+/**
+ * How much of a phone number is confirmed, in percent. Each digit that is hidden, wrong, missing, extra
+ * or swapped with its neighbour takes its share off: one wrong digit of ten is 90, "478836????" is 60.
+ */
+export function phoneMatch(pattern: string, digits: string): number {
+  const shown = pattern.replace(/\?/g, '').length
+  if (phoneMatches(pattern, digits)) return Math.round((100 * shown) / digits.length)
+  // Edit distance, a swap of two neighbours counted once
+  const d = Array.from({ length: pattern.length + 1 }, (_, i) => Array.from({ length: digits.length + 1 }, (_, j) => (i && j ? 0 : i + j)))
+  for (let i = 1; i <= pattern.length; i++) for (let j = 1; j <= digits.length; j++) {
+    const same = pattern[i - 1] === '?' || pattern[i - 1] === digits[j - 1]
+    d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (same ? 0 : 1))
+    if (i > 1 && j > 1 && pattern[i - 1] === digits[j - 2] && pattern[i - 2] === digits[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1)
+  }
+  const all = Math.max(pattern.length, digits.length)
+  return Math.max(0, Math.round((100 * (all - (pattern.length - shown) - d[pattern.length][digits.length])) / all))
 }
 
 /** "$25.50", "25.5", 25.5 → 25.5; "", "-" → null; anything else → NaN. */
@@ -74,63 +95,81 @@ export function parseCallDate(raw: unknown): string | null {
 export class FinalBatchService {
   constructor(private prisma: PrismaService) {}
 
-  private async client(id: unknown) {
-    const clientId = V.str(id, 'Line', { required: true })!
-    const c = await this.prisma.client.findUnique({
-      where: { id: clientId },
+  /** The picked lines by id: one report can cover several lines, of one client or more (user, 2026-12-25). */
+  private async lines(picked: unknown) {
+    const ids = [...new Set((Array.isArray(picked) ? picked : [picked]).map(v => V.str(v, 'Line', { required: true })!))]
+    if (!ids.length) fail('Pick at least one line.')
+    const lines = await this.prisma.client.findMany({
+      where: { id: { in: ids } },
       select: { id: true, companyName: true, didCode: true, rateType: true, rateOfSaleAmount: true },
     })
-    if (!c) throw new NotFoundException('Line not found.')
-    return c
+    if (lines.length !== ids.length) throw new NotFoundException('Line not found.')
+    return new Map(lines.map(l => [l.id, l]))
   }
 
+  private async client(id: unknown) { return [...(await this.lines(id)).values()][0] }
+
   /**
-   * Matches each row of the imported sheet to this client's sales and says what approving would
-   * do. Nothing is saved here; the director reviews the sheet first.
+   * Matches each row of the imported sheet to the sales of the picked lines and says what approving
+   * would do. Nothing is saved here; the director reviews the sheet first.
    */
   async preview(_actor: Actor, b: Record<string, any>) {
-    const client = await this.client(b.clientId)
-    const variable = client.rateType === 'variable'
+    const lines = await this.lines(b.clientIds)
     const rows = this.readRows(b.rows)
 
     const sales = await this.prisma.customer.findMany({
-      where:  { clientId: client.id, status: { notIn: UNVERIFIED_STATUSES } },
+      where:  { clientId: { in: [...lines.keys()] }, status: { notIn: UNVERIFIED_STATUSES } },
       select: {
-        id: true, firstName: true, midName: true, lastName: true, phone: true, status: true, createdAt: true,
+        id: true, clientId: true, firstName: true, midName: true, lastName: true, phone: true, status: true, createdAt: true,
         agent: { select: { displayName: true, firstName: true, midName: true, lastName: true } },
       },
       orderBy: { createdAt: 'asc' },
     })
     type Sale = (typeof sales)[number] & { digits: string; day: string }
     const byPrefix = new Map<string, Sale[]>()
-    for (const s of sales) {
-      const digits = phoneDigits(s.phone)
-      if (digits.length < 6) continue
-      const list = byPrefix.get(digits.slice(0, 6)) ?? []
-      list.push({ ...s, digits, day: todayIn(BUSINESS_TZ, s.createdAt) })
-      byPrefix.set(digits.slice(0, 6), list)
-    }
-    const lite = (s: Sale) => ({
-      id: s.id, name: fullName(s), phone: s.phone, status: s.status, saleDate: s.day, agent: fullName(s.agent),
+    const byPart = new Map<string, Sale[]>()   // by area code and by last 4 digits, for the close matches
+    const add = (m: Map<string, Sale[]>, key: string, s: Sale) => { const l = m.get(key); if (l) l.push(s); else m.set(key, [s]) }
+    const lite = (s: Sale, pattern: string) => ({
+      id: s.id, clientId: s.clientId, name: fullName(s), phone: s.phone, status: s.status, saleDate: s.day, agent: fullName(s.agent),
+      match: phoneMatch(pattern, s.digits),
     })
 
     const claimed = new Map<string, number>()   // sale id → the row that took it
     const out: any[] = new Array(rows.length)
     const later: { i: number; open: Sale[]; others: number }[] = []
+    const missed: number[] = []
     // A masked number can only be trusted when no other recent sale shares its digits: a row whose
     // sale was approved earlier must not slide onto a different waiting sale. Sales older than this
     // (and not still waiting) no longer count, or every busy area code would need a pick.
     const recentCut = new Date(Date.now() - RECENT_DAYS * 86_400_000)
+    for (const row of sales) {
+      const digits = phoneDigits(row.phone)
+      if (digits.length < 6) continue
+      const s = { ...row, digits, day: todayIn(BUSINESS_TZ, row.createdAt) }
+      add(byPrefix, digits.slice(0, 6), s)
+      if (s.status === CustomerStatus.APPROVED || s.createdAt >= recentCut) { add(byPart, `a${digits.slice(0, 3)}`, s); add(byPart, `z${digits.slice(-4)}`, s) }
+    }
 
     const settle = (i: number, sale: Sale) => {
       const r = rows[i]
       claimed.set(sale.id, r.row)
+      const client = lines.get(sale.clientId!)!, variable = client.rateType === 'variable'
       const rate = variable ? parseRate(r.rate) : client.rateOfSaleAmount === null ? null : Number(client.rateOfSaleAmount)
       const rateOk = !variable || (rate !== null && !Number.isNaN(rate) && rate > 0)
       out[i] = {
-        ...out[i], customer: lite(sale), rate: rateOk ? rate : null,
+        ...out[i], customer: lite(sale, out[i].pattern), rate: rateOk ? rate : null,
         state: rateOk ? 'ready' : 'no_rate',
         message: rateOk ? 'Ready to approve' : rate === null ? 'Rate is missing' : Number.isNaN(rate) ? 'Rate is not a number' : 'Rate is 0',
+      }
+    }
+
+    // The row's sale is not waiting for final approval: say where it stands
+    const closed = (i: number, s: Sale) => {
+      const done = s.status === CustomerStatus.FINAL_APPROVED, waiting = s.status === CustomerStatus.PENDING
+      out[i] = {
+        ...out[i], customer: lite(s, out[i].pattern),
+        state:   done ? 'already' : waiting ? 'waiting_manager' : 'rejected',
+        message: done ? 'Already final approved' : waiting ? 'Not manager approved yet' : `${STATUS_TEXT[s.status] ?? 'Rejected'} in our record`,
       }
     }
 
@@ -141,20 +180,13 @@ export class FinalBatchService {
       out[i] = { row: r.row, pattern, date }
       if (!pattern) { out[i] = { ...out[i], state: 'invalid_phone', message: 'Needs at least the first 6 digits' }; return }
       const found = (byPrefix.get(pattern.slice(0, 6)) ?? []).filter(s => phoneMatches(pattern, s.digits))
-      if (!found.length) { out[i] = { ...out[i], state: 'not_found', message: 'Not in our record' }; return }
+      if (!found.length) { out[i] = { ...out[i], state: 'not_found', message: 'Not in our record' }; missed.push(i); return }
       const open = found.filter(s => s.status === CustomerStatus.APPROVED)
       if (!open.length) {
-        const done = found.find(s => s.status === CustomerStatus.FINAL_APPROVED)
-        const waiting = found.find(s => s.status === CustomerStatus.PENDING)
-        const s = done ?? waiting ?? found[0]
-        out[i] = {
-          ...out[i], customer: lite(s),
-          state:   done ? 'already' : waiting ? 'waiting_manager' : 'rejected',
-          message: done ? 'Already final approved' : waiting ? 'Not manager approved yet' : `${STATUS_TEXT[s.status] ?? 'Rejected'} in our record`,
-        }
+        closed(i, found.find(s => s.status === CustomerStatus.FINAL_APPROVED) ?? found.find(s => s.status === CustomerStatus.PENDING) ?? found[0])
         return
       }
-      if (!open.some(s => !claimed.has(s.id))) { out[i] = { ...out[i], customer: lite(open[0]), state: 'duplicate', message: `Same sale as row ${claimed.get(open[0].id)}` }; return }
+      if (!open.some(s => !claimed.has(s.id))) { out[i] = { ...out[i], customer: lite(open[0], pattern), state: 'duplicate', message: `Same sale as row ${claimed.get(open[0].id)}` }; return }
 
       // The sales this row could mean; the call date narrows them when it can
       let pool = found.filter(s => !claimed.has(s.id) && (s.status === CustomerStatus.APPROVED || s.createdAt >= recentCut))
@@ -162,15 +194,7 @@ export class FinalBatchService {
         const near = pool.filter(s => s.day >= addDays(date, -1) && s.day <= addDays(date, 1))
         if (near.length) pool = near
       }
-      if (pool.length === 1 && pool[0].status !== CustomerStatus.APPROVED) {
-        const s = pool[0], done = s.status === CustomerStatus.FINAL_APPROVED, waiting = s.status === CustomerStatus.PENDING
-        out[i] = {
-          ...out[i], customer: lite(s),
-          state:   done ? 'already' : waiting ? 'waiting_manager' : 'rejected',
-          message: done ? 'Already final approved' : waiting ? 'Not manager approved yet' : `${STATUS_TEXT[s.status] ?? 'Rejected'} in our record`,
-        }
-        return
-      }
+      if (pool.length === 1 && pool[0].status !== CustomerStatus.APPROVED) { closed(i, pool[0]); return }
       if (pool.length === 1) { settle(i, pool[0]); return }
       const waitingPool = pool.filter(s => s.status === CustomerStatus.APPROVED)
       later.push({ i, open: waitingPool.length ? waitingPool : open, others: pool.length - waitingPool.length })
@@ -180,46 +204,64 @@ export class FinalBatchService {
     for (const { i, open, others } of later) {
       const free = open.filter(s => !claimed.has(s.id))
       if (free.length === 1 && !others) settle(i, free[0])
-      else if (!free.length) out[i] = { ...out[i], customer: lite(open[0]), state: 'duplicate', message: `Same sale as row ${claimed.get(open[0].id)}` }
+      else if (!free.length) out[i] = { ...out[i], customer: lite(open[0], out[i].pattern), state: 'duplicate', message: `Same sale as row ${claimed.get(open[0].id)}` }
       else {
         const what = `${free.length} waiting sale${free.length === 1 ? '' : 's'}${others ? ` and ${others} other recent sale${others === 1 ? '' : 's'}` : ''}`
-        out[i] = { ...out[i], state: 'multiple', options: free.map(lite), message: `${what} start with these digits; pick the right one` }
+        out[i] = { ...out[i], state: 'multiple', options: free.map(s => lite(s, out[i].pattern)), message: `${what} start with these digits; pick the right one` }
+      }
+    }
+
+    // Third pass: numbers nobody has, against the free sales that differ by a digit or so. Only offered,
+    // never taken: the director accepts. A sale already dealt with counts from 90 percent up.
+    // shortcut: a number wrong in both its area code and its last 4 digits is not looked for, scan every sale if that is ever needed
+    for (const i of missed) {
+      const { pattern, date } = out[i] as { pattern: string; date: string | null }
+      const onDay = (s: Sale) => Number(!!date && s.day >= addDays(date, -1) && s.day <= addDays(date, 1))
+      const near = [...new Set([...(byPart.get(`a${pattern.slice(0, 3)}`) ?? []), ...(byPart.get(`z${pattern.slice(-4)}`) ?? [])])]
+        .filter(s => !claimed.has(s.id))
+        .map(s => ({ s, match: phoneMatch(pattern, s.digits) }))
+        .filter(x => x.match >= (x.s.status === CustomerStatus.APPROVED ? CLOSE : 90))
+        .sort((x, y) => y.match - x.match || onDay(y.s) - onDay(x.s))
+      if (!near.length) continue
+      if (near[0].s.status !== CustomerStatus.APPROVED) { closed(i, near[0].s); continue }
+      out[i] = {
+        ...out[i], state: 'similar', message: 'No sale has this exact number; check the close one',
+        options: near.filter(x => x.s.status === CustomerStatus.APPROVED).slice(0, 8).map(x => lite(x.s, pattern)),
       }
     }
 
     return {
-      client: { id: client.id, companyName: client.companyName, didCode: client.didCode, rateType: client.rateType, rate: client.rateOfSaleAmount === null ? null : Number(client.rateOfSaleAmount) },
+      clients: [...lines.values()].map(l => ({ id: l.id, companyName: l.companyName, didCode: l.didCode, rateType: l.rateType, rate: l.rateOfSaleAmount === null ? null : Number(l.rateOfSaleAmount) })),
       rows: out,
     }
   }
 
-  /** Final approves the sales the director confirmed, each with its rate (variable clients). */
+  /** Final approves the sales the director confirmed, each under its own line's terms (its rate, on variable lines). */
   async approve(actor: Actor, b: Record<string, any>) {
-    const client = await this.client(b.clientId)
-    const variable = client.rateType === 'variable'
+    const lines = await this.lines(b.clientIds)
     if (!Array.isArray(b.items) || !b.items.length) fail('Pick at least one sale to approve.')
     if (b.items.length > MAX_ROWS) fail(`At most ${MAX_ROWS} sales at a time.`)
-    const items = new Map<string, number | null>()
+    const items = new Map<string, unknown>()
     for (const it of b.items as any[]) {
       const id = V.str(it?.customerId, 'Sale', { required: true })!
       if (items.has(id)) fail('The same sale is listed twice.')
-      const rate = variable ? V.num(it?.rate, 'Rate', { required: true, min: 0.01 })! : null
-      items.set(id, rate)
+      items.set(id, it?.rate)
     }
 
     const now = new Date()
-    const snap = clientSnapshot(client)
-    const results = await this.prisma.$transaction([...items].map(([id, rate]) =>
-      this.prisma.customer.updateMany({
-        where: { id, clientId: client.id, status: CustomerStatus.APPROVED },
+    const sales = await this.prisma.customer.findMany({ where: { id: { in: [...items.keys()] }, clientId: { in: [...lines.keys()] } }, select: { id: true, clientId: true } })
+    const results = await this.prisma.$transaction(sales.map(s => {
+      const line = lines.get(s.clientId!)!
+      return this.prisma.customer.updateMany({
+        where: { id: s.id, clientId: line.id, status: CustomerStatus.APPROVED },
         data: {
-          status: CustomerStatus.FINAL_APPROVED, directorId: actor.id, finalApprovedAt: now,
-          ...snap, saleRateAmount: variable ? rate : client.rateOfSaleAmount,
+          status: CustomerStatus.FINAL_APPROVED, directorId: actor.id, finalApprovedAt: now, ...clientSnapshot(line),
+          ...(line.rateType === 'variable' ? { saleRateAmount: V.num(items.get(s.id), 'Rate', { required: true, min: 0.01 }) } : {}),
         },
-      })))
-    const ids = [...items.keys()]
-    const approvedIds = ids.filter((_, i) => results[i].count === 1)
-    const skipped = ids.length - approvedIds.length
+      })
+    }))
+    const approvedIds = sales.filter((_, i) => results[i].count === 1).map(s => s.id)
+    const skipped = items.size - approvedIds.length
     return {
       approved: approvedIds.length, skipped, approvedIds,
       message: `${approvedIds.length} sale${approvedIds.length === 1 ? '' : 's'} final approved${skipped ? `; ${skipped} skipped because someone else already acted on them` : ''}.`,

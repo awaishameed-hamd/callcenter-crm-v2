@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import StyledSelect from '@/components/ui/StyledSelect'
+import MultiSelect from '@/components/ui/MultiSelect'
 import { useLayout } from '@/components/layout/AppLayout'
 import { apiGet } from '@/lib/api'
 import { P } from '@/lib/palette'
@@ -127,11 +128,17 @@ export function useClients() {
   return clients
 }
 
+const lineOptions = (clients: Client[]) => clients
+  .slice().sort((a, b) => Number(b.isActive) - Number(a.isActive) || a.companyName.localeCompare(b.companyName))
+  .map(c => ({ value: c.id, label: `${c.companyName}${c.didCode ? ` (${c.didCode})` : ''}${c.isActive ? '' : ' (inactive)'}` }))
+
 export function ClientPicker({ clients, value, onChange }: { clients: Client[]; value: string; onChange: (id: string) => void }) {
-  const options = clients
-    .slice().sort((a, b) => Number(b.isActive) - Number(a.isActive) || a.companyName.localeCompare(b.companyName))
-    .map(c => ({ value: c.id, label: `${c.companyName}${c.didCode ? ` (${c.didCode})` : ''}${c.isActive ? '' : ' (inactive)'}` }))
-  return <HeadSelect width={240}><StyledSelect slim value={value} onChange={onChange} options={options} placeholder="Select line" borderColor="#fff" /></HeadSelect>
+  return <HeadSelect width={240}><StyledSelect slim value={value} onChange={onChange} options={lineOptions(clients)} placeholder="Select line" borderColor="#fff" /></HeadSelect>
+}
+
+/** Several lines at once, for a report that covers more than one (user, 2026-12-25). */
+export function LinesPicker({ clients, value, onChange }: { clients: Client[]; value: string[]; onChange: (ids: string[]) => void }) {
+  return <HeadSelect width={260}><MultiSelect slim value={value} onChange={onChange} options={lineOptions(clients)} allLabel="Select lines" /></HeadSelect>
 }
 
 /** The client's rate type, as a white chip on the gradient header. */

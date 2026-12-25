@@ -1,9 +1,10 @@
 'use client'
 
-// Batch final approval from the client's sheet: pick the client, choose the filled template (or
-// the client's own report), and the sheet shows here row by row, each matched to our sales on
-// the phone's first 6 digits (plus any further digits given). Nothing is approved until the
-// director confirms.
+// Batch final approval from the client's sheet: pick the line or lines it covers, choose the filled
+// template (or the client's own report), and the sheet shows here row by row, each matched to our
+// sales on the phone's first 6 digits (plus any further digits given), with how much of the number
+// agrees. A number that is a digit or so off is offered as a close match to accept. Nothing is
+// approved until the director confirms.
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Toast from '@/components/ui/Toast'
@@ -12,20 +13,22 @@ import { apiPost, errMsg } from '@/lib/api'
 import { fmtDay } from '@/lib/format'
 import { P } from '@/lib/palette'
 import { FONT, withAlpha } from '../saleUi'
-import { BatchShell, Bar, BarField, Card, HeadBtn, HeadChip, Btn, Pill, Confirm, ClientPicker, RateTag, useClients, money, GREEN, RED, AMBER } from './batchUi'
+import { BatchShell, Bar, BarField, Card, HeadBtn, HeadChip, Btn, Pill, Confirm, LinesPicker, RateTag, useClients, money, GREEN, RED, AMBER } from './batchUi'
 import { readWorkbook, guessMapping, downloadTemplate, colLetter, type Sheet, type Mapping } from './batchSheet'
 
-type SaleLite = { id: string; name: string; phone: string | null; status: string; saleDate: string; agent: string }
-type ServerState = 'ready' | 'no_rate' | 'multiple' | 'not_found' | 'invalid_phone' | 'already' | 'waiting_manager' | 'rejected' | 'duplicate'
+type SaleLite = { id: string; clientId: string; match: number; name: string; phone: string | null; status: string; saleDate: string; agent: string }
+type ServerState = 'ready' | 'no_rate' | 'multiple' | 'similar' | 'not_found' | 'invalid_phone' | 'already' | 'waiting_manager' | 'rejected' | 'duplicate'
 type PRow = { row: number; pattern: string | null; date: string | null; state: ServerState; message: string; customer?: SaleLite; options?: SaleLite[]; rate?: number | null }
-type Preview = { client: { id: string; companyName: string; didCode: string | null; rateType: string; rate: number | null }; rows: PRow[] }
+type Preview = { clients: { id: string; companyName: string; didCode: string | null; rateType: string; rate: number | null }[]; rows: PRow[] }
 type State = ServerState | 'approved' | 'empty'
-type Group = 'all' | 'ready' | 'missing' | 'attention' | 'skipped' | 'approved'
+type Group = 'all' | 'ready' | 'close' | 'missing' | 'attention' | 'skipped' | 'approved'
 
 const SLATE = '#64748B'
+const CLOSE = '#6D28D9'
 const LOOK: Record<State, { color: string; label: string; group: Exclude<Group, 'all'> }> = {
   ready:           { color: GREEN, label: 'Ready',              group: 'ready' },
   approved:        { color: '#15803D', label: 'Approved',       group: 'approved' },
+  similar:         { color: CLOSE, label: 'Close match',        group: 'close' },
   not_found:       { color: RED,   label: 'Not in record',      group: 'missing' },
   invalid_phone:   { color: RED,   label: 'Invalid number',     group: 'attention' },
   no_rate:         { color: AMBER, label: 'Rate needed',        group: 'attention' },
@@ -39,6 +42,7 @@ const LOOK: Record<State, { color: string; label: string; group: Exclude<Group, 
 const GROUPS: { key: Group; label: string; color: string }[] = [
   { key: 'all', label: 'All', color: P.navy },
   { key: 'ready', label: 'Ready', color: GREEN },
+  { key: 'close', label: 'Close match', color: CLOSE },
   { key: 'missing', label: 'Not in record', color: RED },
   { key: 'attention', label: 'Needs attention', color: AMBER },
   { key: 'skipped', label: 'Skipped', color: SLATE },
@@ -49,13 +53,11 @@ const AUTO_TICK: State[] = ['not_found', 'invalid_phone', 'already', 'rejected',
 
 const COL_W = 150   // every sheet column the same width, like a spreadsheet; long text ends in "…"
 const cellBase: React.CSSProperties = { padding: '5px 9px', borderRight: '1px solid #E2E8F0', borderBottom: '1px solid #E2E8F0', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: COL_W }
-const RESULT_W = 600
-const saleLine = (s: SaleLite) => [s.phone, fmtDay(s.saleDate), s.agent].filter(Boolean).join(' · ')
+const RESULT_W = 670
 
 export default function BatchApprove({ onClose, onChanged }: { onClose: () => void; onChanged: () => void }) {
   const clients = useClients()
-  const [clientId, setClientId] = useState('')
-  const client = clients.find(c => c.id === clientId)
+  const [lineIds, setLineIds] = useState<string[]>([])
   const fileRef = useRef<HTMLInputElement>(null)
   const [fileName, setFileName] = useState('')
   const [sheets, setSheets]     = useState<Sheet[]>([])
@@ -100,7 +102,7 @@ export default function BatchApprove({ onClose, onChanged }: { onClose: () => vo
   // Check the sheet against our records whenever the client, sheet or columns change
   useEffect(() => {
     setCheckErr('')
-    if (!clientId || !map || map.phone < 0) { setPreview(null); return }
+    if (!lineIds.length || !map || map.phone < 0) { setPreview(null); return }
     const rows = dataRows.filter(x => x.cells[map.phone]).map(x => ({
       row: x.r, phone: x.cells[map.phone], rate: map.rate >= 0 ? x.cells[map.rate] : null, date: map.date >= 0 ? x.cells[map.date] : null,
     }))
@@ -108,28 +110,31 @@ export default function BatchApprove({ onClose, onChanged }: { onClose: () => vo
     let stale = false
     setChecking(true)
     const t = setTimeout(() => {
-      apiPost<Preview>('/final-batch/preview', { clientId, rows })
+      apiPost<Preview>('/final-batch/preview', { clientIds: lineIds, rows })
         .then(p => { if (!stale) { setPreview(p); setPicks({}); setRates({}); setDone(new Set()) } })
         .catch(e => { if (!stale) { setPreview(null); setCheckErr(errMsg(e, 'Could not check the sheet.')) } })
         .finally(() => { if (!stale) setChecking(false) })
     }, 250)
     return () => { stale = true; clearTimeout(t) }
-  }, [clientId, map, dataRows])
+  }, [lineIds, map, dataRows])
 
-  const variable = preview?.client.rateType === 'variable'
+  const lineOf = useMemo(() => new Map((preview?.clients ?? []).map(c => [c.id, c])), [preview])
+  const variable = !!preview?.clients.some(c => c.rateType === 'variable')
+  const saleLine = (s: SaleLite) => [s.phone, fmtDay(s.saleDate), s.agent, lineOf.size > 1 && lineOf.get(s.clientId)?.companyName].filter(Boolean).join(' · ')
   const byRow = useMemo(() => new Map((preview?.rows ?? []).map(p => [p.row, p])), [preview])
 
   // What each row will do, after the director's picks and rate edits
-  const rows = useMemo(() => dataRows.map(x => {
+  const rows = useMemo(() => { const taken = new Set(Object.values(picks)); return dataRows.map(x => {
     const p = byRow.get(x.r)
-    if (!p) return { x, p: undefined, state: 'empty' as State, message: 'No phone number', customer: undefined as SaleLite | undefined, rate: null as number | null, rateText: '' }
+    if (!p) return { x, p: undefined, state: 'empty' as State, message: 'No phone number', customer: undefined as SaleLite | undefined, options: [] as SaleLite[], variable: false, rate: null as number | null, rateText: '' }
     let customer = p.customer
-    let state: State = p.state
-    if (p.state === 'multiple') {
-      const o = p.options?.find(s => s.id === picks[p.row])
-      if (o) { customer = o; state = 'ready' }
-    }
-    let rate: number | null = null, rateText = '', message = p.message
+    let state: State = p.state, message = p.message
+    const options = (p.options ?? []).filter(o => o.id === picks[p.row] || !taken.has(o.id))
+    const picked = options.find(o => o.id === picks[p.row])
+    if (picked) { customer = picked; state = 'ready' }
+    else if (state === 'similar' && !options.length) { state = 'not_found'; message = 'Not in our record' }   // another row took its close sale
+    const line = customer && lineOf.get(customer.clientId), variable = line?.rateType === 'variable'
+    let rate: number | null = null, rateText = ''
     if (state === 'ready' || state === 'no_rate') {
       if (variable) {
         rateText = rates[p.row] ?? (p.rate != null ? String(p.rate) : (map && map.rate >= 0 ? x.cells[map.rate] : ''))
@@ -139,12 +144,12 @@ export default function BatchApprove({ onClose, onChanged }: { onClose: () => vo
         rate = ok ? n : null
         message = ok ? 'Ready to approve' : rateText.trim() === '' || rateText.trim() === '-' ? 'Rate is missing' : Number.isFinite(n) ? 'Rate is 0' : 'Rate is not a number'
       } else {
-        state = 'ready'; rate = preview?.client.rate ?? null; message = 'Ready to approve'
+        state = 'ready'; rate = line?.rate ?? null; message = 'Ready to approve'
       }
       if (customer && done.has(customer.id)) { state = 'approved'; message = 'Final approved' }
     }
-    return { x, p, state, message, customer, rate, rateText }
-  }), [dataRows, byRow, picks, rates, done, variable, map, preview])
+    return { x, p, state, message, customer, options, variable, rate, rateText }
+  }) }, [dataRows, byRow, picks, rates, done, map, lineOf])
 
   // A fresh check ticks every row that can never be approved (not in record, already done ...),
   // so one click deletes them; rows that only need a rate or a pick are left for the director.
@@ -155,7 +160,7 @@ export default function BatchApprove({ onClose, onChanged }: { onClose: () => vo
 
   const live = useMemo(() => rows.filter(r => !deleted.has(r.x.r)), [rows, deleted])
   const counts = useMemo(() => {
-    const c: Record<Group, number> = { all: live.length, ready: 0, missing: 0, attention: 0, skipped: 0, approved: 0 }
+    const c: Record<Group, number> = { all: live.length, ready: 0, close: 0, missing: 0, attention: 0, skipped: 0, approved: 0 }
     for (const r of live) c[LOOK[r.state].group]++
     return c
   }, [live])
@@ -163,7 +168,19 @@ export default function BatchApprove({ onClose, onChanged }: { onClose: () => vo
   const readyTotal = ready.reduce((s, r) => s + (r.rate ?? 0), 0)
   const blockers = live.filter(r => r.state !== 'ready' && r.state !== 'approved').length
   const visible = filter === 'all' ? live : live.filter(r => LOOK[r.state].group === filter)
-  const pickedIds = new Set(Object.values(picks))
+  // Close matches safe to accept together: 90 percent or more, and no other sale just as close
+  const sure = useMemo(() => {
+    const out: Record<number, string> = {}, used = new Set<string>()
+    for (const r of live) {
+      if (r.state !== 'similar') continue
+      const [a, b] = r.options.filter(o => !used.has(o.id))
+      if (a && a.match >= 90 && b?.match !== a.match) { out[r.x.r] = a.id; used.add(a.id) }
+    }
+    return out
+  }, [live])
+  const sureCount = Object.keys(sure).length
+  const perLine = (preview?.clients ?? []).map(c => ({ c, list: ready.filter(r => r.customer!.clientId === c.id) })).filter(l => l.list.length)
+  const closeReady = ready.filter(r => r.p?.state === 'similar').length
   const ticked = live.filter(r => checked.has(r.x.r) && r.state !== 'approved')
   const allTicked = visible.length > 0 && visible.every(r => checked.has(r.x.r))
   const tick = (n: number) => setChecked(prev => { const s = new Set(prev); s.has(n) ? s.delete(n) : s.add(n); return s })
@@ -178,7 +195,7 @@ export default function BatchApprove({ onClose, onChanged }: { onClose: () => vo
     setBusy(true)
     try {
       const res = await apiPost<{ approved: number; skipped: number; approvedIds: string[]; message: string }>('/final-batch/approve', {
-        clientId, items: ready.map(r => ({ customerId: r.customer!.id, ...(variable ? { rate: r.rate } : {}) })),
+        clientIds: lineIds, items: ready.map(r => ({ customerId: r.customer!.id, ...(r.variable ? { rate: r.rate } : {}) })),
       })
       setDone(prev => new Set([...prev, ...res.approvedIds]))
       setToast({ message: res.message, type: res.skipped ? 'error' : 'success' })
@@ -203,8 +220,8 @@ export default function BatchApprove({ onClose, onChanged }: { onClose: () => vo
     <BatchShell tone="#15803D" toneTo="#0E7490" caption="FINAL APPROVAL" title="Batch Approve" onClose={onClose}
       controls={
         <>
-          <ClientPicker clients={clients} value={clientId} onChange={setClientId} />
-          <RateTag client={client} />
+          <LinesPicker clients={clients} value={lineIds} onChange={setLineIds} />
+          <RateTag client={lineIds.length === 1 ? clients.find(c => c.id === lineIds[0]) : undefined} />
           <input ref={fileRef} type="file" accept=".xlsx,.csv" style={{ display: 'none' }} onChange={e => onFile(e.target.files?.[0])} />
           <HeadBtn solid tone="#15803D" onClick={() => fileRef.current?.click()} title="Import the filled template or the client's report (.xlsx or .csv)">
             <svg width={14} height={14} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}><path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5m-13.5-9L12 3m0 0 4.5 4.5M12 3v13.5" /></svg>
@@ -226,10 +243,11 @@ export default function BatchApprove({ onClose, onChanged }: { onClose: () => vo
       }
       footer={
         <>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: 12.5, color: P.slate }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, overflow: 'hidden', whiteSpace: 'nowrap', fontSize: 12.5, color: P.slate }}>
             {preview ? (
               <>
                 <Pill color={GREEN}>{counts.ready} ready{variable && counts.ready ? ` · ${money(readyTotal)}` : ''}</Pill>
+                {counts.close > 0 && <Pill color={CLOSE}>{counts.close} close match{counts.close === 1 ? '' : 'es'}</Pill>}
                 {counts.missing > 0 && <Pill color={RED}>{counts.missing} not in record</Pill>}
                 {counts.attention > 0 && <Pill color={AMBER}>{counts.attention} need attention</Pill>}
                 {counts.approved > 0 && <Pill color="#15803D">{counts.approved} approved</Pill>}
@@ -238,15 +256,16 @@ export default function BatchApprove({ onClose, onChanged }: { onClose: () => vo
                     Restore {deleted.size} deleted row{deleted.size === 1 ? '' : 's'}
                   </button>
                 )}
-                {blockers > 0 && <span style={{ color: AMBER, fontWeight: 600 }}>Delete or fix the {blockers} highlighted row{blockers === 1 ? '' : 's'}, then approve.</span>}
+                {blockers > 0 && <span style={{ color: AMBER, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis' }}>{blockers} row{blockers === 1 ? '' : 's'} left to settle</span>}
               </>
             ) : <span>Nothing is approved until you check the sheet and confirm.</span>}
           </div>
-          <div style={{ marginLeft: 'auto', display: 'flex', gap: 8 }}>
+          <div style={{ marginLeft: 'auto', display: 'flex', gap: 8, flexShrink: 0 }}>
+            {sureCount > 0 && <Btn onClick={() => setPicks(p => ({ ...p, ...sure }))} title="Accepts every close match of 90% or more that has one clear sale; check them before you approve">Accept {sureCount} Close Match{sureCount === 1 ? '' : 'es'}</Btn>}
             {preview && <Btn tone="red" disabled={!ticked.length} onClick={deleteTicked} title="Takes the ticked rows out of this review; your file is not changed">Delete {ticked.length || ''} Ticked Row{ticked.length === 1 ? '' : 's'}</Btn>}
             <Btn tone="ghost" onClick={onClose}>Close</Btn>
             <Btn tone="green" disabled={!ready.length || blockers > 0 || busy || checking} onClick={() => setConfirm(true)}
-              title={blockers > 0 ? 'Delete or fix the highlighted rows first' : undefined}>
+              title={blockers > 0 ? 'Accept, fix or delete the highlighted rows first' : undefined}>
               Approve {ready.length || ''} Sale{ready.length === 1 ? '' : 's'}
             </Btn>
           </div>
@@ -262,22 +281,22 @@ export default function BatchApprove({ onClose, onChanged }: { onClose: () => vo
               <StyledSelect compact value={String(sheetIdx)} onChange={v => setSheetIdx(Number(v))} options={sheets.map((s, i) => ({ value: String(i), label: s.name }))} />
             </BarField>
           )}
-          <BarField label="Phone" width={180}>
+          <BarField label="Phone" width={140}>
             <StyledSelect compact value={String(map.phone)} onChange={v => setMap({ ...map, phone: Number(v) })} options={colOptions(false)} />
           </BarField>
-          <BarField label={variable || !preview ? 'Rate' : 'Rate (not used)'} width={180}>
+          <BarField label={variable || !preview ? 'Rate' : 'Rate (not used)'} width={130}>
             <StyledSelect compact value={String(map.rate)} onChange={v => setMap({ ...map, rate: Number(v) })} options={colOptions(true)} disabled={!!preview && !variable} />
           </BarField>
-          <BarField label="Date" width={170}>
+          <BarField label="Date" width={130}>
             <StyledSelect compact value={String(map.date)} onChange={v => setMap({ ...map, date: Number(v) })} options={colOptions(true)} />
           </BarField>
           {preview && (
-            <div style={{ marginLeft: 'auto', display: 'flex', gap: 2, background: P.teal, borderRadius: 40, padding: 3 }}>
+            <div style={{ marginLeft: 'auto', display: 'flex', gap: 1, background: P.teal, borderRadius: 40, padding: 3, minWidth: 0, overflowX: 'auto' }}>
               {GROUPS.filter(g => g.key === 'all' || counts[g.key] > 0).map(g => {
                 const on = filter === g.key
                 return (
                   <button key={g.key} onClick={() => setFilter(g.key)}
-                    style={{ padding: '4px 11px', borderRadius: 40, border: 'none', cursor: 'pointer', fontFamily: FONT, fontSize: 12, fontWeight: on ? 700 : 600, background: on ? (g.key === 'all' ? P.navy : g.color) : 'transparent', color: on ? '#fff' : 'rgba(255,255,255,0.88)', display: 'flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' }}>
+                    style={{ padding: '4px 9px', borderRadius: 40, flexShrink: 0, border: 'none', cursor: 'pointer', fontFamily: FONT, fontSize: 12, fontWeight: on ? 700 : 600, background: on ? (g.key === 'all' ? P.navy : g.color) : 'transparent', color: on ? '#fff' : 'rgba(255,255,255,0.88)', display: 'flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' }}>
                     {g.label}
                     <span style={{ background: on ? 'rgba(255,255,255,0.25)' : '#fff', color: on ? '#fff' : g.key === 'all' ? P.navy : g.color, fontSize: 10, fontWeight: 800, padding: '1px 7px', borderRadius: 20 }}>{counts[g.key]}</span>
                   </button>
@@ -292,7 +311,7 @@ export default function BatchApprove({ onClose, onChanged }: { onClose: () => vo
       <Card muted={!sheet}>
         {readErr && <Notice color={RED}>{readErr}</Notice>}
         {checkErr && <Notice color={RED}>{checkErr}</Notice>}
-        {!sheet && !readErr && <Steps hasClient={!!clientId} />}
+        {!sheet && !readErr && <Steps hasLines={lineIds.length > 0} />}
         {sheet && map && (
           <table style={{ borderCollapse: 'separate', borderSpacing: 0, fontSize: 12, color: '#1F2937', minWidth: '100%' }}>
             <thead>
@@ -309,7 +328,7 @@ export default function BatchApprove({ onClose, onChanged }: { onClose: () => vo
                   )
                 })}
                 <th style={{ ...cellBase, ...headCell, position: 'sticky', top: 0, right: 0, zIndex: 3, width: RESULT_W, minWidth: RESULT_W, maxWidth: RESULT_W, background: P.navy, color: '#fff', textAlign: 'left', boxShadow: '-6px 0 10px -6px rgba(19,46,87,0.35)' }}>
-                  <ResultGrid a="Result" b="Matched sale in our record" c="Rate to apply" />
+                  <ResultGrid a="Result" m="Match" b="Matched sale in our record" c="Rate to apply" />
                 </th>
               </tr>
             </thead>
@@ -323,10 +342,10 @@ export default function BatchApprove({ onClose, onChanged }: { onClose: () => vo
               )}
               {visible.map(r => {
                 const look = LOOK[r.state]
-                const options = r.p?.options?.filter(o => o.id === picks[r.x.r] || !pickedIds.has(o.id)) ?? []
+                const best = r.state === 'not_found' ? undefined : r.customer ?? r.options[0]
                 return (
                   <tr key={r.x.r}>
-                    <td style={{ ...cellBase, ...rowNum, position: 'sticky', left: 0, zIndex: 1, boxShadow: `inset 3px 0 0 ${look.color}` }}>
+                    <td style={{ ...cellBase, ...rowNum, position: 'sticky', left: 0, zIndex: 1, boxShadow: preview ? `inset 3px 0 0 ${look.color}` : undefined }}>
                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                         {preview && r.state !== 'approved' && <input type="checkbox" checked={checked.has(r.x.r)} onChange={() => tick(r.x.r)} title="Tick to delete this row from the review" style={{ accentColor: RED, cursor: 'pointer' }} />}
                         {r.x.r}
@@ -338,28 +357,37 @@ export default function BatchApprove({ onClose, onChanged }: { onClose: () => vo
                       return <td key={j} title={c} style={{ ...cellBase, color: bad ? RED : undefined, fontWeight: phoneCell ? 700 : undefined, fontFamily: phoneCell ? "'Aptos', sans-serif" : undefined }}>{c}</td>
                     })}
                     <td style={{ ...cellBase, position: 'sticky', right: 0, background: '#fff', maxWidth: RESULT_W, overflow: 'visible', boxShadow: '-6px 0 10px -6px rgba(19,46,87,0.25)' }}>
-                      <ResultGrid
+                      {preview && <ResultGrid
                         a={<span title={r.message}><Pill color={look.color}>{look.label}</Pill></span>}
-                        b={r.p?.state === 'multiple' && r.state !== 'approved' ? (
+                        m={best && <span title={best.match === 100 ? 'The full number agrees' : `${best.match}% of the number agrees; the rest is hidden in the report or differs`}><Pill color={r.p?.state === 'similar' ? CLOSE : look.color}>{best.match}%</Pill></span>}
+                        b={r.state !== 'approved' && r.state !== 'not_found' && (r.p?.state === 'multiple' || r.options.length > 1) ? (
                           <div style={{ width: '100%' }}>
-                            <StyledSelect compact value={picks[r.x.r] ?? ''} placeholder={r.message}
+                            <StyledSelect compact value={picks[r.x.r] ?? ''} placeholder={r.p?.state === 'similar' ? `${r.options.length} close sales; pick the right one` : r.message}
                               onChange={v => setPicks(p => ({ ...p, [r.x.r]: v }))}
-                              options={options.map(o => ({ value: o.id, label: `${o.name} · ${saleLine(o)}` }))} />
+                              options={r.options.map(o => ({ value: o.id, label: `${r.p?.state === 'similar' ? `${o.match}% · ` : ''}${o.name} · ${saleLine(o)}` }))} />
                           </div>
-                        ) : r.customer ? (
-                          <div style={{ minWidth: 0, lineHeight: 1.25 }}>
-                            <div style={{ fontWeight: 700, color: P.navy, overflow: 'hidden', textOverflow: 'ellipsis' }}>{r.customer.name}</div>
-                            <div style={{ fontSize: 11, color: SLATE, overflow: 'hidden', textOverflow: 'ellipsis' }}>{saleLine(r.customer)}{r.state !== 'ready' && r.state !== 'approved' ? ` · ${r.message}` : ''}</div>
-                          </div>
+                        ) : best ? (
+                          <>
+                            <div style={{ minWidth: 0, flex: 1, lineHeight: 1.25 }}>
+                              <div style={{ fontWeight: 700, color: P.navy, overflow: 'hidden', textOverflow: 'ellipsis' }}>{best.name}</div>
+                              <div title={saleLine(best)} style={{ fontSize: 11, color: SLATE, overflow: 'hidden', textOverflow: 'ellipsis' }}>{saleLine(best)}{!['ready', 'approved', 'similar'].includes(r.state) ? ` · ${r.message}` : ''}</div>
+                            </div>
+                            {r.p?.state === 'similar' && r.state !== 'approved' && (
+                              <button type="button" onClick={() => setPicks(({ [r.x.r]: was, ...rest }) => (was ? rest : { ...rest, [r.x.r]: best.id }))}
+                                style={{ flexShrink: 0, alignSelf: 'center', height: 22, padding: '0 11px', borderRadius: 99, border: `1px solid ${CLOSE}`, background: picks[r.x.r] ? '#fff' : CLOSE, color: picks[r.x.r] ? CLOSE : '#fff', fontFamily: FONT, fontSize: 11, fontWeight: 700, cursor: 'pointer' }}>
+                                {picks[r.x.r] ? 'Undo' : 'Accept'}
+                              </button>
+                            )}
+                          </>
                         ) : <span style={{ color: look.color, fontWeight: r.state === 'not_found' ? 700 : 500 }}>{r.message}</span>}
-                        c={(r.state === 'ready' || r.state === 'no_rate') && variable ? (
+                        c={(r.state === 'ready' || r.state === 'no_rate') && r.variable ? (
                           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
                             <span style={{ color: SLATE }}>$</span>
                             <input value={r.rateText} onChange={e => setRates(p => ({ ...p, [r.x.r]: e.target.value }))} inputMode="decimal"
                               style={{ width: 74, padding: '3px 6px', borderRadius: 6, border: `1.5px solid ${r.state === 'no_rate' ? AMBER : '#CBD5E1'}`, fontSize: 12, fontFamily: FONT, outline: 'none', background: '#fff' }} />
                           </span>
                         ) : (r.state === 'ready' || r.state === 'approved') && r.rate != null ? <span style={{ fontWeight: 700, color: P.navy }}>{money(r.rate)}</span> : <span style={{ color: '#CBD5E1' }}>&nbsp;</span>}
-                      />
+                      />}
                     </td>
                   </tr>
                 )
@@ -378,9 +406,18 @@ export default function BatchApprove({ onClose, onChanged }: { onClose: () => vo
       {confirm && preview && (
         <Confirm tone={GREEN} title={`Approve ${ready.length} Sale${ready.length === 1 ? '' : 's'}`} busy={busy} okLabel="Confirm Final Approve" onOk={approve} onCancel={() => setConfirm(false)}>
           <p style={{ margin: 0 }}>
-            <b style={{ color: P.navy }}>{ready.length}</b> sale{ready.length === 1 ? '' : 's'} of <b style={{ color: P.navy }}>{preview.client.companyName}</b> will be marked <b style={{ color: GREEN }}>Final Approved</b>
-            {variable ? <> with the rates on the sheet, <b style={{ color: P.navy }}>{money(readyTotal)}</b> in total.</> : <> at the client rate{preview.client.rate != null ? ` of ${money(preview.client.rate)}` : ''}.</>}
+            <b style={{ color: P.navy }}>{ready.length}</b> sale{ready.length === 1 ? '' : 's'} will be marked <b style={{ color: GREEN }}>Final Approved</b>, <b style={{ color: P.navy }}>{money(readyTotal)}</b> in total.
           </p>
+          <div style={{ margin: '8px 0 0' }}>
+            {perLine.map(({ c, list }) => (
+              <div key={c.id} style={{ display: 'flex', gap: 12, padding: '4px 0', borderBottom: '1px solid #EEF2F6' }}>
+                <span style={{ flex: 1, minWidth: 0, fontWeight: 700, color: P.navy, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.companyName}</span>
+                <span style={{ whiteSpace: 'nowrap' }}>{list.length} sale{list.length === 1 ? '' : 's'}</span>
+                <span style={{ width: 90, textAlign: 'right', color: P.navy }}>{money(list.reduce((t, r) => t + (r.rate ?? 0), 0))}</span>
+              </div>
+            ))}
+          </div>
+          {closeReady > 0 && <p style={{ margin: '8px 0 0', fontSize: 12.5, color: CLOSE, fontWeight: 600 }}>{closeReady} of them {closeReady === 1 ? 'is a close match' : 'are close matches'} you accepted: the report's number is not exactly ours.</p>}
           {deleted.size > 0 && (
             <p style={{ margin: '8px 0 0', fontSize: 12.5 }}>The {deleted.size} row{deleted.size === 1 ? '' : 's'} you deleted from the review {deleted.size === 1 ? 'is' : 'are'} not touched.</p>
           )}
@@ -393,10 +430,10 @@ export default function BatchApprove({ onClose, onChanged }: { onClose: () => vo
 const headCell: React.CSSProperties = { background: '#F1F5F9', color: '#475569', fontSize: 11, fontWeight: 700, textAlign: 'center', letterSpacing: '0.04em' }
 const rowNum: React.CSSProperties = { background: '#F1F5F9', color: '#64748B', textAlign: 'left', fontSize: 11, fontWeight: 600, width: 64, minWidth: 64 }
 
-function ResultGrid({ a, b, c }: { a: React.ReactNode; b: React.ReactNode; c: React.ReactNode }) {
+function ResultGrid({ a, m, b, c }: { a: React.ReactNode; m?: React.ReactNode; b: React.ReactNode; c: React.ReactNode }) {
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: '140px minmax(0, 1fr) 110px', alignItems: 'center', gap: 10 }}>
-      <div>{a}</div><div style={{ minWidth: 0, display: 'flex' }}>{b}</div><div>{c}</div>
+    <div style={{ display: 'grid', gridTemplateColumns: '140px 52px minmax(0, 1fr) 110px', alignItems: 'center', gap: 10 }}>
+      <div>{a}</div><div>{m}</div><div style={{ minWidth: 0, display: 'flex', gap: 8 }}>{b}</div><div>{c}</div>
     </div>
   )
 }
@@ -405,16 +442,16 @@ function Notice({ color, children }: { color: string; children: React.ReactNode 
   return <div style={{ margin: '14px 20px 0', padding: '10px 14px', borderRadius: 10, border: `1px solid ${withAlpha(color, 0.3)}`, background: withAlpha(color, 0.06), color, fontSize: 13, fontWeight: 600 }}>{children}</div>
 }
 
-function Steps({ hasClient }: { hasClient: boolean }) {
+function Steps({ hasLines }: { hasLines: boolean }) {
   const steps = [
-    ['Pick the line', 'The sheet is matched only to that line\'s sales.'],
+    ['Pick the line or lines', 'Tick every line the report covers, of one client or more. The sheet is matched only to their sales, and each sale keeps its own line\'s rate.'],
     ['Fill the template', 'Download Template, then paste the phone numbers and rates from the client\'s report. Masked numbers like 478-836-XXXX are fine: the first 6 digits must be there.'],
-    ['Import the file', 'The sheet opens here. Every row shows whether it is ready, not in our record, or needs a look. Nothing is approved until you confirm.'],
+    ['Import the file', 'The sheet opens here. Every row shows how much of its number agrees with ours and whether it is ready. A number that is a digit or so off comes up as a close match for you to accept. Nothing is approved until you confirm.'],
   ]
   return (
     <div style={{ maxWidth: 640, margin: '40px auto', padding: '0 20px' }}>
       {steps.map(([t, d], i) => {
-        const active = (i === 0 && !hasClient) || (i > 0 && hasClient)
+        const active = (i === 0 && !hasLines) || (i > 0 && hasLines)
         return (
           <div key={t} style={{ display: 'flex', gap: 14, alignItems: 'flex-start', padding: '14px 16px', marginBottom: 10, background: '#fff', border: `1px solid ${active ? withAlpha(P.teal, 0.4) : P.border}`, borderRadius: 12 }}>
             <span style={{ width: 28, height: 28, borderRadius: '50%', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: active ? P.teal : '#E2E8F0', color: active ? '#fff' : SLATE, fontWeight: 800, fontSize: 13 }}>{i + 1}</span>

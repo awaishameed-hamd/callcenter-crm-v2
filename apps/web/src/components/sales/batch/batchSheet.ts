@@ -160,11 +160,12 @@ export async function downloadTemplate() {
     'Fill the Sales sheet, one sale per row, starting at row 2. Keep the header row as it is.',
     'Phone Number: the full number (4788361234) or the way the client shows it (478-836-XXXX).',
     '    The first 6 digits must be there; hidden digits can be X or *.',
+    '    Spaces, dashes, brackets and a country code in front make no difference.',
     'Rate (USD): what the client paid for that sale. Needed for variable rate clients.',
     '    For fixed rate clients leave it empty; the client\'s own rate is used.',
     '    A row with no rate or a rate of 0 is not approved.',
     'Call Date: optional. Only used when two sales start with the same 6 digits.',
-    'In the CRM: Approvals, Batch Approve, pick the client, choose this file, check the sheet, approve.',
+    'In the CRM: Approvals, Batch Approve, pick the line or lines, choose this file, check the sheet, approve.',
   ]
   lines.forEach((t, i) => { const c = help.getCell(`B${4 + i}`); c.value = t; c.font = { name: 'Aptos', size: 11, color: { argb: 'FF334155' } } })
 
@@ -182,6 +183,7 @@ export async function downloadTemplate() {
     ['4788361234', 21.5, '2026-11-09', 'Full number: matched exactly'],
     ['(478) 836-XXXX', 21.5, '2026-11-09', 'Masked number: matched on the first 6 digits'],
     ['478836****', 19.75, '', 'Stars work the same as X'],
+    ['478-836-1243', 21.5, '', 'A digit wrong, missing or swapped: shown as a close match with its percent, you accept it'],
     ['478836XXXX', '', '', 'Variable rate client with no rate: shown as Rate is missing'],
   ]
   examples.forEach((e, i) => {
