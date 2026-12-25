@@ -45,13 +45,13 @@ export function PageHeader({ title, actions, children }: { title: React.ReactNod
 export const CLEAR_BTN: React.CSSProperties = { background: 'transparent', border: '1.5px solid #132E57', color: '#132E57', boxShadow: '0 0 0 1px rgba(255,255,255,0.85), 0 0 10px rgba(255,255,255,0.9)', fontSize: 13, fontWeight: 800, textShadow: '0 0 2px #fff, 0 0 4px #fff, 0 0 8px #fff, 0 0 12px #fff', filter: 'drop-shadow(0 0 3px #fff)' }
 
 /** Back to the page you came from, filters and all (they live in its address); hidden on the first page of the tab.
- *  `clear`: on a picture. `force`: shown though the address did not change (an Accounting step). */
-export function BackButton({ clear = false, force = false }: { clear?: boolean; force?: boolean }) {
+ *  `clear`: on a picture. `force`: shown though the address did not change (an Accounting step). `onBack`: a step inside the page instead. */
+export function BackButton({ clear = false, force = false, onBack }: { clear?: boolean; force?: boolean; onBack?: () => void }) {
   const { canBack } = useLayout()
   const router = useRouter()
-  if (!canBack && !force) return null
+  if (!canBack && !force && !onBack) return null
   return (
-    <button type="button" onClick={() => router.back()} title="Back to where you were"
+    <button type="button" onClick={onBack ?? (() => router.back())} title="Back to where you were"
       style={{ display: 'inline-flex', alignItems: 'center', gap: 6, ...HEAD_BTN, fontFamily: FONT, border: '1px solid #DCE2EA', background: '#fff', color: P.navy, cursor: 'pointer', whiteSpace: 'nowrap', boxShadow: '0 2px 8px rgba(19,46,87,0.10)' , ...(clear ? CLEAR_BTN : {})}}>
       <svg width={14} height={14} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}><path strokeLinecap="round" strokeLinejoin="round" d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18" /></svg>
       Back
@@ -64,6 +64,31 @@ export function BackButton({ clear = false, force = false }: { clear?: boolean; 
 export const CARD_LABEL: React.CSSProperties = { fontSize: 9.5, color: P.textMuted, letterSpacing: '0.03em', fontWeight: 300, textTransform: 'uppercase', fontFamily: "'Ethnocentric Rg', sans-serif", whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }
 export const CARD_VALUE: React.CSSProperties = { fontSize: 24, fontWeight: 700, marginTop: 9, lineHeight: 1 }
 export const CARD_NOTE: React.CSSProperties = { fontSize: 11, color: P.textMuted, marginTop: 4 }
+
+/** The Sales Dashboard's number card: heading, number and note on the left, small figures on the right. `on`: its sales are the ones listed below. */
+export function StatCard({ label, value, color, hint, lines, loading, onClick, title, on }: {
+  label: string; value: React.ReactNode; color: string; hint?: string | null; lines?: { label: string; value: React.ReactNode }[] | null
+  loading?: boolean; onClick?: () => void; title?: string; on?: boolean
+}) {
+  return (
+    <div onClick={onClick} title={title} style={{ cursor: onClick ? 'pointer' : undefined, background: `linear-gradient(135deg, color-mix(in srgb, ${color} 17%, #fff) 0%, color-mix(in srgb, ${color} 7%, #fff) 100%)`, border: `1px solid ${on ? color : `${color}55`}`, boxShadow: on ? `0 0 0 1px ${color}` : undefined, borderRadius: 8, padding: 14, minHeight: 80, boxSizing: 'border-box', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', overflow: 'hidden' }}>
+      <div style={{ minWidth: 0 }}>
+        <div style={CARD_LABEL}>{label}</div>
+        {loading
+          ? <div style={{ width: 55, height: 24, background: P.border, borderRadius: 4, marginTop: 9 }} />
+          : <div style={{ ...CARD_VALUE, color }}>{value}</div>}
+        {hint && <div style={CARD_NOTE}>{hint}</div>}
+      </div>
+      {lines && !loading && (
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 3, paddingTop: 6, flexShrink: 0 }}>
+          {lines.map(l => (
+            <div key={l.label} style={{ fontSize: 11, color: P.textMuted, whiteSpace: 'nowrap' }}>{l.label}&nbsp;&nbsp;<span style={{ fontWeight: 700, color }}>{l.value}</span></div>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
 
 /** The Sales Dashboard's toggle look, used by every switch in the CRM (user, 2026-12-21). */
 export const PILL_BOX: React.CSSProperties = { display: 'flex', gap: 2, background: '#fff', border: `1px solid ${P.border}`, borderRadius: 8, padding: 3, flexShrink: 0 }

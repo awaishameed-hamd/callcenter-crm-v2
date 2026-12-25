@@ -96,6 +96,9 @@ try {
   const f = await ids({ source: 'fronter' }), v = await ids({ source: 'verifier' })
   check('Fronters and Verifiers filter split the report', f.includes(a) && !f.includes(bots.id) && v.includes(bots.id) && !v.includes(a), [f, v])
   check('the agent filter finds it under both people', (await ids({ agentId: fronter.id })).includes(a) && (await ids({ agentId: v1.id })).includes(a))
+  // Sales Approval's List View: its cards against its table
+  const cards = await reports.counts(qa, { search: 'Fronted', status: 'APPROVED' }), added = Object.values(cards).reduce((t, x) => t + x, 0)
+  check('List View cards: every status whatever stage is picked, the same sales as the table, none the verifier still has', added === (await reports.list(qa, { search: 'Fronted' })).total && cards.PENDING === (await reports.list(qa, { search: 'Fronted', status: 'PENDING' })).total && cards.PENDING >= 2 && !cards.WITH_VERIFIER && !cards.VERIFIER_REJECTED, cards)
   const wise = (q) => reports.summary(admin, { by: 'agent', ...q }), rowSum = (d) => d.rows.reduce((t, r) => t + r.sent, 0)
   const onlyF = await wise({ source: 'fronter' }), onlyV = await wise({ source: 'verifier' }), all = await wise({}), listed = (await reports.list(admin, {})).total
   const onAll = (d) => Object.values(d.total.dids).reduce((t, [n]) => t + n, 0) === d.total.sent

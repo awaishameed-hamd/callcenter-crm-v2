@@ -14,7 +14,9 @@ import { get, post, errText } from '@/components/accounting/arShared'
 import { F, NAVY, TEAL, P, whole, ICON, Icon, Kpi, Btn, Chip, inputCss, card } from '@/components/payroll/payrollShared'
 import { JournalPreview } from '@/components/payroll/PayrollPage'
 import { useKept } from '@/lib/drill'
-import { BackButton } from '@/components/ui/PageChrome'
+import { PageShell, PageHeader, HeadPills, FilterBar, FilterSep, FilterSearch, FilterButton, FilterCount } from '@/components/ui/PageChrome'
+import DataTable from '@/components/ui/DataTable'
+import PillSelect from '@/components/ui/PillSelect'
 import { TransactionsTab } from '@/components/accounting/TransactionsTab'
 import { monthLabel } from '@/components/payroll/payrollShared'
 
@@ -29,6 +31,9 @@ export default function GeneralApprovalsPage() {
   const [booking, setBooking] = useState(null)
   const [rejecting, setRejecting] = useState(null)
   const [tab, setTab] = useKept('tab', 'waiting')
+  const [find, setFind] = useKept('q', '')
+  const [typePick, setType] = useKept('type', '')
+  const [monthPick, setMonth] = useKept('month', '')
   const [open, setOpen] = useState(null)
   const [toast, setToast] = useState(null)
   const flash = (message, ok = true) => setToast({ message, type: ok ? 'success' : 'error' })
@@ -45,47 +50,64 @@ export default function GeneralApprovalsPage() {
 
   const waiting = (runs ?? []).filter(r => r.status === 'submitted')
   const approved = (runs ?? []).filter(r => r.status === 'approved')
-  const list = tab === 'waiting' ? waiting : approved
-  const shownReqs = tab === 'waiting' ? reqs : []
+  // One line per request, of either kind. A bonus fills Gross, a fine or dock fills Deductions, as they do on payroll
+  const payroll = r => {
+    const w = r.status === 'submitted', t = r.totals ?? {}
+    return { id: r.month, run: r, type: 'Payroll', name: `${t.employees ?? 0} employees`, month: r.month, by: w ? r.submittedBy : r.approvedBy, at: w ? r.submittedAt : r.approvedAt,
+      gross: t.gross, deductions: t.deductions, amount: t.net, note: w ? '' : r.journal, status: w ? 'Waiting for approval' : 'Approved', tone: w ? AMBER : GREEN }
+  }
+  const entry = r => ({ id: r.id, req: r, type: r.item.name, name: r.user.displayName, month: r.month, by: r.createdBy, at: r.createdAt,
+    gross: r.item.kind === 'earning' ? r.amount : 0, deductions: r.item.kind === 'earning' ? 0 : r.amount, amount: r.amount, note: r.note,
+    status: r.status === 'pending' ? 'Needs approval' : 'To book in Accounting', tone: r.status === 'pending' ? AMBER : ['#1D4ED8', '#DBEAFE'] })
+  const waitingRows = [...waiting.map(payroll), ...reqs.map(entry)], approvedRows = approved.map(payroll)
+  const every = [...waitingRows, ...approvedRows]
+  const types = [...new Set(every.map(r => r.type))], months = [...new Set(every.map(r => r.month))].sort().reverse()
+  // A choice whose last request is gone no longer filters
+  const type = types.includes(typePick) ? typePick : '', month = months.includes(monthPick) ? monthPick : ''
+  const words = find.trim().toLowerCase()
+  const list = (tab === 'waiting' ? waitingRows : approvedRows).filter(r => (!type || r.type === type) && (!month || r.month === month)
+    && (!words || [r.type, r.name, r.by, r.note, monthLabel(r.month)].some(x => String(x ?? '').toLowerCase().includes(words))))
+  const small = { padding: '1px 9px', fontSize: 11, borderRadius: 7, boxShadow: 'none' }
+  const text = (v, bold = false) => <span title={v || undefined} style={{ fontWeight: bold ? 700 : 400, color: bold ? NAVY : '#1a1a1a' }}>{v || ''}</span>
+  const money = (key, label) => ({ key, label, width: 120, align: 'right', render: r => <span style={{ fontWeight: key === 'amount' ? 800 : 400, color: NAVY, fontVariantNumeric: 'tabular-nums' }}>{whole(r[key])}</span> })
+  const columns = [
+    { key: 'n', label: '#', width: 48, resizable: false, render: (_, i) => i + 1 },
+    { key: 'type', label: 'Request', width: 140, render: r => text(r.type, true) },
+    { key: 'name', label: 'For', width: 160, render: r => text(r.name) },
+    { key: 'month', label: 'Month', width: 120, render: r => monthLabel(r.month) },
+    { key: 'by', label: tab === 'waiting' ? 'Sent By' : 'Approved By', width: 130, render: r => text(r.by) },
+    { key: 'at', label: 'Date', width: 100, align: 'center', render: r => when(r.at) },
+    money('gross', 'Gross'), money('deductions', 'Deductions'), money('amount', 'Net Amount'),
+    { key: 'note', label: tab === 'waiting' ? 'Note' : 'Journal', width: 150, render: r => text(r.note) },
+    { key: 'status', label: 'Status', width: 160, align: 'center', render: r => <Chip tone={r.tone}>{r.status}</Chip> },
+    // A payroll opens with a click on its row; fines, bonuses and docks are decided here
+    ...(tab === 'waiting' && reqs.length ? [{ key: 'act', label: 'Decide', width: 170, resizable: false, align: 'center', render: r => r.req && (
+      <span style={{ display: 'inline-flex', gap: 5 }}>
+        {r.req.status === 'pending' && approver && <Btn kind="teal" style={small} onClick={() => approve(r.req)}>Approve</Btn>}
+        {r.req.status === 'posting' && <Btn kind="teal" style={small} onClick={() => setBooking(r.req)}>Book</Btn>}
+        <Btn kind="red" style={small} onClick={() => setRejecting(r.req)}>Turn down</Btn>
+      </span>
+    ) }] : []),
+  ]
   const payrollHref = `/${String(user?.role ?? '').toLowerCase()}/payroll`
 
   return (
-    <div className="min-h-screen" style={{ background: P.bgMain }}>
-      <div className="px-6 pb-6" style={{ fontFamily: F, display: 'flex', flexDirection: 'column', gap: 14 }}>
-        {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
-
-        {/* Plain header: no photo, chip or blurb (user, 2026-12-17) */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', minHeight: 52 }}>
-          <h1 style={{ margin: 0, fontFamily: "'Faster One', cursive", fontSize: 26, fontWeight: 400, textTransform: 'uppercase', color: TEAL, lineHeight: 1.15 }}>General Approval</h1>
-          <span style={{ marginLeft: 'auto' }}><BackButton /></span>
-          {/* The Sales Dashboard's period pills (user, 2026-12-18) */}
-          <div style={{ display: 'flex', gap: 2, background: '#fff', border: `1px solid ${P.border}`, borderRadius: 8, padding: 3 }}>
-            {[['waiting', 'Waiting'], ['approved', 'Approved']].map(([k, label]) => {
-              const on = tab === k
-              return (
-                <button key={k} type="button" onClick={() => setTab(k)}
-                  style={{ background: on ? P.navy : 'transparent', color: on ? '#fff' : P.slate, border: 'none', padding: '5px 13px', borderRadius: 6, fontSize: 11, fontWeight: on ? 600 : 400, cursor: 'pointer', whiteSpace: 'nowrap', transition: 'all 0.15s', fontFamily: F }}>
-                  {label}
-                </button>
-              )
-            })}
-          </div>
-        </div>
-
-        {shownReqs.length > 0 && <EntryRequests list={shownReqs} approver={approver} onApprove={approve} onReject={setRejecting} onBook={setBooking} />}
-
-        {runs && list.length === 0 && shownReqs.length === 0 && (
-          <div style={{ ...card, padding: '44px 20px', textAlign: 'center' }}>
-            <div style={{ width: 54, height: 54, margin: '0 auto 12px', borderRadius: 16, display: 'grid', placeItems: 'center', background: GREEN[1], color: GREEN[0] }}><Icon d={ICON.check} size={28} /></div>
-            <div style={{ fontSize: 15, fontWeight: 800, color: NAVY }}>{tab === 'waiting' ? 'All caught up' : 'Nothing approved yet'}</div>
-            <div style={{ fontSize: 12.5, color: '#64748B', marginTop: 4 }}>{tab === 'waiting' ? 'Nothing is waiting for your approval.' : 'Approved items will show here.'}</div>
-          </div>
-        )}
-
-        <div style={{ display: 'grid', gap: 8 }}>
-          {list.map((r, i) => <RequestCard key={r.month} n={i + 1} r={r} onOpen={() => setOpen(r)} />)}
-        </div>
-      </div>
+    <>
+      {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
+      <PageShell>
+        <PageHeader title="General Approval" actions={<HeadPills value={tab} onChange={setTab} options={[['waiting', 'Waiting'], ['approved', 'Approved']]} />} />
+        <FilterBar>
+          <FilterSearch value={find} onChange={setFind} placeholder="Search name, note or month..." width={230} />
+          <FilterSep />
+          <PillSelect value={type} onChange={setType} dimValue="" minWidth={150} options={[{ value: '', label: 'All Requests' }, ...types.map(t => ({ value: t, label: t }))]} />
+          <PillSelect value={month} onChange={setMonth} dimValue="" minWidth={150} options={[{ value: '', label: 'All Months' }, ...months.map(m => ({ value: m, label: monthLabel(m) }))]} />
+          {(find || type || month) && <FilterButton onClick={() => { setFind(''); setType(''); setMonth('') }}>Reset</FilterButton>}
+          {runs && <FilterCount>{list.length} {list.length === 1 ? 'request' : 'requests'}</FilterCount>}
+        </FilterBar>
+        <DataTable id={`general-approval-${tab}`} rows={list} columns={columns} rowKey={r => r.id} loading={!runs} skeletonRows={3}
+          emptyText={find || type || month ? 'No request matches the filters.' : tab === 'waiting' ? 'All caught up. Nothing is waiting for your approval.' : 'Nothing approved yet.'}
+          onRowClick={r => r.run && setOpen(r.run)} rowStyle={r => (r.run ? undefined : { cursor: 'default' })} />
+      </PageShell>
 
       {rejecting && <RejectRequest r={rejecting} flash={flash} onClose={() => setRejecting(null)} onDone={() => { setRejecting(null); load() }} />}
       {booking && (
@@ -100,38 +122,7 @@ export default function GeneralApprovalsPage() {
         </div>
       )}
       {open && <ReviewWindow r={open} payrollHref={payrollHref} flash={flash} onClose={() => setOpen(null)} onDone={() => { setOpen(null); load() }} />}
-    </div>
-  )
-}
-
-// A slim, plain row per request (user, 2026-12-18): no coloured edge
-function RequestCard({ n, r, onOpen }) {
-  const waiting = r.status === 'submitted'
-  const t = r.totals ?? {}
-  const fig = (label, value, color = NAVY) => (
-    <div style={{ minWidth: 120, textAlign: 'right' }}>
-      <div style={{ fontSize: 10, fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', color: '#94A3B8' }}>{label}</div>
-      <div style={{ fontSize: 13.5, fontWeight: 700, color, fontVariantNumeric: 'tabular-nums' }}>{value}</div>
-    </div>
-  )
-  return (
-    <div onClick={onOpen} style={{ background: '#F4FAFB', border: '1px solid #DCEDF0', borderRadius: 10, padding: '9px 14px', display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap', cursor: 'pointer' }}
-      onMouseEnter={e => { e.currentTarget.style.background = '#EAF5F7' }} onMouseLeave={e => { e.currentTarget.style.background = '#F4FAFB' }}>
-      <span style={{ width: 26, height: 26, borderRadius: 8, display: 'grid', placeItems: 'center', background: '#fff', border: '1px solid #DCEDF0', fontSize: 12, fontWeight: 700, color: '#64748B', flexShrink: 0 }}>{n}</span>
-      <div style={{ flex: '1 1 220px', minWidth: 0, display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' }}>
-        <span style={{ fontSize: 14.5, fontWeight: 800, color: NAVY }}>Payroll, {r.label}</span>
-        <span style={{ fontSize: 12, color: '#64748B' }}>
-          {waiting ? `Sent${r.submittedBy ? ` by ${r.submittedBy}` : ''} on ${when(r.submittedAt)}` : `Approved${r.approvedBy ? ` by ${r.approvedBy}` : ''} on ${when(r.approvedAt)}${r.journal ? `, ${r.journal}` : ''}`}
-        </span>
-      </div>
-      <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap' }}>
-        {fig('Employees', t.employees ?? 0)}
-        {fig('Gross', whole(t.gross))}
-        {fig('Deductions', whole(t.deductions))}
-        {fig('Net payable', whole(t.net))}
-      </div>
-      <Btn kind={waiting ? 'teal' : 'white'} style={{ padding: '5px 12px' }} onClick={e => { e.stopPropagation(); onOpen() }}>{waiting ? 'Review' : 'View'}</Btn>
-    </div>
+    </>
   )
 }
 
@@ -218,31 +209,6 @@ function ReviewWindow({ r, payrollHref, flash, onClose, onDone }) {
         </DeleteConfirm>
       )}
     </>
-  )
-}
-
-// Fines, bonuses and docks entered by managers that do not count yet (user, 2026-12-22): approve or turn down
-// (directors, admin), or book in Accounting when the column has its own account (the accountant, admin)
-function EntryRequests({ list, approver, onApprove, onReject, onBook }) {
-  return (
-    <div style={{ display: 'grid', gap: 6 }}>
-      <div style={{ fontSize: 12, fontWeight: 800, color: '#64748B', letterSpacing: '0.06em', textTransform: 'uppercase' }}>Fines, bonuses and docks</div>
-      {list.map((r, i) => (
-        <div key={r.id} style={{ background: '#F4FAFB', border: '1px solid #DCEDF0', borderRadius: 10, padding: '7px 14px', display: 'flex', alignItems: 'center', gap: 12, minHeight: 40 }}>
-          <span style={{ width: 26, height: 26, borderRadius: 8, display: 'grid', placeItems: 'center', background: '#fff', border: '1px solid #DCEDF0', fontSize: 12, fontWeight: 700, color: '#64748B', flexShrink: 0 }}>{i + 1}</span>
-          <Chip tone={r.item.kind === 'earning' ? GREEN : ['#B91C1C', '#FEE2E2']}>{r.item.name}</Chip>
-          <span style={{ fontSize: 13.5, fontWeight: 800, color: NAVY, whiteSpace: 'nowrap' }}>{r.user.displayName}</span>
-          <span style={{ flex: 1, minWidth: 0, fontSize: 12, color: '#64748B', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={r.note ?? ''}>
-            {monthLabel(r.month)}, by {r.createdBy || 'a manager'}{r.note ? `: ${r.note}` : ''}
-          </span>
-          <Chip tone={r.status === 'pending' ? AMBER : ['#1D4ED8', '#DBEAFE']}>{r.status === 'pending' ? 'Needs approval' : 'To book in Accounting'}</Chip>
-          <span style={{ minWidth: 90, textAlign: 'right', fontSize: 13.5, fontWeight: 800, color: NAVY, fontVariantNumeric: 'tabular-nums' }}>{whole(r.amount)}</span>
-          {r.status === 'pending' && approver && <Btn kind="teal" style={{ padding: '5px 12px' }} onClick={() => onApprove(r)}>Approve</Btn>}
-          {r.status === 'posting' && <Btn kind="teal" style={{ padding: '5px 12px' }} onClick={() => onBook(r)}>Book</Btn>}
-          <Btn kind="red" style={{ padding: '5px 12px' }} onClick={() => onReject(r)}>Turn down</Btn>
-        </div>
-      ))}
-    </div>
   )
 }
 

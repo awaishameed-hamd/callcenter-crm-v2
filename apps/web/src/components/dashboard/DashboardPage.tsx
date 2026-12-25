@@ -1,10 +1,9 @@
 'use client'
-import { CARD_LABEL, CARD_VALUE, CARD_NOTE } from '@/components/ui/PageChrome'
 
 import { useState, useEffect, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
 import { ALL_APPROVED, ALL_PENDING, ALL_REJECTED, BY_AGENT, SalesLink, salesUrl, useUrlState } from '@/lib/drill'
-import { BackButton } from '@/components/ui/PageChrome'
+import { BackButton, StatCard } from '@/components/ui/PageChrome'
 import { PersonLink } from '@/components/profile/ProfilePage'
 import { DialogShell, DialogHead } from '@/components/ui/DeleteConfirm'
 import { staffRole } from '@/lib/roles'
@@ -246,16 +245,16 @@ export default function DashboardPage() {
   const online = d?.online
   type Line = { label: string; value: number; q?: Record<string, string> }
   const statCards = [
-    ...(user && [Role.ADMIN, Role.DIRECTOR, Role.MANAGER].includes(user.role as Role) ? [{ label: 'LOGGED IN', value: online?.total ?? 0, border: P.forest, fill: '#E6F0E6', text: P.forest, hint: 'On the CRM right now' as string | null,
+    ...(user && [Role.ADMIN, Role.DIRECTOR, Role.MANAGER].includes(user.role as Role) ? [{ label: 'LOGGED IN', value: online?.total ?? 0, border: P.forest, hint: 'On the CRM right now' as string | null,
       breakdown: [{ label: 'Agents', value: online?.agents ?? 0 }, { label: 'Managers', value: online?.managers ?? 0 }, ...(online?.directors != null ? [{ label: 'Directors', value: online.directors }] : [])] as Line[] | null, q: null as Record<string, string> | null }] : []),
-    { label: 'TOTAL CUSTOMERS', value: stats.total, border: P.navy, fill: P.fillNavy, text: P.navy, hint: null as string | null, breakdown: null as Line[] | null, q: {} },
-    { label: 'APPROVED', value: stats.approved, border: P.teal, fill: P.fillTeal, text: P.teal, hint: `${rate.rate}% approval rate`, q: { status: ALL_APPROVED },
+    { label: 'TOTAL CUSTOMERS', value: stats.total, border: P.navy, hint: null as string | null, breakdown: null as Line[] | null, q: {} },
+    { label: 'APPROVED', value: stats.approved, border: P.teal, hint: `${rate.rate}% approval rate`, q: { status: ALL_APPROVED },
       // Director approvals are part of the manager's (every sale passes the manager first), so these
       // lines are not added up: by manager = by director + awaiting director
       breakdown: [{ label: 'By Manager', value: stats.approvedByManager, q: { status: ALL_APPROVED } }, { label: 'By Director', value: stats.approvedByDirector, q: { status: 'FINAL_APPROVED' } }, { label: 'Awaiting Director', value: stats.pendingAtDirector, q: { status: 'APPROVED' } }] },
-    { label: 'PENDING', value: stats.pending, border: P.gold, fill: P.fillGold, text: P.gold, hint: user?.agentType === FRONTER ? 'Waiting for verifier or manager' : 'Waiting for manager review',
+    { label: 'PENDING', value: stats.pending, border: P.gold, hint: user?.agentType === FRONTER ? 'Waiting for verifier or manager' : 'Waiting for manager review',
       breakdown: null, q: { status: ALL_PENDING } },
-    { label: 'REJECTED', value: stats.rejected, border: P.brick, fill: P.fillBrick, text: P.brick, hint: null, q: { status: ALL_REJECTED },
+    { label: 'REJECTED', value: stats.rejected, border: P.brick, hint: null, q: { status: ALL_REJECTED },
       breakdown: [{ label: user?.agentType === FRONTER ? 'By Verifier' : 'By Agent', value: stats.rejectedByAgent, q: { status: BY_AGENT } }, { label: 'By Manager', value: stats.rejectedByManager, q: { status: 'DISAPPROVED' } }, { label: 'By Director', value: stats.rejectedByDirector, q: { status: 'FINAL_DISAPPROVED' } }] },
   ]
 
@@ -315,22 +314,10 @@ export default function DashboardPage() {
 
       <div className={`grid grid-cols-2 ${statCards.length > 4 ? 'xl:grid-cols-5' : 'xl:grid-cols-4'}`} style={{ gap: 10, marginBottom: 10 }}>
         {statCards.map((c, i) => (
-          <div key={i} onClick={c.q ? undefined : () => setShowOnline(true)} title={c.q ? undefined : 'See who is logged in'} style={{ cursor: c.q ? undefined : 'pointer', background: `linear-gradient(135deg, color-mix(in srgb, ${c.border} 17%, #fff) 0%, color-mix(in srgb, ${c.border} 7%, #fff) 100%)`, border: `1px solid ${c.border}55`, borderRadius: 8, padding: 14, minHeight: 80, boxSizing: 'border-box', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', overflow: 'hidden' }}>
-            <div style={{ minWidth: 0 }}>
-              <div style={CARD_LABEL}>{c.label}</div>
-              {loading
-                ? <div style={{ width: 55, height: 24, background: P.border, borderRadius: 4, marginTop: 9 }} />
-                : <div style={{ ...CARD_VALUE, color: c.text }}>{c.q ? <SalesLink n={c.value} href={href(c.q)} /> : c.value}</div>}
-              {c.hint && <div style={CARD_NOTE}>{c.hint}</div>}
-            </div>
-            {c.breakdown && !loading && (
-              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 3, paddingTop: 6, flexShrink: 0 }}>
-                {c.breakdown.map((b, bi) => (
-                  <div key={bi} style={{ fontSize: 11, color: P.textMuted, whiteSpace: 'nowrap' }}>{b.label}&nbsp;&nbsp;<span style={{ fontWeight: 700, color: c.text }}>{b.q ? <SalesLink n={b.value} href={href(b.q)} /> : b.value}</span></div>
-                ))}
-              </div>
-            )}
-          </div>
+          <StatCard key={i} label={c.label} color={c.border} hint={c.hint} loading={loading}
+            onClick={c.q ? undefined : () => setShowOnline(true)} title={c.q ? undefined : 'See who is logged in'}
+            value={c.q ? <SalesLink n={c.value} href={href(c.q)} /> : c.value}
+            lines={c.breakdown?.map(l => ({ label: l.label, value: l.q ? <SalesLink n={l.value} href={href(l.q)} /> : l.value }))} />
         ))}
       </div>
 

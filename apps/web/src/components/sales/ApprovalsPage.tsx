@@ -5,7 +5,7 @@ import { CustomerStatus, CANCEL_REASONS } from '@crm/shared'
 import Toast from '@/components/ui/Toast'
 import DateInput from '@/components/ui/DateInput'
 import StyledSelect from '@/components/ui/StyledSelect'
-import { PageTitle, pillBtn, BackButton } from '@/components/ui/PageChrome'
+import { PageTitle, pillBtn, BackButton, HeadPills, HEAD_BTN } from '@/components/ui/PageChrome'
 import { useAuth } from '@/contexts/AuthContext'
 import { useLayout } from '@/components/layout/AppLayout'
 import { useAutoRefresh } from '@/hooks/useAutoRefresh'
@@ -19,6 +19,7 @@ import type { Customer, Page } from '@/types'
 import { useSaleViewers } from '@/hooks/useSaleViewers'
 import BatchApprove from './batch/BatchApprove'
 import BatchReject from './batch/BatchReject'
+import ApprovalsList from './ApprovalsList'
 import { useKept } from '@/lib/drill'
 
 
@@ -98,6 +99,9 @@ export default function ApprovalsPage() {
   const { verticals }   = useVerticals()
   const isOtherVertical = (name?: string | null) => !!verticals.find(v => v.name === name)?.isOther
 
+  // Default: the queue beside the sale. List View: cards, filters and a table, no side panel (user, 2026-12-25)
+  const [view, setView]                 = useKept<'default' | 'list'>('view', 'default')
+  const list = view === 'list'
   const [customers, setCustomers]       = useState<Customer[]>([])
   const [meta, setMeta]                 = useState<Page<Customer> | null>(null)
   const [page, setPage]                 = useKept('page', 1)
@@ -146,6 +150,7 @@ export default function ApprovalsPage() {
 
   // silent: background refresh, so no loading state and a failed poll keeps the current list
   const load = useCallback(async (silent = false) => {
+    if (list) return   // the List View loads its own
     if (!silent) setLoading(true)
     try {
       const res = await apiGet<Page<Customer>>('/customers', { page, status: statusFilter, search, did })
@@ -156,7 +161,7 @@ export default function ApprovalsPage() {
     } finally {
       if (!silent) setLoading(false)
     }
-  }, [page, statusFilter, search, did])
+  }, [page, statusFilter, search, did, list])
 
   useEffect(() => { load() }, [load])
   useAutoRefresh(() => Promise.all([load(true), loadCounts()]), { sales: true })
@@ -269,12 +274,28 @@ export default function ApprovalsPage() {
   const activeTab = TABS.find(t => t.key === statusFilter) ?? TABS[0]
   const tabColor  = (key: string) => STATUS_COLOR[key] ?? '#374151'
 
+  const viewSwitch = <HeadPills value={view} onChange={v => { setView(v); setSelected(null) }} options={[['default', 'Default'], ['list', 'List View']]} />
+  // Final stage in bulk: approve from the client's sheet, reject a client's sales by date. Back last, in the corner
+  const topRight = (
+    <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+      {isFinalApprover && (
+        <>
+          <button onClick={() => setBatch('approve')} style={{ ...barBtn(GREEN), height: HEAD_BTN.height }} title="Approve the sales on the client's sheet">Batch Approve</button>
+          <button onClick={() => setBatch('reject')} style={{ ...barBtn(RED), height: HEAD_BTN.height }} title="Reject a client's waiting sales by date">Batch Reject</button>
+        </>
+      )}
+      {/* A sale opened from the List View goes back to the list */}
+      <BackButton onBack={list && selected ? () => setSelected(null) : undefined} />
+    </div>
+  )
+
   // Status pills with live counts, centred at the top of the detail pane (argroup Tasks layout).
   const PillsRow = (
     <div style={{ flexShrink: 0 }}>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr auto 1fr', alignItems: 'center', gap: 12, padding: '14px 20px 8px', background: '#f7f8fa', overflowX: 'auto' }}>
-        <span />
-        <div style={{ display: 'flex', gap: 2, background: '#fff', border: `1px solid ${P.border}`, borderRadius: 8, padding: 3 }}>
+      {/* Wraps only when the window is too narrow for all three */}
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '8px 12px', padding: `14px 20px 8px ${sidebarCollapsed && (list || listCollapsed) ? 54 : 20}px`, background: '#f7f8fa', transition: 'padding .2s' }}>
+        <div style={{ flex: '1 0 0', minWidth: 'max-content', display: 'flex' }}>{viewSwitch}</div>
+        {!list && <div style={{ display: 'flex', gap: 2, background: '#fff', border: `1px solid ${P.border}`, borderRadius: 8, padding: 3 }}>
           {TABS.map(tab => {
             const active = statusFilter === tab.key
             const cnt = tab.key === AWAITING
@@ -293,22 +314,14 @@ export default function ApprovalsPage() {
               </button>
             )
           })}
-        </div>
-        {/* Final stage in bulk: approve from the client's sheet, reject a client's sales by date */}
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6 }}>
-          {isFinalApprover && (
-            <>
-              <button onClick={() => setBatch('approve')} style={barBtn(GREEN)} title="Approve the sales on the client's sheet">Batch Approve</button>
-              <button onClick={() => setBatch('reject')} style={barBtn(RED)} title="Reject a client's waiting sales by date">Batch Reject</button>
-            </>
-          )}
-        </div>
+        </div>}
+        <div style={{ flex: '1 0 0', minWidth: 'max-content', display: 'flex', justifyContent: 'flex-end' }}>{topRight}</div>
       </div>
-      <div style={{ display: 'flex', gap: 3, padding: '0 20px', height: 3 }}>
+      {!list && <div style={{ display: 'flex', gap: 3, padding: '0 20px', height: 3 }}>
         {TABS.map(tab => (
           <div key={tab.key || 'all'} style={{ flex: 1, background: tabColor(tab.key), borderRadius: 2, opacity: statusFilter === tab.key ? 1 : 0.35, transition: 'opacity .2s' }} />
         ))}
-      </div>
+      </div>}
     </div>
   )
 
@@ -331,13 +344,14 @@ export default function ApprovalsPage() {
     <>
       {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
 
-      <div style={{ display: 'flex', height: '100vh', overflow: 'hidden', background: P.bgMain, fontFamily: FONT }}>
+      {list && !selected && <ApprovalsList viewSwitch={viewSwitch} actions={topRight} onOpen={selectCustomer} othersOn={othersOn} />}
+
+      {(!list || selected) && <div style={{ display: 'flex', height: '100vh', overflow: 'hidden', background: P.bgMain, fontFamily: FONT }}>
         {/* Left panel: records in the selected status */}
-        <div style={{ width: listCollapsed ? 0 : 340, flexShrink: 0, display: 'flex', flexDirection: 'column', background: '#EDF0F3', borderRight: `1px solid ${P.border}`, overflow: 'hidden', transition: 'width .25s' }}>
+        {!list && <div style={{ width: listCollapsed ? 0 : 340, flexShrink: 0, display: 'flex', flexDirection: 'column', background: '#EDF0F3', borderRight: `1px solid ${P.border}`, overflow: 'hidden', transition: 'width .25s' }}>
           <div style={{ flexShrink: 0, borderBottom: `1px solid ${P.border}` }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', height: 52, padding: sidebarCollapsed ? '0 14px 0 54px' : '0 14px', transition: 'padding .2s' }}>
               <PageTitle size={18}>{activeTab.label}</PageTitle>
-              <span style={{ marginLeft: 'auto', marginRight: 4 }}><BackButton /></span>
               <button onClick={() => setListCollapsed(true)} title="Collapse list" style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: P.iconMuted, padding: 4, borderRadius: 6 }}>
                 <svg width={14} height={14} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" /></svg>
               </button>
@@ -404,13 +418,13 @@ export default function ApprovalsPage() {
               </div>
             </div>
           )}
-        </div>
+        </div>}
 
         {/* Right panel: status pills on top, record details below */}
         <div style={{ flex: 1, display: 'flex', flexDirection: 'column', background: '#f7f8fa', overflow: 'hidden', minWidth: 0 }}>
           {PillsRow}
           <div style={{ flex: 1, overflowY: 'auto', position: 'relative' }}>
-          {listCollapsed && (
+          {!list && listCollapsed && (
             <button onClick={() => setListCollapsed(false)} title="Expand list" style={{ position: 'absolute', top: 12, left: 12, zIndex: 20, width: 28, height: 28, borderRadius: 8, border: 'none', cursor: 'pointer', background: `linear-gradient(135deg, ${P.teal} 0%, #0E5F6E 100%)`, color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 2px 8px rgba(0,0,0,0.15)' }}>
               <svg width={14} height={14} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" /></svg>
             </button>
@@ -632,7 +646,7 @@ export default function ApprovalsPage() {
           })()}
           </div>
         </div>
-      </div>
+      </div>}
 
       {confirmModal && (
         <Modal>

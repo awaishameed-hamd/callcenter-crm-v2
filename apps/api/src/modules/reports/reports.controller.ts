@@ -14,6 +14,10 @@ export class ReportsController {
   @Get()
   list(@CurrentUser() actor: any, @Query() q: Record<string, string>) { return this.reports.list(actor, q) }
 
+  @Roles(Role.ADMIN, Role.DIRECTOR, Role.MANAGER)
+  @Get('counts')
+  counts(@CurrentUser() actor: any, @Query() q: Record<string, string>) { return this.reports.counts(actor, q) }
+
   /** Sales sent and approved, by agent, DID or line (lines: directors and admins). */
   @Roles(Role.ADMIN, Role.DIRECTOR, Role.MANAGER)
   @Get('summary')

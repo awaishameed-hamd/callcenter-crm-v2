@@ -80,6 +80,12 @@ export class ReportsService {
     return toPage(rows.map(r => this.mask(r, actor.role)), total, page, 20)
   }
 
+  /** Sales per status under the same filters, whatever status is picked: the cards of Sales Approval's List View. */
+  async counts(actor: Actor, q: Record<string, string | undefined>) {
+    const rows = await this.prisma.customer.groupBy({ by: ['status'], where: this.where(actor, { ...q, status: undefined }), _count: { _all: true } })
+    return Object.fromEntries(rows.map(r => [r.status, r._count._all]))
+  }
+
   /** Sales counted by person, line and status, each on the DID it was sent on. */
   private async counted(actor: Actor, q: Record<string, string | undefined>) {
     const [groups, lines] = await Promise.all([
