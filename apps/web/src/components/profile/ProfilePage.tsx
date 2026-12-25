@@ -99,6 +99,9 @@ const heroBtn: React.CSSProperties = {
 }
 const chip = (fg: string, bg: string): React.CSSProperties => ({ padding: '3px 10px', borderRadius: 99, fontSize: 11.5, fontWeight: 700, background: bg, color: fg, whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: 5 })
 
+/** Every heading and label on this page: teal, apart from the black text under it (user, 2026-12-26) */
+const HEADING: React.CSSProperties = { ...CARD_LABEL, color: P.teal }
+
 /** White card; the heading has a teal icon tile and a fine rule under it. */
 function Card({ title, sub, icon, right, children, style }: { title: string; sub?: string; icon: string; right?: React.ReactNode; children: React.ReactNode; style?: React.CSSProperties }) {
   return (
@@ -108,7 +111,7 @@ function Card({ title, sub, icon, right, children, style }: { title: string; sub
           <Svg d={icon} size={18} />
         </span>
         <div style={{ flex: 1, minWidth: 140 }}>
-          <h3 style={{ margin: 0, ...CARD_LABEL }}>{title}</h3>
+          <h3 style={{ margin: 0, ...HEADING }}>{title}</h3>
           {sub && <p style={{ margin: '3px 0 0', fontSize: 11.5 }}>{sub}</p>}
         </div>
         {right}
@@ -129,7 +132,7 @@ function Kpi({ icon, label, value, note, tone, onClick }: { icon: string; label:
       <span aria-hidden style={{ position: 'absolute', left: 0, top: 16, bottom: 16, width: 4, borderRadius: '0 4px 4px 0', background: fg }} />
       <span style={{ position: 'relative', width: 46, height: 46, borderRadius: 14, background: `linear-gradient(135deg, ${fg}, ${fg}C0)`, color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, boxShadow: `0 6px 14px ${fg}45` }}><Svg d={icon} size={22} /></span>
       <span style={{ position: 'relative', minWidth: 0 }}>
-        <span style={{ display: 'block', ...CARD_LABEL }}>{label}</span>
+        <span style={{ display: 'block', ...HEADING }}>{label}</span>
         <span style={{ display: 'block', ...CARD_VALUE, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{value}</span>
         {note && <span style={{ display: 'inline-block', marginTop: 4, padding: '2px 9px', borderRadius: 99, background: bg, fontSize: 11, fontWeight: 700, maxWidth: '100%', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{note}</span>}
       </span>
@@ -148,7 +151,7 @@ function Tile({ icon, label, span, title, children }: { icon: string; label: str
         <Svg d={icon} size={15} />
       </span>
       <div style={{ minWidth: 0, flex: 1 }}>
-        <div style={CARD_LABEL}>{label}</div>
+        <div style={HEADING}>{label}</div>
         <div style={{ ...line, marginTop: 2, fontSize: 13.5, fontWeight: 600, lineHeight: 1.4 }}>{children}</div>
       </div>
     </div>
@@ -431,12 +434,11 @@ export default function ProfilePage({ userId }: { userId?: string } = {}) {
   // ── Needs attention ───────────────────────────────────────────────────────
   const attentionCard = (
     // Fills the right column under the teal card; a longer list scrolls inside the card
-    <Card title="Needs attention" icon={ALERT} style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }} sub={attention.length ? `${attention.length} detail${attention.length === 1 ? '' : 's'} to update` : 'Your profile is complete'}
+    <Card title="Needs attention" icon={ALERT} style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }} sub={attention.length ? `${attention.length} detail${attention.length === 1 ? '' : 's'} to update` : undefined}
       right={attention.length > 0 && !locked && !other && <button type="button" style={{ ...btn(true), padding: '6px 12px', fontSize: 12 }} onClick={fixIssues}>Update now</button>}>
       {attention.length === 0 ? (
-        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 10, color: '#15803D' }}>
-          <span style={{ width: 48, height: 48, borderRadius: 14, background: '#DCF5E5', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Svg d={CHECK} size={26} /></span>
-          <span style={{ fontSize: 13, fontWeight: 600 }}>Every detail is filled in.</span>
+        <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#15803D' }}>
+          <span role="img" aria-label="Your profile is complete" title="Your profile is complete" style={{ width: 48, height: 48, borderRadius: 14, background: '#DCF5E5', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Svg d={CHECK} size={26} /></span>
         </div>
       ) : (
         <>
@@ -489,7 +491,7 @@ export default function ProfilePage({ userId }: { userId?: string } = {}) {
       {(
         <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '14px 28px' }}>
           <div style={{ flexShrink: 0 }}>
-            <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.04em', textTransform: 'uppercase' }}>Total per month</div>
+            <div style={HEADING}>Total per month</div>
             <div style={{ marginTop: 4, fontSize: 30, fontWeight: 700, letterSpacing: '-0.02em', lineHeight: 1 }}>
               <span style={{ fontSize: 15, fontWeight: 600, color: GOLD, marginRight: 6 }}>PKR</span>{Math.round(salaryTotal).toLocaleString('en-PK')}
             </div>
