@@ -182,7 +182,7 @@ function SheetHome({ sheet, month, setMonth, canApprove, canSubmit, departments,
       {sheet && (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 12 }}>
           <Kpi onClick={() => document.getElementById('payroll-sheet-top')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} label="Employees" value={t.employees} tone={[NAVY, '#E8EEF7']}
-            note={sheet.lines.length > t.employees ? `${sheet.lines.length - t.employees} left out` : `${sheet.workingDays} working days`} />
+            note={sheet.lines.length > t.employees ? `${sheet.lines.length - t.employees} as arrears next month` : `${sheet.workingDays} working days`} />
           <Kpi onClick={() => document.getElementById('payroll-sheet-top')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} label="Gross salary" value={whole(t.gross)} tone={[TEAL, '#E0F2F4']} note={`Basic ${whole(t.basicForMonth)}`} />
           <Kpi onClick={() => go('entries')} label="Bonus" value={whole(bonusOf(t.items))} tone={['#6D28D9', '#EDE9FE']} note={bonusPeople ? `${bonusPeople} employee${bonusPeople === 1 ? '' : 's'}` : 'No bonus this month'} />
           <Kpi onClick={() => go('entries')} label="Deductions" value={whole(t.deductions)} tone={['#B91C1C', '#FDECEC']} note={`QA Dock ${whole(qaCol ? t.items?.[qaCol.id] ?? 0 : 0)}`} />
@@ -304,7 +304,7 @@ function Sheet({ sheet, month, setMonth, departments, onRow, onVoucher }) {
         key: c.key, label: c.label, width: fit(c), align: c.money ? 'right' : c.days ? 'center' : 'left',
         cellStyle: { fontWeight: c.tone === 'bold' || c.tone === 'net' || c.key === 'name' ? 800 : c.money || c.days ? 600 : 500, color: tone[c.tone] ?? (c.key === 'name' ? NAVY : '#1a1a1a'), background: c.tone === 'net' ? '#F0FAFB' : undefined },
         render: l => c.key === 'vouchers' ? <span title={c.get(l)}>{(l.vouchers ?? []).map((v, i) => <span key={v.id}>{i > 0 && ', '}<button type="button" onClick={e => { e.stopPropagation(); onVoucher(v.id) }} style={{ border: 'none', background: 'none', padding: 0, font: 'inherit', cursor: 'pointer', color: '#0E5F6E', fontWeight: 700, textDecoration: 'underline' }}>{v.voucherNumber}</button></span>)}</span>
-          : c.key === 'name' && l.excluded ? <span>{l.name} <Chip>{l.held ? 'Arrears next month' : 'Left out'}</Chip></span> : c.money ? amount(c.get(l)) : c.get(l),
+          : c.key === 'name' && l.excluded ? <span>{l.name} <Chip>Arrears next month</Chip></span> : c.money ? amount(c.get(l)) : c.get(l),
       })),
     ]
   }, [visible, rows])

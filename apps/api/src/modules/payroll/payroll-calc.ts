@@ -265,7 +265,7 @@ export function computeLine(a: {
   staff: StaffIn; workingDates: string[]; days: Map<string, DayIn>; today: string
   extra?: { travelling?: number; other?: number; lateDock?: number }   // Fines & Bonuses entries under the built-in columns
   settings: PayrollSettings; items: ItemIn[]; entries: Record<string, number>
-  override?: { extraPaidLeaves?: number; spareHalfDays?: number; unpaidDays?: number; excluded?: boolean; held?: boolean }
+  override?: { extraPaidLeaves?: number; spareHalfDays?: number; unpaidDays?: number; held?: boolean }
   /** Statutory items: the slabs and the tax year so far, loan instalments due, and other taxable money paid with this month (a final settlement) */
   statutory?: { slabs: TaxSlab[]; so: TaxSoFar; loans: { id: string; due: number }[]; extraTaxable?: number }
 }): Line {
@@ -379,8 +379,8 @@ export function computeLine(a: {
     lateDays, lateMinutes: lateList.reduce((s, l) => s + l.minutes, 0), lateList,
     basic: staff.basic, perDay: r2(perDay), basicForMonth, punctuality, travelling, other,
     items, lateDock: lateDock_, gross: grossAll, deductions, net: grossAll - deductions,
-    // Held = paid as arrears next month: left out of this month's totals like an excluded line
-    extraPaidLeaves, excluded: !!(a.override?.excluded || a.override?.held), held: !!a.override?.held, salaryMissing: staff.basic <= 0,
+    // Held = paid as arrears next month: excluded from this month's totals. Someone not to be paid is disabled in My Team (user, 2026-12-26)
+    extraPaidLeaves, excluded: !!a.override?.held, held: !!a.override?.held, salaryMissing: staff.basic <= 0,
     ...(staff.attendance ? {} : { unpaidDays }),
     ...(Object.keys(employer).length ? { employer } : {}), ...(loans.length ? { loans } : {}),
   }

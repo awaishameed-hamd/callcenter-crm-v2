@@ -180,10 +180,7 @@ export function StaffView({ sheet, month, line: l, flash, onBack, onChanged, onA
                   </div>
                 </div>
               )}
-              <label style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 12.5, fontWeight: 700, color: NAVY, cursor: 'pointer' }}>
-                <Toggle checked={l.excluded && !l.held} disabled={saving} onChange={v => override({ excluded: v })} />Leave out of this month's payroll
-              </label>
-              <label style={{ display: 'flex', alignItems: 'flex-start', gap: 10, fontSize: 12.5, fontWeight: 700, color: NAVY, cursor: 'pointer', marginTop: 14, paddingTop: 14, borderTop: '1px solid #EEF1F5' }}>
+              <label style={{ display: 'flex', alignItems: 'flex-start', gap: 10, fontSize: 12.5, fontWeight: 700, color: NAVY, cursor: 'pointer', paddingTop: 14, borderTop: '1px solid #EEF1F5' }}>
                 <Toggle checked={!!l.held} disabled={saving} onChange={v => override({ held: v })} />
                 <span>Pay as arrears next month<div style={{ fontSize: 11, color: '#94A3B8', fontWeight: 500 }}>Not paid this month; added to next month as Arrears when this month is approved</div></span>
               </label>
@@ -321,8 +318,8 @@ export function Slip({ sheet, l }) {
         <div style={{ display: 'flex', alignItems: 'center', gap: 14, paddingBottom: 16, borderBottom: `1px solid ${LINE}` }}>
           <img src={brand.logo} alt="" style={{ height: 50, maxWidth: 150, objectFit: 'contain', display: 'block' }} />
           <div style={{ flex: 1, minWidth: 0 }}>
-            {/* Named in full, not var(--amasis): slipPdf takes along only the fonts it finds named here */}
-            <div style={{ fontFamily: "'Amasis MT Pro', 'Bitter', serif", fontSize: 24, fontWeight: 700, color: NAVY, letterSpacing: '0.01em', lineHeight: 1, whiteSpace: 'nowrap' }}>{brand.name.toUpperCase()}</div>
+            {/* Written as the main side bar writes it (user, 2026-12-26). The font is named in full: slipPdf takes along only the fonts it finds named here */}
+            <div style={{ fontFamily: "'Ethnocentric Rg', sans-serif", fontSize: 21, fontWeight: 300, color: NAVY, letterSpacing: '0.01em', lineHeight: 1, whiteSpace: 'nowrap' }}>{brand.name.toUpperCase().replace('META VOICE', 'META-VOICE')}</div>
             <div style={{ fontSize: 11, color: SOFT, marginTop: 4 }}>{brand.address}</div>
           </div>
           <div style={{ textAlign: 'right' }}>
