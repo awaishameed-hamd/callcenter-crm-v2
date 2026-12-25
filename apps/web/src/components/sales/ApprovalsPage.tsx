@@ -5,7 +5,7 @@ import { CustomerStatus, CANCEL_REASONS } from '@crm/shared'
 import Toast from '@/components/ui/Toast'
 import DateInput from '@/components/ui/DateInput'
 import StyledSelect from '@/components/ui/StyledSelect'
-import { PageTitle, pillBtn, BackButton, HeadPills, HEAD_BTN } from '@/components/ui/PageChrome'
+import { PageTitle, pillBtn, BackButton, HeadPills, PILL_BOX } from '@/components/ui/PageChrome'
 import { useAuth } from '@/contexts/AuthContext'
 import { useLayout } from '@/components/layout/AppLayout'
 import { useAutoRefresh } from '@/hooks/useAutoRefresh'
@@ -276,13 +276,15 @@ export default function ApprovalsPage() {
 
   const viewSwitch = <HeadPills value={view} onChange={v => { setView(v); setSelected(null) }} options={[['default', 'Default'], ['list', 'List View']]} />
   // Final stage in bulk: approve from the client's sheet, reject a client's sales by date. Back last, in the corner
+  // Boxed and sized as the other pills of the row (user, 2026-12-25)
+  const batchPill = (bg: string): React.CSSProperties => ({ ...barBtn(bg), padding: '5px 11px', fontSize: 11, borderRadius: 6 })
   const topRight = (
     <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 6, flexShrink: 0 }}>
       {isFinalApprover && (
-        <>
-          <button onClick={() => setBatch('approve')} style={{ ...barBtn(GREEN), height: HEAD_BTN.height }} title="Approve the sales on the client's sheet">Batch Approve</button>
-          <button onClick={() => setBatch('reject')} style={{ ...barBtn(RED), height: HEAD_BTN.height }} title="Reject a client's waiting sales by date">Batch Reject</button>
-        </>
+        <div style={PILL_BOX}>
+          <button onClick={() => setBatch('approve')} style={batchPill(GREEN)} title="Approve the sales on the client's sheet">Batch Approve</button>
+          <button onClick={() => setBatch('reject')} style={batchPill(RED)} title="Reject a client's waiting sales by date">Batch Reject</button>
+        </div>
       )}
       {/* A sale opened from the List View goes back to the list */}
       <BackButton onBack={list && selected ? () => setSelected(null) : undefined} />
