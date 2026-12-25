@@ -7,7 +7,6 @@
 import { useState } from 'react'
 import { P } from '@/lib/palette'
 import { apiPut, errMsg } from '@/lib/api'
-import { FilterButton } from '@/components/ui/PageChrome'
 import { SALE_HEAD_DEFAULT, inkOn } from '@/lib/saleHead'
 import { ColorPicker } from '@/components/ui/ColorPicker'
 import StyledSelect from '@/components/ui/StyledSelect'
@@ -16,6 +15,8 @@ import { FONT, IC, HUES, DURATIONS, Btn, ErrorBox, Panel, Pill, ScreenHead, STAT
 
 const TONES = { ...RESULT, ...STATUS }
 const HEADS: [HeadOf | '', string][] = [['', 'All Interviews'], ['schedule', 'Schedule Interview'], ['walkin', 'Walk-in'], ['form', 'Interview Form']]
+/** PillSelect's look: solid navy, so it reads on whatever heading colour is picked */
+const pill: React.CSSProperties = { padding: '4px 12px', borderRadius: 40, border: 0, background: P.navy, color: '#fff', fontFamily: FONT, fontSize: 12, fontWeight: 600, whiteSpace: 'nowrap', cursor: 'pointer' }
 const sub: React.CSSProperties = { margin: '0 0 8px', fontSize: 12.5, fontWeight: 700, color: P.navy, fontFamily: FONT }
 const note: React.CSSProperties = { margin: '4px 0 0', fontSize: 11.5, fontWeight: 600, color: P.teal, fontFamily: FONT }
 
@@ -71,7 +72,7 @@ export default function InterviewSettings({ saved, onBack, onSaved, notify }: {
       <ScreenHead title="Interview Settings" onBack={back} actions={dirty && <Btn tone="primary" icon={IC.check} onClick={save} disabled={busy}>{busy ? 'Saving...' : 'Save Settings'}</Btn>} />
       <ErrorBox text={error} />
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 420px), 1fr))', gap: 12, alignItems: 'start' }}>
-        <Panel title="Colours" icon={IC.star} action={(s.headColor || Object.keys({ ...s.heads, ...s.colors }).length > 0) && <FilterButton onClick={() => set({ headColor: '', heads: {}, colors: {} })}>Standard Colours</FilterButton>}>
+        <Panel title="Colours" icon={IC.star} action={(s.headColor || Object.keys({ ...s.heads, ...s.colors }).length > 0) && <button type="button" onClick={() => set({ headColor: '', heads: {}, colors: {} })} style={pill}>Standard Colours</button>}>
           <p style={sub}>Headings</p>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '8px 20px' }}>
             {HEADS.map(([k, label]) => {
