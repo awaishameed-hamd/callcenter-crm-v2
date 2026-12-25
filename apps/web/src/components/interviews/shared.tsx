@@ -7,7 +7,7 @@ import { useEffect, useState } from 'react'
 import { P } from '@/lib/palette'
 import { pillBtn, PageTitle, HEAD_BTN, FilterDate } from '@/components/ui/PageChrome'
 import PillSelect from '@/components/ui/PillSelect'
-import { Svg, Info, withAlpha, popFill, POP_EYEBROW, POP_TITLE, HEAD, HEAD_INK, BEBAS, CRISP } from '@/components/sales/saleUi'
+import { Svg, Info, popFill, POP_EYEBROW, POP_TITLE, HEAD, HEAD_INK, BEBAS, CRISP } from '@/components/sales/saleUi'
 import { addDaysStr, monthStartStr, periodDates, weekStartStr } from '@/lib/format'
 import { inkOn } from '@/lib/saleHead'
 import { useCompact } from '@/hooks/useMediaQuery'
@@ -65,8 +65,9 @@ export interface Meta { forms: FormSummary[]; interviewers: (Person & { role: st
 export type HeadOf = 'schedule' | 'walkin' | 'form'
 /** Interviews, Settings: what Admin can change. An empty heading colour is the Sale Form's; `colors` holds only what was picked. */
 export interface IvSettings {
-  headColor: string; heads: Partial<Record<HeadOf, string>>; colors: Partial<Record<Status | Result, string>>; autoRejectDays: number; reminderMinutes: number; durationMin: number
+  headColor: string; heads: Partial<Record<HeadOf, string>>; bars: Partial<Record<HeadOf, string>>; colors: Partial<Record<Status | Result, string>>; autoRejectDays: number; reminderMinutes: number; durationMin: number
   sources: string[]; shifts: string[]; education: string[]; office: string; emailNote: string
+  emails: { invite: string; reschedule: string; cancel: string; cancelEnd: string }
 }
 export const DURATIONS = [15, 20, 30, 45, 60, 90].map(n => ({ value: String(n), label: `${n} minutes` }))
 
@@ -85,9 +86,14 @@ export const HUES: Record<Status | Result, [string, string, string, string]> = {
 const tone = (k: Status | Result) => { const [label, bg, text, color] = HUES[k]; return { label, bg: `var(--iv-${k}-bg, ${bg})`, text: `var(--iv-${k}-ink, ${text})`, color: `var(--iv-${k}, ${color})` } }
 export const STATUS = { SCHEDULED: tone('SCHEDULED'), ARRIVED: tone('ARRIVED'), COMPLETED: tone('COMPLETED'), NO_SHOW: tone('NO_SHOW'), CANCELLED: tone('CANCELLED') }
 export const RESULT = { PENDING: tone('PENDING'), SELECTED: tone('SELECTED'), REJECTED: tone('REJECTED'), ON_HOLD: tone('ON_HOLD') }
+/** "30,132,150" of a hex colour, for a fade */
+export const rgb = (hex: string) => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)).join(',')
+/** The strip behind a candidate's name: solid, then fading out to the right */
+export const barFill = (c: string) => `linear-gradient(90deg, ${[[1, 0], [1, 48], [0.88, 58], [0.62, 69], [0.36, 79], [0.16, 88], [0.05, 95], [0, 100]].map(([a, at]) => `rgba(${c},${a}) ${at}%`).join(', ')})`
 /** The colours picked in Settings, as the variables the pills and headings above read: put on the box around a screen. */
 export const paint = (s?: IvSettings, on?: HeadOf): React.CSSProperties => Object.fromEntries([
   ...[(on && s?.heads[on]) || s?.headColor].flatMap(c => (c ? [['--sale-head', c], ['--sale-head-ink', inkOn(c)]] : [])),
+  ...[on && s?.bars[on]].flatMap(c => (c ? [['--iv-bar', rgb(c)], ['--iv-bar-ink', inkOn(c)]] : [])),
   ...Object.entries(s?.colors ?? {}).flatMap(([k, c]) => [[`--iv-${k}`, c], [`--iv-${k}-bg`, `color-mix(in srgb, ${c} 16%, #fff)`], [`--iv-${k}-ink`, `color-mix(in srgb, ${c} 45%, #000)`]]),
 ])
 export const QTYPE_LABEL: Record<QType, string> = {
@@ -279,11 +285,11 @@ export const Empty = ({ children }: { children: React.ReactNode }) => <div style
 
 /** New Sale's summary bar for a candidate: the name on a teal fade, a few facts, the buttons; `below` is a second strip. */
 export function CandidateBar({ eyebrow, name, sub, below, children }: { eyebrow: string; name: string; sub: string; below?: React.ReactNode; children: React.ReactNode }) {
-  const compact = useCompact(), fade = (a: number, at: number) => `${withAlpha(P.teal, a)} ${at}%`
+  const compact = useCompact()
   return (
     <div style={{ background: '#fff', borderRadius: 14, overflow: 'hidden', marginBottom: 12, border: `1px solid ${P.border}`, boxShadow: '0 8px 22px -18px rgba(19,46,87,0.6)', fontFamily: FONT }}>
       <div style={{ display: 'flex', alignItems: 'stretch', flexWrap: compact ? 'wrap' : 'nowrap' }}>
-        <div style={{ padding: '10px 80px 10px 20px', minWidth: 230, flexShrink: 0, color: '#fff', background: `linear-gradient(90deg, ${fade(1, 0)}, ${fade(1, 48)}, ${fade(0.88, 58)}, ${fade(0.62, 69)}, ${fade(0.36, 79)}, ${fade(0.16, 88)}, ${fade(0.05, 95)}, ${fade(0, 100)})` }}>
+        <div style={{ padding: '10px 80px 10px 20px', minWidth: 230, flexShrink: 0, color: 'var(--iv-bar-ink, #fff)', background: barFill(`var(--iv-bar, ${rgb(P.teal)})`) }}>
           <p style={{ margin: 0, fontSize: 10.5, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', opacity: 0.9 }}>{eyebrow}</p>
           <p title={name} style={{ margin: '3px 0 0', fontFamily: BEBAS, ...CRISP, fontSize: 22, letterSpacing: '0.05em', lineHeight: 1.05, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: 230 }}>{name}</p>
           <p style={{ margin: '1px 0 0', fontSize: 12, opacity: 0.9 }}>{sub}</p>

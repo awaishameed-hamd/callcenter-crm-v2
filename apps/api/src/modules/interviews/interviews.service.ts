@@ -14,7 +14,7 @@ const cap = (v: string | null | undefined) => (v ? properCase(v) : v)
 import { PKT_TZ, todayIn, isYmd, parseYmd, zonedToUtc, dayRangeUtc, monthStart, addDays, dateOnly } from '../../common/utils/time'
 import { byDisplayName } from '../../common/crypto/prisma-encryption'
 import { searchFilter } from '../../common/crypto/crypto'
-import { interviewSettings, saveInterviewSettings } from './interview-settings'
+import { interviewSettings, saveInterviewSettings, changeInterviewChoice, emailWords } from './interview-settings'
 
 export const KINDS    = ['SCHEDULED', 'WALK_IN'] as const
 export const STATUSES = ['SCHEDULED', 'ARRIVED', 'COMPLETED', 'NO_SHOW', 'CANCELLED'] as const
@@ -137,7 +137,8 @@ export class InterviewsService {
     try {
       await this.email.sendInterviewEmail(kind, to, {
         name: iv.candidate.fullName, position: iv.position, when: iv.scheduledAt ? fmtWhen(iv.scheduledAt) : '',
-        mode: iv.mode, location: iv.location || (iv.mode === 'In person' ? s.office : null), reason: reason ?? null, note: s.emailNote,
+        mode: iv.mode, location: iv.location || (iv.mode === 'In person' ? s.office : null), reason: reason ?? null,
+        lead: s.emails[kind], note: kind === 'cancel' ? s.emails.cancelEnd : s.emailNote,
       })
       await this.event(interviewId, 'EMAIL_SENT', actorId, `${kind === 'invite' ? 'Invitation' : kind === 'reschedule' ? 'New time' : 'Cancellation'} emailed to ${to}`)
     } catch {
@@ -295,6 +296,22 @@ export class InterviewsService {
 
   /** Admin only: the controller's role check. */
   saveSettings(b: Record<string, any>) { return saveInterviewSettings(this.prisma, b) }
+
+  /** The email as a candidate would get it, with the wording being typed in Settings. Admin only, as above. */
+  previewEmail(b: Record<string, any>) {
+    const kind = b.kind === 'cancel' || b.kind === 'reschedule' ? b.kind : 'invite', s = emailWords(b)
+    const { subject, html } = this.email.interviewEmail(kind, {
+      name: 'Candidate Name', position: 'Auto Insurance Agent', when: fmtWhen(new Date(Date.now() + 86_400_000)), mode: 'In person', location: s.office,
+      lead: s.emails[kind as 'invite'], note: kind === 'cancel' ? s.emails.cancelEnd : s.emailNote,
+    })
+    return { subject, html }
+  }
+
+  /** A choice added to or removed from a dropdown of the candidate form, by anyone on the HR desk. */
+  changeChoice(actor: Actor, b: Record<string, any>) {
+    assertHrDesk(actor)
+    return changeInterviewChoice(this.prisma, b)
+  }
 
   /** Forms, staff and settings for the Interviews screens. */
   async meta(actor: Actor) {

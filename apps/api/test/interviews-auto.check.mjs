@@ -9,6 +9,7 @@ if (!/localhost|127\.0\.0\.1/.test(process.env.DATABASE_URL)) throw new Error('L
 const { PrismaClient } = require('@prisma/client')
 const { InterviewsService } = require('../dist/modules/interviews/interviews.service.js')
 const { INTERVIEW_DEFAULTS, interviewSettings } = require('../dist/modules/interviews/interview-settings.js')
+const { EmailService } = require('../dist/modules/email/email.service.js')
 const AUTO_REJECT_DAYS = INTERVIEW_DEFAULTS.autoRejectDays
 const { UsersService } = require('../dist/modules/users/users.service.js')
 
@@ -83,12 +84,31 @@ try {
   await mailer.mail(four.id, 'invite', admin.id)
   await db.interview.update({ where: { id: four.id }, data: { mode: 'Phone' } }); await mailer.mail(four.id, 'invite', admin.id)
   check('the invitation carries the office and the closing lines, a phone interview no office', mails[0]?.location === '5 Test Road' && mails[0].note === 'Bring a pen.' && !mails[1]?.location, mails)
-  const bad = [{ headColor: 'red' }, { colors: { SELECTED: 'url(x)' } }, { heads: { form: 'blue' } }, { sources: [] }, { sources: 'x' }, { shifts: ['x'.repeat(41)] }, { autoRejectDays: -1 }, { reminderMinutes: 1 }]
+  const bad = [{ headColor: 'red' }, { colors: { SELECTED: 'url(x)' } }, { heads: { form: 'blue' } }, { bars: { form: '#12' } }, { office: 'x'.repeat(256) }, { emails: { invite: 'x'.repeat(1001) } }, { autoRejectDays: -1 }, { reminderMinutes: 1 }]
   const let_in = []
   for (const p of bad) if (!await refused(() => set(p))) let_in.push(p)
   check('settings that make no sense are refused', !let_in.length, let_in)
-  const ok = await set({ headColor: '#112233', heads: { walkin: '#445566', other: '#000000' }, colors: { SELECTED: '#00FF00', OTHER: '#000000' }, sources: [' Friend ', 'Friend', 'Other'] })
-  check('colours and choices are kept, cleaned', ok.headColor === '#112233' && JSON.stringify(ok.heads) === '{"walkin":"#445566"}' && JSON.stringify(ok.colors) === '{"SELECTED":"#00FF00"}' && ok.sources.join() === 'Friend,Other' && (await svc.meta(admin)).settings.headColor === '#112233', ok)
+  const ok = await set({ headColor: '#112233', heads: { walkin: '#445566', other: '#000000' }, colors: { SELECTED: '#00FF00', OTHER: '#000000' }, bars: { form: '#778899', other: '#000000' }, sources: ['Not here'], office: ' ', emails: { cancel: '' } })
+  check('colours are kept, cleaned; a text left empty goes back to the standard one, and the dropdowns are not changed from here', ok.headColor === '#112233' && JSON.stringify(ok.heads) === '{"walkin":"#445566"}' && JSON.stringify(ok.colors) === '{"SELECTED":"#00FF00"}' && JSON.stringify(ok.bars) === '{"form":"#778899"}' && ok.sources.join() === base.sources.join() && ok.office === base.office && ok.emails.cancel === base.emails.cancel && (await svc.meta(admin)).settings.headColor === '#112233', ok)
+
+  const hr = { id: admin.id, role: 'MANAGER', managerType: 'HR Manager' }, choose = (b, who = hr) => svc.changeChoice(who, { list: 'sources', ...b })
+  await Promise.all(['Friend', 'Job Fair', 'friend '].map(value => choose({ value })))
+  const added = (await interviewSettings(db)).sources.slice(base.sources.length).map(x => x.toLowerCase()).sort().join()
+  check('HR adds choices, two at once both kept, one spelling once', added === 'friend,job fair', added)
+  const less = await choose({ value: 'FRIEND', remove: true })
+  check('HR removes a choice, and the colours stay', !less.sources.some(x => /friend/i.test(x)) && less.headColor === '#112233', less)
+  const wrong = [() => choose({ value: 'X' }, { ...agent }), () => choose({ value: 'X' }, { ...hr, managerType: 'Floor Manager' }), () => choose({ value: ' ' }), () => choose({ value: 'x'.repeat(61) }), () => choose({ list: 'office', value: 'X' })]
+  const passed = []
+  for (const [i, f] of wrong.entries()) if (!await refused(f)) passed.push(i)
+  check('an agent, a floor manager, an empty or too long choice and another setting are refused', !passed.length, passed)
+
+  const post = new EmailService({ get: () => undefined }), to = { name: 'Ali', position: 'Agent <b>', when: 'Mon 3 PM', mode: 'In person', location: base.office }
+  const invite = post.interviewEmail('invite', { ...to, lead: base.emails.invite, note: base.emailNote }), gone = post.interviewEmail('cancel', { ...to, lead: base.emails.cancel, note: base.emails.cancelEnd })
+  check('the standard emails read as before, with the office address', invite.text.includes('interview for the Agent <b> position at Meta Voice.') && invite.text.includes(`Where: ${base.office}`) && gone.text.includes('position at Meta Voice, set for Mon 3 PM, has been cancelled.') && !gone.text.includes('Where:'), [invite.text, gone.text])
+  const odd1 = post.interviewEmail('invite', { ...to, lead: '<script>x</script> {position}\nSecond line', note: 'End {when}' }).html
+  check('typed wording is never HTML; line breaks are kept', !odd1.includes('<script>') && odd1.includes('<strong>Agent &lt;b&gt;</strong><br>Second line') && odd1.includes('End Mon 3 PM'))
+  const shown = new InterviewsService(db, post).previewEmail({ kind: 'reschedule', emails: { reschedule: 'Moved, {position}.' } })
+  check('the preview shows the wording being typed', shown.html.includes('Moved, <strong>Auto Insurance Agent</strong>.') && shown.html.includes('LGFS-2') && /New time/.test(shown.subject), shown.subject)
 
   const odd = `Spelling ${tag}`
   for (const position of [odd, odd, `${odd.toLowerCase()} `]) await mk({ position, status: 'ARRIVED', createdAt: new Date('2001-01-05T08:00:00Z') })

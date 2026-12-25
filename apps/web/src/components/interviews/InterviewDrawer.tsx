@@ -192,7 +192,7 @@ export default function InterviewDrawer({ id, meta, forms, onClose, onChanged, o
   const c = iv?.candidate
   const upcoming = st === 'SCHEDULED' && iv?.scheduledAt
 
-  if (iv && modal === 'candidate') return <CandidateModal mode="edit" meta={meta} interview={iv} onClose={() => setModal(null)} onSaved={x => after(x, 'Candidate updated')} />
+  if (iv && modal === 'candidate') return <CandidateModal mode="edit" meta={meta} interview={iv} onClose={() => setModal(null)} onLists={onChanged} onSaved={x => after(x, 'Candidate updated')} />
 
   return (
     <>

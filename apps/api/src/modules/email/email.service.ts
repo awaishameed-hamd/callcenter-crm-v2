@@ -1,6 +1,10 @@
 import { Injectable, Logger } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 
+type InterviewMail = 'invite' | 'reschedule' | 'cancel'
+/** `lead` opens the email and `note` ends it, as worded in Interviews, Settings */
+interface InterviewMailData { name: string; position: string; when: string; mode: string; location?: string | null; reason?: string | null; lead: string; note: string }
+
 /**
  * Outgoing email through Resend (resend.com), the same provider argroup uses. It calls Resend's
  * REST API directly, so no SDK is needed. Without RESEND_API_KEY nothing is sent and a warning is
@@ -37,20 +41,24 @@ export class EmailService {
   }
 
   /** Interview invitation, new time, or cancellation for a candidate. */
-  async sendInterviewEmail(kind: 'invite' | 'reschedule' | 'cancel', to: string, d: { name: string; position: string; when: string; mode: string; location?: string | null; reason?: string | null; note: string }) {
+  async sendInterviewEmail(kind: InterviewMail, to: string, d: InterviewMailData) {
     if (!this.apiKey) throw new Error('Email is not configured')
+    const { subject, html, text } = this.interviewEmail(kind, d)
+    await this.send(to, subject, html, text)
+  }
+
+  /** The email itself, also shown in Interviews, Settings. */
+  interviewEmail(kind: InterviewMail, d: InterviewMailData) {
     const where = d.mode === 'In person' ? (d.location || 'the Meta Voice office') : d.mode === 'Phone' ? 'over the phone (we will call you)' : `by video call${d.location ? ` (${d.location})` : ''}`
     const subject = kind === 'invite' ? `Your interview at Meta Voice: ${d.when}`
       : kind === 'reschedule' ? `New time for your Meta Voice interview: ${d.when}`
       : 'Your Meta Voice interview has been cancelled'
-    const lead = kind === 'invite' ? `Thank you for applying. We would like to invite you for an interview for the <strong>${this.esc(d.position)}</strong> position at Meta Voice.`
-      : kind === 'reschedule' ? `Your interview for the <strong>${this.esc(d.position)}</strong> position at Meta Voice has been moved to a new time.`
-      : `Your interview for the <strong>${this.esc(d.position)}</strong> position at Meta Voice, set for ${this.esc(d.when)}, has been cancelled.`
     const rows = kind === 'cancel' ? [] : [['Position', d.position], ['Date and time', `${d.when} (Pakistan time)`], ['Where', where]]
-    const tail = kind === 'cancel' ? 'We will contact you if a new time is arranged.'
-      : d.note
-    const text = [`Dear ${d.name},`, '', lead.replace(/<[^>]+>/g, ''), ...rows.map(([k, v]) => `${k}: ${v}`), ...(d.reason ? [`Note: ${d.reason}`] : []), '', tail, '', 'Meta Voice HR'].join('\n')
-    await this.send(to, subject, this.interviewHtml(d.name, lead, rows, d.reason ?? null, tail), text)
+    // {position} and {when} of the wording; what is typed is never taken as HTML
+    const fill = (t: string) => t.replace(/\{(position|when)\}/g, (_, k: 'position' | 'when') => d[k])
+    const rich = (t: string) => this.esc(t).replace(/\{(position|when)\}/g, (_, k) => (k === 'position' ? `<strong>${this.esc(d.position)}</strong>` : this.esc(d.when))).replace(/\r?\n/g, '<br>')
+    const text = [`Dear ${d.name},`, '', fill(d.lead), ...rows.map(([k, v]) => `${k}: ${v}`), ...(d.reason ? [`Note: ${d.reason}`] : []), '', fill(d.note), '', 'Meta Voice HR'].join('\n')
+    return { subject, text, html: this.interviewHtml(d.name, rich(d.lead), rows, d.reason ?? null, rich(d.note)) }
   }
 
   /**
@@ -74,6 +82,7 @@ export class EmailService {
 
   private esc(s: string) { return s.replace(/[<>&"]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]!)) }
 
+  /** `lead` and `tail` come as safe HTML */
   private interviewHtml(name: string, lead: string, rows: string[][], reason: string | null, tail: string) {
     const FONT = "'Aptos','Segoe UI',Helvetica,Arial,sans-serif", NAVY = '#132E57', TEAL = '#1E8496', BODY = '#44526B', MUTED = '#8A97AB', BORDER = '#E4E8EF'
     const table = rows.length ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:18px 0 4px;border:1px solid ${BORDER};border-radius:8px;">${rows.map(([k, v], i) =>
@@ -85,7 +94,7 @@ export class EmailService {
 <tr><td style="padding:18px 40px 0;font-family:${FONT};font-size:11pt;line-height:1.65;color:${BODY};">
 <p style="margin:0 0 12px;color:${NAVY};">Dear <strong>${this.esc(name)}</strong>,</p><p style="margin:0;">${lead}</p>${table}
 ${reason ? `<p style="margin:12px 0 0;padding:10px 14px;background:#F4F8FA;border-left:3px solid ${TEAL};border-radius:4px;">${this.esc(reason)}</p>` : ''}
-<p style="margin:16px 0 0;">${this.esc(tail)}</p></td></tr>
+<p style="margin:16px 0 0;">${tail}</p></td></tr>
 <tr><td style="padding:22px 40px 30px;"><div style="border-top:1px solid ${BORDER};padding-top:14px;font-family:${FONT};font-size:9pt;color:${MUTED};"><p style="margin:0;color:${NAVY};font-weight:600;">Meta Voice HR</p></div></td></tr>
 </table></td></tr></table></body></html>`
   }

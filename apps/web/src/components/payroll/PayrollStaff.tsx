@@ -6,6 +6,7 @@
 // fines and bonuses, the payment and the late days.
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { OFFICE_ADDRESS } from '@crm/shared'
 import { Panel, get, put, errText } from '@/components/accounting/arShared'
 import { usePaperActions } from '@/components/accounting/papers'
 import { EntryDelete } from './PayrollTabs'
@@ -206,7 +207,6 @@ const Row = ({ k, v, color = NAVY, strong = false }) => (
 
 // ── The slip ─────────────────────────────────────────────────────────────────
 
-const OFFICE = 'Office# LGFS-2, 62A, Nadra Service Center, Rawalpindi'   // shortcut: fixed address from the old slip; move to settings if a branch opens
 const OUTFIT = "'Outfit', 'Aptos', sans-serif"
 const INK = '#111827', SOFT = '#6B7280', LINE = '#E5E7EB'
 const BOX = { background: '#fff', borderRadius: 16, border: '1px solid #E6EAF0', boxShadow: '0 4px 16px rgba(19,46,87,0.06)', position: 'relative', overflow: 'hidden' }
@@ -277,7 +277,7 @@ export function Slip({ sheet, l }) {
           <img src="/logo.png" alt="" style={{ height: 50, display: 'block' }} />
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontFamily: "'Ethnocentric Rg', sans-serif", fontSize: 22, fontWeight: 300, color: NAVY, letterSpacing: '0.01em', lineHeight: 1, whiteSpace: 'nowrap' }}>META-VOICE</div>
-            <div style={{ fontSize: 11, color: SOFT, marginTop: 4 }}>{OFFICE}</div>
+            <div style={{ fontSize: 11, color: SOFT, marginTop: 4 }}>{OFFICE_ADDRESS}</div>
           </div>
           <div style={{ textAlign: 'right' }}>
             <div style={{ fontSize: 11, color: SOFT }}>Payslip for the month</div>

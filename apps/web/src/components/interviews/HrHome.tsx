@@ -32,7 +32,7 @@ const SECTIONS: { label: string; tone: keyof typeof TONES; go: Go; items: { labe
   { label: 'Decisions', tone: 'gold', go: { lane: 'decide' }, items: lanesOf('decisions').map(l => ({ label: LANES[l].label, go: { lane: l } })) },
   { label: 'Dashboard', tone: 'purple', go: { screen: 'dashboard' }, items: [] },
   { label: 'Interview Form', tone: 'brick', go: { screen: 'forms' }, items: [] },
-  { label: 'Settings', tone: 'navy', go: { screen: 'settings' }, items: [] },   // Admin only, last as on Payroll
+  { label: 'Settings', tone: 'navy', go: { screen: 'settings' }, items: [] },   // Admin only, on a line of its own under the others (user, 2026-12-25)
 ]
 
 const SHORTCUTS: [string, string, keyof typeof TONES, Go][] = [
@@ -105,7 +105,7 @@ export default function HrHome({ go, onOpen, onDrill, notify }: {
   const shown = useDates('h', 'week', ['today', 'week', 'month', 'custom'], true), { from, to } = shown
   const byWeek = useDates('c', 'quarter', PAST), fate = useDates('o', 'quarter', PAST), roles = useDates('n', 'quarter', PAST), sources = useDates('s', 'quarter', PAST)
   const keys = [...new Set([byWeek, fate, roles, sources].map(x => x.key))]
-  const dash = dashes[byWeek.key] ?? Object.values(dashes)[0]   // today's counts and the latest actions are the same in all
+  const dash = dashes[byWeek.key] ?? Object.values(dashes)[0]   // the latest actions are the same in all
   const loadList = async () => {
     // Still booked first, soonest on top; then the others, the latest first
     const [booked, all] = await Promise.all([apiGet<List>('/interviews', { view: 'scheduled', from, to }), apiGet<List>('/interviews', { view: 'all', from, to })])
@@ -135,7 +135,6 @@ export default function HrHome({ go, onOpen, onDrill, notify }: {
     ["Good evening! Let's give every candidate seen today a result before we close.", "Good evening! Wrap up today's interviews and line up tomorrow's."],
     ['Working late? Here is the whole desk at a glance, so you can call it a night soon.', "Still up? Tomorrow's interviews are lined up below."],
   ][slot][now.getDate() % 2]
-  const summary = dash ? `${dash.today} interview${dash.today === 1 ? '' : 's'} today, ${dash.upcoming} still to come, ${dash.waiting} waiting and ${dash.toDecide} to decide.` : ' '
 
   return (
     <div className="px-6 pt-4 pb-6" style={{ fontFamily: FONT, display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -145,11 +144,10 @@ export default function HrHome({ go, onOpen, onDrill, notify }: {
           <span style={{ marginLeft: 'auto' }}><BackButton clear /></span>
         </div>
         <p style={{ margin: '0', fontSize: 12, fontWeight: 600, color: P.teal }}>{now.toLocaleDateString('en-PK', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</p>
-        <p style={{ margin: '6px 0 2px', fontSize: 13.5, fontWeight: 600, color: P.navy }}>{greeting}</p>
-        <p style={{ margin: '0 0 16px', fontSize: 12.5, fontWeight: 700, color: P.teal }}>{summary}</p>
+        <p style={{ margin: '6px 0 16px', fontSize: 13.5, fontWeight: 600, color: P.navy }}>{greeting}</p>
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', maxWidth: 780 }}>
           {SECTIONS.filter(s => s.go.screen !== 'settings' || user?.role === 'ADMIN').map(s => (
-            <div key={s.label} style={{ position: 'relative', paddingBottom: 8 }} onMouseEnter={() => setHover(s.label)} onMouseLeave={() => setHover(null)}>
+            <div key={s.label} style={{ position: 'relative', paddingBottom: 8, flexBasis: s.go.screen === 'settings' ? '100%' : undefined }} onMouseEnter={() => setHover(s.label)} onMouseLeave={() => setHover(null)}>
               <button type="button" onClick={() => go(s.go)}
                 style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '8px 16px', borderRadius: 9999, border: 0, background: TONES[s.tone][0], color: '#fff', fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: FONT, boxShadow: '0 1px 4px rgba(0,0,0,0.18)' }}>
                 {s.label}

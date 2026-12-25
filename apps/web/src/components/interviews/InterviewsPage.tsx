@@ -137,7 +137,7 @@ export default function InterviewsPage() {
   let body: React.ReactNode
   if (creating) body = (
     <PageShell>
-      <CandidateModal mode={creating} meta={meta} copyFrom={copyFrom} onClose={closeForm}
+      <CandidateModal mode={creating} meta={meta} copyFrom={copyFrom} onClose={closeForm} onLists={() => { loadForms().catch(() => {}) }}
         onSaved={(iv: InterviewFull) => {
           const was = creating
           closeForm(); load().catch(() => {})

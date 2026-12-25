@@ -11,7 +11,7 @@ const inputStyle: React.CSSProperties = {
   outline: 'none', color: NAVY, background: '#fff',
 }
 
-export default function StyledSelect({ value, onChange, options, placeholder, loading, borderColor, disabled, required, compact, slim }: {
+export default function StyledSelect({ value, onChange, options, placeholder, loading, borderColor, disabled, required, compact, slim, onAdd, onRemove }: {
   value: string
   onChange: (val: string) => void
   /** `code`: an employee ID or account code, in its own column of the list (user, 2026-12-19: never joined to the name). */
@@ -26,6 +26,10 @@ export default function StyledSelect({ value, onChange, options, placeholder, lo
   compact?: boolean
   /** 30px-high variant for toolbars and header pills. */
   slim?: boolean
+  /** Add at the bottom of the list, given what was typed. */
+  onAdd?: (text: string) => void
+  /** A cross on each choice that takes it off the list. */
+  onRemove?: (value: string) => void
 }) {
   const [query,   setQuery]   = useState('')
   const [open,    setOpen]    = useState(false)
@@ -41,6 +45,7 @@ export default function StyledSelect({ value, onChange, options, placeholder, lo
     ? options.filter(o => `${o.code ?? ''} ${o.label}`.toLowerCase().includes(query.trim().toLowerCase()))
     : options
   const codes = Math.max(0, ...options.map(o => o.code?.length ?? 0))
+  const typed = query.trim(), isNew = !!typed && !options.some(o => o.label.toLowerCase() === typed.toLowerCase())
 
   useEffect(() => {
     const handler = (e: MouseEvent) => {
@@ -123,8 +128,17 @@ export default function StyledSelect({ value, onChange, options, placeholder, lo
               }}
               onMouseEnter={e => { if (opt.value !== value) (e.currentTarget as HTMLElement).style.background = '#f7f8fa' }}
               onMouseLeave={e => { if (opt.value !== value) (e.currentTarget as HTMLElement).style.background = 'transparent' }}
-            >{codes > 0 && <span style={{ flexShrink: 0, width: `${codes + 1}ch`, color: '#64748B', fontWeight: 600 }}>{opt.code}</span>}<span style={{ minWidth: 0 }}>{opt.label}</span></div>
+            >{codes > 0 && <span style={{ flexShrink: 0, width: `${codes + 1}ch`, color: '#64748B', fontWeight: 600 }}>{opt.code}</span>}<span style={{ minWidth: 0 }}>{opt.label}</span>
+              {onRemove && <button type="button" tabIndex={-1} aria-label={`Remove ${opt.label} from the list`} title="Remove from the list" onMouseDown={e => { e.preventDefault(); e.stopPropagation(); onRemove(opt.value) }}
+                style={{ marginLeft: 'auto', border: 0, background: 'none', color: '#DC2626', fontSize: 15, fontWeight: 700, lineHeight: 1, padding: '0 4px', cursor: 'pointer' }}>×</button>}
+            </div>
           ))}
+          {onAdd && (
+            <div onMouseDown={e => { e.preventDefault(); if (isNew) { onAdd(typed); setQuery(''); setOpen(false); setFocused(false) } }}
+              style={{ position: 'sticky', bottom: 0, background: '#fff', borderTop: '1px solid #E0DDD5', padding: '6px 12px', fontSize: 12, fontWeight: 700, fontFamily: "'Aptos',sans-serif", color: TEAL, cursor: isNew ? 'pointer' : 'default' }}>
+              {isNew ? `+ Add "${typed}"` : 'Type a new one to add it'}
+            </div>
+          )}
         </div>,
         document.body,
       )}

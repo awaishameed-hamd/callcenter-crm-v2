@@ -12,7 +12,7 @@ import DateInput from '@/components/ui/DateInput'
 import { MoneyInput } from '@/components/ui/MoneyInput'
 import { useCompact } from '@/hooks/useMediaQuery'
 import { Field, SectionCard, SummaryItem, ProgressRing, NotSet, Svg, ICONS, BEBAS, CRISP, withAlpha } from '@/components/sales/saleUi'
-import { ErrorBox, Btn, Segmented, ScreenHead, CandidateBar, inputCls, FONT, IC, todayPkt, pktParts, fmtDob, DURATIONS, type Candidate, type InterviewFull, type Meta } from './shared'
+import { ErrorBox, Btn, Segmented, ScreenHead, CandidateBar, inputCls, FONT, IC, todayPkt, pktParts, fmtDob, DURATIONS, type Candidate, type InterviewFull, type IvSettings, type Meta } from './shared'
 
 const opts = (list: string[] = [], current?: string) => [...list, ...(current && !list.includes(current) ? [current] : [])].map(v => ({ value: v, label: v }))
 const GENDERS = ['Male', 'Female', 'Other']
@@ -37,7 +37,7 @@ const cnicFmt = (raw: string) => {
   return d.length <= 5 ? d : d.length <= 12 ? `${d.slice(0, 5)}-${d.slice(5)}` : `${d.slice(0, 5)}-${d.slice(5, 12)}-${d.slice(12)}`
 }
 
-export default function CandidateModal({ mode, meta, interview, copyFrom, onClose, onSaved }: {
+export default function CandidateModal({ mode, meta, interview, copyFrom, onClose, onSaved, onLists }: {
   mode: 'schedule' | 'walkin' | 'edit'
   meta: Meta | null
   /** edit: the interview whose candidate is edited */
@@ -46,6 +46,8 @@ export default function CandidateModal({ mode, meta, interview, copyFrom, onClos
   copyFrom?: InterviewFull | null
   onClose: () => void
   onSaved: (iv: InterviewFull) => void
+  /** A dropdown got or lost a choice: read `meta` again */
+  onLists: () => void
 }) {
   const compact = useCompact()
   const [c, setC] = useState<CandForm>(() => fromCandidate(interview?.candidate))
@@ -74,6 +76,18 @@ export default function CandidateModal({ mode, meta, interview, copyFrom, onClos
 
   const set = (k: keyof CandForm) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setC(p => ({ ...p, [k]: e.target.value }))
   const pick = (k: keyof CandForm) => (v: string) => setC(p => ({ ...p, [k]: v }))
+  /** A dropdown whose choices HR keeps here, on the form (user, 2026-12-25) */
+  const choices = (key: 'education' | 'preferredShift' | 'source', list: 'education' | 'shifts' | 'sources') => {
+    const send = async (value: string, remove = false) => {
+      setError('')
+      try {
+        const s = await apiPut<IvSettings>('/interviews/choices', { list, value, remove })
+        if (!remove) pick(key)(s[list].find(x => x.toLowerCase() === value.toLowerCase()) ?? value)
+        onLists()
+      } catch (e) { setError(errMsg(e, 'Could not change the list.')) }
+    }
+    return <StyledSelect value={c[key]} onChange={pick(key)} options={opts(settings?.[list], c[key])} placeholder="Select" onAdd={v => send(v)} onRemove={v => send(v, true)} />
+  }
   const chooseForm = (id: string) => {
     if (!position || position === posFromForm(formId)) setPosition(posFromForm(id))
     setFormId(id)
@@ -154,16 +168,16 @@ export default function CandidateModal({ mode, meta, interview, copyFrom, onClos
   const experienceCard = (
     <SectionCard title="Experience and Expectations" icon={IC.briefcase} done={0} total={0} complete={false} style={span(mode === 'edit' ? 6 : 4)}>
       <div style={grid(mode === 'edit' ? 4 : 3)}>
-        <Field label="Education"><StyledSelect value={c.education} onChange={pick('education')} options={opts(settings?.education, c.education)} placeholder="Select" /></Field>
+        <Field label="Education">{choices('education', 'education')}</Field>
         <Field label="Total experience (years)"><input className={inputCls} type="number" min={0} step={0.5} value={c.experienceYears} onChange={set('experienceYears')} /></Field>
         <Field label="Call center experience (years)"><input className={inputCls} type="number" min={0} step={0.5} value={c.callCenterYears} onChange={set('callCenterYears')} /></Field>
         <Field label="Last company"><input className={inputCls} value={c.lastCompany} onChange={set('lastCompany')} /></Field>
         <Field label="Last designation"><input className={inputCls} value={c.lastDesignation} onChange={set('lastDesignation')} /></Field>
-        <Field label="Preferred shift"><StyledSelect value={c.preferredShift} onChange={pick('preferredShift')} options={opts(settings?.shifts, c.preferredShift)} placeholder="Select" /></Field>
+        <Field label="Preferred shift">{choices('preferredShift', 'shifts')}</Field>
         <Field label="Current salary (Rs)"><MoneyInput className={inputCls} value={c.currentSalary} onChange={v => setC(p => ({ ...p, currentSalary: v }))} /></Field>
         <Field label="Expected salary (Rs)"><MoneyInput className={inputCls} value={c.expectedSalary} onChange={v => setC(p => ({ ...p, expectedSalary: v }))} /></Field>
         <Field label="Can join from"><DateInput value={c.availableFrom} onChange={set('availableFrom')} className={inputCls} /></Field>
-        <Field label="How they found us"><StyledSelect value={c.source} onChange={pick('source')} options={opts(settings?.sources, c.source)} placeholder="Select" /></Field>
+        <Field label="How they found us">{choices('source', 'sources')}</Field>
         <div style={{ gridColumn: compact ? undefined : 'span 2' }}><Field label="Referred by"><input className={inputCls} value={c.referredBy} onChange={set('referredBy')} placeholder="Name of the employee, if referred" /></Field></div>
       </div>
     </SectionCard>
