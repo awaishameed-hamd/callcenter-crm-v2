@@ -11,7 +11,6 @@ import PillSelect from '@/components/ui/PillSelect'
 import { P } from '@/lib/palette'
 import { useVerticals, campaignsOf, colorOf, verticalBadgeStyle } from '@/lib/verticals'
 import VerticalsManager from './VerticalsManager'
-import { FormManagementTab } from '@/components/crm/FormManagementTab'
 import { useAuth } from '@/contexts/AuthContext'
 import { DeleteConfirm } from '@/components/ui/DeleteConfirm'
 import { RowMenu, useRowMenu, ROW_HINT, type RowAction } from '@/components/ui/RowMenu'
@@ -381,8 +380,6 @@ export default function ClientsPage() {
   const [showPool, setShowPool]   = useState(false)
   const [showVerticals, setShowVerticals] = useState(false)
   // The fields of the line popup; moved here from CRM Management (Client Form), admin only
-  const isAdmin = useAuth().user?.role === 'ADMIN'
-  const [showLineForm, setShowLineForm]   = useState(false)
   const [showClients, setShowClients] = useState(false)
   const [showLines, setShowLines]     = useState(false)
   const [clientQ, setClientQ]         = useState('')
@@ -572,15 +569,6 @@ export default function ClientsPage() {
       {clientMenu.menu && <RowMenu at={clientMenu.menu} actions={clientActions(clientMenu.menu.row)} onClose={clientMenu.close} />}
       {lineMenu.menu && <RowMenu at={lineMenu.menu} actions={lineActions(lineMenu.menu.row)} onClose={lineMenu.close} />}
       {showPool && <DidPoolModal onClose={() => setShowPool(false)} setToast={setToast} />}
-      {showLineForm && (
-        <Modal title="Line Form" xwide onClose={() => setShowLineForm(false)}>
-          <FormManagementTab formType="client" formLabel="Line Form" setToast={setToast} saveButton={({ onClick, saving }) => (
-            <button type="button" onClick={onClick} disabled={saving} className="px-6 py-2.5 rounded-lg bg-blue-600 text-sm font-semibold text-white shadow-sm hover:bg-blue-700 transition-colors disabled:opacity-60">
-              {saving ? 'Saving' : 'Save Changes'}
-            </button>
-          )} />
-        </Modal>
-      )}
       {showVerticals && (
         <Modal title="Verticals" wide onClose={() => { setShowVerticals(false); reloadVerticals(); fetchAll() }}>
           <VerticalsManager />
@@ -614,7 +602,6 @@ export default function ClientsPage() {
           <HeadButton from={P.brick} to="#9A4416" onClick={() => setShowPool(true)}>DID Pool</HeadButton>
           <HeadButton from="#1565C0" to="#0D47A1" onClick={() => setShowClients(true)}>Clients</HeadButton>
           <HeadButton from={P.teal} to="#0E5F6E" onClick={() => setShowLines(true)}>Lines</HeadButton>
-          {isAdmin && <HeadButton from={P.forest} to="#1E4620" onClick={() => setShowLineForm(true)}>Line Form</HeadButton>}
         </>} />
 
         <FilterBar>

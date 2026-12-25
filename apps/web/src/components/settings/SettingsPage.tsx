@@ -18,7 +18,6 @@ import { RibbonPage, SettingsList, ListPop, Pop, popInput, popNote, useSaid, RI 
 import { GRAD } from '@/components/crm/shared'
 import { FormManagementTab } from '@/components/crm/FormManagementTab'
 import { UserAccessTab } from '@/components/crm/UserAccessTab'
-import VerticalsManager from '@/components/admin/VerticalsManager'
 import { workingDaysRules } from './AttendanceSettings'
 import AttendanceApplicabilitySettings from './AttendanceApplicabilitySettings'
 
@@ -29,7 +28,7 @@ const times = (now) => [...new Set([...Array.from({ length: 96 }, (_, i) => `${S
 const ROLES = [['ADMIN', 'Admin', 30], ['DIRECTOR', 'Director', 30], ['HR_MANAGER', 'HR Manager', 7], ['MANAGER', 'Manager', 7]]
 const editDays = (raw) => { let d = {}; try { d = JSON.parse(raw ?? '{}') ?? {} } catch { /* the usual days */ } return Object.fromEntries(ROLES.map(([r, , usual]) => [r, d[r] ?? usual])) }
 /** Settings that are a table or a form of their own, shown under the bar */
-const SCREENS = { access: 'User Access Levels', verticals: 'Verticals', lineForm: 'Line Form', saleForm: 'Sale Form', staff: 'Who Attendance Applies To', profileForm: 'Profile Form' }
+const SCREENS = { access: 'User Access Levels', lineForm: 'Line Form', saleForm: 'Sale Form', staff: 'Who Attendance Applies To', profileForm: 'Profile Form' }
 const FORMS = { lineForm: 'client', saleForm: 'sale', profileForm: 'user' }
 
 export default function SettingsPage() {
@@ -74,7 +73,7 @@ export default function SettingsPage() {
       { key: 'shift-to', kind: 'pick', label: 'To', width: 84, at: shift[1], options: HOURS, onSet: v => a('shift_hours', `${shift[0]}-${v}`), words: 'shift hours time', name: 'Shift ends', note: 'A day\'s target is spread over these hours.' },
     ] }] },
     ...only({ key: 'team', name: 'My Team', first: 'access', groups: [{ name: 'Sign-in', items: [screen('access', RI.key, 'Who is an agent, manager, director or admin.', { words: 'role permission' })] }] }),
-    { key: 'clients', name: 'Clients', first: 'verticals', groups: [{ name: 'Lines', items: [screen('verticals', RI.tag, 'The verticals, their colours and order.', { words: 'campaign' }), ...only(screen('lineForm', RI.list, 'The fields of a client line.', { tone: '#1E5AA8' }))] }] },
+    ...only({ key: 'clients', name: 'Clients', first: 'lineForm', groups: [{ name: 'Lines', items: [screen('lineForm', RI.list, 'The fields of a client line.')] }] }),
     { key: 'approvals', name: 'Approvals', groups: [{ name: 'Rejecting a sale', items: [{ key: 'reasons', kind: 'big', label: 'Reasons of Cancellation', icon: RI.list, tone: '#B91C1C', width: 90, onClick: () => setPop('reasons'), shows: opt.cancelReasons.join(', '), note: 'What a manager or director picks when a sale is rejected. Sales keep the reason they have.' }] }] },
     ...only({ key: 'sales', name: 'Sales Report', groups: [{ name: 'The sale form', items: [
       screen('saleForm', RI.list, 'The fields of the New Sale page.'),
@@ -114,7 +113,7 @@ export default function SettingsPage() {
   return (
     <RibbonPage title="Settings" find="Find a setting" at={shown ?? at?.key} tabs={tabs} tab={at?.key} onTab={setPage} right={said}>
       {at && <>
-        {shown === 'access' ? <UserAccessTab setToast={setToast} /> : shown === 'verticals' ? <VerticalsManager /> : shown === 'staff' ? <AttendanceApplicabilitySettings />
+        {shown === 'access' ? <UserAccessTab setToast={setToast} /> : shown === 'staff' ? <AttendanceApplicabilitySettings />
           : FORMS[shown] ? <div style={{ background: '#fff', borderRadius: 12, padding: '14px 18px' }}><FormManagementTab key={shown} formType={FORMS[shown]} formLabel={SCREENS[shown]} setToast={setToast} saveButton={saveButton} /></div>
           : <SettingsList tab={at} id={`settings-${at.key}`} />}
       </>}
