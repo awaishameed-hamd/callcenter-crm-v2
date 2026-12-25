@@ -6,12 +6,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { apiGet, apiPut, errMsg } from '@/lib/api'
 import { P } from '@/lib/palette'
+import { fmtDay } from '@/lib/format'
 import { isFinalApprover } from '@/lib/roles'
 import { useAuth } from '@/contexts/AuthContext'
 import { useAutoRefresh } from '@/hooks/useAutoRefresh'
 import Toast from '@/components/ui/Toast'
 import PillSelect from '@/components/ui/PillSelect'
 import DataTable from '@/components/ui/DataTable'
+import { ExportBtn, makePDF, makeXLSX } from '@/components/accounting/shared'
 import { PageShell, PageHeader, FilterBar, FilterSep, FilterSearch, FilterCount, PrimaryButton, SecondaryButton, HEAD_BTN, CARD_LABEL, CARD_VALUE } from '@/components/ui/PageChrome'
 import { Modal, iStyle, labelStyle } from '@/components/admin/userFormUi'
 import PerformanceView, { F, PeriodPills, Progress, STATUS, StatusChip, StatusNote, num, periodOf, rangeOf, type AgentRow, type Period, type Status, type View } from './PerformanceView'
@@ -20,6 +22,7 @@ import Link from 'next/link'
 
 interface Team { cpaToCpl: number; rows: AgentRow[] }
 type Row = AgentRow & { p: Period }
+const campaignOf = (r: Row) => [r.agent.department, r.agent.agentType].filter(Boolean).join(', ')
 const JUDGED: Status[] = ['EXCELLENT', 'GOOD', 'MODERATE', 'POOR']
 
 export default function TeamPerformancePage() {
@@ -51,6 +54,29 @@ export default function TeamPerformancePage() {
   const aimed = (list: Row[]) => list.filter(r => r.p.target > 0)   // the team's percent leaves out those without a target
   // The sales behind a figure, submitted in the chosen days, as the figures count them
   const span = all[0]?.p, sales = (q: Record<string, string>) => salesUrl(user, { dateFrom: span?.from, dateTo: span?.to, ...q })
+
+  const totals = [sum('target'), sum('due'), sum('submitted'), sum('approved'), sum('pending'), sum('rejected'), sum('achieved')]
+  const totalPct = sum('due') ? `${Math.round((sum('achieved', aimed(rows)) / sum('due')) * 100)}%` : ''
+
+  /** The employees and the order on the screen, for the chosen days. */
+  const exportAs = async (pdf: boolean) => {
+    if (!d || !span) return
+    try {
+      const title = 'Performance Report', filename = `${title} ${span.from} to ${span.to}`
+      const shown = [campaign, status && STATUS[status as Status].label, search.trim() && `"${search.trim()}"`].filter(Boolean)
+      const subtitle = `${span.from === span.to ? fmtDay(span.from) : `${fmtDay(span.from)} to ${fmtDay(span.to)}`}, 1 CPA = ${num(d.cpaToCpl)} CPL${shown.length ? `, filtered: ${shown.join(', ')}` : ''}`
+      const n = (v: number) => Math.round(v * 10) / 10
+      const headers = ['#', 'ID', 'Employee', 'Campaign', 'Target CPL', 'Due by Now', 'Submitted', 'Approved', 'Pending', 'Rejected', 'CPL Done', 'Achieved', 'Status']
+      const body = rows.map((r, i) => {
+        const { p } = r, none = p.status === 'NONE'
+        return [i + 1, r.agent.userCode, r.agent.name, campaignOf(r), none ? '' : n(p.target), none ? '' : n(p.due), p.submitted, p.approved, p.pending, p.rejected, n(p.achieved), p.due > 0 ? `${p.pct}%` : '', STATUS[p.status].label]
+      })
+      const footerRow = ['', 'Total', '', '', ...totals.map(n), totalPct, '']
+      await (pdf
+        ? makePDF({ title, subtitle, filename: `${filename}.pdf`, orientation: 'landscape', wide: true, body, footerRow, cols: headers.map((label, i) => ({ label, center: i !== 2 })) })
+        : makeXLSX({ title, subtitle, filename: `${filename}.xlsx`, sheetName: title, headers, rows: body, footerRow, moneyCols: [], colWidths: [6, 10, 26, 22, 12, 13, 12, 12, 11, 11, 11, 11, 14] }))
+    } catch (e) { setToast({ message: errMsg(e, 'Export failed. Please try again.'), type: 'error' }) }
+  }
 
   const saveRate = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -121,6 +147,7 @@ export default function TeamPerformancePage() {
         <FilterSep />
         <FilterSearch value={search} onChange={setSearch} />
         <FilterCount>{rows.length} employee{rows.length === 1 ? '' : 's'}</FilterCount>
+        <ExportBtn onPDF={() => exportAs(true)} onXLSX={() => exportAs(false)} disabled={!rows.length} />
       </FilterBar>
 
       <DataTable<Row> id="team-performance" rows={rows} loading={!d} rowKey={r => r.agent.id} onRowClick={r => setOpen(r.agent.id)} emptyText="No employees match." minWidth={1130}
@@ -128,7 +155,7 @@ export default function TeamPerformancePage() {
           { key: 'n', label: '#', width: 40, resizable: false, render: (_, i) => i + 1 },
           { key: 'code', label: 'ID', width: 74, align: 'center', render: r => <b style={{ color: P.teal }}>{r.agent.userCode}</b> },
           { key: 'name', label: 'Employee', width: 150, render: r => <span style={{ fontWeight: 600, color: P.navy }}>{r.agent.name}</span> },
-          { key: 'campaign', label: 'Campaign', width: 140, align: 'center', render: r => [r.agent.department, r.agent.agentType].filter(Boolean).join(', ') },
+          { key: 'campaign', label: 'Campaign', width: 140, align: 'center', render: campaignOf },
           { key: 'target', label: 'Target CPL', width: 94, align: 'center', render: r => (r.p.status === 'NONE' ? '' : num(r.p.target)) },
           { key: 'due', label: 'Due by Now', width: 94, align: 'center', render: r => (r.p.status === 'NONE' ? '' : num(r.p.due)) },
           { key: 'submitted', label: 'Submitted', width: 88, align: 'center', render: r => <SalesLink n={r.p.submitted} href={sales({ agentId: r.agent.id })} /> },
@@ -148,8 +175,8 @@ export default function TeamPerformancePage() {
           <tfoot>
             <tr>
               <td colSpan={4} style={{ ...totalTd, textAlign: 'left' }}>Total</td>
-              {[sum('target'), sum('due'), sum('submitted'), sum('approved'), sum('pending'), sum('rejected'), sum('achieved')].map((v, i) => <td key={i} style={totalTd}>{num(v)}</td>)}
-              <td style={totalTd}>{sum('due') ? `${Math.round((sum('achieved', aimed(rows)) / sum('due')) * 100)}%` : ''}</td>
+              {totals.map((v, i) => <td key={i} style={totalTd}>{num(v)}</td>)}
+              <td style={totalTd}>{totalPct}</td>
               <td style={totalTd} />
             </tr>
           </tfoot>
