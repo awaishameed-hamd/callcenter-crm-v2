@@ -232,7 +232,7 @@ export interface ItemIn { id: string; kind: 'earning' | 'deduction' | 'employer'
 export interface StaffIn {
   id: string; role: string; department: string | null
   basic: number; punctuality: number | null; travelling: number; other: number
-  attendance: boolean               // false = no attendance kept: every working day is paid
+  attendance: boolean               // false = no attendance kept: every working day is paid, but the unpaid days set for the month
   joined: string | null; left: string | null
 }
 /** One day's attendance; minutes = minutes after the official login time. */
@@ -249,6 +249,7 @@ export interface Line {
   items: Record<string, number>
   lateDock: number; gross: number; deductions: number; net: number
   extraPaidLeaves: number; excluded: boolean; held: boolean; salaryMissing: boolean
+  unpaidDays?: number                        // only for staff with no attendance: the days set as unpaid
   employer?: Record<string, number>          // paid on top by the company, by item: EOBI, PESSI, provident fund, gratuity
   loans?: { id: string; amount: number }[]   // what this month took off each loan
 }
@@ -260,7 +261,7 @@ export function computeLine(a: {
   staff: StaffIn; workingDates: string[]; days: Map<string, DayIn>; today: string
   extra?: { travelling?: number; other?: number; lateDock?: number }   // Fines & Bonuses entries under the built-in columns
   settings: PayrollSettings; items: ItemIn[]; entries: Record<string, number>
-  override?: { extraPaidLeaves?: number; spareHalfDays?: number; excluded?: boolean; held?: boolean }
+  override?: { extraPaidLeaves?: number; spareHalfDays?: number; unpaidDays?: number; excluded?: boolean; held?: boolean }
   /** Statutory items: the slabs and the tax year so far, loan instalments due, and other taxable money paid with this month (a final settlement) */
   statutory?: { slabs: TaxSlab[]; so: TaxSoFar; loans: { id: string; due: number }[]; extraTaxable?: number }
 }): Line {
@@ -287,6 +288,10 @@ export function computeLine(a: {
   const quota = S.paidLeavesPerMonth + extraPaidLeaves
   const paidLeave = Math.min(leave, quota)
   const coveredAbsent = S.quotaCoversAbsents ? Math.min(absent, quota - paidLeave) : 0
+  // No attendance to say which days were off: the number set for this month counts as unpaid leave, never covered by the
+  // paid leaves (user, 2026-12-25)
+  const unpaidDays = staff.attendance ? 0 : Math.min(present, Math.max(0, a.override?.unpaidDays ?? 0))
+  present -= unpaidDays; leave += unpaidDays
   const sparedHalfDays = Math.min(halfDays, Math.max(0, a.override?.spareHalfDays ?? 0))
   const cutHalfDays = halfDays - sparedHalfDays
   const paidDays = present + upcoming + paidLeave + coveredAbsent - cutHalfDays / 2
@@ -372,6 +377,7 @@ export function computeLine(a: {
     items, lateDock: lateDock_, gross: grossAll, deductions, net: grossAll - deductions,
     // Held = paid as arrears next month: left out of this month's totals like an excluded line
     extraPaidLeaves, excluded: !!(a.override?.excluded || a.override?.held), held: !!a.override?.held, salaryMissing: staff.basic <= 0,
+    ...(staff.attendance ? {} : { unpaidDays }),
     ...(Object.keys(employer).length ? { employer } : {}), ...(loans.length ? { loans } : {}),
   }
 }

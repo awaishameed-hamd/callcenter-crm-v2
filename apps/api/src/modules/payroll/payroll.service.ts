@@ -54,7 +54,7 @@ export function entryScope(a: Actor): Scope {
 }
 const mayEnter = (s: Scope, item: { id: string; category: string }) => !s || (s.categories.includes(item.category) && (!s.items || s.items.includes(item.id)))
 const decNum = (d: Prisma.Decimal | null) => (d == null ? null : Number(d))
-type Override = { extraPaidLeaves?: number; spareHalfDays?: number; excluded?: boolean; held?: boolean }
+type Override = { extraPaidLeaves?: number; spareHalfDays?: number; unpaidDays?: number; excluded?: boolean; held?: boolean }
 type Column = { id: string; name: string; kind: string; method: string; amount: number; accountId: string | null; expenseAccountId?: string | null; isActive: boolean; category?: string }
 type Payment = Awaited<ReturnType<PayrollService["paymentsOf"]>>[number]
 
@@ -836,13 +836,14 @@ export class PayrollService {
     const next: Override = {
       extraPaidLeaves: V.int(b.extraPaidLeaves, 'Extra paid leaves', { min: 0, max: 31 }) ?? cur.extraPaidLeaves ?? 0,
       spareHalfDays: V.int(b.spareHalfDays, 'Spared half days', { min: 0, max: 31 }) ?? cur.spareHalfDays ?? 0,
+      unpaidDays: V.int(b.unpaidDays, 'Unpaid days', { min: 0, max: 31 }) ?? cur.unpaidDays ?? 0,
       excluded: V.bool(b.excluded) ?? cur.excluded ?? false,
       held: V.bool(b.held) ?? cur.held ?? false,
     }
     // Left out and paid as arrears next month exclude each other: the one just switched on wins
     if (b.held === true) next.excluded = false
     if (b.excluded === true) next.held = false
-    if (!next.extraPaidLeaves && !next.spareHalfDays && !next.excluded && !next.held) delete all[userId]
+    if (!next.extraPaidLeaves && !next.spareHalfDays && !next.unpaidDays && !next.excluded && !next.held) delete all[userId]
     else all[userId] = next
     await this.prisma.payrollRun.upsert({ where: { month }, update: { overrides: all }, create: { month, overrides: all } })
     return next

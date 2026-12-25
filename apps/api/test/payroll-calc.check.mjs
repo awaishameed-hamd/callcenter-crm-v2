@@ -81,6 +81,15 @@ l = line({ staff: { joined: working[11] } })
 check('joined on the 12th working day', [l.notEmployed, l.paidDays, l.basicForMonth, l.punctuality], [11, 11, 33000, 0])
 // No attendance kept: every working day paid
 check('attendance not applicable: full basic', line({ staff: { attendance: false }, days: new Map() }).basicForMonth, 66000)
+{
+  // Two days set as unpaid: off the basic at 3000 a day, never covered by the paid leaves; the same rules as anyone's unpaid leave
+  const off = (o) => line({ staff: { attendance: false }, days: new Map(), override: { unpaidDays: 2 }, ...o }), quota = { paidLeavesPerMonth: 5, quotaCoversAbsents: true }
+  l = off({ settings: quota })
+  check('no attendance, 2 unpaid days: cut from basic, shown as unpaid leave', [l.present, l.leave - l.paidLeave, l.paidDays, l.basicForMonth, l.punctuality, l.net, l.unpaidDays], [20, 2, 20, 60000, 0, 60000, 2])
+  check('unpaid days capped at the month', off({ override: { unpaidDays: 31 } }).net, 0)
+  l = line({ override: { unpaidDays: 2 } })
+  check('unpaid days do nothing for staff with attendance', [l.basicForMonth, 'unpaidDays' in l], [66000, false])
+}
 // Built-in columns switched off in Settings are not paid or cut
 check('travelling off by default: not paid', line({ staff: { travelling: 3000 } }).gross, 71000)
 check('travelling on: paid', line({ staff: { travelling: 3000 }, settings: { columns: { ...DEFAULT_SETTINGS.columns, travelling: 'on' } } }).gross, 74000)

@@ -270,9 +270,9 @@ export function EmailDialog({ paper, voucherId = null, to: first = '', subject: 
   async function send() {
     setBusy(true); setError('')
     try {
-      const pdf = await buildPdf(paper, 'base64')
-      if (pdf.base64.length > 1_000_000) { setError('The PDF is too big to email. Download it and attach it yourself.'); return }
-      await post('/accounting/papers/email', { to, subject, message, copyMe, voucherId: voucherId || undefined, pdf: pdf.base64, filename: pdf.filename })
+      const pdf = paper.pdf ? await paper.pdf() : (await buildPdf(paper, 'base64')).base64   // pdf: a paper that draws its own, as the pay slip
+      if (pdf.length > 1_000_000) { setError('The PDF is too big to email. Download it and attach it yourself.'); return }
+      await post('/accounting/papers/email', { to, subject, message, copyMe, voucherId: voucherId || undefined, pdf, filename })
       onSent?.(); onClose()
     } catch (e) { setError(errText(e, 'The email could not be sent.')) } finally { setBusy(false) }
   }

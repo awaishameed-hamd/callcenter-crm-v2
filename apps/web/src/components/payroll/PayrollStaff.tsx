@@ -54,20 +54,52 @@ export function printSlip(node, title) {
   })
 }
 
-/** The pay slip as a paper, for the PDF attached to an email. */
-function slipPaper(sheet, l) {
-  const on = (k) => (sheet.settings?.columns?.[k] ?? 'on') === 'on', of = (kind) => sheet.columns.filter(c => c.kind === kind).map(c => [c.name, l.items[c.id] ?? 0])
-  const earn = [['Basic for the month', l.basicForMonth], ['Punctuality', l.punctuality], [colName(sheet.settings, 'travelling', 'Travelling allowance'), l.travelling], [colName(sheet.settings, 'other', 'Other allowance'), l.other], ...of('earning')].filter(([, v]) => v)
-  const ded = [[colName(sheet.settings, 'lateDock', 'Late coming'), on('lateDock') ? l.lateDock : 0], ...of('deduction')].filter(([, v]) => v)
-  return {
-    title: 'Pay Slip', number: '', what: `your pay slip for ${sheet.label}`, filename: `Pay Slip ${l.name} ${sheet.label}`, partyLabel: 'Employee', foot: 'This is a system generated payslip.',
-    party: { name: l.name, email: l.email, address: [l.designation, l.department].filter(Boolean).join('\n') },
-    meta: [['Month', sheet.label], ['Employee ID', l.userCode], ['Paid days', `${l.paidDays} of ${l.workingDays}`]],
-    cols: [{ label: 'Earnings' }, { label: 'Amount (PKR)', w: 32, right: true }, { label: 'Deductions' }, { label: 'Amount (PKR)', w: 32, right: true }],
-    rows: Array.from({ length: Math.max(earn.length, ded.length, 1) }, (_, i) => [...(earn[i] ? [earn[i][0], amount(earn[i][1])] : ['', '']), ...(ded[i] ? [ded[i][0], amount(ded[i][1])] : ['', ''])]),
-    totals: [['Gross earnings', whole(l.gross)], ['Total deductions', whole(l.deductions)], ['Net payable', whole(l.net), true]],
-    notes: `Rupees ${inWords(l.net)} only`,
+/**
+ * The slip on the screen as an A4 PDF for the email (user, 2026-12-25: the emailed slip must be the real one). The browser
+ * draws the slip itself, with its fonts and logo put inside, so it is the same slip and not a second layout to keep in step.
+ * shortcut: the page is a picture, so its text cannot be copied; print on the server if that is ever needed.
+ */
+async function slipPdf(node) {
+  const W = 794, SHARP = 2.5
+  const data = async (url) => {
+    const r = await fetch(url)
+    if (!r.ok) throw new Error('The pay slip could not be drawn. Try again.')
+    const b = await r.blob()
+    return new Promise((ok, no) => { const f = new FileReader(); f.onload = () => ok(f.result); f.onerror = no; f.readAsDataURL(b) })
   }
+  const page = document.createElement('div'), slip = node.firstElementChild.cloneNode(true), was = getComputedStyle(node)
+  Object.assign(slip.style, { boxShadow: 'none', borderRadius: '0', maxWidth: 'none' })
+  page.style.cssText = `width:${W}px;background:#fff;font-family:${was.fontFamily};line-height:${was.lineHeight};color:${was.color}`
+  // Only the fonts the slip uses, in their Latin files
+  let css = ''
+  for (const el of document.querySelectorAll('link[rel="stylesheet"], style')) {
+    const at = el.href || location.href
+    css += (el.href ? await fetch(at).then(r => r.text()).catch(() => '') : el.textContent).replace(/@font-face\s*{[^}]*}/g, f => {
+      const family = /font-family:\s*['"]?([^;'"}]+)/.exec(f)?.[1].trim(), range = /unicode-range:([^;}]+)/i.exec(f)?.[1]
+      return `${page.style.fontFamily}${slip.innerHTML}`.includes(family) && (!range || /U\+0+-0*FF\b/i.test(range)) ? f.replace(/url\((['"]?)(.+?)\1\)/g, (_, q, u) => `url("${new URL(u, at).href}")`) : ''
+    })
+  }
+  for (const u of new Set([...css.matchAll(/@font-face\s*{[^}]*}/g)].flatMap(m => [...m[0].matchAll(/url\("(.+?)"\)/g)].map(x => x[1])))) css = css.replaceAll(u, await data(u).catch(() => ''))   // a font site that is down never stops the email
+  for (const img of slip.querySelectorAll('img')) img.src = await data(img.src)
+  const style = document.createElement('style')
+  style.textContent = css
+  page.append(style, slip)
+  // Laid out once out of sight for its height at the width of the paper
+  const away = document.createElement('div')
+  away.style.cssText = 'position:fixed;left:-9999px;top:0'
+  away.append(page); document.body.append(away)
+  const H = Math.ceil(page.getBoundingClientRect().height), xml = new XMLSerializer().serializeToString(page)
+  away.remove()
+  const img = new Image()
+  img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><foreignObject width="100%" height="100%">${xml}</foreignObject></svg>`)}`
+  await img.decode()
+  const canvas = document.createElement('canvas'), pen = canvas.getContext('2d')
+  canvas.width = W * SHARP; canvas.height = H * SHARP
+  pen.fillStyle = '#fff'; pen.fillRect(0, 0, canvas.width, canvas.height)
+  pen.drawImage(img, 0, 0, canvas.width, canvas.height)
+  const { jsPDF } = await import('jspdf'), doc = new jsPDF({ unit: 'mm', format: 'a4' }), w = Math.min(210, 297 * W / H)   // always one page
+  doc.addImage(canvas.toDataURL('image/jpeg', 0.9), 'JPEG', (210 - w) / 2, 0, w, w * H / W)
+  return doc.output('datauristring').split(',')[1]
 }
 
 export function StaffView({ sheet, month, line: l, flash, onBack, onChanged, onAddEntry, onPay }) {
@@ -90,7 +122,9 @@ export function StaffView({ sheet, month, line: l, flash, onBack, onChanged, onA
   return (
     <Panel title="Pay Slip" chip={`${l.name}, ${sheet.label}`} onClose={onBack} home={false}
       right={<div style={{ display: 'flex', gap: 8 }}>
-        <Btn icon={ICON.send} style={HEAD_BTN} onClick={() => paper.emailPaper(slipPaper(sheet, l))}>Email</Btn>
+        <Btn icon={ICON.send} style={HEAD_BTN} onClick={() => paper.emailPaper({
+          title: 'Pay Slip', number: '', what: `your pay slip for ${sheet.label}`, filename: `Payslip ${l.name} ${sheet.label}`, party: { name: l.name, email: l.email }, pdf: () => slipPdf(slipRef.current),
+        })}>Email</Btn>
         <Btn icon={ICON.download} style={HEAD_BTN} onClick={() => printSlip(slipRef.current, `Payslip ${l.name} ${sheet.label}`)}>Print / PDF</Btn>
       </div>}>
       {paper.popups}
@@ -118,14 +152,24 @@ export function StaffView({ sheet, month, line: l, flash, onBack, onChanged, onA
           {draft && (
             <div style={{ ...card, boxShadow: 'none', padding: 16 }}>
               <Title>This month only</Title>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 14 }}>
+              {/* No attendance kept: the days not paid are set here, and paid leaves have nothing to cover (user, 2026-12-25) */}
+              {l.unpaidDays !== undefined ? (
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 14 }}>
+                  <div style={{ fontSize: 12.5, fontWeight: 700, color: NAVY }}>Unpaid days<div style={{ fontSize: 11, color: '#94A3B8', fontWeight: 500 }}>Attendance is not kept; each day cuts {whole(l.perDay)}</div></div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <Btn style={{ padding: '4px 12px' }} disabled={saving || !l.unpaidDays} onClick={() => override({ unpaidDays: l.unpaidDays - 1 })}>−</Btn>
+                    <span style={{ minWidth: 28, textAlign: 'center', fontSize: 17, fontWeight: 900, color: NAVY }}>{l.unpaidDays}</span>
+                    <Btn style={{ padding: '4px 12px' }} disabled={saving || !l.present} onClick={() => override({ unpaidDays: l.unpaidDays + 1 })}>+</Btn>
+                  </div>
+                </div>
+              ) : <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 14 }}>
                 <div style={{ fontSize: 12.5, fontWeight: 700, color: NAVY }}>Extra paid leaves<div style={{ fontSize: 11, color: '#94A3B8', fontWeight: 500 }}>On top of {sheet.settings.paidLeavesPerMonth} for everyone</div></div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                   <Btn style={{ padding: '4px 12px' }} disabled={saving || !l.extraPaidLeaves} onClick={() => override({ extraPaidLeaves: l.extraPaidLeaves - 1 })}>−</Btn>
                   <span style={{ minWidth: 28, textAlign: 'center', fontSize: 17, fontWeight: 900, color: NAVY }}>{l.extraPaidLeaves}</span>
                   <Btn style={{ padding: '4px 12px' }} disabled={saving} onClick={() => override({ extraPaidLeaves: l.extraPaidLeaves + 1 })}>+</Btn>
                 </div>
-              </div>
+              </div>}
               {l.halfDays > 0 && (
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 14 }}>
                   <div style={{ fontSize: 12.5, fontWeight: 700, color: NAVY }}>Spare half days<div style={{ fontSize: 11, color: '#94A3B8', fontWeight: 500 }}>{l.halfDays} this month; a spared one is not cut</div></div>
