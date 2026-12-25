@@ -52,18 +52,18 @@ export default function SettingsPage() {
 
   let shift = ['19', '4']
   try { const s = JSON.parse(att?.shift_hours ?? ''); shift = s[Object.keys(s).sort().at(-1)].split('-') } catch { /* the usual hours */ }
+  const dayOn = (d) => att[`${d}_attendance_enabled`] === 'true'
   // The times of a day: a weekend day without its own takes the weekday's
-  const day = (d, name) => {
-    const k = (x) => (d ? `${d}_${x}` : x), at = (x, or) => att[k(x)] ?? att[x] ?? or, on = !d || att[`${d}_attendance_enabled`] === 'true'
-    return { name, items: [
-      ...(d ? [{ key: k('on'), kind: 'check', label: `${name} is a working day`, on, onSet: v => a(`${d}_attendance_enabled`, v ? 'true' : 'false'), note: 'Off: a day off, no attendance is marked.' }] : []),
-      ...(on ? [
-        { key: k('from'), kind: 'pick', label: 'Counted from', width: 92, at: at('reporting_time', '09:00'), options: times(at('reporting_time', '09:00')), onSet: v => a(k('reporting_time'), v), name: `${name}: counted from`, note: 'A sign-in before this time does not mark attendance.' },
-        { key: k('login'), kind: 'pick', label: 'Login time', width: 92, at: at('login_time', '10:00'), options: times(at('login_time', '10:00')), onSet: v => a(k('login_time'), v), name: `${name}: login time`, note: 'Late minutes are counted from this time.', newColumn: !!d },
-        { key: k('grace'), kind: 'num', label: 'Late margin', at: Number(at('grace_period_minutes', 15)), min: 1, max: 120, unit: 'minutes', onSet: v => a(k('grace_period_minutes'), String(v)), name: `${name}: late margin`, note: 'Later than this after the login time is late.' },
-      ] : []),
-    ] }
+  const dayTimes = (d, name) => {
+    const k = (x) => (d ? `${d}_${x}` : x), at = (x, or) => att[k(x)] ?? att[x] ?? or
+    return [
+      { key: k('from'), kind: 'pick', label: d ? `${name} from` : 'Counted from', newColumn: true, width: 92, at: at('reporting_time', '09:00'), options: times(at('reporting_time', '09:00')), onSet: v => a(k('reporting_time'), v), name: `${name}: counted from`, note: 'A sign-in before this time does not mark attendance.' },
+      { key: k('login'), kind: 'pick', label: 'Login time', width: 92, at: at('login_time', '10:00'), options: times(at('login_time', '10:00')), onSet: v => a(k('login_time'), v), name: `${name}: login time`, note: 'Late minutes are counted from this time.' },
+      { key: k('grace'), kind: 'num', label: 'Late margin', at: Number(at('grace_period_minutes', 15)), min: 1, max: 120, unit: 'minutes', onSet: v => a(k('grace_period_minutes'), String(v)), name: `${name}: late margin`, note: 'Later than this after the login time is late.' },
+    ]
   }
+  // Saturday and Sunday stand together (user, 2026-12-26); one that is worked adds its own column of times
+  const WEEKEND = [['saturday', 'Saturday'], ['sunday', 'Sunday']]
   const only = (...x) => (admin ? x : [])
   const tabs = !att || !opt ? [] : [
     { key: 'dashboard', name: 'Dashboard', groups: [{ name: 'Shift', items: [
@@ -82,7 +82,10 @@ export default function SettingsPage() {
       { key: 'rate', kind: 'num', label: '1 CPA counts as', at: opt.cpaToCpl, min: 1, max: 1000, unit: 'CPL', onSet: v => apiPut('/performance/rate', { cpaToCpl: v }).then(r => { setOpt(o => ({ ...o, cpaToCpl: r.cpaToCpl })); say({ text: 'Saved' }) }).catch(bad), words: 'rate target', note: 'From this month on; earlier months keep what they were counted with.' },
       link('Agents\' Targets', RI.chart, () => router.push(`${base}/performance`), 'Each agent\'s monthly target is set on the Performance page.'),
     ] }] },
-    { key: 'attendance', name: 'Attendance', first: 'editing', groups: [day('', 'Monday to Friday'), day('saturday', 'Saturday'), day('sunday', 'Sunday'), { name: 'Who', items: [
+    { key: 'attendance', name: 'Attendance', first: 'editing', groups: [{ name: 'Monday to Friday', items: dayTimes('', 'Monday to Friday') }, { name: 'Weekend', items: [
+      ...WEEKEND.map(([d, name]) => ({ key: `${d}_on`, kind: 'check', label: `${name} is a working day`, on: dayOn(d), onSet: v => a(`${d}_attendance_enabled`, v ? 'true' : 'false'), note: 'Off: a day off, no attendance is marked.' })),
+      ...WEEKEND.filter(([d]) => dayOn(d)).flatMap(([d, name]) => dayTimes(d, name)),
+    ] }, { name: 'Who', items: [
       { key: 'editing', kind: 'big', label: 'Who Can Edit', icon: RI.lock, tone: '#B45309', onClick: () => setPage('editing'), words: 'working days window permission', note: 'Who may change attendance and working days, and how many days back.' },
       screen('staff', RI.people, 'Whose attendance is marked, by person or a whole role.', { label: 'Staff It Applies To', words: 'applicability' }),
     ] }] },
