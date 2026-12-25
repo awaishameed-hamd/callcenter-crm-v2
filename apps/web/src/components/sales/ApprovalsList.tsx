@@ -40,8 +40,8 @@ export default function ApprovalsList({ viewSwitch, actions, onOpen, othersOn }:
   const final = isFinalApprover(user)
   const { agents, dids, companies, owners } = useReportLists(true, final)
 
-  // Opens on the viewer's own queue, of any date. Names of its own in the address: the Default view keeps page, status, q and did there
-  const base = { stage: final ? APPROVED : PENDING as string, find: '', period: 'all', dateFrom: '', dateTo: '', agentId: '', clientId: '', companyId: '', companyName: '', verticalType: '', listPage: '1' }
+  // Opens on the viewer's own queue, this week's sales (user, 2026-12-25). Names of its own in the address: the Default view keeps page, status, q and did there
+  const base = { stage: final ? APPROVED : PENDING as string, find: '', period: 'week', dateFrom: '', dateTo: '', agentId: '', clientId: '', companyId: '', companyName: '', verticalType: '', listPage: '1' }
   const [f, setF] = useUrlState<Record<keyof typeof base, string>>(base)
   const { stage, find, period, listPage, ...rest } = f
   const page = Number(listPage) || 1
@@ -54,7 +54,8 @@ export default function ApprovalsList({ viewSwitch, actions, onOpen, othersOn }:
 
   const load = useCallback(async (silent = false) => {
     if (!silent) setLoading(true)
-    const q = { ...rest, search: find }
+    // The period's dates as of now, so a list left open past midnight still shows today's sales
+    const q = { ...rest, ...periodDates(period as PeriodKey), search: find }
     try {
       const [rows, n] = await Promise.all([apiGet<Page<Customer>>('/reports', { ...q, status: stage, page }), apiGet<Record<string, number>>('/reports/counts', q)])
       setData(rows); setCounts(n); setError('')
@@ -121,7 +122,7 @@ export default function ApprovalsList({ viewSwitch, actions, onOpen, othersOn }:
         <FilterSearch value={typed} onChange={setTyped} placeholder="Search name or phone..." width={210} />
         <FilterSep />
         <PillSelect value={period} dimValue="all" minWidth={130} searchable={false} options={[{ value: 'all', label: 'All Dates' }, ...PERIODS.map(p => ({ value: p.key, label: p.label }))]}
-          onChange={v => set({ period: v, ...periodDates(v as PeriodKey) })} />
+          onChange={v => set({ period: v, ...periodDates((v === 'custom' ? period : v) as PeriodKey) })} />
         {period === 'custom' && (<>
           <FilterDate value={f.dateFrom} onChange={v => set({ dateFrom: v })} title="From" />
           <FilterDate value={f.dateTo} onChange={v => set({ dateTo: v })} title="To" />
