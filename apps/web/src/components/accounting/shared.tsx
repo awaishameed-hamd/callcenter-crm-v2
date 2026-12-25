@@ -49,6 +49,12 @@ const PDF_TEAL   = [30, 132, 150]   // #1E8496
 const PDF_GROUP  = [214, 236, 239]  // light teal, an account heading
 const DRCR = (v) => (typeof v !== 'string' ? null : / Cr$/.test(v) ? 'cr' : / Dr$/.test(v) ? 'dr' : null)
 const NUMERIC = /^\(?-?[\d,]+\.\d{2}\)?( Dr| Cr)?$/
+const WEB = /^https?:\/\//i
+/** Group headings, coloured as on the screen (user, 2026-12-25): the gold heading row, then each group's own tint over its
+ *  columns, where the first is navy and the second green (Sent, Approved). An empty label: its columns take both rows. */
+type Groups = { label: string; span: number; tint?: string }[] | null
+const GOLD = '#F2AC18', INKS = ['#132E57', '#166534'], PALE = '#AAB6C4'
+const groupCols = (groups: Groups) => (groups ?? []).flatMap(g => Array.from({ length: g.span }, (_, i) => ({ ...g, ink: g.label ? INKS[i % 2] : null })))
 
 /**
  * makePDF — generates and downloads a formatted A4 PDF.
@@ -59,20 +65,34 @@ const NUMERIC = /^\(?-?[\d,]+\.\d{2}\)?( Dr| Cr)?$/
  * @param {Array}    opts.body        — array of row arrays (strings)
  * @param {Array}    [opts.footerRow] — single footer row array
  * @param {'portrait'|'landscape'} opts.orientation
+ * @param {string}   [opts.filename]  — the title when not given
+ * @param {Array}    [opts.groups]    — group headings above the columns
+ * @param {boolean}  [opts.wide]      — many columns: widths come from the contents, long text ends in "…", and the page
+ *                                      grows in A4's shape until the columns fit, so it still prints on one page across
  */
 // The built-in PDF fonts only cover Latin-1, so arrows and block glyphs are spelled out.
 const pdfText = (v) => typeof v === 'string' ? v.replace(/\s*→\s*/g, ' to ').replace(/▌\s*/g, '') : v
 
-export async function makePDF({ title, subtitle, cols, body, footerRow = null, orientation = 'portrait', rowKinds = null, fontSize = 7.5 }) {
+export async function makePDF({ title, subtitle, filename = '', cols, body, footerRow = null as unknown[] | null, orientation = 'portrait', rowKinds = null, fontSize = 7.5, groups = null as Groups, wide = false }) {
   const [{ jsPDF }, { default: autoTable }] = await Promise.all([import('jspdf'), import('jspdf-autotable')])
   subtitle  = pdfText(subtitle)
   cols      = cols.map(c => ({ ...c, label: pdfText(c.label) }))
   body      = body.map(r => r.map(pdfText))
   footerRow = footerRow ? footerRow.map(pdfText) : null
-  const doc = new jsPDF({ orientation, unit: 'mm', format: 'a4' })
-  const W = orientation === 'landscape' ? 297 : 210
-  const H = orientation === 'landscape' ? 210 : 297
-  const M = 10
+  const M = 10, under = groupCols(groups)
+  let [W, H] = orientation === 'landscape' ? [297, 210] : [210, 297]
+  if (wide) {
+    // 0.21 of the font size is the width of an average letter, in mm; the rest is the cell's own padding
+    const mm = (v) => String(v ?? '').length * fontSize * 0.21 + 5
+    cols = cols.map((c, i) => {
+      let w = Math.max(...String(c.label).split(' ').map(mm), mm(footerRow?.[i]), under[i]?.label ? mm(under[i].label) * 1.2 / under[i].span : 0)
+      for (const r of body) w = Math.max(w, Math.min(mm(r[i]), WEB.test(r[i]) ? 40 : 56))
+      return { ...c, width: w }
+    })
+    const grow = Math.max(1, (cols.reduce((s, c) => s + c.width, 0) + M * 2) / W)
+    W *= grow; H *= grow
+  }
+  const doc = new jsPDF({ orientation, unit: 'mm', format: [W, H], compress: true })
   // Auto fit (user, 2026-12-18): column widths are scaled to the page so the table always fills it and nothing
   // runs off the edge; a squeezed table also gets a slightly smaller font. Long text wraps inside its cell.
   const avail = W - M * 2
@@ -94,9 +114,16 @@ export async function makePDF({ title, subtitle, cols, body, footerRow = null, o
   }
 
   // ── Table ──
+  const align = (c) => (c?.right ? 'right' : c?.center || c?.label === '#' ? 'center' : 'left')
+  const labels = cols.map(c => c.label), gold = { fillColor: GOLD, textColor: '#1a1a1a' }
+  let at = 0
+  const over = (groups ?? []).map(g => ({ ...g, labels: labels.slice(at, at += g.span) }))
   autoTable(doc, {
     startY: 27,
-    head: [cols.map(c => c.label)],
+    head: !groups ? [labels] : [
+      over.flatMap(g => (g.label ? [{ content: g.label, colSpan: g.span, styles: gold }] : g.labels.map(content => ({ content, rowSpan: 2, styles: gold })))),
+      over.flatMap(g => (g.label ? g.labels.map((content, i) => ({ content, styles: { fillColor: g.tint, textColor: INKS[i % 2] } })) : [])),
+    ],
     body,
     foot: footerRow ? [footerRow] : [],
     showFoot: footerRow ? 'lastPage' : 'never',
@@ -108,8 +135,10 @@ export async function makePDF({ title, subtitle, cols, body, footerRow = null, o
       textColor: [30, 30, 30],
       lineColor: [221, 228, 234],
       lineWidth: 0.1,
+      ...(wide ? { overflow: 'ellipsize' } : {}),
     },
     headStyles: {
+      overflow: 'linebreak', valign: 'middle',
       fillColor: PDF_NAV,
       textColor: [255, 255, 255],
       fontStyle: 'bold',
@@ -125,7 +154,11 @@ export async function makePDF({ title, subtitle, cols, body, footerRow = null, o
       cellPadding: { top: 2.5, right: 2.2, bottom: 2.5, left: 2.2 },
     },
     didParseCell: (d) => {
+      if (d.section === 'foot') d.cell.styles.halign = align(cols[d.column.index])   // under its own column's figures
       if (d.section !== 'body') return
+      const ink = under[d.column.index]?.ink
+      if (ink) { d.cell.styles.textColor = d.cell.raw ? ink : PALE; d.cell.styles.fontStyle = d.cell.raw ? 'bold' : 'normal' }
+      if (WEB.test(d.cell.raw)) d.cell.styles.textColor = PDF_TEAL
       const kind = rowKinds?.[d.row.index]
       if (kind) {
         if (kind === 'group') d.cell.styles.fillColor = PDF_GROUP
@@ -134,26 +167,29 @@ export async function makePDF({ title, subtitle, cols, body, footerRow = null, o
       const drcr = DRCR(d.cell.raw)
       if (drcr) d.cell.styles.textColor = drcr === 'cr' ? [214, 40, 40] : [14, 116, 130]
     },
+    didDrawCell: (d) => { if (d.section === 'body' && WEB.test(d.cell.raw)) doc.link(d.cell.x, d.cell.y, d.cell.width, d.cell.height, { url: d.cell.raw }) },   // opens on a click
     columnStyles: cols.reduce((acc, c, i) => {
       acc[i] = {
-        halign: c.right ? 'right' : 'left',
+        halign: align(c),
         fontStyle: c.bold ? 'bold' : 'normal',
         ...(c.width ? { cellWidth: c.width * k } : {}),
       }
       return acc
     }, {}),
     margin: { left: M, right: M, top: M, bottom: 14 },
-    didDrawPage: ({ pageNumber }) => {
-      const total = doc.getNumberOfPages()
-      doc.setFontSize(6.5)
-      doc.setTextColor(140, 140, 140)
-      doc.setFont('helvetica', 'normal')
-      doc.text(`${title}  |  Page ${pageNumber} of ${total}`, W / 2, H - 5, { align: 'center' })
-      doc.text(`Exported: ${new Date().toLocaleString('en-PK')}`, M, H - 5)
-    },
   })
+  // Written once the table is done: only then is the number of pages known
+  const total = doc.getNumberOfPages()
+  for (let page = 1; page <= total; page++) {
+    doc.setPage(page)
+    doc.setFontSize(6.5)
+    doc.setTextColor(140, 140, 140)
+    doc.setFont('helvetica', 'normal')
+    doc.text(`${title}  |  Page ${page} of ${total}`, W / 2, H - 5, { align: 'center' })
+    doc.text(`Exported: ${new Date().toLocaleString('en-PK')}`, M, H - 5)
+  }
 
-  doc.save(`${title}.pdf`.replace(/[\\/:*?"<>|]/g, ' '))   // the title as it reads, no underscores (user, 2026-12-18)
+  doc.save((filename || `${title}.pdf`).replace(/[\\/:*?"<>|]/g, ' '))   // the title as it reads, no underscores (user, 2026-12-18)
 }
 
 /** Excel accounting format, whole numbers (user, 2026-12-12): negatives in brackets, zero shown as 0 (no dashes). */
@@ -200,7 +236,7 @@ export function fitXLSX(wb) {
  * Amounts get the accounting format: money strings ("1,234.00", "(5.00)", "9.00 Dr") always, and numbers in
  * moneyCols (column indexes), or every number when moneyCols is not given.
  */
-export async function makeXLSX({ filename, sheetName = 'Report', title, subtitle, headers, rows, footerRow = null as unknown[] | null, colWidths, rowKinds = null, moneyCols = null as number[] | null }) {
+export async function makeXLSX({ filename, sheetName = 'Report', title, subtitle, headers, rows, footerRow = null as unknown[] | null, colWidths, rowKinds = null, moneyCols = null as number[] | null, groups = null as Groups }) {
   const { default: ExcelJS } = await import('exceljs')
   const wb = new ExcelJS.Workbook()
   // Excel rejects sheet names with : \ / ? * [ ]
@@ -218,12 +254,25 @@ export async function makeXLSX({ filename, sheetName = 'Report', title, subtitle
   banner([title.toUpperCase()], { name: 'Amasis MT Pro', bold: true, size: 14, color: { argb: 'FFFFFFFF' } }, 'FF1E8496', 28)
   if (subtitle) banner([subtitle], { name: 'Aptos', italic: true, size: 10, color: { argb: 'FF132E57' } }, null, 18)
   ws.addRow([])   // blank separator
+  const argb = (hex) => hex.replace('#', 'FF')
+  const heading = (c, bg = '#132E57', ink = '#FFFFFF') => {
+    c.font = { name: 'Amasis MT Pro', bold: true, color: { argb: argb(ink) } }; c.fill = fill(argb(bg))
+    c.alignment = { vertical: 'middle', horizontal: 'center' }; c.border = { top: line, bottom: line, left: line, right: line }
+  }
+  const under = groupCols(groups), top = groups && ws.addRow([])
   const head = ws.addRow(headers)
   head.height = 20
-  head.eachCell(c => {
-    c.font = { name: 'Amasis MT Pro', bold: true, color: { argb: 'FFFFFFFF' } }; c.fill = fill('FF132E57')
-    c.alignment = { vertical: 'middle', horizontal: 'center' }; c.border = { top: line, bottom: line, left: line, right: line }
-  })
+  if (!top) head.eachCell(c => heading(c))
+  else {
+    top.height = 20
+    under.forEach((g, i) => {
+      if (!g.ink) { top.getCell(i + 1).value = headers[i]; head.getCell(i + 1).value = null; ws.mergeCells(top.number, i + 1, head.number, i + 1) }
+      heading(top.getCell(i + 1), GOLD, '#1A1A1A')
+      if (g.ink) heading(head.getCell(i + 1), g.tint, g.ink)
+    })
+    let at = 1
+    for (const g of groups) { if (g.label) { top.getCell(at).value = g.label; ws.mergeCells(top.number, at, top.number, at + g.span - 1) } at += g.span }
+  }
   // Turns an amount into a number with the accounting format; false when the cell is not an amount
   const asMoney = (cell, col) => {
     const v = cell.value
@@ -251,9 +300,11 @@ export async function makeXLSX({ filename, sheetName = 'Report', title, subtitle
         ...(kind && kind !== 'opening' ? { bold: true, color: { argb: 'FF132E57' } } : {}),
         ...(drcr ? { color: { argb: drcr === 'cr' ? 'FFD62828' : 'FF0E7482' } } : {}),
       }
-      if (!asMoney(cell, c - 1) && typeof v === 'number') cell.alignment = { horizontal: 'right' }
+      const ink = under[c - 1]?.ink
+      if (ink) cell.font = { name: 'Aptos', bold: !!v, color: { argb: argb(v ? ink : PALE) } }
+      if (!asMoney(cell, c - 1) && typeof v === 'number') cell.alignment = { horizontal: 'center' }   // a serial number or a count
       // A web address opens on a click
-      if (typeof v === 'string' && /^https?:\/\//i.test(v)) { cell.value = { text: v, hyperlink: v }; cell.font = { name: 'Aptos', underline: true, color: { argb: 'FF1E8496' } } }
+      if (typeof v === 'string' && WEB.test(v)) { cell.value = { text: v, hyperlink: v }; cell.font = { name: 'Aptos', underline: true, color: { argb: 'FF1E8496' } } }
     }
   })
   if (footerRow) {
@@ -261,12 +312,12 @@ export async function makeXLSX({ filename, sheetName = 'Report', title, subtitle
     for (let c = 1; c <= n; c++) {
       const cell = f.getCell(c)
       cell.font = { name: 'Aptos', bold: true, color: { argb: 'FFFFFFFF' } }; cell.fill = fill('FF132E57')
-      if (!asMoney(cell, c - 1) && typeof cell.value === 'number') cell.alignment = { horizontal: 'right' }
+      if (!asMoney(cell, c - 1) && typeof cell.value === 'number') cell.alignment = { horizontal: 'center' }
     }
   }
   if (colWidths) colWidths.forEach((w, i) => { ws.getColumn(i + 1).width = w })
   // Freeze rows above data
-  const ySplit = subtitle ? 4 : 3
+  const ySplit = head.number
   ws.views = [{ state: 'frozen', xSplit: 0, ySplit }]
 
   fitXLSX(wb)
@@ -278,17 +329,19 @@ export async function makeXLSX({ filename, sheetName = 'Report', title, subtitle
   URL.revokeObjectURL(url)
 }
 
-/** Small dropdown export button — shows PDF / Excel options */
+/** The one export pill of the CRM: "Export", then PDF or Excel (user, 2026-12-25) */
 // `head` sizes it for a page heading; without it, it fits the teal filter bar
 export function ExportBtn({ onPDF, onXLSX, disabled = false, head = false }) {
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(false), [busy, setBusy] = useState(false)
+  const run = async (make) => { setOpen(false); setBusy(true); try { await make() } finally { setBusy(false) } }
+  disabled = disabled || busy
   return (
-    <div className="relative">
+    <div className="relative" style={{ flexShrink: 0 }}>
       <button
         disabled={disabled}
         onClick={() => setOpen(o => !o)}
         style={{ display: 'flex', alignItems: 'center', gap: 5, ...(head ? HEAD_BTN : { padding: '4px 12px', borderRadius: 30, fontSize: 12, fontWeight: 700 }), border: `1px solid ${P.border}`, background: '#fff', color: P.navyGr, cursor: disabled ? 'not-allowed' : 'pointer', opacity: disabled ? 0.5 : 1, whiteSpace: 'nowrap' }}>
-        <DownloadIcon /> Export
+        <DownloadIcon /> {busy ? 'Exporting' : 'Export'}
       </button>
       {open && (
         <>
@@ -298,14 +351,14 @@ export function ExportBtn({ onPDF, onXLSX, disabled = false, head = false }) {
             <button
               className="w-full text-left px-3 py-2 text-xs font-bold hover:bg-red-50 flex items-center gap-2 transition-colors"
               style={{ color: '#B71C1C' }}
-              onClick={() => { onPDF(); setOpen(false) }}>
+              onClick={() => run(onPDF)}>
               PDF
             </button>
             <div style={{ height: 1, background: P.border }} />
             <button
               className="w-full text-left px-3 py-2 text-xs font-bold hover:bg-green-50 flex items-center gap-2 transition-colors"
               style={{ color: '#1B5E20' }}
-              onClick={() => { onXLSX(); setOpen(false) }}>
+              onClick={() => run(onXLSX)}>
               Excel
             </button>
           </div>

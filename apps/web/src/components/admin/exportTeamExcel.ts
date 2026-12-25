@@ -1,12 +1,13 @@
-// My Team export as a formatted Excel workbook, in the CRM's report style (the Attendance Report
+// My Team exports. The Excel: a formatted workbook with everything on record, in the CRM's report style (the Attendance Report
 // export): teal title band, navy section bands and column headers, plain rows, real dates
 // and rupee amounts, a totals row, filters, frozen header and name columns, and print setup.
+// The PDF: the columns on the screen, as the full record would be too small to read on a page.
 
-import { XLSX_MONEY, fitXLSX } from '@/components/accounting/shared'
+import { XLSX_MONEY, fitXLSX, makePDF } from '@/components/accounting/shared'
 import type ExcelJS from 'exceljs'
 import { bankCodeOf, fullName } from '@crm/shared'
 import type { User } from '@/types'
-import { cplTarget } from '@/lib/format'
+import { cplTarget, fmtDay } from '@/lib/format'
 
 const NAVY = '132E57', TEAL = '1E8496', LINE = 'E2E8F0'
 const argb = (hex: string) => ({ argb: 'FF' + hex })
@@ -68,7 +69,29 @@ const GROUPS: Group[] = [
   ] },
 ]
 
-export async function exportTeamExcel(users: User[], filters: { status: string; role: string; search: string }) {
+type Filters = { status: string; role: string; search: string }
+const about = (users: User[], filters: Filters) => [
+  `Status: ${filters.status === 'all' ? 'All' : filters.status === 'inactive' ? 'Inactive' : 'Active'}`, `Role: ${filters.role ? roleName(filters.role) : 'All'}`,
+  ...(filters.search ? [`Search: "${filters.search}"`] : []),
+  `${users.length} ${users.length === 1 ? 'person' : 'people'}`,
+]
+
+const day = (v?: string | null) => (v ? fmtDay(v.slice(0, 10)) : '')
+const rupees = (v: unknown) => Number(v || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const ON_SCREEN: Record<string, (u: User) => string> = {
+  userId: u => u.userCode, name: fullName, role: u => roleName(u.role), roleType: u => u.agentType ?? u.managerType ?? '', department: u => u.department ?? '',
+  contact: u => u.email ?? u.phone ?? '', joined: u => day(u.dateOfJoining ?? u.createdAt), salary: u => rupees(u.basicSalary),
+  hiredFrom: u => (u.hiredFrom ? `Interview, ${day(u.hiredFrom.completedAt)}` : 'Direct'),
+  status: u => (u.isActive ? 'Active' : u.inactiveSince ? `Inactive since ${day(u.inactiveSince)}` : 'Inactive'),
+}
+export const exportTeamPDF = (users: User[], filters: Filters, cols: { key: string; label: string }[]) => makePDF({
+  title: 'Team Directory', subtitle: about(users, filters).join('   |   '), filename: `Meta Voice Team ${new Date().toISOString().slice(0, 10)}.pdf`, orientation: 'landscape', wide: true,
+  cols: [{ label: '#' }, ...cols.map(c => ({ label: c.label, right: c.key === 'salary' }))],
+  body: users.map((u, i) => [i + 1, ...cols.map(c => ON_SCREEN[c.key](u))]),
+  footerRow: cols.some(c => c.key === 'salary') ? ['', ...cols.map((c, i) => (c.key === 'salary' ? rupees(users.reduce((s, u) => s + Number(u.basicSalary || 0), 0)) : i === 0 ? 'Total' : ''))] : null,
+})
+
+export async function exportTeamExcel(users: User[], filters: Filters) {
   const Excel = (await import('exceljs')).default
   const wb = new Excel.Workbook()
   wb.creator = 'Meta Voice CRM'
@@ -95,12 +118,9 @@ export async function exportTeamExcel(users: User[], filters: { status: string; 
   ws.getRow(1).height = 32
 
   // 2. What this sheet contains
-  const status = filters.status === 'all' ? 'All' : filters.status === 'inactive' ? 'Inactive' : 'Active'
   const parts = [
     `Exported ${new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}, ${new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`,
-    `Status: ${status}`, `Role: ${filters.role ? roleName(filters.role) : 'All'}`,
-    ...(filters.search ? [`Search: "${filters.search}"`] : []),
-    `${users.length} ${users.length === 1 ? 'person' : 'people'}`,
+    ...about(users, filters),
   ]
   ws.mergeCells(2, 1, 2, n)
   const sub = ws.getCell(2, 1)

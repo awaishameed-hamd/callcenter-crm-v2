@@ -1,8 +1,7 @@
 'use client'
 
 import { useState, useEffect, useCallback, useMemo } from 'react'
-import type ExcelJS from 'exceljs'
-import { fitXLSX } from '@/components/accounting/shared'
+import { ExportBtn, makePDF, makeXLSX } from '@/components/accounting/shared'
 import api from '@/lib/api'
 import { P } from '@/lib/palette'
 import PillSelect from '@/components/ui/PillSelect'
@@ -510,95 +509,14 @@ function DetailModal({ emp, month, year, onClose }: { emp: EmpSummary; month: nu
   )
 }
 
-// ── Excel export ───────────────────────────────────────────────────────────────
-async function exportExcel(summaries: EmpSummary[], periodLabel: string, fileTag: string) {
-  const ExcelJS = (await import('exceljs')).default
-  const wb = new ExcelJS.Workbook()
-  wb.creator = 'Call Center CRM'
-  const ws = wb.addWorksheet('Attendance Report')
-
-  const NAVY_HEX   = '132E57'
-  const TEAL_HEX   = '1E8496'
-
-  const cols = [
-    { header: '#',                  key: 'no',        width: 6,  isNum: true  },
-    { header: 'Name',               key: 'name',      width: 28, isNum: false },
-    { header: 'Role',               key: 'role',      width: 18, isNum: false },
-    { header: 'Present',            key: 'present',   width: 12, isNum: true  },
-    { header: 'Late',               key: 'late',      width: 10, isNum: true  },
-    { header: 'Absent',             key: 'absent',    width: 10, isNum: true  },
-    { header: 'Leave',              key: 'leave',     width: 10, isNum: true  },
-    { header: 'Holiday',            key: 'holiday',   width: 10, isNum: true  },
-    { header: 'Total Working Days', key: 'totalDays', width: 20, isNum: true  },
-  ]
-
-  ws.columns = cols.map(c => ({ key: c.key, width: c.width }))
-
-  ws.mergeCells(1, 1, 1, cols.length)
-  const titleCell = ws.getCell('A1')
-  titleCell.value = `Attendance Report  |  ${periodLabel}`
-  titleCell.font  = { name: 'Amasis MT Pro', bold: true, size: 14, color: { argb: 'FFFFFFFF' } }
-  titleCell.fill  = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF' + TEAL_HEX } }
-  titleCell.alignment = { horizontal: 'center', vertical: 'middle' }
-  ws.getRow(1).height = 28
-
-  ws.mergeCells(2, 1, 2, cols.length)
-  const dateCell = ws.getCell('A2')
-  dateCell.value = `Exported: ${new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}`
-  dateCell.font  = { name: 'Aptos', size: 10, italic: true, color: { argb: 'FF' + NAVY_HEX } }
-  dateCell.alignment = { horizontal: 'center' }
-  ws.getRow(2).height = 18
-
-  const headerRow = ws.getRow(3)
-  cols.forEach((c, i) => {
-    const cell = headerRow.getCell(i + 1)
-    cell.value = c.header
-    cell.font  = { name: 'Amasis MT Pro', bold: true, size: 10, color: { argb: 'FFFFFFFF' } }
-    cell.fill  = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF' + NAVY_HEX } }
-    cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true }
-    cell.border = { bottom: { style: 'medium', color: { argb: 'FF' + NAVY_HEX } } }
-  })
-  headerRow.height = 32
-
-  summaries.forEach((s, idx) => {
-    const row  = ws.addRow([])
-    const total = s.present + s.absent + s.leave
-    const rowData: (string | number)[] = [idx + 1, s.userName, staffRole(s.userRole, s.userType), s.present, s.late, s.absent, s.leave, s.holiday, total]
-    cols.forEach((c, i) => {
-      const cell = row.getCell(i + 1)
-      cell.value = rowData[i] as ExcelJS.CellValue
-      cell.font  = { name: 'Aptos', size: 10, color: { argb: 'FF' + NAVY_HEX } }
-      cell.alignment = { horizontal: c.isNum ? 'center' : 'left', vertical: 'middle' }
-      cell.border = { bottom: { style: 'hair', color: { argb: 'FFE2E8F0' } } }
-    })
-    row.height = 18
-  })
-
-  const totalRow = ws.addRow([])
-  const dataStart = 4, dataEnd = 3 + summaries.length
-  cols.forEach((c, i) => {
-    const cell = totalRow.getCell(i + 1)
-    const colLetter = ws.getColumn(i + 1).letter
-    if (i === 0)        cell.value = ''
-    else if (i === 1)   cell.value = 'TOTAL'
-    else if (c.isNum)   cell.value = { formula: `SUM(${colLetter}${dataStart}:${colLetter}${dataEnd})` }
-    cell.font   = { name: 'Aptos', bold: true, size: 10, color: { argb: 'FFFFFFFF' } }
-    cell.fill   = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF' + NAVY_HEX } }
-    cell.alignment = { horizontal: c.isNum ? 'center' : 'left', vertical: 'middle' }
-  })
-  totalRow.height = 20
-
-  ws.views = [{ state: 'frozen', xSplit: 0, ySplit: 3, activeCell: 'A4' }]
-
-  fitXLSX(wb)
-  const buf  = await wb.xlsx.writeBuffer()
-  const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
-  const url  = URL.createObjectURL(blob)
-  const a    = document.createElement('a')
-  a.href     = url
-  a.download = `Attendance Report ${fileTag}.xlsx`
-  a.click()
-  URL.revokeObjectURL(url)
+// ── Export ─────────────────────────────────────────────────────────────────────
+function exportReport(pdf: boolean, summaries: EmpSummary[], subtitle: string, fileTag: string) {
+  const title = 'Attendance Report', headers = ['#', 'Name', 'Role', 'Present', 'Late', 'Absent', 'Leave', 'Holiday', 'Total Working Days']
+  const rows = summaries.map((s, i) => [i + 1, s.userName, staffRole(s.userRole, s.userType), s.present, s.late, s.absent, s.leave, s.holiday, s.present + s.absent + s.leave])
+  const footerRow = ['', 'Total', '', ...[3, 4, 5, 6, 7, 8].map(c => rows.reduce((t, r) => t + Number(r[c]), 0))]
+  return pdf
+    ? makePDF({ title, subtitle, filename: `${title} ${fileTag}.pdf`, wide: true, cols: headers.map((label, i) => ({ label, center: i > 2 })), body: rows, footerRow })
+    : makeXLSX({ title, subtitle, filename: `${title} ${fileTag}.xlsx`, sheetName: title, headers, rows, footerRow, moneyCols: [], colWidths: [6, 28, 22, 12, 10, 10, 10, 10, 22] })
 }
 
 // ── Main ──────────────────────────────────────────────────────────────────────
@@ -688,19 +606,15 @@ export default function AttendanceReportPage() {
           Attendance Report
         </h1>
         <span style={{ flex: 1 }} />
-        <span style={{ marginRight: 10 }}><BackButton /></span>
-        <button onClick={() => (viewMode === 'custom'
-          ? exportExcel(summaries, rangeLabel, `${range.dateFrom} to ${range.dateTo}`)
-          : exportExcel(summaries, `${MONTH_NAMES[month - 1]} ${year}`, `${year}-${String(month).padStart(2, '0')}`))} disabled={loading || summaries.length === 0}
-          className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold text-white shadow-sm transition-colors disabled:opacity-60"
-          style={{ background: '#16a34a' }}
-          onMouseEnter={e => { if (!loading) (e.currentTarget as HTMLButtonElement).style.background = '#15803d' }}
-          onMouseLeave={e => (e.currentTarget as HTMLButtonElement).style.background = '#16a34a'}>
-          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
-          </svg>
-          Export Excel
-        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          {(() => {
+            const save = (pdf: boolean) => (viewMode === 'custom'
+              ? exportReport(pdf, summaries, rangeLabel, `${range.dateFrom} to ${range.dateTo}`)
+              : exportReport(pdf, summaries, `${MONTH_NAMES[month - 1]} ${year}`, `${year}-${String(month).padStart(2, '0')}`))
+            return <ExportBtn head onPDF={() => save(true)} onXLSX={() => save(false)} disabled={loading || summaries.length === 0} />
+          })()}
+          <BackButton />
+        </div>
       </div>
 
       {/* Filters */}

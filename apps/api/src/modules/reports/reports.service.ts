@@ -86,14 +86,14 @@ export class ReportsService {
     return Object.fromEntries(rows.map(r => [r.status, r._count._all]))
   }
 
-  /** Sales counted by person, line and status, each on the DID it was sent on. */
+  /** Sales counted by person, line and status, each on the DID it was sent on. One the agent rejected was never sent (user, 2026-12-25). */
   private async counted(actor: Actor, q: Record<string, string | undefined>) {
     const [groups, lines] = await Promise.all([
       this.prisma.customer.groupBy({ by: ['agentId', 'fronterId', 'clientId', 'saleDidCode', 'status'], where: this.where(actor, q), _count: { _all: true } }),
       this.prisma.client.findMany({ select: { id: true, didCode: true, companyName: true, companyId: true, campaign: true, isActive: true, company: { select: { name: true } } } }),
     ])
     const line = new Map(lines.map(l => [l.id, l]))
-    const sales = groups.map(g => {
+    const sales = groups.filter(g => g.status !== CustomerStatus.AGENT_REJECTED).map(g => {
       const l = g.clientId ? line.get(g.clientId) : undefined, status = g.status as CustomerStatus, n = g._count._all
       return {
         agentId: g.agentId, fronterId: g.fronterId, did: (FROZEN.includes(status) && g.saleDidCode) || l?.didCode || 'No DID', line: l?.companyName ?? 'No line', client: l?.company.name ?? null, vertical: l?.campaign ?? null,
@@ -134,7 +134,7 @@ export class ReportsService {
   }
 
   /**
-   * Agent Wise, DID Wise and Line Wise: the sales sent in the period and how many were approved. A sale counts on the DID
+   * Agent Wise, DID Wise and Line Wise: the sales sent in the period (not the ones the agent rejected) and how many were approved. A sale counts on the DID
    * it was sent on (its frozen one once decided). Every working agent, DID or line is listed, with zeros when it had none.
    * Line names and clients go to the final roles only: they may ask for Agent Wise by line (cols) instead of by DID.
    */

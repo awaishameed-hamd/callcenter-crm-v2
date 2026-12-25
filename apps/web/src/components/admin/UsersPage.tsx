@@ -9,14 +9,15 @@ import PillSelect from '@/components/ui/PillSelect'
 import { avatarUrl } from '@/lib/avatar'
 import DataTable, { type Column } from '@/components/ui/DataTable'
 import { RowMenu, useRowMenu, type RowAction } from '@/components/ui/RowMenu'
-import { PageShell, PageHeader, FilterBar, FilterSep, FilterPills, FilterSearch, FilterCount, PrimaryButton, SecondaryButton, DownloadIcon, ColumnPicker, PlusIcon, Pager } from '@/components/ui/PageChrome'
+import { PageShell, PageHeader, FilterBar, FilterSep, FilterPills, FilterSearch, FilterCount, PrimaryButton, SecondaryButton, ColumnPicker, PlusIcon, Pager } from '@/components/ui/PageChrome'
 import { P } from '@/lib/palette'
 import { useAuth } from '@/contexts/AuthContext'
 import { apiGet, apiPost, apiPut, apiDelete, errMsg, errFields } from '@/lib/api'
 import { businessToday, cplTarget, fmtDay, pktToday } from '@/lib/format'
 import type { FormField, Page, User } from '@/types'
 import { useAutoRefresh } from '@/hooks/useAutoRefresh'
-import { exportTeamExcel } from './exportTeamExcel'
+import { exportTeamExcel, exportTeamPDF } from './exportTeamExcel'
+import { ExportBtn } from '@/components/accounting/shared'
 import { ProfilePopup } from '@/components/profile/ProfilePage'
 import { UserAccessTab } from '@/components/crm/UserAccessTab'
 import { COL_SPAN, inputCls, iStyle, readOnlyStyle, labelStyle, roleName, formatCNIC, Field, SectionCard, Modal, DynamicField, DisplayNameInput } from './userFormUi'
@@ -393,16 +394,15 @@ export default function UsersPage() {
   useEffect(() => { fetchUsers() }, [fetchUsers])
   useAutoRefresh(() => fetchUsers(true))
 
-  // Formatted Excel of everyone matching the current filters (all pages, not just this one)
-  const [exporting, setExporting] = useState(false)
-  const handleExport = async () => {
-    setExporting(true)
+  // Everyone matching the current filters (all pages, not just this one)
+  const exportAs = async (pdf: boolean) => {
     try {
       const users = await apiGet<User[]>('/users', { perPage: 'all', status: statusFilter, role: roleFilter, search })
-      await exportTeamExcel(users, { status: statusFilter, role: roleFilter, search })
+      const filters = { status: statusFilter, role: roleFilter, search }
+      await (pdf ? exportTeamPDF(users, filters, ALL_COLUMNS.filter(c => visibleCols.includes(c.key))) : exportTeamExcel(users, filters))
     } catch {
       setToast({ message: 'Export failed.', type: 'error' })
-    } finally { setExporting(false) }
+    }
   }
 
   const save = async (payload: Record<string, unknown>) => {
@@ -576,7 +576,7 @@ export default function UsersPage() {
       <PageShell>
         <PageHeader title="My Team" actions={<>
           {me?.role === Role.ADMIN && <SecondaryButton onClick={() => setShowAccess(true)}>User Access</SecondaryButton>}
-          <SecondaryButton onClick={handleExport} disabled={exporting}><DownloadIcon /> {exporting ? 'Exporting' : 'Export Excel'}</SecondaryButton>
+          <ExportBtn head onPDF={() => exportAs(true)} onXLSX={() => exportAs(false)} />
           {hrDesk && <SecondaryButton onClick={() => setPicking(true)}>Add from Interviews</SecondaryButton>}
           {allowedRoles.length > 0 && <PrimaryButton onClick={() => { setShowCreate(true); setFormErrors({}) }}><PlusIcon /> New User</PrimaryButton>}
         </>} />

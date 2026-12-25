@@ -6,11 +6,11 @@ import Toast from '@/components/ui/Toast'
 import PillSelect from '@/components/ui/PillSelect'
 import DataTable, { type Column } from '@/components/ui/DataTable'
 import { RowMenu, useRowMenu } from '@/components/ui/RowMenu'
-import { PageShell, PageHeader, FilterBar, FilterSep, FilterSearch, FilterDate, FilterButton, FilterCount, SecondaryButton, DownloadIcon, ColumnPicker, Pager } from '@/components/ui/PageChrome'
+import { PageShell, PageHeader, FilterBar, FilterSep, FilterSearch, FilterDate, FilterButton, FilterCount, SecondaryButton, ColumnPicker, Pager } from '@/components/ui/PageChrome'
 import { P } from '@/lib/palette'
 import { useAuth } from '@/contexts/AuthContext'
 import { apiGet } from '@/lib/api'
-import { makeXLSX } from '@/components/accounting/shared'
+import { ExportBtn, makePDF, makeXLSX } from '@/components/accounting/shared'
 import { STATUS_BADGE, STATUS_LABEL, periodDates, stampTime, fmtDay, fmtWithPKT, transferredFrom, BUSINESS_TZ, type PeriodKey } from '@/lib/format'
 import { isFinalApprover, canChangeSale } from '@/lib/roles'
 import type { Customer, Page } from '@/types'
@@ -38,6 +38,28 @@ const linkCols = (canSeeCompany: boolean): Col[] => [
   ...(canSeeCompany ? [{ key: 'client', label: 'Line', w: 200, show: true }] : []),
   { key: 'recording', label: 'Recording Link', w: canSeeCompany ? 420 : 620, show: true },
 ]
+
+/** The PDF has the columns on the screen (the Excel's 28 would be too small to read): each one from the export's own row. */
+function pdfCell(key: string, at: (heading: string) => string | number): string | number {
+  switch (key) {
+    case 'name':      return ['First Name', 'Mid Name', 'Last Name'].map(at).filter(Boolean).join(' ')
+    case 'phone':     return at('Phone')
+    case 'status':    return STATUS_LABEL[at('Status') as CustomerStatus] ?? at('Status')
+    case 'vertical':  return at('Vertical')
+    case 'agent':     return at('Agent')
+    case 'did':       return at('DID Code')
+    case 'saleType':  return at('Sale Type')
+    case 'client':    return at('Line')
+    case 'rateType':  return at('Rate Type') === 'fixed' ? 'Fixed' : at('Rate Type') === 'variable' ? 'Variable' : at('Rate Type')
+    case 'rate':      return at('Rate') === '' ? '' : `$${Number(at('Rate')).toLocaleString()}`
+    case 'rejReason': return at('Rejection Reason')
+    case 'pakTime':   return stampTime(String(at('Pak Time (PKT)')))
+    case 'estTime':   return stampTime(String(at('USA Time (EST)')))
+    case 'date':      return fmtDay(String(at('Date Submitted')))
+    case 'recording': return at('Recording Link')
+    default:          return ''
+  }
+}
 
 /** A read-only field, drawn like the Edit Sale inputs. */
 function DR({ label, value, span }: { label: string; value: React.ReactNode; span?: number | 'all' }) {
@@ -148,7 +170,6 @@ export default function ReportsPage({ links = false }: { links?: boolean }) {
   const [pg, setPg]           = useUrlParam<string>('page', '1')
   const page = Number(pg) || 1, setPage = (n: number) => setPg(String(n))
   const [loading, setLoading] = useState(false)
-  const [exporting, setExporting] = useState(false)
   // The New Sale form's fields; moved here from CRM Management (Sale Form), admin only
   const [showSaleForm, setShowSaleForm] = useState(false)
   const [toast, setToast]     = useState<{ message: string; type: 'success' | 'error' } | null>(null)
@@ -200,33 +221,41 @@ export default function ReportsPage({ links = false }: { links?: boolean }) {
   const handleReset = () => { setFilters({ ...base, ...periodDates('week')! }); setPeriod('week'); setSearchInput(''); setPage(1) }
   const dirty = period !== 'week' || filters.search || filters.status || filters.agentId || filters.clientId || filters.companyName || filters.companyId || filters.verticalType || filters.link || filters.source || filters.did || filters.saleType || filters.reason
 
-  const handleExport = async () => {
-    setExporting(true)
+  const exportAs = async (pdf: boolean) => {
     try {
       // Every sale the filters match, all pages; the search as typed even if it has not applied yet
       const f = { ...filters, search: searchInput.trim() }
       const { headers, rows: all } = await apiGet<{ headers: string[]; rows: (string | number)[][] }>('/reports/export', { ...f, ...(links && { links: 1 }) })
-      const dates = `${f.dateFrom ? fmtDay(f.dateFrom) : 'From the start'} to ${f.dateTo ? fmtDay(f.dateTo) : 'today'}`, filename = `${TITLE} ${f.dateFrom || 'start'} to ${f.dateTo || 'today'}.xlsx`
+      const at = (r: (string | number)[]) => (h: string) => r[headers.indexOf(h)] ?? ''
+      const name = `${TITLE} ${f.dateFrom || 'start'} to ${f.dateTo || 'today'}`
+      const summary = `${f.dateFrom ? fmtDay(f.dateFrom) : 'From the start'} to ${f.dateTo ? fmtDay(f.dateTo) : 'today'}, ${all.length} ${all.length === 1 ? 'sale' : 'sales'}`
       if (links) {   // goes to the client, so it names no agent, filter or rate
-        const at = (r: (string | number)[], h: string) => r[headers.indexOf(h)]
-        await makeXLSX({
-          filename, sheetName: TITLE, title: TITLE, subtitle: `${dates}, ${all.length} ${all.length === 1 ? 'sale' : 'sales'}`,
-          headers: ['#', 'Customer Name', 'Phone', 'DID', ...(canSeeCompany ? ['Line'] : []), 'Recording Link'],
-          rows: all.map((r, i) => [i + 1, ['First Name', 'Mid Name', 'Last Name'].map(h => at(r, h)).filter(Boolean).join(' '), at(r, 'Phone'), at(r, 'DID Code'), ...(canSeeCompany ? [at(r, 'Line')] : []), at(r, 'Recording Link')]),
-          moneyCols: [], colWidths: [6, 28, 18, 12, ...(canSeeCompany ? [30] : []), 90],
-        })
+        const heads = ['#', 'Customer Name', 'Phone', 'DID', ...(canSeeCompany ? ['Line'] : []), 'Recording Link'], mm = [10, 48, 30, 20, ...(canSeeCompany ? [48] : [])]
+        const body = all.map((r, i) => [i + 1, pdfCell('name', at(r)), at(r)('Phone'), at(r)('DID Code'), ...(canSeeCompany ? [at(r)('Line')] : []), at(r)('Recording Link')])
+        await (pdf
+          ? makePDF({ title: TITLE, subtitle: summary, filename: `${name}.pdf`, orientation: 'landscape', cols: heads.map((label, i) => ({ label, width: mm[i] })), body })
+          : makeXLSX({ filename: `${name}.xlsx`, sheetName: TITLE, title: TITLE, subtitle: summary, headers: heads, rows: body, moneyCols: [], colWidths: [6, 28, 18, 12, ...(canSeeCompany ? [30] : []), 90] }))
         return
       }
-      const st = headers.indexOf('Status')
       const agent = agents.find(a => a.id === f.agentId)
       const shownFilters = [
         f.status && (STATUS_LABEL[f.status as CustomerStatus] ?? STATUS_GROUPS.find(g => g.value === f.status)?.label ?? f.status), f.did && `DID ${f.did}`, f.saleType, f.reason, f.source && SOURCES.find(s => s.value === f.source)?.label, agent && fullName(agent),
         f.verticalType, dids.find(d => d.id === f.clientId)?.didCode, owners.find(o => o[0] === f.companyId)?.[1], f.companyName, f.search && `"${f.search}"`,
       ].filter(Boolean)
+      const subtitle = `${summary}${shownFilters.length ? `, filtered: ${shownFilters.join(', ')}` : ''}`
+      if (pdf) {
+        const cols = allCols.filter(c => shown.includes(c.key))
+        await makePDF({
+          title: TITLE, subtitle, filename: `${name}.pdf`, orientation: 'landscape', wide: true,
+          cols: [{ label: '#' }, ...cols.map(c => ({ label: c.label, right: c.key === 'rate' }))],
+          body: all.map((r, i) => [i + 1, ...cols.map(c => pdfCell(c.key, at(r)))]),
+        })
+        return
+      }
+      const st = headers.indexOf('Status')
       const wide: Record<string, number> = { Agent: 22, Address: 30, Comments: 30, 'QA Comments': 30, 'Rejection Reason': 26, Reason: 18, Company: 22, 'Recording Link': 60 }
       await makeXLSX({
-        filename, sheetName: TITLE, title: TITLE,
-        subtitle: `${dates}, ${all.length} ${all.length === 1 ? 'sale' : 'sales'}${shownFilters.length ? `, filtered: ${shownFilters.join(', ')}` : ''}`,
+        filename: `${name}.xlsx`, sheetName: TITLE, title: TITLE, subtitle,
         headers: ['#', ...headers],
         rows: all.map((r, i) => [i + 1, ...r.map((v, j) => (j === st ? STATUS_LABEL[v as CustomerStatus] ?? v : v))]),
         moneyCols: headers.includes('Rate') ? [headers.indexOf('Rate') + 1] : [],
@@ -234,8 +263,6 @@ export default function ReportsPage({ links = false }: { links?: boolean }) {
       })
     } catch {
       setToast({ message: 'Export failed. Please try again.', type: 'error' })
-    } finally {
-      setExporting(false)
     }
   }
 
@@ -254,7 +281,7 @@ export default function ReportsPage({ links = false }: { links?: boolean }) {
       <PageShell>
         <PageHeader title={TITLE} actions={<>
           {!links && user?.role === Role.ADMIN && <SecondaryButton onClick={() => setShowSaleForm(true)}>Sale Form</SecondaryButton>}
-          {!mine && <SecondaryButton onClick={handleExport} disabled={exporting}><DownloadIcon /> {exporting ? 'Exporting' : 'Export Excel'}</SecondaryButton>}
+          {!mine && <ExportBtn head onPDF={() => exportAs(true)} onXLSX={() => exportAs(false)} />}
         </>} />
 
         <FilterBar>

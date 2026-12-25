@@ -16,8 +16,9 @@ export const STATUS_GROUPS: { value: string; label: string }[] = [
   { value: 'PENDING,WITH_VERIFIER', label: 'All Pending' },
   { value: 'DISAPPROVED,FINAL_DISAPPROVED,AGENT_REJECTED,VERIFIER_REJECTED', label: 'All Rejected' },
   { value: 'AGENT_REJECTED,VERIFIER_REJECTED', label: 'Rejected by Agent' },
+  { value: 'PENDING,APPROVED,DISAPPROVED,FINAL_APPROVED,FINAL_DISAPPROVED', label: 'All Sent' },   // everything the agent did not reject
 ]
-export const [ALL_APPROVED, BOARD_SALES, ALL_PENDING, ALL_REJECTED, BY_AGENT] = STATUS_GROUPS.map(g => g.value)
+export const [ALL_APPROVED, BOARD_SALES, ALL_PENDING, ALL_REJECTED, BY_AGENT, ALL_SENT] = STATUS_GROUPS.map(g => g.value)
 
 type Q = Record<string, string | number | null | undefined>
 

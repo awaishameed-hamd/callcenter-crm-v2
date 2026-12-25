@@ -9,8 +9,8 @@ import { Role, fullName } from '@crm/shared'
 import Toast from '@/components/ui/Toast'
 import PillSelect from '@/components/ui/PillSelect'
 import DataTable, { type Column } from '@/components/ui/DataTable'
-import { PageShell, PageHeader, HeadPills, FilterBar, FilterSep, FilterSearch, FilterDate, FilterButton, FilterCount, SecondaryButton, DownloadIcon } from '@/components/ui/PageChrome'
-import { makeXLSX } from '@/components/accounting/shared'
+import { PageShell, PageHeader, HeadPills, FilterBar, FilterSep, FilterSearch, FilterDate, FilterButton, FilterCount } from '@/components/ui/PageChrome'
+import { ExportBtn, makePDF, makeXLSX } from '@/components/accounting/shared'
 import { P } from '@/lib/palette'
 import { useAuth } from '@/contexts/AuthContext'
 import { apiGet, errMsg } from '@/lib/api'
@@ -19,7 +19,7 @@ import { isFinalApprover } from '@/lib/roles'
 import { useVerticals } from '@/lib/verticals'
 import { useAutoRefresh } from '@/hooks/useAutoRefresh'
 import { PERIODS, SOURCES, useReportLists } from './reportLists'
-import { ALL_APPROVED, SalesLink, salesUrl, useUrlParam, useUrlState } from '@/lib/drill'
+import { ALL_APPROVED, ALL_SENT, SalesLink, salesUrl, useUrlParam, useUrlState } from '@/lib/drill'
 
 type By = 'agent' | 'did' | 'line'
 type Row = { key: string; name: string; vertical?: string | null; client?: string | null; codes?: string[]; sent: number; approved: number; dids?: Record<string, [number, number]> }
@@ -48,7 +48,6 @@ export default function SalesSummaryPage({ by }: { by: By }) {
   const [search, setSearch]   = useUrlParam<string>('search', '')   // on the rows already here, so it shows as you type
   const [data, setData]       = useState<Summary | null>(null)
   const [loading, setLoading] = useState(true)
-  const [exporting, setExporting] = useState(false)
   const [error, setError]     = useState('')
 
   const fetchData = useCallback(async (silent = false) => {
@@ -74,7 +73,7 @@ export default function SalesSummaryPage({ by }: { by: By }) {
   const tint = (head: string) => { const i = known.indexOf(head); return TINTS[(i < 0 ? known.length + heads.indexOf(head) : i) % TINTS.length] }
   /** The sales behind a count: this page's filters, plus the row's agent, DID or line and the column's DID or line. */
   const drill = (r: Row | null, head: string | null, approved: boolean) => salesUrl(user, {
-    ...filters, period, status: approved ? ALL_APPROVED : '',
+    ...filters, period, status: approved ? ALL_APPROVED : ALL_SENT,
     ...(r ? { [by === 'agent' ? 'agentId' : by === 'did' ? 'did' : 'companyName']: r.key } : {}),
     ...(head ? { [by === 'agent' && cols === 'line' ? 'companyName' : 'did']: head } : {}),
   })
@@ -92,7 +91,7 @@ export default function SalesSummaryPage({ by }: { by: By }) {
   }
   // On a wide Agent Wise report the names stay in view while the DIDs scroll
   const pinned: React.CSSProperties = by === 'agent' ? { position: 'sticky', left: 0, zIndex: 2, background: 'inherit' } : {}
-  /** Who or what a row is, before its numbers; the Excel has the same. */
+  /** Who or what a row is, before its numbers; the exports have the same. */
   const info: { key: string; label: string; width: number; get: (r: Row) => string }[] = [
     ...(by === 'line' ? [{ key: 'client', label: 'Client', width: 190, get: (r: Row) => r.client ?? 'N/A' }] : []),
     { key: 'name', label: FIRST[by], width: by === 'agent' ? 170 : 260, get: r => r.name },
@@ -107,24 +106,24 @@ export default function SalesSummaryPage({ by }: { by: By }) {
     ...heads.flatMap(d => pair(d, r => of(r, d, 0), r => of(r, d, 1), tint(d))),
     ...pair('total', r => r.sent, r => r.approved, by === 'agent' ? TOTAL_TINT : undefined),
   ]
-  const groups = by === 'agent' ? [{ label: '', span: 2 }, ...[...heads, 'Total'].map(label => ({ label, span: 2, style: { borderLeft: GAP, fontSize: 13 } }))] : undefined
+  const groups = by === 'agent' ? [{ label: '', span: 2 }, ...[...heads, 'Total'].map((label, i) => ({ label, span: 2, tint: i < heads.length ? tint(label) : TOTAL_TINT, style: { borderLeft: GAP, fontSize: 13 } }))] : undefined
   const totals = [...heads.flatMap(d => [sum(r => of(r, d, 0)), sum(r => of(r, d, 1))]), sum(r => r.sent), sum(r => r.approved)]
 
   const title = TITLE[by] + (cols === 'line' ? ' by Line' : '')
-  const exportXlsx = async () => {
-    setExporting(true)
+  const exportAs = async (pdf: boolean) => {
     try {
       const agent = agents.find(a => a.id === filters.agentId)
       const shown = [filters.source && SOURCES.find(s => s.value === filters.source)?.label, agent && fullName(agent), filters.verticalType, filters.did, owners.find(o => o[0] === filters.companyId)?.[1], filters.companyName, search.trim() && `"${search.trim()}"`].filter(Boolean)
-      await makeXLSX({
-        filename: `${title} ${filters.dateFrom || 'start'} to ${filters.dateTo || 'today'}.xlsx`, sheetName: title, title,
-        subtitle: `${filters.dateFrom ? fmtDay(filters.dateFrom) : 'From the start'} to ${filters.dateTo ? fmtDay(filters.dateTo) : 'today'}${shown.length ? `, filtered: ${shown.join(', ')}` : ''}`,
-        headers: ['#', ...info.map(c => c.label), ...heads.flatMap(d => [`${d} Sent`, `${d} Approved`]), 'Total Sent', 'Total Approved'],
-        rows: rows.map((r, i) => [i + 1, ...info.map(c => c.get(r)), ...heads.flatMap(d => [of(r, d, 0), of(r, d, 1)]), r.sent, r.approved]),
-        footerRow: ['', 'Total', ...info.slice(1).map(() => ''), ...totals], moneyCols: [],
-        colWidths: [6, ...info.map(c => Math.round(c.width / 7)), ...totals.map((_, i) => Math.max(i % 2 ? 15 : 12, (heads[i >> 1] ?? '').length + (i % 2 ? 10 : 6)))],
-      })
-    } catch (e) { setError(errMsg(e, 'Export failed. Please try again.')) } finally { setExporting(false) }
+      const name = `${title} ${filters.dateFrom || 'start'} to ${filters.dateTo || 'today'}`
+      const subtitle = `${filters.dateFrom ? fmtDay(filters.dateFrom) : 'From the start'} to ${filters.dateTo ? fmtDay(filters.dateTo) : 'today'}${shown.length ? `, filtered: ${shown.join(', ')}` : ''}`
+      // The headings as on the screen: each DID or line over its own Sent and Approved
+      const headers = ['#', ...info.map(c => c.label), ...totals.map((_, i) => (i % 2 ? 'Approved' : 'Sent'))]
+      const body = rows.map((r, i) => [i + 1, ...info.map(c => c.get(r)), ...heads.flatMap(d => [of(r, d, 0), of(r, d, 1)]), r.sent, r.approved])
+      const footerRow = ['', 'Total', ...info.slice(1).map(() => ''), ...totals]
+      await (pdf
+        ? makePDF({ title, subtitle, filename: `${name}.pdf`, orientation: by === 'agent' ? 'landscape' : 'portrait', wide: true, groups, body, footerRow, cols: headers.map((label, i) => ({ label, center: i > info.length })) })
+        : makeXLSX({ title, subtitle, filename: `${name}.xlsx`, sheetName: title, groups, headers, rows: body, footerRow, moneyCols: [], colWidths: [6, ...info.map(c => Math.round(c.width / 7)), ...totals.map((_, i) => Math.max(11, Math.ceil((heads[i >> 1] ?? '').length * 0.65)))] }))
+    } catch (e) { setError(errMsg(e, 'Export failed. Please try again.')) }
   }
 
   return (
@@ -133,7 +132,7 @@ export default function SalesSummaryPage({ by }: { by: By }) {
       <PageShell>
         <PageHeader title={TITLE[by]} actions={<>
           {by === 'agent' && canSeeCompany && <HeadPills value={cols} onChange={setCols} options={[['did', 'By DID'], ['line', 'By Line']] as const} />}
-          <SecondaryButton onClick={exportXlsx} disabled={exporting || !rows.length}><DownloadIcon /> {exporting ? 'Exporting' : 'Export Excel'}</SecondaryButton>
+          <ExportBtn head onPDF={() => exportAs(true)} onXLSX={() => exportAs(false)} disabled={!rows.length} />
         </>} />
         <FilterBar>
           <FilterSearch value={search} onChange={setSearch} placeholder={`Search ${by === 'did' ? 'DID' : FIRST[by].toLowerCase()}...`} width={210} />
@@ -173,7 +172,7 @@ export default function SalesSummaryPage({ by }: { by: By }) {
               </tr>
             </tfoot>
           )} />
-        <p style={{ margin: '8px 2px 0', fontSize: 11.5, color: P.textMuted }}>Sent: every sale submitted in the period. Approved: approved by the manager or final approved.{by === 'agent' && " A fronter's sale shows for the fronter and for the verifier who completed it; the Total counts it once."}</p>
+        <p style={{ margin: '8px 2px 0', fontSize: 11.5, color: P.textMuted }}>Sent: the sales submitted in the period, without the ones the agent rejected. Approved: approved by the manager or final approved.{by === 'agent' && " A fronter's sale shows for the fronter and for the verifier who completed it; the Total counts it once."}</p>
       </PageShell>
     </>
   )

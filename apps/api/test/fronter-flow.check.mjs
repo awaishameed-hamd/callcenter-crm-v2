@@ -100,9 +100,13 @@ try {
   const cards = await reports.counts(qa, { search: 'Fronted', status: 'APPROVED' }), added = Object.values(cards).reduce((t, x) => t + x, 0)
   check('List View cards: every status whatever stage is picked, the same sales as the table, none the verifier still has', added === (await reports.list(qa, { search: 'Fronted' })).total && cards.PENDING === (await reports.list(qa, { search: 'Fronted', status: 'PENDING' })).total && cards.PENDING >= 2 && !cards.WITH_VERIFIER && !cards.VERIFIER_REJECTED, cards)
   const wise = (q) => reports.summary(admin, { by: 'agent', ...q }), rowSum = (d) => d.rows.reduce((t, r) => t + r.sent, 0)
-  const onlyF = await wise({ source: 'fronter' }), onlyV = await wise({ source: 'verifier' }), all = await wise({}), listed = (await reports.list(admin, {})).total
+  const onlyF = await wise({ source: 'fronter' }), onlyV = await wise({ source: 'verifier' }), all = await wise({})
+  const { customer: refusedByAgent } = await sales.create(v1, { ...full, lastName: 'Refused', reason: 'Hangup' }); made.push(refusedByAgent.id)
+  check('Agent Wise, DID Wise and Line Wise: a sale the agent rejected is not in Sent', (await row(refusedByAgent.id)).status === 'AGENT_REJECTED' && (await wise({})).total.sent === all.total.sent
+    && (await Promise.all(['did', 'line'].map(by => reports.summary(admin, { by })))).every(d => rowSum(d) === all.total.sent))
+  const listed = (await reports.list(admin, { status: 'PENDING,APPROVED,DISAPPROVED,FINAL_APPROVED,FINAL_DISAPPROVED' })).total   // the sales a Sent count opens
   const onAll = (d) => Object.values(d.total.dids).reduce((t, [n]) => t + n, 0) === d.total.sent
-  check('Agent Wise: Fronters and Verifiers add up to the General Report', onlyF.total.sent + onlyV.total.sent === all.total.sent && all.total.sent === listed && [onlyF, onlyV, all].every(onAll), [onlyF.total.sent, onlyV.total.sent, all.total.sent, listed])
+  check('Agent Wise: Fronters and Verifiers add up to the sales the total opens', onlyF.total.sent + onlyV.total.sent === all.total.sent && all.total.sent === listed && [onlyF, onlyV, all].every(onAll), [onlyF.total.sent, onlyV.total.sent, all.total.sent, listed])
   check('Agent Wise: each filter\'s rows add up to its own total', rowSum(onlyF) === onlyF.total.sent && rowSum(onlyV) === onlyV.total.sent && onlyF.rows.some(r => r.key === fronter.id) && !onlyF.rows.some(r => r.key === v1.id), [rowSum(onlyF), rowSum(onlyV)])
   const byLine = await wise({ cols: 'line' }), lineRep = await reports.summary(admin, { by: 'line' }), names = (await db.client.findMany({ include: { company: true } })).map(l => l.companyName)
   check('Agent Wise by line: the same totals, under line names', byLine.total.sent === all.total.sent && onAll(byLine) && byLine.dids.includes(line.companyName) && byLine.dids.every(d => names.includes(d) || d === 'No line'), byLine.dids)

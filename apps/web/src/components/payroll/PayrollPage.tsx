@@ -14,9 +14,9 @@ import { useAuth } from '@/contexts/AuthContext'
 import PillSelect from '@/components/ui/PillSelect'
 import DataTable from '@/components/ui/DataTable'
 import Toast from '@/components/ui/Toast'
-import { FilterBar, FilterSep, FilterSearch, FilterCount, FilterButton, ColumnPicker, DownloadIcon, BackButton } from '@/components/ui/PageChrome'
+import { FilterBar, FilterSep, FilterSearch, FilterCount, ColumnPicker, BackButton } from '@/components/ui/PageChrome'
 import { Hero } from '@/components/accounting/scenes'
-import { makeXLSX } from '@/components/accounting/shared'
+import { ExportBtn, makePDF, makeXLSX } from '@/components/accounting/shared'
 import { get, post, put, errText } from '@/components/accounting/arShared'
 import StyledSelect from '@/components/ui/StyledSelect'
 import { MoneyInput } from '@/components/ui/MoneyInput'
@@ -320,7 +320,10 @@ function Sheet({ sheet, month, setMonth, departments, onRow, onVoucher }) {
         <PillSelect value={desig} onChange={setDesig} minWidth={150} options={[{ value: '', label: 'All designations' }, ...designations.map(d => ({ value: d, label: d }))]} />
         <PillSelect label="Status" value={pay} onChange={setPay} minWidth={120} searchable={false} options={[{ value: '', label: 'All' }, { value: 'paid', label: 'Paid' }, { value: 'unpaid', label: 'Unpaid' }]} />
         {sheet && <ColumnPicker columns={all.map(c => ({ key: c.key, label: c.label }))} visible={visible.map(c => c.key)} onChange={setVisible} />}
-        {sheet && <FilterButton onClick={() => exportSheet(sheet, visible, rows, [dept, desig, pay && (pay === 'paid' ? 'Paid' : 'Unpaid'), q && `"${q}"`].filter(Boolean).join(', '))} disabled={!rows.length}><DownloadIcon />Export</FilterButton>}
+        {sheet && (() => {
+          const save = (pdf) => exportSheet(pdf, sheet, visible, rows, [dept, desig, pay && (pay === 'paid' ? 'Paid' : 'Unpaid'), q && `"${q}"`].filter(Boolean).join(', '))
+          return <ExportBtn onPDF={() => save(true)} onXLSX={() => save(false)} disabled={!rows.length} />
+        })()}
         {sheet && <FilterCount>{rows.length} {rows.length === 1 ? 'person' : 'people'}</FilterCount>}
       </FilterBar>
       <DataTable id="payroll-sheet" columns={columns} rows={rows} loading={!sheet} rowKey={l => l.userId} onRowClick={onRow} stickyHeader
@@ -344,18 +347,18 @@ function Sheet({ sheet, month, setMonth, departments, onRow, onVoucher }) {
 }
 
 /** The sheet as it is on screen: only the people the filters show and the columns picked. */
-function exportSheet(sheet, cols, shown, filters) {
-  const lines = shown.filter(l => !l.excluded)
-  const value = (c, l) => (c.money ? Math.round(Number(c.get(l) || 0)) : c.get(l))
-  makeXLSX({
-    filename: `Payroll ${sheet.label}.xlsx`, sheetName: sheet.label, title: `Payroll ${sheet.label}`,
-    subtitle: `${shortDate(sheet.period.from)} to ${shortDate(sheet.period.to)}, ${sheet.workingDays} working days, ${STATUS[sheet.status]?.label ?? sheet.status}${filters ? `, filtered: ${filters}` : ''}`,
-    headers: ['#', ...cols.map(c => c.label)],
-    rows: lines.map((l, i) => [i + 1, ...cols.map(c => value(c, l))]),
-    footerRow: ['', ...cols.map((c, i) => (i === 0 && !c.money ? 'TOTAL' : c.money ? Math.round(lines.reduce((s, l) => s + (c.get(l) || 0), 0)) : ''))],
-    moneyCols: cols.flatMap((c, i) => (c.money ? [i + 1] : [])),
-    colWidths: [5, ...cols.map(c => (['name', 'title', 'acc'].includes(c.key) ? 26 : c.key === 'code' ? 9 : 14))],
-  })
+function exportSheet(pdf, sheet, cols, shown, filters) {
+  const lines = shown.filter(l => !l.excluded), rupees = pdf ? amount : (v) => Math.round(Number(v || 0))
+  const title = `Payroll ${sheet.label}`, subtitle = `${shortDate(sheet.period.from)} to ${shortDate(sheet.period.to)}, ${sheet.workingDays} working days, ${STATUS[sheet.status]?.label ?? sheet.status}${filters ? `, filtered: ${filters}` : ''}`
+  const body = lines.map((l, i) => [i + 1, ...cols.map(c => (c.money ? rupees(c.get(l)) : c.get(l)))])
+  const footerRow = ['', ...cols.map((c, i) => (i === 0 && !c.money ? 'TOTAL' : c.money ? rupees(lines.reduce((s, l) => s + (c.get(l) || 0), 0)) : ''))]
+  return pdf
+    ? makePDF({ title, subtitle, orientation: 'landscape', wide: true, cols: [{ label: '#' }, ...cols.map(c => ({ label: c.label, right: c.money, center: c.days }))], body, footerRow })
+    : makeXLSX({
+      filename: `${title}.xlsx`, sheetName: sheet.label, title, subtitle, headers: ['#', ...cols.map(c => c.label)], rows: body, footerRow,
+      moneyCols: cols.flatMap((c, i) => (c.money ? [i + 1] : [])),
+      colWidths: [5, ...cols.map(c => (['name', 'title', 'acc'].includes(c.key) ? 26 : c.key === 'code' ? 9 : 14))],
+    })
 }
 
 /** The salary journal approval will post (user, 2026-12-17), so the director sees the ledgers before approving. */
