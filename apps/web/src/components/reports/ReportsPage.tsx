@@ -341,7 +341,7 @@ export default function ReportsPage({ links = false }: { links?: boolean }) {
         onDelete={canChangeSale(user, selected) ? () => { setDeleting(selected); setSelected(null) } : undefined} />}
       {showSaleForm && (
         <DialogShell width={1080}>
-          <DialogHead color={P.teal} eyebrow="SALES REPORT" title="Sale Form" sub="The fields of the New Sale page" onClose={() => setShowSaleForm(false)} />
+          <DialogHead color={P.teal} eyebrow="SALES REPORT" title="Sale Form" sub="" onClose={() => setShowSaleForm(false)} />
           <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '16px 20px' }}>
             <FormManagementTab formType="sale" formLabel="Sale Form" setToast={setToast} saveButton={({ onClick, saving }) => (
               <button type="button" onClick={onClick} disabled={saving} style={{ ...dialogBtn(`linear-gradient(135deg, ${P.teal} 0%, #0E5F6E 100%)`), opacity: saving ? 0.6 : 1 }}>

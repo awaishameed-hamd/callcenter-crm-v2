@@ -438,14 +438,14 @@ export function HomeTab({ onNavigate }) {
 
           {/* ── Year trend and the bank (ageing is in Reports only, user, 2026-12-25) ── */}
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14 }}>
-            <Card title="Income and expenses" sub="Last 12 months, in rupees" style={{ flex: '2 1 520px' }}
+            <Card title="Income and expenses, last 12 months" style={{ flex: '2 1 520px' }}
               action={<div style={{ display: 'flex', gap: 12, fontSize: 11.5, color: '#475569' }}>
                 <span><span style={{ display: 'inline-block', width: 14, height: 3, borderRadius: 2, background: TEAL, marginRight: 5, verticalAlign: 'middle' }} />Income</span>
                 <span><span style={{ display: 'inline-block', width: 14, height: 3, borderRadius: 2, background: P.gold, marginRight: 5, verticalAlign: 'middle' }} />Expenses</span>
               </div>}>
               <TrendChart data={d.trend} />
             </Card>
-            <Card title="Bank and cash accounts" sub="Balances in the books" style={{ flex: '1 1 300px' }} action={<LinkBtn onClick={() => go('customers', 'deposit')}>Make a deposit</LinkBtn>}>
+            <Card title="Bank and cash accounts" style={{ flex: '1 1 300px' }} action={<LinkBtn onClick={() => go('customers', 'deposit')}>Make a deposit</LinkBtn>}>
               {!d.banks.length && <div style={{ fontSize: 12 }}>No bank or cash accounts yet. Add them in the chart of accounts.</div>}
               {d.banks.map(b => (
                 <div key={b.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '3px 0', borderBottom: `1px solid ${P.border}60` }}>
@@ -461,13 +461,13 @@ export function HomeTab({ onNavigate }) {
 
           {/* ── What is owed to us and by us ── */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 14 }}>
-            <Card title="Invoices" sub="What customers owe, and what came in" action={<LinkBtn onClick={() => go('customers')}>Open customers</LinkBtn>}>
+            <Card title="Invoices" action={<LinkBtn onClick={() => go('customers')}>Open customers</LinkBtn>}>
               <MoneyBar title="Unpaid" total={d.invoices.overdue.amount + d.invoices.notDue.amount}
                 parts={[{ label: 'overdue', ...d.invoices.overdue, color: '#E5484D' }, { label: 'not due yet', ...d.invoices.notDue, color: '#CBD5E1' }]} />
               <MoneyBar title="Paid, last 30 days" total={d.invoices.paid.amount}
                 parts={[{ label: 'not deposited', ...d.invoices.undeposited, color: '#A78BFA' }, { label: 'deposited', ...d.invoices.deposited, color: TEAL }]} />
             </Card>
-            <Card title="Bills" sub="What we owe vendors, and what went out" action={<LinkBtn onClick={() => go('vendors')}>Open vendors</LinkBtn>}>
+            <Card title="Bills" action={<LinkBtn onClick={() => go('vendors')}>Open vendors</LinkBtn>}>
               <MoneyBar title="Unpaid" total={d.bills.overdue.amount + d.bills.notDue.amount}
                 parts={[{ label: 'overdue', ...d.bills.overdue, color: '#E5484D' }, { label: 'not due yet', ...d.bills.notDue, color: '#CBD5E1' }]} />
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', borderTop: `1px solid ${P.border}`, paddingTop: 10 }}>
@@ -480,13 +480,13 @@ export function HomeTab({ onNavigate }) {
 
           {/* ── Customers, expenses, latest entries ── */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 14 }}>
-            <Card title="Top customers" sub="Invoiced this year">
+            <Card title="Top customers this year">
               <Bars rows={d.topCustomers} color={TEAL} empty="No invoices this year yet." />
             </Card>
-            <Card title="Where the money went" sub="Biggest expenses this month" action={<LinkBtn onClick={() => go('reports', 'pnl')}>Profit and loss</LinkBtn>}>
+            <Card title="Biggest expenses this month" action={<LinkBtn onClick={() => go('reports', 'pnl')}>Profit and loss</LinkBtn>}>
               <Bars rows={d.topExpenses} color={P.gold} empty="No expenses this month yet." />
             </Card>
-            <Card title="Recent activity" sub="The latest entries in the books" action={<LinkBtn onClick={() => go('gl')}>General ledger</LinkBtn>}>
+            <Card title="Recent activity" action={<LinkBtn onClick={() => go('gl')}>General ledger</LinkBtn>}>
               {!d.recent.length && <div style={{ fontSize: 12 }}>Nothing recorded yet. Start with an invoice or a bill.</div>}
               <div>
                 {d.recent.map(v => (

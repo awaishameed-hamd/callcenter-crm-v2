@@ -9,11 +9,11 @@ import { PKT_TZ, addDays, dateOnly, fmtDateOnly, todayIn } from '../../common/ut
 import { fail } from '../../common/utils/validate'
 import { SHIFT_KEY, withShift } from '../../common/shift'
 
-/** Who may add or edit attendance, and how many days back (Daily Attendance › Attendance Time, admin). 0 = cannot. */
+/** Who may add or edit attendance, and how many days back (Settings › Attendance › Who Can Edit). 0 = cannot. */
 export const EDIT_ROLES = ['ADMIN', 'DIRECTOR', 'HR_MANAGER', 'MANAGER'] as const
 const DEFAULT_EDIT_DAYS: Record<string, number> = { ADMIN: 30, DIRECTOR: 30, HR_MANAGER: 7, MANAGER: 7 }
 /** Which days the Working Days page may change: this many days back and ahead of today (Pakistan date).
- *  Set on Manage Working Days › Editing Window (admin); the default keeps the old rule (yesterday onwards). */
+ *  Set in Settings › Attendance › Who Can Edit; the default keeps the old rule (yesterday onwards). */
 const DEFAULT_WORKING_DAYS_EDIT = { past: 1, future: 365 }
 /** Per role since 2026-12-14 (user): who may change working days (null = cannot), and how far back and ahead.
  *  The page is for the HR desk: admin, director and the HR manager. A saved single window applies to all three. */

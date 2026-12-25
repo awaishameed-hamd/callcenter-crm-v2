@@ -428,14 +428,14 @@ function ActionPopup({ kind, d, ctx, onClose, run }) {
   const needFv = dest && (dest.model === 'fair_value') !== (a.model === 'fair_value')
   const needMethod = dest && dest.model !== 'fair_value' && (a.model === 'fair_value' || !a.availableDate)
   const T = {
-    estimate: ['Change Estimate', 'Method, useful life, rate or residual value'],
-    impairment: ['Impairment', 'Down to the recoverable amount (IAS 36)'],
-    reversal: ['Reverse Impairment', 'Back up to the recoverable amount, never above what depreciation alone would leave'],
-    'held-for-sale': ['Held for Sale', `${DEP_WORD[a.register]} stops (IFRS 5)`],
-    'back-in-use': ['Back in Use', 'No longer held for sale; the depreciation it missed is charged'],
-    scrap: ['Retire or Write Off', 'Taken out of use with nothing received, or a replaced part taken out'],
-    transfer: ['Move to Another Class', 'Construction finished, a reclassification, or a change in use'],
-    usage: ['Units Used', 'For units of production'],
+    estimate: 'Change Estimate',
+    impairment: 'Impairment',
+    reversal: 'Reverse Impairment',
+    'held-for-sale': 'Held for Sale',
+    'back-in-use': 'Back in Use',
+    scrap: 'Retire or Write Off',
+    transfer: 'Move to Another Class',
+    usage: 'Units Used',
   }[kind]
   async function go() {
     setBusy(true); setErr('')
@@ -457,7 +457,7 @@ function ActionPopup({ kind, d, ctx, onClose, run }) {
   const note = ['estimate', 'impairment', 'reversal', 'scrap'].includes(kind) && <div style={{ gridColumn: 'span 2' }}><label style={lab}>{kind === 'estimate' ? 'Reason' : 'Note'}</label><input value={v.note ?? ''} onChange={e => set({ note: e.target.value })} style={box} /></div>
   return (
     <DialogShell width={640}>
-      <DialogHead color={TEAL} eyebrow={a.code} title={T[0]} sub={T[1]} onClose={onClose} />
+      <DialogHead color={TEAL} eyebrow={a.code} title={T} sub="" onClose={onClose} />
       <div style={{ padding: 18, overflowY: 'auto' }}>
         <div style={grid(2)}>
           {kind === 'estimate' && (

@@ -214,7 +214,7 @@ function HistoryPopup({ voucherId, onClose }) {
   const number = saves?.flatMap(s => s.records).find(r => r.entityId === voucherId)?.name ?? ''
   return (
     <DialogShell width={860}>
-      <DialogHead color={TEAL} eyebrow="HISTORY" title={number || 'Entry history'} sub="Every save that touched this entry, newest first" onClose={onClose} />
+      <DialogHead color={TEAL} eyebrow="HISTORY" title={number || 'Entry history'} sub="" onClose={onClose} />
       <div style={{ padding: 18, maxHeight: 'calc(100vh - 180px)', overflow: 'auto', fontFamily: F }}>
         {err && <p style={{ color: P.red, fontSize: 12.5 }}>{err}</p>}
         {!saves && !err && <p style={{ fontSize: 12.5, color: NAVY }}>Loading…</p>}

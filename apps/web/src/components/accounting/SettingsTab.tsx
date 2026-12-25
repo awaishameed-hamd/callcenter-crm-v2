@@ -272,7 +272,6 @@ function MenuPop({ s, onSave, onClose }) {
   )
 }
 
-const under = { margin: '8px 0 0', fontSize: 12, color: TEAL }   // the line under a table
 
 // ── Asset classes ─────────────────────────────────────────────────────────────
 function Classes() {
@@ -302,7 +301,6 @@ function Classes() {
           { key: 'life', label: 'Life or rate', width: 110, align: 'center', render: r => (r.method === 'wdv' ? (r.rate ? `${r.rate}%` : '') : r.lifeMonths ? `${r.lifeMonths} months` : '') },
           { key: 'assets', label: 'Assets', width: 80, align: 'center', render: r => r.assets },
         ]} />
-      <p style={under}>Every cost account under Property, Plant & Equipment, Intangible Assets and Investment Properties is a class. Click one to set its accounts, model and the method new assets start with. Opening Register brings in the assets the business already held when the books started.</p>
       {edit && <ClassPopup c={edit} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); load() }} />}
     </>
   )
@@ -362,7 +360,6 @@ function Rooms() {
           { key: 'name', label: 'Location', width: 260, render: r => r.name },
           { key: 'status', label: 'Status', width: 100, align: 'center', render: r => <Chip tone={r.isActive ? ['#166534', '#DCFCE7'] : [NAVY, '#E3E9F3']}>{r.isActive ? 'Active' : 'Disabled'}</Chip> },
         ]} />
-      <p style={under}>{multi ? 'Rooms and areas inside each office (HR office, Admin office, Hall), kept apart from the offices themselves.' : 'Rooms and areas where assets sit (HR office, Admin office, CEO office, Hall).'}</p>
       {menu.menu && <RowMenu at={menu.menu} onClose={menu.close} actions={[
         { label: 'Edit', onClick: () => setEdit(menu.menu.row) },
         menu.menu.row.isActive ? { label: 'Disable', tone: 'warn', onClick: () => toggle(menu.menu.row) } : { label: 'Enable', tone: 'ok', onClick: () => toggle(menu.menu.row) },

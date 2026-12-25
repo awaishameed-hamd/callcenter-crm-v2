@@ -30,10 +30,10 @@ export class WorkingDaysController {
     return this.svc.getMonth(month, year)
   }
 
-  /** Editing Window (per role): refuses a role that is turned off. */
+  /** Who Can Edit (per role): refuses a role that is turned off. */
   private async windowFor(user: any) {
     const win = workingDaysWindow((await this.attendance.getSettings()).working_days_edit, user.role, user.managerType)
-    if (!win) fail('Your role cannot change working days. An admin can allow it under Editing Window.')
+    if (!win) fail('Your role cannot change working days. An admin can allow it in Settings, Attendance.')
     return win!
   }
 

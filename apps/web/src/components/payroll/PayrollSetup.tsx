@@ -17,7 +17,7 @@ import { RibbonPage, openAt, Pop, PopField, PopCheck, popInput, popNote, popLink
 import { useVerticals } from '@/lib/verticals'
 import { useKept } from '@/lib/drill'
 import { get, post, put, del, errText, useAccounts } from '@/components/accounting/arShared'
-import { TEAL, NAVY, monthLabel, shortDate, ordinal, amount, periodOf, SLAB_TYPES, METHOD_LABEL, ROLE_OPTS, EARN, DEDUCT, Chip, colName, under, num, RowToggle } from './payrollShared'
+import { TEAL, NAVY, monthLabel, shortDate, ordinal, amount, periodOf, SLAB_TYPES, METHOD_LABEL, ROLE_OPTS, EARN, DEDUCT, Chip, colName, num, RowToggle } from './payrollShared'
 import { AutoRules, RulePop } from './PayrollRules'
 import { statutoryGroups, StatutoryPop } from './PayrollStatutorySetup'
 
@@ -189,7 +189,6 @@ function Staff({ s, set, staff }) {
           { key: 'applies', label: 'Salary applies', width: 120, align: 'center', render: p => <RowToggle checked={!off.has(p.id)} onChange={v => set({ notOnPayroll: flip(off, p.id, !v) })} /> },
           { key: 'core', label: 'Core management', width: 140, align: 'center', render: p => <RowToggle checked={core.has(p.userCode)} onChange={v => set({ coreManagement: flip(core, p.userCode, v) })} /> },
         ]} />
-      <p style={under}>Switch off Salary applies for anyone left off the sheet, such as an owner; they stay active users. Payroll also shows net payable without core management.</p>
     </>
   )
 }
@@ -218,7 +217,6 @@ function JournalAccounts({ flash, onChanged }) {
           { key: 'account', label: 'Account', width: 320, render: r => <StyledSelect compact value={r.accountId} onChange={accountId => accountId && accountId !== r.accountId && save(r, { accountId })} placeholder="Type to search an account"
             options={all.filter(x => !r.type || x.accountType === r.type).map(x => ({ value: x.id, label: x.accountName, code: x.accountCode }))} /> },
         ]} />
-      <p style={under}>Management or non management comes from the department on each profile. A salary column with its own account, such as an advance, is listed by itself. Approved months keep the journal they posted.</p>
     </>
   )
 }
@@ -298,7 +296,6 @@ function Columns({ info, s, save, items, open, flash, onChanged }) {
           { key: 'who', label: 'Applies to', width: 210, render: c => who(c.rule) },
           { key: 'on', label: 'On', width: 80, align: 'center', resizable: false, render: c => <RowToggle checked={c.on} disabled={c.core} onChange={v => flip(c, v)} /> },
         ]} />
-      <p style={under}>{info ? 'Shown on the sheet for reference; no money involved.' : 'Earnings add to gross salary, deductions come off it.'} Click one to change it, right-click to delete it. A column is switched off before it is deleted.</p>
       {menu.menu && <RowMenu at={menu.menu} onClose={menu.close} actions={[
         { label: 'Edit', onClick: () => open('column', menu.menu.row.edit) },
         // Switched off before it is deleted, so nothing on the sheet vanishes by accident

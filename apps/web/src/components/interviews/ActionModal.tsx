@@ -29,7 +29,7 @@ export default function ActionModal({ action, iv, meta, onClose, onDone, onDelet
 
   const again = iv.status === 'NO_SHOW' || iv.status === 'CANCELLED'
   const head = {
-    reschedule: { title: again ? 'Book Again' : 'Reschedule Interview', sub: iv.scheduledAt ? `Currently ${fmtStamp(iv.scheduledAt)}` : 'Choose the new time', tone: 'amber' as const },
+    reschedule: { title: again ? 'Book Again' : 'Reschedule Interview', sub: iv.scheduledAt ? `Currently ${fmtStamp(iv.scheduledAt)}` : '', tone: 'amber' as const },
     cancel:     { title: 'Cancel Interview', sub: `${iv.candidate.fullName}, ${iv.position}`, tone: 'red' as const },
     noshow:     { title: 'Mark as No-show', sub: `${iv.candidate.fullName} did not come`, tone: 'red' as const },
     delete:     { title: 'Delete Interview', sub: 'This removes the interview and its full trail', tone: 'red' as const },

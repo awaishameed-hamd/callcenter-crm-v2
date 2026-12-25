@@ -1,6 +1,6 @@
 'use client'
 
-// The one colour picker of the CRM, laid out as MS Excel's Fill Color (user, 2026-12-19): Theme Colors, Standard Colors,
+// The one colour picker of the CRM, laid out as MS Excel's Fill Color (user, 2026-12-19): Theme Colors, Standard Colors, Recent Colors,
 // No Fill, and More Colors with its Standard and Custom tabs. The colours are read off Excel itself.
 
 import { useEffect, useRef, useState } from 'react'
@@ -19,6 +19,12 @@ const SHADES = [
   '#7F7F7F #0C0C0C #233C43 #1D4B38 #7F340D #4B303E #324951 #074F6A #62170C #432B20',
 ].map(r => r.split(' '))
 const STANDARD = '#C00000 #FF0000 #FFC000 #FFFF00 #92D050 #00B050 #00B0F0 #0070C0 #002060 #7030A0'.split(' ')
+/** Recent Colors, as Excel's: the colours of More Colors last used, kept on this computer; what the grids already show is not repeated. */
+const GRIDS = new Set([...THEME, ...SHADES.flat(), ...STANDARD])
+const RECENT = 'recent-colors'
+function recent(): string[] { try { return JSON.parse(localStorage.getItem(RECENT) ?? '[]') } catch { return [] } }
+const tenOf = (...c: string[]) => [...new Set([...c.map(x => x.toUpperCase()), ...recent()])].filter(x => /^#[0-9A-F]{6}$/.test(x) && !GRIDS.has(x)).slice(0, 10)
+
 const HONEYCOMB = [
   '#003366 #336699 #3366CC #003399 #000099 #0000CC #000066',
   '#006666 #006699 #0099CC #0066CC #0033CC #0000FF #3333FF #333399',
@@ -83,10 +89,15 @@ export function ColorPicker({ value, onPick, size = 28 }: { value: string; onPic
     return () => window.removeEventListener('keydown', k)
   }, [at])
   const open = () => {
-    const b = btn.current!.getBoundingClientRect(), H = 330
+    const b = btn.current!.getBoundingClientRect(), H = tenOf(value).length ? 392 : 330
     setAt({ left: Math.min(b.left, window.innerWidth - 290), top: b.bottom + 6 + H < window.innerHeight ? b.bottom + 6 : Math.max(8, b.top - 6 - H) })
   }
-  const pick = (c: string) => { setAt(null); onPick(c) }
+  const pick = (c: string) => {
+    setAt(null); setMore(false)
+    try { localStorage.setItem(RECENT, JSON.stringify(tenOf(c, value))) } catch { /* a private window keeps none */ }
+    onPick(c)
+  }
+  const last = at ? tenOf(value) : []   // the colour in use comes first
   const swatch = (c: string, i: number, style: React.CSSProperties) => (
     <button key={i} type="button" title={c} aria-label={c} onClick={() => pick(c)} className={SWATCH}
       style={{ width: 22, height: 22, padding: 0, background: c, border: `1px solid ${LINE}`, cursor: 'pointer', ...style, ...(c === value.toUpperCase() ? { outline: '2px solid #F29436', zIndex: 1 } : {}) }} />
@@ -109,6 +120,10 @@ export function ColorPicker({ value, onPick, size = 28 }: { value: string; onPic
             </div>
             <p style={{ ...heading, marginTop: 12 }}>Standard Colors</p>
             <div style={{ ...grid, paddingBottom: 9 }}>{STANDARD.map((c, i) => swatch(c, i, {}))}</div>
+            {last.length > 0 && <>
+              <p style={heading}>Recent Colors</p>
+              <div style={{ ...grid, paddingBottom: 9 }}>{last.map((c, i) => swatch(c, i, {}))}</div>
+            </>}
             <button type="button" className={ITEM} onClick={() => pick('#FFFFFF')} style={{ height: 30, fontSize: 13, color: '#262626', borderTop: `1px solid ${SEP}` }}>
               <span style={{ width: 16, height: 16, background: '#fff', border: '1px solid #C6C6C6' }} /><span><u>N</u>o Fill</span>
             </button>
@@ -118,7 +133,7 @@ export function ColorPicker({ value, onPick, size = 28 }: { value: string; onPic
             </button>
           </div>
         </>, document.body)}
-      {more && createPortal(<MoreColors value={value} onClose={() => setMore(false)} onOk={c => { setMore(false); onPick(c) }} />, document.body)}
+      {more && createPortal(<MoreColors value={value} onClose={() => setMore(false)} onOk={pick} />, document.body)}
     </>
   )
 }

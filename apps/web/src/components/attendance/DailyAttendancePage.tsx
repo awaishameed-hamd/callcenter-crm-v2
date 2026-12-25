@@ -9,9 +9,6 @@ import { useAutoRefresh } from '@/hooks/useAutoRefresh'
 import { formatTime12h } from '@/lib/utils'
 import { staffRole, rolePill } from '@/lib/roles'
 import { useColumnWidths } from '@/components/ui/useColumnWidths'
-import { useAuth } from '@/contexts/AuthContext'
-import AttTabs from './AttTabs'
-import AttendanceSettings from '@/components/settings/AttendanceSettings'
 import { useKept } from '@/lib/drill'
 
 function todayStr() {
@@ -120,9 +117,6 @@ function AttendanceTable({ present, pending, absent, leave }: { present: any[]; 
 
 // ── Main ──────────────────────────────────────────────────────────────────────
 export default function DailyAttendancePage() {
-  const { user } = useAuth()
-  // Attendance Time (office times, weekends, editing days) moved here from CRM Management, admin only
-  const [view,    setView]    = useKept<'daily' | 'time'>('view', 'daily')
   const [date,    setDate]    = useKept('date', todayStr())
   const [show,    setShow]    = useKept('show', '')   // the card picked: only those people in the list
   const pick = (k: string) => setShow(s => (s === k ? '' : k))
@@ -168,14 +162,10 @@ export default function DailyAttendancePage() {
       {/* Header */}
       <div style={{ height: 52, display: 'flex', alignItems: 'center', gap: 14, flexShrink: 0, marginBottom: 8 }}>
         <h1 style={{ margin: 0, font: 'var(--title)', textTransform: 'uppercase', display: 'inline-block', color: '#1E8496' }}>
-          {view === 'time' ? 'Attendance Time' : 'Daily Attendance'}
+          Daily Attendance
         </h1>
-        <AttTabs value={view} onChange={setView}
-          tabs={user?.role === 'ADMIN' ? [{ key: 'daily', label: 'Daily Attendance' }, { key: 'time', label: 'Attendance Time' }] : []} />
         <span style={{ marginLeft: 'auto' }}><BackButton /></span>
       </div>
-
-      {view === 'time' ? <div style={{ flex: 1, overflowY: 'auto', minHeight: 0 }}><AttendanceSettings /></div> : <>
 
       {/* Stat cards */}
       <div style={{ display: 'flex', gap: 12, flexShrink: 0, marginBottom: 16 }}>
@@ -230,7 +220,6 @@ export default function DailyAttendancePage() {
           </>
         )}
       </div>
-      </>}
     </div>
   )
 }

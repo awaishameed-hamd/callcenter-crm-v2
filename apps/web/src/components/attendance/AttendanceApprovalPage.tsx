@@ -13,7 +13,6 @@ import PeriodSelect from '@/components/ui/PeriodSelect'
 import TimeInput from '@/components/ui/TimeInput'
 import { CARD_LABEL, CARD_VALUE, BackButton } from '@/components/ui/PageChrome'
 import AttTabs from './AttTabs'
-import AttendanceApplicabilitySettings from '@/components/settings/AttendanceApplicabilitySettings'
 import { periodDates, pktToday, type PeriodKey } from '@/lib/format'
 import { PersonLink } from '@/components/profile/ProfilePage'
 import { useKept } from '@/lib/drill'
@@ -109,7 +108,7 @@ export default function AttendanceApprovalPage() {
   const [bulkActing,  setBulkActing]  = useState(false)
 
   // ── Leave approval state ───────────────────────────────────────────────────
-  const [moduleTab,    setModuleTab]    = useKept<'attendance' | 'leaves' | 'apply'>('module', hrDesk ? 'attendance' : 'leaves')
+  const [moduleTab,    setModuleTab]    = useKept<'attendance' | 'leaves'>('module', hrDesk ? 'attendance' : 'leaves')
   const [leaveRecords, setLeaveRecords] = useState<any[]>([])
   const [leaveLoading, setLeaveLoading] = useState(false)
   const [leaveSTab,    setLeaveSTab]    = useKept('leaveStatus', 'pending')
@@ -245,17 +244,13 @@ export default function AttendanceApprovalPage() {
       {/* Header */}
       <div style={{ height: 52, display: 'flex', alignItems: 'center', gap: 14, flexShrink: 0, marginBottom: 8 }}>
         <h1 style={{ margin: 0, font: 'var(--title)', textTransform: 'uppercase', display: 'inline-block', color: '#1E8496' }}>
-          {moduleTab === 'attendance' ? 'Attendance Approval' : moduleTab === 'leaves' ? 'Leave Approvals' : 'Applicability'}
+          {moduleTab === 'attendance' ? 'Attendance Approval' : 'Leave Approvals'}
         </h1>
-        {/* Module tabs; Applicability (who attendance applies to) is the admin's, moved from CRM Management */}
         <AttTabs value={moduleTab} onChange={setModuleTab} tabs={[
           ...(hrDesk ? [{ key: 'attendance' as const, label: 'Attendance' }, { key: 'leaves' as const, label: 'Leave Approvals' }] : []),
-          ...(user?.role === 'ADMIN' ? [{ key: 'apply' as const, label: 'Applicability' }] : []),
         ]} />
         <span style={{ marginLeft: 'auto' }}><BackButton /></span>
       </div>
-
-      {moduleTab === 'apply' && <AttendanceApplicabilitySettings />}
 
       {moduleTab === 'attendance' && (<>
 

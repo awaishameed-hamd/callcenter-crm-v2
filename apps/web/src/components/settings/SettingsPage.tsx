@@ -15,11 +15,10 @@ import { crmOptions } from '@/lib/crmOptions'
 import { SALE_HEAD_DEFAULT, paintSaleHead } from '@/lib/saleHead'
 import Toast from '@/components/ui/Toast'
 import { RibbonPage, openAt, ListPop, Pop, popInput, popNote, useSaid, RI } from '@/components/ui/Ribbon'
-import { GRAD } from '@/components/crm/shared'
-import { FormManagementTab } from '@/components/crm/FormManagementTab'
 import { UserAccessTab } from '@/components/crm/UserAccessTab'
-import { workingDaysRules } from './AttendanceSettings'
-import AttendanceApplicabilitySettings from './AttendanceApplicabilitySettings'
+import { workingDaysRules } from '@/lib/workingDays'
+import AttendanceStaff from './AttendanceStaff'
+import FormBuilder from './FormBuilder'
 
 const HOURS = Array.from({ length: 24 }, (_, h) => ({ value: String(h), label: `${h % 12 || 12} ${h < 12 ? 'AM' : 'PM'}` }))
 const clock = (t) => { const [h, m] = t.split(':').map(Number); return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}` }
@@ -97,12 +96,11 @@ export default function SettingsPage() {
     ...only({ key: 'profile', name: 'Profile', first: 'profileForm', groups: [{ name: 'Employee profile', items: [screen('profileForm', RI.list, 'The fields of an employee\'s profile.')] }] }),
   ]
   const [at, shown] = openAt(tabs, page), own = { key: `${shown}${again}`, onClose: () => setAgain(again + 1) }
-  const saveButton = ({ onClick, saving }) => <button type="button" onClick={onClick} disabled={saving} style={{ padding: '6px 16px', border: 0, borderRadius: 7, background: GRAD, color: '#fff', fontSize: 12.5, fontWeight: 700, cursor: 'pointer', opacity: saving ? 0.6 : 1 }}>{saving ? 'Saving' : 'Save Changes'}</button>
   return (
     <RibbonPage title="Settings" find="Find a setting" at={shown ?? at?.key} tabs={tabs} tab={at?.key} onTab={setPage} right={said}>
       {at && <>
-        {shown === 'access' ? <UserAccessTab setToast={setToast} /> : shown === 'staff' ? <AttendanceApplicabilitySettings />
-          : FORMS[shown] ? <div style={{ background: '#fff', borderRadius: 12, padding: '14px 18px' }}><FormManagementTab key={shown} formType={FORMS[shown]} formLabel={SCREENS[shown]} setToast={setToast} saveButton={saveButton} /></div> : null}
+        {shown === 'access' ? <UserAccessTab setToast={setToast} /> : shown === 'staff' ? <AttendanceStaff say={say} />
+          : FORMS[shown] ? <FormBuilder key={shown} formType={FORMS[shown]} formLabel={SCREENS[shown]} setToast={setToast} /> : null}
       </>}
       {shown === 'reasons' && <ListPop {...own} title="Reasons of Cancellation" list={opt.cancelReasons} onSave={cancelReasons => saveOpt({ cancelReasons })} note="Sales already rejected keep the reason they have." />}
       {shown === 'invoiceMethods' && <ListPop {...own} title="Client Payment Methods" list={books.invoiceMethods} onSave={invoiceMethods => saveBooks({ invoiceMethods })} note="Payments already saved keep the method they have." named={m => !!INVOICE_METHOD[m]} show={m => INVOICE_METHOD[m] ?? m} />}

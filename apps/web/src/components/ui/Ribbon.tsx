@@ -221,12 +221,12 @@ export function useSaid(): [any, (said: any) => void] {
 // ══ What a button opens ═══════════════════════════════════════════════════════
 
 export const popBtn = (bg, color = '#fff', border = 'transparent') => ({ height: 26, padding: '0 14px', borderRadius: 5, border: `1px solid ${border}`, background: bg, color, fontFamily: F, fontSize: 12, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' })
-export const popInput = { width: '100%', height: 27, borderRadius: 5, border: `1px solid ${LINE}`, background: '#fff', padding: '0 8px', fontFamily: F, fontSize: 12.5, color: NAVY, outline: 'none', boxSizing: 'border-box' }
+export const popInput: React.CSSProperties = { width: '100%', height: 27, borderRadius: 5, border: `1px solid ${LINE}`, background: '#fff', padding: '0 8px', fontFamily: F, fontSize: 12.5, color: NAVY, outline: 'none', boxSizing: 'border-box' }
 export const popNote = { margin: 0, fontSize: 11.5, lineHeight: 1.45, color: TEAL, fontFamily: F }
 export function PopField({ label, children, span = 1 }) {
   return <div style={{ gridColumn: `span ${span}`, minWidth: 0 }}><label style={{ display: 'block', marginBottom: 2, fontSize: 11, fontWeight: 700, color: TEAL, fontFamily: F }}>{label}</label>{children}</div>
 }
-export const PopCheck = ({ on, onChange, disabled = false, children }) => (
+export const PopCheck = ({ on, onChange, disabled = false, children }: { on: boolean; onChange: (on: boolean) => void; disabled?: boolean; children: React.ReactNode }) => (
   <label style={{ display: 'flex', alignItems: 'center', gap: 7, minHeight: 22, fontSize: 12.5, color: NAVY, fontFamily: F, cursor: disabled ? 'default' : 'pointer' }}>
     <input type="checkbox" checked={!!on} disabled={disabled} onChange={e => onChange(e.target.checked)} style={{ width: 14, height: 14, margin: 0, flexShrink: 0, accentColor: TEAL }} />{children}
   </label>

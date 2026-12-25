@@ -11,8 +11,7 @@ import { formatTime12h } from '@/lib/utils'
 import MultiSelect from '@/components/ui/MultiSelect'
 import { HEAD_BTN, CARD_LABEL, CARD_VALUE, BackButton } from '@/components/ui/PageChrome'
 import { useAuth } from '@/contexts/AuthContext'
-import AttTabs from './AttTabs'
-import { WorkingDaysSettings, workingDaysRules, workingDaysKey } from '@/components/settings/AttendanceSettings'
+import { workingDaysRules, workingDaysKey } from '@/lib/workingDays'
 import { useKept } from '@/lib/drill'
 
 const MONTH_NAMES = ['January','February','March','April','May','June','July','August','September','October','November','December']
@@ -74,8 +73,6 @@ export default function WorkingDaysPage() {
   const [saving,    setSaving]    = useState(false)
   const [toast,     setToast]     = useState<{ msg: string; type: string } | null>(null)
   const { user } = useAuth()
-  // How many past and upcoming days can be changed: moved here from CRM Management, admin only
-  const [view, setView] = useKept<'days' | 'window'>('view', 'days')
   const [only, setOnly] = useKept('only', '')   // the card picked
   const [loginTime, setLoginTime] = useState('10:00')
   const [satEnabled,   setSatEnabled]   = useState(false)
@@ -180,13 +177,11 @@ export default function WorkingDaysPage() {
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', height: 52, marginBottom: 8 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
           <h1 style={{ font: 'var(--title)', textTransform: 'uppercase', display: 'inline-block', color: '#1E8496', margin: 0 }}>
-            {view === 'window' ? 'Editing Window' : 'Working Days'}
+            Working Days
           </h1>
-          <AttTabs value={view} onChange={setView}
-            tabs={user?.role === 'ADMIN' ? [{ key: 'days', label: 'Working Days' }, { key: 'window', label: 'Editing Window' }] : []} />
         </div>
         <span style={{ marginLeft: 'auto', marginRight: 8 }}><BackButton /></span>
-        {view === 'days' && editWin && <button onClick={handleSave} disabled={saving || loading}
+        {editWin && <button onClick={handleSave} disabled={saving || loading}
           style={{
             ...HEAD_BTN, border: 0, cursor: 'pointer',
             background: `linear-gradient(135deg, ${P.teal} 0%, ${P.deepTeal} 100%)`,
@@ -196,8 +191,6 @@ export default function WorkingDaysPage() {
           {saving ? 'Saving…' : 'Save Changes'}
         </button>}
       </div>
-
-      {view === 'window' ? <WorkingDaysSettings onSaved={rules => setEditWin(rules[workingDaysKey(user)] ?? null)} /> : <>
 
       {/* Stat cards */}
       <div style={{ display: 'flex', gap: 12, flexShrink: 0, marginBottom: 16 }}>
@@ -261,7 +254,7 @@ export default function WorkingDaysPage() {
                 : days.length === 0
                   ? <tr><td colSpan={6} style={{ padding: '48px 16px', textAlign: 'center', color: P.textMuted }}>No data.</td></tr>
                   : days.map((row, idx) => {
-                    // Editable window: set on this page's Editing Window tab (admin)
+                    // Editable window: set in Settings, Attendance, Who Can Edit
                     const isLocked = !editWin || row.date < pktToday(-editWin.past) || row.date > pktToday(editWin.future)
                     const dayType  = row.dayType ?? (row.status === 'working_day' ? 'WORKING_DAY' : row.status === 'weekend' ? 'WEEKEND' : 'HOLIDAY')
                     if (only && dayType !== only) return null   // a card picked: other days hidden, edits keep their place
@@ -354,7 +347,6 @@ export default function WorkingDaysPage() {
           </table>
         </div>
       </div>
-      </>}
     </div>
   )
 }

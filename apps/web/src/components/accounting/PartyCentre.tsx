@@ -331,7 +331,7 @@ function Overview({ S, isVendor, phone, parties, summary, docs, filter, setFilte
 
       {/* ── Every open document ── */}
       <div id={`open-${S.path}`} style={{ scrollMarginTop: 12 }}>
-        <Card style={{ marginTop: 18 }} title={`Open ${S.docs}`} sub="Click a row to open the account. Totals on the cards are in rupees."
+        <Card style={{ marginTop: 18 }} title={`Open ${S.docs}`}
           right={
             <FilterBar style={{ marginBottom: 0 }}>
               <FilterPills value={filter} onChange={setFilter} options={[['all', 'All open'], ['overdue', 'Overdue'], ['notDue', 'Not due yet']]} />

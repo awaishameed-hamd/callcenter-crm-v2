@@ -84,7 +84,6 @@ export function ImportsTab() {
           </button>
         ))}
       </div>
-      <p style={{ margin: '14px 0 0', fontSize: 12.5, color: NAVY }}>Bring a business&apos;s books in from CSV or Excel. Each file is checked first, then lands whole or not at all. Go in the numbered order: the later files refer to the accounts, customers and vendors brought in first.</p>
     </>
   )
 }

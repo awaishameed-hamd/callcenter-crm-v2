@@ -13,7 +13,7 @@ import { DeleteConfirm } from '@/components/ui/DeleteConfirm'
 import { RowMenu, useRowMenu } from '@/components/ui/RowMenu'
 import { Pop, PopField, PopCheck, popInput, popNote } from '@/components/ui/Ribbon'
 import { get, post, put, del, errText } from '@/components/accounting/arShared'
-import { NAVY, amount, EARN, DEDUCT, Chip, under, num, RowToggle } from './payrollShared'
+import { NAVY, amount, EARN, DEDUCT, Chip, num, RowToggle } from './payrollShared'
 
 const AGENT_TYPES = ['Verifier', 'Fronter', 'Closer', 'Self Closer']
 const MEASURES = [
@@ -67,7 +67,6 @@ export function AutoRules({ items, tick, open, flash, onChanged }) {
           { key: 'column', label: 'Column', width: 170, align: 'center', render: r => { const col = cols.find(c => c.id === r.itemId); return col ? <Chip tone={col.kind === 'earning' ? EARN : DEDUCT}>{col.name}</Chip> : 'Column off' } },
           { key: 'on', label: 'On', width: 80, align: 'center', resizable: false, render: r => <RowToggle checked={r.isActive} onChange={v => toggle(r, v)} /> },
         ]} />
-      <p style={under}>For agents only; management is entered by hand. Counted: sales the manager passed that the director has not rejected since, by the day submitted. Against a target, a CPA sale counts at the CPL rate. A period counts once it is over. Months already sent keep what they were sent with.</p>
       {menu.menu && <RowMenu at={menu.menu} onClose={menu.close} actions={[
         { label: 'Edit', onClick: () => open('rule', menu.menu.row) },
         { label: 'Delete', tone: 'danger', onClick: () => setDeleting(menu.menu.row) },

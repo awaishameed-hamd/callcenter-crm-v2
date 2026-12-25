@@ -175,7 +175,6 @@ export function Toggle({ checked, onChange, disabled = false }) {
 /** The tables of Payroll Settings: the row number, a switch in a row that opens on a click, and the line under the table. */
 export const num = { key: 'n', label: '#', width: 46, align: 'center', resizable: false, render: (_, i) => i + 1 }
 export const RowToggle = (p) => <span onClick={e => e.stopPropagation()} style={{ display: 'inline-flex', verticalAlign: 'middle' }}><Toggle {...p} /></span>
-export const under = { margin: '8px 0 0', fontSize: 12, color: TEAL }
 
 /** A numbered step inside a form. */
 export function FormGroup({ n, title, children }) {

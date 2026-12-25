@@ -420,7 +420,7 @@ export default function ProfilePage({ userId }: { userId?: string } = {}) {
   })
   if (used) details[details.length - 1].span += COLS - used
   const personalCard = (
-    <Card title="Personal information" sub={other ? 'Contact, identity and address details' : 'Your contact, identity and address details'} icon={ICONS.person}
+    <Card title="Personal information" icon={ICONS.person}
       right={!locked && !other && <button type="button" style={btn(false)} onClick={openEdit}><Svg d={PENCIL} size={14} />Edit</button>}>
       <div style={{ display: 'grid', gridTemplateColumns: compact ? 'minmax(0, 1fr)' : 'minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.45fr)', gap: 10 }}>
         {details.map(d => <Tile key={d.key} icon={d.icon} label={d.label} span={d.span > 1 ? d.span : undefined} title={d.value || undefined}>{d.value || <Empty />}</Tile>)}
@@ -485,7 +485,7 @@ export default function ProfilePage({ userId }: { userId?: string } = {}) {
   // ── Monthly salary ────────────────────────────────────────────────────────
   // Hidden while HR has not set it: the Monthly salary figure card already says "Not set"
   const salaryCard = salaryTotal > 0 && (
-    <Card title="Monthly salary" sub="Set by HR" icon={ICONS.cash} style={{ marginTop: 16 }}>
+    <Card title="Monthly salary" icon={ICONS.cash} style={{ marginTop: 16 }}>
       {(
         <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '14px 28px' }}>
           <div style={{ flexShrink: 0 }}>
@@ -517,7 +517,7 @@ export default function ProfilePage({ userId }: { userId?: string } = {}) {
 
   // ── Security ──────────────────────────────────────────────────────────────
   const securityCard = (
-    <Card title="Security" sub="Change your password" icon={ICONS.lock}
+    <Card title="Security" icon={ICONS.lock}
       right={
         <button type="submit" form="mv-password" disabled={pwLoading} style={{ ...btn(true), padding: '6px 12px', fontSize: 12, opacity: pwLoading ? 0.65 : 1 }}>
           <Svg d={ICONS.lock} size={13} /> {pwLoading ? 'Updating...' : 'Update password'}

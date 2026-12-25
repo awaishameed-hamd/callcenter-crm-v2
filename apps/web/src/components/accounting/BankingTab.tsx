@@ -363,7 +363,7 @@ function ImportDialog({ acc, onClose, onDone }) {
   const set = (p) => setMap(m => ({ ...m, ...p }))
   return (
     <DialogShell width={860}>
-      <DialogHead color={TEAL} eyebrow="IMPORT STATEMENT" title={acc.name} sub={name || 'CSV, Excel or OFX file from the bank'} onClose={onClose} />
+      <DialogHead color={TEAL} eyebrow="IMPORT STATEMENT" title={acc.name} sub={name} onClose={onClose} />
       <div style={{ padding: 18, display: 'flex', flexDirection: 'column', gap: 12, overflowY: 'auto' }}>
         {result ? <>
           <p style={{ margin: 0, fontSize: 14, color: NAVY, fontWeight: 700 }}>{result.imported} new line{result.imported === 1 ? '' : 's'} brought in for review.</p>

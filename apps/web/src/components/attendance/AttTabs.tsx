@@ -1,7 +1,6 @@
 'use client'
 
 // The tabs beside an attendance page's title (Attendance Approval's Attendance / Leave Approvals).
-// The settings that lived in CRM Management are extra tabs here, for the admin only (user, 2026-12-14).
 
 import { HeadPills } from '@/components/ui/PageChrome'
 

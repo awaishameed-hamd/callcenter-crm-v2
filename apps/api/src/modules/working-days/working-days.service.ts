@@ -57,7 +57,7 @@ export class WorkingDaysService {
   }
 
   async setupMonth(dto: SetupWorkingDaysDto, win: { from: string; to: string }) {
-    // Days outside the editing window (Manage Working Days › Editing Window) stay as they are
+    // Days outside the editing window (Settings › Attendance › Who Can Edit) stay as they are
     const ops = dto.days.filter(d => d.date >= win.from && d.date <= win.to).map(d => {
       const date = new Date(d.date + 'T00:00:00Z')
       return this.prisma.workingDay.upsert({

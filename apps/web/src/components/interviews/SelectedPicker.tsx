@@ -15,7 +15,7 @@ export default function SelectedPicker({ onPick, onClose }: { onPick: (interview
   const rows = page?.data ?? []
   return (
     <Modal width={760} onClose={onClose}>
-      <ModalHead title="Add from Interviews" sub="Selected candidates who are not in My Team yet" onClose={onClose} />
+      <ModalHead title="Add from Interviews" onClose={onClose} />
       <div style={{ padding: 14, overflowY: 'auto' }}>
         <ErrorBox text={error} />
         <DataTable<InterviewRow> rows={rows} loading={!page && !error} rowKey={r => r.id} onRowClick={r => onPick(r.id)} containerStyle={{ borderRadius: 8 }}
