@@ -94,5 +94,4 @@ export class AccountingController {
   @Get('reports/ar-ageing')         arAgeing(@Query() q: Record<string, string>) { return this.arap.ageing('customer', q) }
   @Get('reports/ap-ageing')         apAgeing(@Query() q: Record<string, string>) { return this.arap.ageing('vendor', q) }
   @Get('reports/by-segment')        bySegment(@Query() q: Record<string, string>) { return this.acc.segmentReport(q) }
-  @Post('budgets')                  budgetStore(@Body() b: Record<string, any>) { return this.acc.budgetStore(b) }
 }

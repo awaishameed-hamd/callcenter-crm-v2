@@ -10,7 +10,6 @@ import { useColumnWidths } from '@/components/ui/useColumnWidths'
 import { useAuth } from '@/contexts/AuthContext'
 import { useAutoRefresh } from '@/hooks/useAutoRefresh'
 import { formatTime12h } from '@/lib/utils'
-import { fullName } from '@crm/shared'
 import { pktToday, addDaysStr, periodDates } from '@/lib/format'
 import { staffRole, rolePill, isHrManager, canManageAttendance } from '@/lib/roles'
 import { DateRangeDialog, spanLabel } from '@/components/ui/PeriodSelect'
@@ -166,7 +165,7 @@ function RangeDetailModal({ emp, label, onClose }: { emp: EmpSummary; label: str
                 </tr>
               </thead>
               <tbody>
-                {recs.map((r, i) => {
+                {recs.map((r) => {
                   const st = STATUS_STYLE[shownStatus(r)] ?? { bg: '#F3F4F6', color: '#6B7280' }
                   const dayName = DAY_NAMES[new Date(r.date + 'T00:00:00').getDay()]
                   return (

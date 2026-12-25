@@ -15,8 +15,8 @@ import { DeleteConfirm } from '@/components/ui/DeleteConfirm'
 import { fileHref } from '@/lib/storage'
 import { Panel, get, post, put, del, errText } from '@/components/accounting/arShared'
 import {
-  F, NAVY, TEAL, P, monthLabel, amount, whole, shortDate, EARN, DEDUCT, ICON, Icon, monthOptions, yearOptions,
-  Card, Btn, Chip, Field, inputCss, MiniTable, td, card,
+  NAVY, TEAL, P, monthLabel, amount, whole, shortDate, EARN, DEDUCT, ICON, Icon, monthOptions, yearOptions,
+  Btn, Chip, Field, inputCss, MiniTable, td, card,
 } from './payrollShared'
 import { useKept } from '@/lib/drill'
 import { useAuth } from '@/contexts/AuthContext'
@@ -312,7 +312,7 @@ export function PaymentsView({ sheet, month, preset, flash, onBack, onChanged })
             <MiniTable heads={[<input key="a" type="checkbox" checked={shown.length > 0 && shown.every(l => picked.includes(l.userId))}
               onChange={e => setPicked(p => (e.target.checked ? [...new Set([...p, ...shown.map(l => l.userId)])] : p.filter(id => !shown.some(l => l.userId === id))))} />, 'ID', 'Name', 'Bank', 'Account Title', 'Account No', 'Net Payable', 'Paid', 'Balance']}>
               {shown.length === 0 && <tr><td colSpan={9} style={td({ textAlign: 'center', color: '#94A3B8', padding: 24 })}>No one matches the search.</td></tr>}
-              {shown.map((l, i) => {
+              {shown.map((l) => {
                 const on = picked.includes(l.userId)
                 return (
                   <tr key={l.userId} onClick={() => toggle(l.userId)} style={{ cursor: 'pointer', background: on ? '#E0F2F4' : '#fff' }}>

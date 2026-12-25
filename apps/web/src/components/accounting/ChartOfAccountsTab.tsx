@@ -7,9 +7,9 @@ import { useState, useEffect, useCallback, useMemo } from 'react'
 import api from './accApi'
 import StyledSelect from '@/components/ui/StyledSelect'
 import PillSelect from '@/components/ui/PillSelect'
-import { FilterBar, FilterPills, FilterSearch, FilterCount, PrimaryButton, PlusIcon } from '@/components/ui/PageChrome'
+import { FilterBar, FilterSearch, FilterCount, PrimaryButton, PlusIcon } from '@/components/ui/PageChrome'
 import DateInput from '@/components/ui/DateInput'
-import { P, today, fmt, MoneyInput, makePDF, makeXLSX, ExportBtn, COA_STRUCTURE, L1_OPTIONS, L1_TO_TYPE, L1_TO_L2, L4_REQUIRED, CODE_L1, CODE_L2, CODE_L3, CODE_L4_FIXED, CODE_L5_FIXED, COA_L1_COLORS, COA_L1_TEXT, ACCOUNT_TYPE_OPTS, Btn, Input, Select, Modal, AccHeader } from './shared'
+import { P, today, MoneyInput, makePDF, makeXLSX, ExportBtn, COA_STRUCTURE, L1_OPTIONS, L1_TO_TYPE, L1_TO_L2, L4_REQUIRED, CODE_L1, CODE_L2, CODE_L3, CODE_L4_FIXED, CODE_L5_FIXED, COA_L1_COLORS, COA_L1_TEXT, ACCOUNT_TYPE_OPTS, Btn, Input, Select, Modal, AccHeader } from './shared'
 import { Panel, Field, Actions, inputStyle, NAVY, TEAL, useCurrencies } from './arShared'
 import { DeleteConfirm } from '@/components/ui/DeleteConfirm'
 import { useKept } from '@/lib/drill'
@@ -87,7 +87,7 @@ function AccountLedgerDrawer({ account, onClose }) {
             <table className="w-full text-xs border-collapse" style={{ minWidth: 750 }}>
               <thead className="sticky top-0 z-10" style={{ background: '#F2AC18' }}>
                 <tr>
-                  {[['Date','left'],['Voucher #','left'],['Description','left'],['Debit','right'],['Credit','right'],['Balance','right']].map(([h, align]) => (
+                  {[['Date','left'],['Voucher #','left'],['Description','left'],['Debit','right'],['Credit','right'],['Balance','right']].map(([h]) => (
                     <th key={h}
                       style={{ padding: '7px 12px', fontSize: 11, fontWeight: 700, color: '#1a1a1a', textTransform: 'uppercase', letterSpacing: '0.07em', textAlign: 'center', whiteSpace: 'nowrap' }}>{h}</th>
                   ))}
@@ -107,7 +107,7 @@ function AccountLedgerDrawer({ account, onClose }) {
                   <tr><td colSpan={6} className="px-4 py-10 text-center text-xs" style={{ color: P.muted }}>No transactions recorded for this account.</td></tr>
                 )}
 
-                {rowsWithBal.map((r, i) => (
+                {rowsWithBal.map((r) => (
                   <tr key={r.id} style={{ background: '#fff' }}
                     className="hover:bg-teal-50/40 transition-colors">
                     <td className="px-4 py-1.5 text-xs" style={{ color: P.muted, whiteSpace: 'nowrap' }}>{r.date}</td>
@@ -212,7 +212,6 @@ export function CoaTab() {
   const l4Class          = l4Options.find(c => c.name === form.level_4)
   const l5Options        = l4Class ? classes.filter(c => c.level === 5 && c.parent_id === l4Class.id && c.is_active) : []
 
-  const l1Options = L1_OPTIONS                            // kept for legacy code-gen
   const needsL4   = L4_REQUIRED.includes(form.level_3)   // Sub Notes Classification required for PPE/Intangibles/Inv.Properties
 
   const setF = (k, v) => setForm(p => ({ ...p, [k]: v }))
@@ -503,15 +502,6 @@ export function CoaTab() {
     } finally { setSaving(false) }
   }
 
-  const loadDefaults = async () => {
-    if (!confirm('Load the default Chart of Accounts? This only works if the CoA is currently empty.')) return
-    try {
-      const r = await api.post('/accounting/accounts/load-defaults')
-      setMsg({ type: 'ok', text: r.data.message }); fetch()
-    } catch (err) {
-      setMsg({ type: 'error', text: err.response?.data?.message ?? 'Failed.' })
-    }
-  }
 
   // Tree: level_1 → level_2(L1) → level_3(L2) → level_4(L3)|'_direct' → level_5(L4)|'_direct' → [accounts]
   const tree = useMemo(() => {

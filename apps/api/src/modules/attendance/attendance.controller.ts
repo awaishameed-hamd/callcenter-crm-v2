@@ -18,12 +18,6 @@ import { V } from '../../common/utils/validate'
 export class AttendanceController {
   constructor(private readonly svc: AttendanceService) {}
 
-  @Post('self-checkin')
-  @Roles(Role.ADMIN, Role.DIRECTOR, Role.MANAGER, Role.AGENT, Role.IT)
-  selfCheckin(@CurrentUser() user: any) {
-    return this.svc.selfCheckin(user.id, user.role)
-  }
-
   @Get('my')
   @Roles(Role.ADMIN, Role.DIRECTOR, Role.MANAGER, Role.AGENT, Role.IT)
   getMyAttendance(
@@ -32,12 +26,6 @@ export class AttendanceController {
     @Query('year',  new DefaultValuePipe(new Date().getFullYear()),  ParseIntPipe) year:  number,
   ) {
     return this.svc.getMyAttendance(user.id, month, year)
-  }
-
-  @Get('pending-count')
-  @Roles(Role.ADMIN, Role.DIRECTOR, Role.MANAGER)
-  getPendingCount(@CurrentUser() user: any) {
-    return this.svc.pendingApprovalCount(user)
   }
 
   @Get('report')

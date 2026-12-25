@@ -12,7 +12,7 @@ import { asOf } from '../performance/performance-calc'
 import { RULE_MEASURES, RULE_PER, RULE_PERIODS, ruleHits, type RuleHit, type RuleIn } from './payroll-rules'
 import { BUSINESS_TZ, PKT_TZ, addDays, addMonths, dateOnly, dayRangeUtc, fmtDateOnly, todayIn } from '../../common/utils/time'
 import { dayTypeFor, partialHoliday } from '../../common/day-type'
-import { BUILTIN_COLUMNS, BUILTIN_ENTRY_ITEMS, BUILTIN_METHODS, BUILTIN_SALARY, type BuiltinSalary, CORE_ITEMS, DEFAULT_SETTINGS, INFO_SOURCES, SHAPE_INFO, columnOn, SLAB_TYPES, computeLine, periodOf, DEFAULT_STATUTORY, isStatutory, taxYearOf, type DayIn, type ItemIn, type Line, type PayrollSettings } from './payroll-calc'
+import { BUILTIN_COLUMNS, BUILTIN_ENTRY_ITEMS, BUILTIN_METHODS, BUILTIN_SALARY, type BuiltinSalary, CORE_ITEMS, DEFAULT_SETTINGS, INFO_SOURCES, SHAPE_INFO, columnOn, SLAB_TYPES, computeLine, periodOf, DEFAULT_STATUTORY, isStatutory, type DayIn, type ItemIn, type Line, type PayrollSettings } from './payroll-calc'
 import { counts, loansDue, taxSoFar } from './payroll-lines'
 
 const SETTINGS_KEY = 'payroll_settings'

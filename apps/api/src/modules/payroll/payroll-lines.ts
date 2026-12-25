@@ -70,7 +70,6 @@ export async function taxSoFar(db: Db, month: string, people: { id: string; join
   return { slabs, own, year, so }
 }
 
-export type LoanRow = Awaited<ReturnType<typeof loanBook>>[number]
 /** Every loan with what came back: by payroll month, and paid back outside payroll. */
 export async function loanBook(db: Db, where: Prisma.PayrollLoanWhereInput = {}) {
   const loans = await db.payrollLoan.findMany({ where, include: { repayments: { orderBy: { date: 'asc' } } }, orderBy: [{ date: 'asc' }, { createdAt: 'asc' }] })

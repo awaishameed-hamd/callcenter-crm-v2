@@ -17,7 +17,6 @@ import { searchFilter } from '../../common/crypto/crypto'
 import { interviewSettings, saveInterviewSettings, changeInterviewChoice, emailWords } from './interview-settings'
 
 export const KINDS    = ['SCHEDULED', 'WALK_IN'] as const
-export const STATUSES = ['SCHEDULED', 'ARRIVED', 'COMPLETED', 'NO_SHOW', 'CANCELLED'] as const
 export const RESULTS  = ['PENDING', 'SELECTED', 'REJECTED', 'ON_HOLD'] as const
 export const MODES    = ['In person', 'Phone', 'Video'] as const
 export const QUESTION_TYPES = ['text', 'textarea', 'rating', 'yesno', 'choice', 'number'] as const
@@ -187,22 +186,6 @@ export class InterviewsService {
       this.prisma.interview.count({ where }),
     ])
     return toPage(rows, total, page, take)
-  }
-
-  async stats(actor: Actor) {
-    assertHrDesk(actor)
-    const t = todayIn(PKT_TZ)
-    const today = dayRangeUtc(t, addDays(t, 1), PKT_TZ)
-    const month = dayRangeUtc(monthStart(t), addDays(t, 1), PKT_TZ)
-    const [todayCount, upcoming, awaiting, completed, selected, noShows] = await Promise.all([
-      this.prisma.interview.count({ where: { OR: [{ scheduledAt: today }, { kind: 'WALK_IN', createdAt: today }], status: { not: 'CANCELLED' } } }),
-      this.prisma.interview.count({ where: { status: 'SCHEDULED', scheduledAt: { gte: new Date() } } }),
-      this.prisma.interview.count({ where: { status: 'ARRIVED' } }),
-      this.prisma.interview.count({ where: { status: 'COMPLETED', completedAt: month } }),
-      this.prisma.interview.count({ where: { result: 'SELECTED', completedAt: month } }),
-      this.prisma.interview.count({ where: { status: 'NO_SHOW', updatedAt: month } }),
-    ])
-    return { today: todayCount, upcoming, awaiting, completedThisMonth: completed, selectedThisMonth: selected, noShowsThisMonth: noShows }
   }
 
   /**

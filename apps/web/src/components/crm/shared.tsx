@@ -5,7 +5,6 @@
 import { P } from '@/lib/palette'
 export const NAVY  = P.navy
 export const TEAL  = P.teal
-export const BG    = P.bgMain
 export const WHITE = '#FFFFFF'
 // Same teal gradient as the primary buttons everywhere else in the CRM
 export const GRAD  = `linear-gradient(135deg, ${TEAL} 0%, #0E5F6E 100%)`

@@ -27,16 +27,6 @@ export class NotificationsController {
     return this.notificationsService.broadcast(user, b)
   }
 
-  @Get('unread-count')
-  unreadCount(@CurrentUser() user: { id: string }) {
-    return this.notificationsService.unreadCount(user.id)
-  }
-
-  @Patch(':id/read')
-  markRead(@Param('id') id: string, @CurrentUser() user: { id: string }) {
-    return this.notificationsService.markRead(id, user.id)
-  }
-
   @Patch('read-all')
   markAllRead(@CurrentUser() user: { id: string }) {
     return this.notificationsService.markAllRead(user.id)

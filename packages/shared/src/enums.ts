@@ -25,32 +25,11 @@ export const IT_TYPES = ['IT Team']   // was IT Manager (user, 2026-12-21)
 export const DIRECTOR_TYPES = ['CEO', 'Executive Director', 'Non Executive Director']
 export const DEPARTMENTS = ['Medicare', 'Final Expense', 'Auto', 'Management']
 
-export enum MessageType {
-  TEXT  = 'TEXT',
-  FILE  = 'FILE',
-  IMAGE = 'IMAGE',
-  AUDIO = 'AUDIO',
-}
-
 export enum NotificationType {
   STATUS_CHANGE = 'STATUS_CHANGE',
   NEW_MESSAGE   = 'NEW_MESSAGE',
   DOCUMENT      = 'DOCUMENT',
   SYSTEM        = 'SYSTEM',
-}
-
-export enum AttendanceStatus {
-  PRESENT = 'PRESENT',
-  ABSENT  = 'ABSENT',
-  LATE    = 'LATE',
-  LEAVE   = 'LEAVE',
-  HOLIDAY = 'HOLIDAY',
-}
-
-export enum DayType {
-  WORKING_DAY = 'WORKING_DAY',
-  WEEKEND     = 'WEEKEND',
-  HOLIDAY     = 'HOLIDAY',
 }
 
 export enum CustomerStatus {

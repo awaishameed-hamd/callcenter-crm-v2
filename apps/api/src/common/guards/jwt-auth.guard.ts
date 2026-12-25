@@ -4,7 +4,7 @@ import { Role } from '@crm/shared'
 
 // The IT manager signs in only to mark attendance and see their own chats and profile (user, 2026-12-14).
 // Every other API is closed to that role here, whatever the endpoint's own checks say.
-const IT_ALLOWED = ['/api/auth', '/api/profile', '/api/chat', '/api/notifications', '/api/files', '/api/attendance/my', '/api/attendance/self-checkin', '/api/crm/form-fields/public']
+const IT_ALLOWED = ['/api/auth', '/api/profile', '/api/chat', '/api/notifications', '/api/files', '/api/attendance/my', '/api/crm/form-fields/public']
 
 @Injectable()
 export class JwtAuthGuard extends AuthGuard('jwt') {

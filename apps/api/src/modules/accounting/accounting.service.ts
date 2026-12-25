@@ -3,10 +3,10 @@ import { randomUUID } from 'crypto'
 import { Prisma, Voucher } from '@prisma/client'
 import { PrismaService } from '../prisma/prisma.service'
 import { V, fail, pageArgs, toPage } from '../../common/utils/validate'
-import { PKT_TZ, todayIn, dateOnly, fmtDateOnly, parseYmd, ymd, addDays } from '../../common/utils/time'
+import { PKT_TZ, todayIn, dateOnly, fmtDateOnly, parseYmd, addDays } from '../../common/utils/time'
 import { DEFAULT_COA, DEFAULT_SUBS, DEFAULT_EXTRA_CLASSES } from './default-coa'
 import { FixedAssetsService } from './fixed-assets.service'
-import { taxOn, KINDS_FOR, kindProblem } from './tax'
+import { taxOn, kindProblem } from './tax'
 import { readPartyTax, readPicks, recordWithheld, sectionLabel, workOutOrFail, type Worked } from './withholding'
 
 type Tx = Prisma.TransactionClient
@@ -1190,21 +1190,4 @@ export class AccountingService {
     }
   }
 
-  async budgetStore(b: Record<string, any>) {
-    if (!Array.isArray(b.rows)) fail('Rows must be a list.')
-    const rows = (b.rows as Record<string, any>[]).map(r => ({
-      accountId:  V.str(r.accountId, 'Account', { required: true })!,
-      fiscalYear: V.int(r.fiscalYear, 'Fiscal year', { required: true })!,
-      month:      V.int(r.month, 'Month', { required: true, min: 1, max: 12 })!,
-      amount:     V.num(r.amount, 'Amount', { required: true, min: 0 })!,
-    }))
-    const ids = [...new Set(rows.map(r => r.accountId))]
-    if ((await this.prisma.account.count({ where: { id: { in: ids } } })) !== ids.length) fail('One or more accounts are invalid.')
-    await this.prisma.$transaction(rows.map(r => this.prisma.accountingBudget.upsert({
-      where:  { accountId_fiscalYear_month: { accountId: r.accountId, fiscalYear: r.fiscalYear, month: r.month } },
-      update: { amount: r.amount },
-      create: r,
-    })))
-    return { message: `${rows.length} budget rows saved.` }
-  }
 }

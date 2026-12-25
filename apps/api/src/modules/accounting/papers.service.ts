@@ -25,7 +25,6 @@ const KINDS = {
 } as const
 type Kind = keyof typeof KINDS
 const kindOf = (type: string): Kind => (type === 'QT' ? 'quote' : type === 'PO' ? 'order' : fail('That is not a quote or purchase order.'))
-export const PAPER_TYPES = ['QT', 'PO', 'RT']
 
 export const FREQS = ['weekly', 'monthly', 'quarterly', 'yearly'] as const
 type Freq = (typeof FREQS)[number]

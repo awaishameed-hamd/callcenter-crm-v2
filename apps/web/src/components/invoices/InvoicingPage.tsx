@@ -2,7 +2,6 @@
 
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import api from '@/lib/api'
-import { uploadFile } from '@/lib/storage'
 import { P } from '@/lib/palette'
 import PillSelect from '@/components/ui/PillSelect'
 import PeriodSelect from '@/components/ui/PeriodSelect'
@@ -17,12 +16,12 @@ import PaymentView from './PaymentView'
 import InvoiceView from './InvoiceView'
 import OpeningBalanceModal from './OpeningBalanceModal'
 import {
-  NAVY, TEAL, F, STATUS_META, PAYMENT_METHODS, METHOD_LABEL, loadImage,
-  RANGES, rangeBounds, StatCard, blankAdj, adjNum, adjTotal, money, fmtDate,
-  iso, inputStyle, labelStyle, btn, eyeBtn, pencilBtn, eyeIcon, pencilIcon,
+  NAVY, TEAL, F, STATUS_META, METHOD_LABEL,
+  RANGES, rangeBounds, StatCard, money, fmtDate,
+  eyeBtn, pencilBtn, eyeIcon, pencilIcon,
   balanceOf, dueOf, fmtPeriod,
 } from './invoiceShared'
-import type { RangeKey, Invoice, Adj } from './invoiceShared'
+import type { RangeKey, Invoice } from './invoiceShared'
 import { useKept } from '@/lib/drill'
 
 export default function InvoicingPage() {
@@ -120,14 +119,6 @@ export default function InvoicingPage() {
   // A client with several lines: tables show which line each invoice and sale is on
   const manyLines = (ledger?.client?.lines?.length ?? 0) > 1
 
-  const td: React.CSSProperties = {
-    padding: '6px 12px', borderBottom: `1px solid ${P.border}50`, fontFamily: F,
-    fontSize: 13, fontWeight: 700, color: '#000', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-  }
-  const th: React.CSSProperties = {
-    padding: '8px 12px', textAlign: 'left', fontSize: 12, fontWeight: 600, textTransform: 'uppercase',
-    color: '#1a1a1a', fontFamily: F, letterSpacing: '0.07em', whiteSpace: 'nowrap',
-  }
 
   // Issued invoices only. Pricing, sending and deleting all live in Invoice Approval
   function actions(r: Invoice) {

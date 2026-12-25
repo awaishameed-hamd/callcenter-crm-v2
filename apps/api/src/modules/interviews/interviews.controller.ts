@@ -14,7 +14,6 @@ export class InterviewsController {
   constructor(private interviews: InterviewsService) {}
 
   @Get()          list(@CurrentUser() u: any, @Query() q: Record<string, any>) { return this.interviews.list(u, q) }
-  @Get('stats')   stats(@CurrentUser() u: any) { return this.interviews.stats(u) }
   @Get('dashboard') dashboard(@CurrentUser() u: any, @Query() q: Record<string, any>) { return this.interviews.dashboard(u, q) }
   @Get('meta')    meta(@CurrentUser() u: any) { return this.interviews.meta(u) }
   @Roles(Role.ADMIN)

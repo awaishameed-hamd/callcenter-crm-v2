@@ -1,11 +1,10 @@
-import { Injectable, NotFoundException } from '@nestjs/common'
+import { Injectable } from '@nestjs/common'
 import { Prisma } from '@prisma/client'
 import { CustomerStatus, fullName } from '@crm/shared'
 import { PrismaService } from '../prisma/prisma.service'
-import { V, fail } from '../../common/utils/validate'
 import {
-  PKT_TZ, BUSINESS_TZ, todayIn, addDays, weekStart, monthStart, monthEnd,
-  dayRangeUtc, dateOnly, fmtDateOnly, isYmd, parseYmd,
+  BUSINESS_TZ, todayIn, addDays, weekStart, monthStart, monthEnd,
+  dayRangeUtc, dateOnly, isYmd,
 } from '../../common/utils/time'
 
 type DateRange = { from: string; to: string }

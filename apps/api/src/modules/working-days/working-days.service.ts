@@ -100,15 +100,6 @@ export class WorkingDaysService {
     return ids.length
   }
 
-  async updateLoginTime(date: string, loginTime: string) {
-    const d = new Date(date + 'T00:00:00Z')
-    return this.prisma.workingDay.upsert({
-      where:  { date: d },
-      update: { reportingTimeOverride: loginTime },
-      create: { date: d, dayType: DayType.WORKING_DAY, reportingTimeOverride: loginTime },
-    })
-  }
-
   private dayTypeToStatus(dayType: DayType): string {
     if (dayType === DayType.WEEKEND) return 'weekend'
     if (dayType === DayType.HOLIDAY) return 'leave'

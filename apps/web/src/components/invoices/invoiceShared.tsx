@@ -1,11 +1,7 @@
 'use client'
 import { CARD_LABEL, CARD_VALUE } from '@/components/ui/PageChrome'
 
-import { useState, useEffect, useCallback, useMemo } from 'react'
-import api from '@/lib/api'
-import { uploadFile } from '@/lib/storage'
 import { P } from '@/lib/palette'
-import StyledSelect from '@/components/ui/StyledSelect'
 
 export const NAVY = '#132E57'
 export const TEAL = '#1E8496'

@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useCallback, useMemo } from 'react'
+import { useState, useEffect } from 'react'
 import api from '@/lib/api'
 import { uploadFile } from '@/lib/storage'
 import { P } from '@/lib/palette'

@@ -173,7 +173,7 @@ export function GLTab({ initial = null }) {
                 <td colSpan={span + 2} style={{ ...td, fontWeight: 600 }}>Balance BF</td>
                 <td style={{ ...td, textAlign: 'right', fontWeight: 700 }}>{bal(g.opening)}</td>
               </tr>,
-              ...g.list.map((r, i) => (
+              ...g.list.map((r) => (
                 <tr key={r.id} onClick={() => open(r.voucherId)} title="Open this entry"
                   style={{ background: '#fff', cursor: 'pointer' }}
                   onMouseEnter={e => { e.currentTarget.style.background = P.tealGr + '10' }} onMouseLeave={e => { e.currentTarget.style.background = '#fff' }}>

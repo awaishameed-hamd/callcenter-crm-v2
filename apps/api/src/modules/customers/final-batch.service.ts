@@ -10,18 +10,6 @@ type Actor = { id: string; role: Role }
 /** One line of the imported sheet, as the browser read it. */
 type InRow = { row: number; phone: string; rate: string | null; date: string | null }
 
-export type RowState =
-  | 'ready'            // will be final approved
-  | 'no_rate'          // matched, but a variable client needs a rate above 0
-  | 'multiple'         // several waiting sales share these digits; the director picks one
-  | 'similar'          // no sale has this number, but waiting ones come close; the director accepts one
-  | 'not_found'        // no sale of the picked lines has this number
-  | 'invalid_phone'    // fewer than the first 6 digits
-  | 'already'          // the sale is already final approved
-  | 'waiting_manager'  // the sale has not been manager approved yet
-  | 'rejected'         // the sale was rejected
-  | 'duplicate'        // an earlier row already took this sale
-
 const MAX_ROWS = 5000
 const RECENT_DAYS = 60
 const CLOSE = 70   // percent of the number that must agree before a sale is offered as a close match

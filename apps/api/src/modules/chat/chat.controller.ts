@@ -20,11 +20,6 @@ export class ChatController {
     return this.chatService.getConversationsByUser(user.id)
   }
 
-  @Get('unread-count')
-  getUnreadCount(@CurrentUser() user: { id: string }) {
-    return this.chatService.getUnreadCount(user.id)
-  }
-
   @Post('conversations/direct')
   getOrCreateDirect(
     @Body('userId') userId: string,

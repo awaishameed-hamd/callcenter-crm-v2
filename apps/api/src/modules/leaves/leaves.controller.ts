@@ -24,12 +24,6 @@ export class LeavesController {
     return this.svc.getMyLeaves(user.id)
   }
 
-  @Get('pending')
-  @Roles(Role.ADMIN, Role.DIRECTOR, Role.MANAGER)
-  getPending(@CurrentUser() user: any) {
-    return this.svc.getPending(user)
-  }
-
   @Get('all')
   @Roles(Role.ADMIN, Role.DIRECTOR, Role.MANAGER)
   getAll(@CurrentUser() user: any) {

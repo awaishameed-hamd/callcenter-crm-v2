@@ -93,7 +93,7 @@ export const picksOf = (list, exchangeRate = 1) => {
   }))
 }
 
-export function WithholdBox({ w, payments, currency = 'PKR', vendors = true }) {
+export function WithholdBox({ w, payments, vendors = true }) {
   const [who, setWho] = useState(null)
   if (!w.on || !payments.length) return null
   const options = w.sections.filter(c => c.isActive && !c.ended).map(c => ({ value: c.id, label: nameOf(c) }))

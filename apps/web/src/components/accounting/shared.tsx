@@ -29,7 +29,6 @@ export const P = {
 // ── Helpers ───────────────────────────────────────────────────────────────────
 // Books are kept on Pakistan time; a UTC date would still show yesterday until 5 AM PKT.
 export const today  = () => pktToday()
-export const yearStart = () => `${pktToday().slice(0, 4)}-01-01`
 export const pkr    = (v) => 'PKR ' + Number(v || 0).toLocaleString('en-PK', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 export const fmt    = (v) => Number(v || 0).toLocaleString('en-PK', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
@@ -426,7 +425,6 @@ export const L1_TO_L2 = Object.fromEntries(
 )
 
 // Notes Classification (L3) is required for these L2 categories
-const L3_REQUIRED = ['Property, Plant & Equipment', 'Intangible Assets', 'Right of Use Assets', 'Investment Properties', 'Lease Liability', 'Concession Assets']
 // Sub Notes Classification (L4) is required ONLY for these three
 export const L4_REQUIRED = ['Property, Plant & Equipment', 'Intangible Assets', 'Investment Properties']
 
@@ -572,8 +570,6 @@ const VOUCHER_TYPE_LABELS = {
   VC:  { label: 'Debit Note',             color: '#6D28D9'},
   WO:  { label: 'Bad Debt Write-off',     color: '#B91C1C'},
 }
-
-export const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']
 
 export const ACCOUNT_TYPE_OPTS = [
   { value: 'asset', label: 'Asset' }, { value: 'liability', label: 'Liability' }, { value: 'equity', label: 'Equity' },
@@ -841,7 +837,7 @@ export function TableSelect({ value, onChange, options, placeholder = 'Select', 
 }
 
 // Table header cell, same as DataTable's gold header: Aptos 11 uppercase, centred
-export function Th({ children, right = false }) {
+export function Th({ children }) {
   return (
     <th className="whitespace-nowrap"
       style={{ padding: '4px 12px', fontSize: 11, fontWeight: 700, color: '#1a1a1a', fontFamily: "'Aptos', sans-serif", letterSpacing: '0.07em', textTransform: 'uppercase', textAlign: 'center' }}>
@@ -851,7 +847,7 @@ export function Th({ children, right = false }) {
 }
 
 // Table data cell, same as DataTable's compact rows: Aptos 12
-export function Td({ children, right = false, mono = false, bold = false, muted = false }) {
+export function Td({ children, right = false, bold = false, muted = false }) {
   return (
     <td style={{ padding: '2px 12px', fontSize: 11.5, fontFamily: "'Aptos', sans-serif", textAlign: right ? 'right' : 'left', fontWeight: bold ? 700 : 400, color: muted ? P.muted : '#1a1a1a', borderBottom: `1px solid ${P.border}50` }}>
       {children}

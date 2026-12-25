@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common'
+import { Injectable } from '@nestjs/common'
 import { Prisma } from '@prisma/client'
 import * as QRCode from 'qrcode'
 import { PrismaService } from '../prisma/prisma.service'

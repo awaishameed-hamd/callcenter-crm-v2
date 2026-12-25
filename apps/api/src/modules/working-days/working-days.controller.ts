@@ -1,5 +1,5 @@
 import {
-  Controller, Get, Post, Patch, Body, Param, Query,
+  Controller, Get, Post, Body, Query,
   UseGuards, ParseIntPipe, DefaultValuePipe,
 } from '@nestjs/common'
 import { JwtAuthGuard }       from '../../common/guards/jwt-auth.guard'
@@ -44,29 +44,4 @@ export class WorkingDaysController {
     return this.svc.setupMonth(dto, await this.windowFor(user))
   }
 
-  @Patch(':date/login-time')
-  @Roles(Role.ADMIN, Role.DIRECTOR, Role.MANAGER)
-  async updateLoginTime(
-    @CurrentUser() user: any,
-    @Param('date') date: string,
-    @Body('login_time') loginTime: string,
-  ) {
-    assertHrDesk(user)
-    const win = await this.windowFor(user)
-    if (date < win.from || date > win.to) fail('This day is outside the working days editing window.')
-    return this.svc.updateLoginTime(date, loginTime)
-  }
-
-  @Patch('settings/:key')
-  @Roles(Role.ADMIN, Role.DIRECTOR, Role.MANAGER)
-  updateSetting(
-    @CurrentUser() user: any,
-    @Param('key') key: string,
-    @Body('value') value: string,
-  ) {
-    assertHrDesk(user)
-    // Same rule as /attendance/settings: who edits attendance, and how far back, is an admin/director decision
-    if ((key === 'edit_days' || key === 'working_days_edit') && user.role !== Role.ADMIN && user.role !== Role.DIRECTOR) fail('Only an admin or director can change who edits attendance.')
-    return this.attendance.updateSetting(key, value)
-  }
 }

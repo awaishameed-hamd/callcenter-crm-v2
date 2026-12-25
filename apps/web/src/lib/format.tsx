@@ -66,7 +66,6 @@ export const money = (v: unknown, prefix = '$') =>
 export const cplTarget = (u: { cplTargets?: Record<string, number | null> | null }) => targetFor(u.cplTargets, businessToday().slice(0, 7))
 
 export const usd = (v: unknown) => money(v, '$')
-export const pkr = (v: unknown) => `PKR ${Number(v ?? 0).toLocaleString('en-PK', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 
 export const STATUS_LABEL: Record<string, string> = {
   [CustomerStatus.PENDING]:           'Pending',
@@ -92,14 +91,6 @@ export const STATUS_BADGE: Record<string, string> = {
 
 /** Bots, or the fronter who started the call. */
 export const transferredFrom = (c: Customer) => (c.fronter ? `${FRONTER} (${personName(c.fronter)})` : c.transferredFrom)
-
-export function StatusBadge({ status }: { status: string }) {
-  return (
-    <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium whitespace-nowrap ${STATUS_BADGE[status] ?? 'bg-gray-100 text-gray-600'}`}>
-      {STATUS_LABEL[status] ?? status}
-    </span>
-  )
-}
 
 export const fullName = (c: { firstName?: string | null; midName?: string | null; lastName?: string | null }) =>
   [c.firstName, c.midName, c.lastName].filter(Boolean).join(' ')

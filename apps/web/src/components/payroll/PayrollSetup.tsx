@@ -10,8 +10,8 @@ import MultiSelect from '@/components/ui/MultiSelect'
 import { useVerticals } from '@/lib/verticals'
 import { Panel, get, post, put, del, errText, useAccounts } from '@/components/accounting/arShared'
 import {
-  F, NAVY, TEAL, P, monthLabel, shortDate, ordinal, amount, periodOf, lateDock, SLAB_TYPES, METHOD_LABEL, ROLE_OPTS, EARN, DEDUCT, ICON, Icon,
-  Btn, Chip, Choice, MultiChips, Field, FormGroup, inputCss, MiniTable, td, card, Toggle, colName,
+  F, NAVY, P, monthLabel, shortDate, ordinal, amount, periodOf, SLAB_TYPES, METHOD_LABEL, ROLE_OPTS, EARN, DEDUCT, ICON, Icon,
+  Btn, Chip, Field, FormGroup, inputCss, MiniTable, td, Toggle, colName,
 } from './payrollShared'
 import { useKept } from '@/lib/drill'
 import { AutoRules } from './PayrollRules'
@@ -117,7 +117,6 @@ function StaffApplies({ flash, onChanged }) {
   )
 }
 
-const box = { ...card, boxShadow: 'none', padding: 16 }
 const H = ({ children, sub = null }) => (
   <div style={{ marginBottom: 12 }}>
     <h4 style={{ margin: 0, fontSize: 14, fontWeight: 800, color: NAVY, fontFamily: F }}>{children}</h4>
@@ -327,11 +326,6 @@ const BUILTIN_METHODS = {
   lateDock: ['source', 'manual'],
 }
 const SOURCE_LABEL = { travelling: 'From each profile', other: 'From each profile', lateDock: 'Late coming rules' }
-const KIND = {
-  earning: { label: 'Earnings', sub: 'Added to gross salary', tone: EARN, icon: ICON.plus },
-  deduction: { label: 'Deductions', sub: 'Taken off gross salary', tone: DEDUCT, icon: ICON.minus },
-  detail: { label: 'Sheet details', sub: 'Shown on the sheet, no money involved', tone: [NAVY, '#E3E9F3'], icon: ICON.bank },
-}
 
 function Columns({ items, departments, flash, onChanged }) {
   const [edit, setEdit] = useState(null)          // {} for a new column, or the column

@@ -1,7 +1,6 @@
 import { Controller, Get, Post, Patch, Delete, Param, Body, Query, UseGuards } from '@nestjs/common'
 import { Role } from '@crm/shared'
 import { InvoicesService } from './invoices.service'
-import { InvoiceSchedulerService } from './invoice-scheduler.service'
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard'
 import { RolesGuard }   from '../../common/guards/roles.guard'
 import { Roles }        from '../../common/decorators/roles.decorator'
@@ -12,13 +11,10 @@ import { CurrentUser }  from '../../common/decorators/current-user.decorator'
 @Roles(Role.ADMIN, Role.DIRECTOR)
 @Controller('invoices')
 export class InvoicesController {
-  constructor(private svc: InvoicesService, private scheduler: InvoiceSchedulerService) {}
+  constructor(private svc: InvoicesService) {}
 
   @Get()
   list(@Query() q: Record<string, string>) { return this.svc.list(q) }
-
-  @Get('summary')
-  summary() { return this.svc.summary() }
 
   @Get('register')
   register(@Query() q: Record<string, string>) { return this.svc.register(q) }
@@ -38,9 +34,6 @@ export class InvoicesController {
   @Get('sales/:clientId')
   sales(@Param('clientId') clientId: string, @Query() q: Record<string, string>) { return this.svc.clientSales(clientId, q) }
 
-  @Get('next-cycle/:clientId')
-  nextCycle(@Param('clientId') clientId: string) { return this.svc.nextCycleOf(clientId) }
-
   @Post('receive-payment')
   receivePayment(@CurrentUser() actor: any, @Body() body: Record<string, any>) { return this.svc.receivePayment(body, actor.id) }
 
@@ -56,19 +49,12 @@ export class InvoicesController {
   @Delete('payments/:paymentId')
   deletePayment(@Param('paymentId') paymentId: string) { return this.svc.deletePayment(paymentId) }
 
-  @Delete('allocations/:allocationId')
-  unapply(@Param('allocationId') allocationId: string) { return this.svc.unapplyAllocation(allocationId) }
-
   @Patch('opening-balance/:clientId')
   openingBalance(@Param('clientId') clientId: string, @Body() body: Record<string, any>) { return this.svc.setOpeningBalance(clientId, body) }
 
   /** Invoices Due: clients whose billing cycle ended with approved sales still to invoice. */
   @Get('due')
   due() { return this.svc.dueInvoices() }
-
-  /** Run the "invoice due" check now rather than at midnight (sends the notifications). */
-  @Post('check-due')
-  checkDue() { return this.scheduler.run('manual') }
 
   @Get(':id')
   getOne(@Param('id') id: string) { return this.svc.getOne(id) }
@@ -81,9 +67,6 @@ export class InvoicesController {
 
   @Post(':id/send')
   send(@Param('id') id: string) { return this.svc.send(id) }
-
-  @Post(':id/cancel')
-  cancel(@Param('id') id: string) { return this.svc.cancel(id) }
 
   @Delete(':id')
   remove(@Param('id') id: string) { return this.svc.remove(id) }

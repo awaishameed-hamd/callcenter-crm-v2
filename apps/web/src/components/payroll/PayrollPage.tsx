@@ -23,7 +23,7 @@ import { MoneyInput } from '@/components/ui/MoneyInput'
 import { RowMenu, useRowMenu } from '@/components/ui/RowMenu'
 import { DialogShell, DialogHead } from '@/components/ui/DeleteConfirm'
 import {
-  F, NAVY, TEAL, P, thisMonth, shortDate, amount, whole, STATUS, EARN, ICON, Icon, monthOptions, yearOptions,
+  F, NAVY, TEAL, P, thisMonth, shortDate, amount, whole, STATUS, ICON, Icon, monthOptions, yearOptions,
   Card, Kpi, Btn, Chip, inputCss, card, colName, MONEY_INFO,
 } from './payrollShared'
 import { TransactionsTab } from '@/components/accounting/TransactionsTab'

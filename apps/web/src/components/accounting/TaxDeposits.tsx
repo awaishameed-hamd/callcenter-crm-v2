@@ -12,7 +12,7 @@ import { FilterBar, FilterPills, FilterSearch, FilterSep, HeadPills, PrimaryButt
 import { DeleteConfirm, DialogShell, DialogHead, dialogBtn } from '@/components/ui/DeleteConfirm'
 import { RowMenu, useRowMenu } from '@/components/ui/RowMenu'
 import { P, fmt, ExportBtn, makePDF, makeXLSX } from './shared'
-import { get, post, put, del, errText, F, inputStyle, labelStyle, Chip, useAccounts, todayPk } from './arShared'
+import { get, post, put, del, errText, inputStyle, labelStyle, Chip, useAccounts, todayPk } from './arShared'
 import { sectionName } from './fbrShared'
 
 const NAVY = P.navyGr, TEAL = P.tealGr, RED = '#B91C1C'

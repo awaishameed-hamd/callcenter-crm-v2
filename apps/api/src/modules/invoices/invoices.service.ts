@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, Logger } from '@nestjs/common'
+import { Injectable, NotFoundException } from '@nestjs/common'
 import { Prisma } from '@prisma/client'
 import { CustomerStatus, fullName } from '@crm/shared'
 import { PrismaService } from '../prisma/prisma.service'
@@ -77,7 +77,6 @@ type InvoiceRow = Prisma.InvoiceGetPayload<{ include: typeof INVOICE_INCLUDE }>
 
 @Injectable()
 export class InvoicesService {
-  private readonly logger = new Logger(InvoicesService.name)
   constructor(private prisma: PrismaService) {}
 
   // ── Numbers, dates ─────────────────────────────────────────────────────────
@@ -222,23 +221,6 @@ export class InvoicesService {
         bucket: balance <= 0.001 ? 'paid' : overdue ? 'overdue' : settled > 0.001 ? 'partial' : 'notdue',
       }
     })
-  }
-
-  /** Header totals; outstanding leaves drafts and cancelled invoices out. */
-  async summary() {
-    await this.sweepOverdue()
-    const [billed, drafts, overdue, credits] = await Promise.all([
-      this.prisma.invoice.aggregate({ where: { status: { in: BILLABLE } }, _sum: { totalAmount: true, amountPaid: true, discountTotal: true } }),
-      this.prisma.invoice.count({ where: { status: 'DRAFT' } }),
-      this.prisma.invoice.count({ where: { status: 'OVERDUE' } }),
-      this.prisma.payment.findMany({ where: { overpaymentType: 'ADVANCE' }, select: { amount: true, allocations: { select: { amount: true } } } }),
-    ])
-    const invoiced = num(billed._sum.totalAmount), paid = num(billed._sum.amountPaid), discounts = num(billed._sum.discountTotal)
-    const unapplied = credits.reduce((s, p) => s + num(p.amount) - p.allocations.reduce((t, a) => t + num(a.amount), 0), 0)
-    return {
-      draftCount: drafts, overdueCount: overdue, totalInvoiced: r2(invoiced),
-      totalPaid: r2(paid + unapplied), outstanding: r2(invoiced - paid - discounts - unapplied),
-    }
   }
 
   /** Every client with its running account totals, for the Clients Ledgers sidebar. */
@@ -640,16 +622,6 @@ export class InvoicesService {
     return this.getOne(id)
   }
 
-  /** Voids an issued invoice; its sales can be billed again. */
-  async cancel(id: string) {
-    const inv = await this.prisma.invoice.findUnique({ where: { id }, include: { allocations: { select: { id: true } } } })
-    if (!inv) throw new NotFoundException('Invoice not found.')
-    if (inv.allocations.length) fail('Cannot cancel an invoice that has payments applied to it.')
-    if (inv.kind === 'OPENING') fail('Set the opening balance to zero instead.')
-    await this.prisma.invoice.update({ where: { id }, data: { status: 'CANCELLED' } })
-    return this.getOne(id)
-  }
-
   /** Deletes a draft (or an unpaid invoice); its sales go back to unbilled and join the next cycle's draft. */
   async remove(id: string) {
     const inv = await this.prisma.invoice.findUnique({ where: { id }, include: { allocations: { select: { id: true } } } })
@@ -844,15 +816,6 @@ export class InvoicesService {
       },
     })
     if (touched.length) await this.recomputeInvoices(touched)
-    return { ok: true }
-  }
-
-  /** Pulls a payment's slice back off an invoice; the money returns to unapplied credit. */
-  async unapplyAllocation(allocationId: string) {
-    const a = await this.prisma.paymentAllocation.findUnique({ where: { id: allocationId } })
-    if (!a) throw new NotFoundException('Allocation not found.')
-    await this.prisma.paymentAllocation.delete({ where: { id: allocationId } })
-    await this.recomputeInvoices([a.invoiceId])
     return { ok: true }
   }
 

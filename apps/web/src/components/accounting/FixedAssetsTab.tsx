@@ -6,7 +6,7 @@
 // asset's own voucher lines, so the register and the books never differ (the Movement Schedule proves it per account).
 // Costs come in through entries (the asset box under a line); depreciation posts by itself each reporting period.
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import DataTable from '@/components/ui/DataTable'
 import PillSelect from '@/components/ui/PillSelect'
 import StyledSelect from '@/components/ui/StyledSelect'

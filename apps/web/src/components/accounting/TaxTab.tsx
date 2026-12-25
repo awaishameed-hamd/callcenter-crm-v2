@@ -14,7 +14,7 @@ import { P, fmt, AccHeader, ExportBtn, makePDF, makeXLSX, usePeriod, PeriodPicke
 import { WhtSections } from './WhtSections'
 import { TaxDeposits } from './TaxDeposits'
 import { FbrTab } from './FbrTab'
-import { get, post, put, del, errText, F, inputStyle, labelStyle, Chip, useAccounts, useAccSettings, todayPk, TYPE_LABEL } from './arShared'
+import { get, post, put, del, errText, F, inputStyle, labelStyle, Chip, useAccounts, useAccSettings, TYPE_LABEL } from './arShared'
 import { sectionName } from './fbrShared'
 
 const NAVY = P.navyGr, TEAL = P.tealGr, RED = '#B91C1C'

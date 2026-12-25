@@ -207,7 +207,7 @@ export class TaxService {
 
   /** Every taxed line in the period: the entry, the customer or vendor, the taxed amount and its tax, in rupees. */
   async detail(q: Record<string, string | undefined>) {
-    const { from, to, date } = this.range(q)
+    const { date } = this.range(q)
     const kind = V.oneOf(q.kind, 'Kind', TAX_KINDS) ?? null
     const codeId = V.str(q.codeId, 'Tax code') ?? null
     if (kind === 'wht_deducted') return this.withheld(date, codeId)

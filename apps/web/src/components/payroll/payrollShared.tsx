@@ -2,8 +2,7 @@
 'use client'
 
 // Shared pieces of the Payroll module, in the look of Accounting's Vendors page: white cards, KPI tiles,
-// teal and white buttons, chips, money formats and the late-rule arithmetic (a copy of the API's lateDock,
-// for the live example under Settings).
+// teal and white buttons, chips and money formats.
 
 import { P } from '@/lib/palette'
 import { F, NAVY, TEAL, Chip } from '@/components/accounting/arShared'
@@ -39,16 +38,6 @@ export const SLAB_TYPES = [
   { value: 'fixed', label: 'Fixed PKR per late day' },
   { value: 'day_fraction', label: "Part of a day's basic" },
 ]
-export function lateDock(minutes, perDay, late) {
-  if (minutes <= late.spareMinutes) return 0
-  const slab = late.slabs.find(s => minutes >= Number(s.from) && (s.to === '' || s.to == null || minutes <= Number(s.to)))
-  if (!slab) return 0
-  const counted = minutes - late.spareMinutes, v = Number(slab.value) || 0
-  if (slab.type === 'per_minute') return counted * v
-  if (slab.type === 'per_minute_salary') return counted * (perDay / (Math.max(Number(late.shiftHours) || 8, 1) * 60)) * (v || 1)
-  if (slab.type === 'fixed') return v
-  return perDay * v
-}
 
 /** Information columns that hold rupees, shown as amounts. */
 export const MONEY_INFO = ['paid', 'balance', 'per_day', 'total_package']
@@ -147,11 +136,6 @@ export function Choice({ value, onChange, options, disabled = false }) {
     </div>
   )
 }
-
-/** Tick chips for picking several (roles, campaigns). */
-export const MultiChips = ({ value, onChange, options }) => (
-  <Choice value={value} options={options} onChange={v => onChange(value.includes(v) ? value.filter(x => x !== v) : [...value, v])} />
-)
 
 export const inputCss = { width: '100%', height: 38, padding: '0 11px', borderRadius: 9, border: '1px solid #DCE2EA', fontSize: 13, fontFamily: F, color: NAVY, background: '#fff', outline: 'none', boxSizing: 'border-box' }
 export function Field({ label, children, hint = null, style = {} }) {

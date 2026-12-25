@@ -5,7 +5,7 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import api from './accApi'
-import { P, ACCOUNT_TYPE_OPTS, Select, TableSelect, AccHeader } from './shared'
+import { P, ACCOUNT_TYPE_OPTS, TableSelect, AccHeader } from './shared'
 // ══════════════════════════════════════════════════════════════════════════════
 // MODULE: COA CLASSIFICATIONS MANAGER
 // ══════════════════════════════════════════════════════════════════════════════
@@ -145,7 +145,6 @@ export function ClassificationsTab() {
         <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(4, 1fr)' }}>
           {COL_TITLES.map((title, colIdx) => {
             const items    = getItems(colIdx)
-            const parentSel = colIdx > 0 ? selected[colIdx - 1] : true
             const isLocked  = colIdx > 0 && !selected[colIdx - 1]
 
             return (

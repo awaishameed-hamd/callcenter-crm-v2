@@ -16,7 +16,7 @@ import {
 import { MoneyInput } from './shared'
 import { LineItemsTable, ColumnsButton, useLineCols, useDimension, useParties } from './TransactionsTab'
 import { AssetPanel, assetLines, assetProblem, assetsPayload } from './AssetPanel'
-import { useTaxCodes, useWhtCodes, AmountsAre, taxFigures, TaxSums, whtAmountOf } from './TaxTab'
+import { useTaxCodes, useWhtCodes, AmountsAre, taxFigures, whtAmountOf } from './TaxTab'
 import { RepeatBox, NO_REPEAT, repeatBody } from './papers'
 import { useWithholding, WithholdBox } from './WithholdBox'
 
@@ -683,7 +683,7 @@ export function PayBillsPanel({ vendor, accounts, onClose, onSaved, inbox = null
           </table>
         </div>
       )}
-      <WithholdBox w={wht} payments={payments} currency={currency} />
+      <WithholdBox w={wht} payments={payments} />
       <Footer memo={memo} setMemo={setMemo}>
         <Totals rows={[
           ['Bills selected', String(chosen.length)],

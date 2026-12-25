@@ -10,7 +10,7 @@ import api, { apiGet } from '@/lib/api'
 import { getSocket } from '@/lib/socket'
 import { useAutoRefresh } from '@/hooks/useAutoRefresh'
 import { useAvatar } from '@/lib/avatar'
-import { isHrManager, isAccountant, isFinalApprover, roleLabel } from '@/lib/roles'
+import { isHrManager, isAccountant, roleLabel } from '@/lib/roles'
 import { goAccounting, setAccountingMenu, useAccountingMenu, useAccountingNav } from '@/lib/accountingNav'
 
 const C = {

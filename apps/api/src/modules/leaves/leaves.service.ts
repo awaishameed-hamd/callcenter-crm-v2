@@ -87,15 +87,6 @@ export class LeavesService {
 
   private static readonly APPLICANT = { select: { id: true, displayName: true, firstName: true, midName: true, lastName: true, role: true, userCode: true, managerType: true, agentType: true } }
 
-  async getPending(actor: Actor) {
-    if (!leaveRoles(actor).length) return []
-    return this.prisma.leaveApplication.findMany({
-      where:   { status: 'pending', applicant: this.scope(actor) },
-      orderBy: { createdAt: 'asc' },
-      include: { applicant: LeavesService.APPLICANT, reviewedBy: { select: { displayName: true } } },
-    })
-  }
-
   async getAll(actor: Actor) {
     if (!leaveRoles(actor).length) return []
     return this.prisma.leaveApplication.findMany({

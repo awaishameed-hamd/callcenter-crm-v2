@@ -9,7 +9,7 @@ import api from './accApi'
 import DateInput from '@/components/ui/DateInput'
 import StyledSelect from '@/components/ui/StyledSelect'
 import { HEAD_BTN } from '@/components/ui/PageChrome'
-import { P, today, fmt, Btn, Badge, TableSelect, MoneyInput } from './shared'
+import { P, today, fmt, Btn, TableSelect, MoneyInput } from './shared'
 import { Panel, Field, Actions, PartyModal, inputStyle, labelStyle, post, errText } from './arShared'
 import { useAuth } from '@/contexts/AuthContext'
 import { RecordScreen } from './arPanels'
@@ -272,19 +272,6 @@ function LiveBalance({ accountId }) {
   )
 }
 
-function VoucherTypeBadge({ formType, paymentAccountId }) {
-  const all = useAccounts()
-  const acc = all.find(a => String(a.id) === String(paymentAccountId))
-  if (!acc || formType === 'journal' || formType === 'invoice' || formType === 'bill') {
-    const map = { journal: 'JV', invoice: 'INV', bill: 'BILL' }
-    if (map[formType]) return <Badge type={map[formType]} />
-    return null
-  }
-  const isCash    = acc.level_3?.includes('Cash')
-  const isReceipt = ['sales_receipt', 'bank_deposit'].includes(formType)
-  const type = isReceipt ? (isCash ? 'CRV' : 'BRV') : (isCash ? 'CPV' : 'BPV')
-  return <Badge type={type} />
-}
 
 const NEW = {
   costCentre: { field: 'cost_centre_id', path: 'cost-centres', title: 'Cost Centre', name: 'e.g. Marketing' },
@@ -880,8 +867,6 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
     a.level_4 === 'Cash at Bank' ||
     a.level_4 === 'Bank Accounts'
   )
-  const expenseAccounts = all.filter(a => a.account_type === 'expense')
-  const revenueAccounts = all.filter(a => a.account_type === 'revenue')
 
   const def = FORM_TYPES.find(f => f.key === formType) ?? FORM_TYPES[0]
   const taxCodes = useTaxCodes(BACKEND_TYPE[formType] ?? formType, lines.some(l => l.tax_code_id))
@@ -906,7 +891,6 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
     : def.party === 'customer' ? customers
     : parties
 
-  const showParty   = def.party !== null
   const showPayAcc  = def.payAccFilter !== null
   const showPayMeth = showPayAcc
 
@@ -1223,7 +1207,7 @@ export function TransactionsTab({ initialFormType = 'cash_payment', onClose, inb
                   showBillable={!['cash_payment', 'bank_payment'].includes(formType)} taxCodes={taxCodes} />
             }
             {taxCodes && <TaxSums fig={{ ...fig, wht: fig.wht + wht.total, total: fig.total - wht.total }} currency={currency} />}
-            <WithholdBox w={wht} payments={paying} currency={currency} vendors={false} />
+            <WithholdBox w={wht} payments={paying} vendors={false} />
             {canRepeat && <RepeatBox value={repeat} onChange={setRepeat} />}
           </div>
 

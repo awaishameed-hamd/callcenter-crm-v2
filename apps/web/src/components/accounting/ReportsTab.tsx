@@ -51,7 +51,7 @@ function PnLReport() {
         <div className="px-4 py-1" style={{ background: P.tealDk + '18' }}>
           <span className="text-xs font-black" style={{ color: P.tealDk, fontFamily: "'Aptos', sans-serif" }}>{title}</span>
         </div>
-        {(items ?? []).map((r, i) => {
+        {(items ?? []).map((r) => {
           const val = r.normal_balance === 'credit'
             ? (r.total_credit - r.total_debit)
             : r.total_debit - r.total_credit
@@ -212,7 +212,7 @@ function BalanceSheetReport() {
             <div className="px-6 py-0.5">
               <span className="text-xs font-bold" style={{ color: P.tealDk }}>{l2}</span>
             </div>
-            {rows.map((r, i) => (
+            {rows.map((r) => (
               <div key={r.id} className="flex items-center px-8 py-0.5 border-b" style={{ borderColor: P.border + '60' }}>
                 <span className="text-xs flex-1" style={{ color: P.text }}>{r.account_name}</span>
                 {r.level_4 && <span className="text-xs mr-3" style={{ color: P.muted }}>{r.level_4}</span>}
@@ -415,7 +415,7 @@ function Ageing({ side }) {
         <table className="w-full text-xs">
           <thead>
             <tr style={THEAD_STYLE}>
-              <Th>{doc} #</Th><Th>{who}</Th><Th>Date</Th><Th>Due</Th><Th right>Total</Th><Th right>Outstanding</Th><Th>Bucket</Th><Th right>Days Overdue</Th>
+              <Th>{doc} #</Th><Th>{who}</Th><Th>Date</Th><Th>Due</Th><Th>Total</Th><Th>Outstanding</Th><Th>Bucket</Th><Th>Days Overdue</Th>
             </tr>
           </thead>
           <tbody>
@@ -423,7 +423,7 @@ function Ageing({ side }) {
             : rows.length === 0 ? <tr><td colSpan={8}><EmptyState msg={`No outstanding ${doc.toLowerCase()}s.`} /></td></tr>
             : rows.map((r, i) => (
               <tr key={i}>
-                <Td mono bold>{r.voucher_number}</Td>
+                <Td bold>{r.voucher_number}</Td>
                 <Td>{r.party ?? ''}</Td>
                 <Td>{r.date}</Td>
                 <Td muted>{r.due_date ?? ''}</Td>
